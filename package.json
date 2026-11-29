@@ -68,7 +68,7 @@
     "predev": "npm run generate:rss",
     "dev": "vitepress dev",
     "prebuild": "npm run generate:rss && node scripts/check-react-versions.mjs",
-    "build": "vitepress build && node scripts/style-sitemap.mjs",
+    "build": "vitepress build && node scripts/generate-sitemap.mjs",
     "generate:rss": "node scripts/generate-rss.mjs",
     "optimize:deploy-images": "node scripts/optimize-deploy-images.mjs",
     "check:maple-calculator": "node scripts/check-maple-calculator.mjs",

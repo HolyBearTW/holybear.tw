@@ -968,7 +968,7 @@ onUnmounted(() => {
                     <p class="footer-line">
                         <a href="/rss.xml" target="_blank" rel="alternate" type="application/rss+xml">RSS</a>
                         <span aria-hidden="true"> / </span>
-                        <a href="/sitemap.xml" target="_blank">{{ footerCopy.sitemap }}</a>
+                        <a href="/sitemap" target="_blank">{{ footerCopy.sitemap }}</a>
                         <span aria-hidden="true"> / </span>
                         <a :href="isEnglish ? '/en/privacy' : '/privacy'">{{ footerCopy.privacy }}</a>
                     </p>
