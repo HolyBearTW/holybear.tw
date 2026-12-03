@@ -3856,10 +3856,10 @@ readdirp@^5.0.0:
   resolved "https://registry.npmjs.org/readdirp/-/readdirp-5.0.0.tgz"
   integrity sha512-9u/XQ1pvrQtYyMpZe7DXKv2p5CNvyVwzUB6uhLAnQwHMSgKMBR62lc7AHljaeteeHXn11XTAaLLUVZYVZyuRBQ==
 
-recharts@^3.11.2:
-  version "3.11.2"
-  resolved "https://registry.yarnpkg.com/recharts/-/recharts-3.11.2.tgz#e9961b36dae1dd7858630b7d520821029c265dee"
-  integrity sha512-Shr5Cj5YoZWwxQozz1kLjXeKeupyxOP+VgOkbeEiY5SXM+HI3hruH4VIRH4ShGNS/GNKuuZxKEfvxiVcVrX/Jw==
+recharts@^3.11.3:
+  version "3.11.3"
+  resolved "https://registry.yarnpkg.com/recharts/-/recharts-3.11.3.tgz#61c3f4da5d0aa849f369f6f06d191cb4bd35d744"
+  integrity sha512-W/ofl60Bw7Catpq1RkAHqHTbYCddYj4zDno/ay4HOy4vYd3rvD+RmwFifNbs3XaU5s8Exbv2w5iLERBeCCrLeQ==
   dependencies:
     "@reduxjs/toolkit" "^1.9.0 || 2.x.x"
     decimal.js-light "^2.5.1"
