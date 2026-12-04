@@ -584,9 +584,7 @@ html body.theme-halloween .title-toast {
   box-shadow: 0 8px 24px rgba(255, 87, 34, 0.34) !important;
 }
 
-/* One full-width seasonal glass layer at the top and after scrolling.
-   Article layouts otherwise constrain ::before to the sidebar width, while
-   home/mobile resets give it zero height. Override both dimensions here. */
+/* Keep seasonal glass full-width across article, home, and mobile layouts. */
 html body:is(.theme-halloween, .theme-christmas) #app .VPNav .VPNavBar {
   --vp-nav-col-offset: 0px !important;
 }
@@ -599,7 +597,8 @@ html body.theme-christmas #app .VPNav .VPNavBar {
   backdrop-filter: none !important;
 }
 
-html body:is(.theme-halloween, .theme-christmas) #app .VPNav .VPNavBar::before {
+html body.theme-halloween #app .VPNav .VPNavBar::before,
+html body.theme-christmas:not(.hb-at-scroll-top) #app .VPNav .VPNavBar:not(.top)::before {
   display: block !important;
   content: '' !important;
   position: absolute !important;
