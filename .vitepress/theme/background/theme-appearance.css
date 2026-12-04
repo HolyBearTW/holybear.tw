@@ -288,13 +288,11 @@ body.theme-christmas.is-blog-page header {
   border-bottom: none !important;
 }
 
-/* Change logo and hero image for Christmas theme */
-body.theme-christmas .VPImage.logo {
-  content: url('./assets/christmas/christmas.png');
-}
-
-body.theme-christmas .VPHero .image-container .VPImage {
-  content: url('./assets/christmas/christmas.png');
+body.theme-christmas .hb-home-lobby .hero-logo,
+body.theme-christmas .VPHero .image-container .VPImage,
+body.theme-christmas .VPNavBarTitle .VPImage.logo {
+  content: url('./assets/christmas/christmas-logo.webp');
+  border-radius: 12% !important;
 }
 
 /* Match the Halloween home lobby: animated gradient eyebrow, white main title. */

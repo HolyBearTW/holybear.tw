@@ -1890,14 +1890,6 @@ body.theme-christmas.is-blog-page header {
   border-bottom: none !important;
 }
 
-/* 5. Logo 與 Hero 圖片替換 */
-body.theme-christmas .VPImage.logo {
-  content: url('./background/assets/christmas/christmas.png');
-}
-body.theme-christmas .VPHero .image-container .VPImage {
-  content: url('./background/assets/christmas/christmas.png');
-}
-
 /* 6. 強制背景透明 (關鍵修復) */
 /* 確保 VitePress 的主要容器背景透明，讓底層的聖誕背景顯示出來 */
 body.theme-christmas .VPContent,

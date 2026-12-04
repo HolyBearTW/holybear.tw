@@ -10,6 +10,8 @@ import {
 
 const startsAt = Date.parse('2026-10-24T00:00:00+08:00')
 const endsAt = Date.parse('2026-11-01T00:00:00+08:00')
+const christmasStartsAt = Date.parse('2026-12-04T00:00:00+08:00')
+const christmasEndsAt = Date.parse('2026-12-26T00:00:00+08:00')
 
 class ThemeStorage {
   values = new Map([
@@ -47,11 +49,31 @@ test('start and expiry each clear the preference once, preserving later manual c
   const expired = select(storage, endsAt)
   assert.equal(expired.theme, 'sunsetskycity')
   assert.notEqual(expired.resetVersion, active.resetVersion)
-  assert.equal(expired.nextChangeAt, null)
+  assert.equal(expired.nextChangeAt, christmasStartsAt)
   assert.equal(storage.removals, 2)
   storage.setItem(THEME_STORAGE_KEY, 'halloween')
   assert.equal(select(storage, endsAt + 1000).theme, 'halloween')
   assert.equal(storage.removals, 2)
+})
+
+test('the Christmas default resets preferences at launch and after December 25 in Taiwan', () => {
+  const storage = new ThemeStorage()
+  assert.equal(select(storage, christmasStartsAt - 1).theme, 'sunsetskycity')
+  storage.setItem(THEME_STORAGE_KEY, 'tech')
+  const active = select(storage, christmasStartsAt)
+  assert.equal(active.theme, 'christmas')
+  assert.equal(active.nextChangeAt, christmasEndsAt)
+  assert.equal(storage.removals, 2)
+  assert.equal(select(null, Date.parse('2026-12-25T15:59:59.999Z')).theme, 'christmas')
+  storage.setItem(THEME_STORAGE_KEY, 'none')
+  assert.equal(select(storage, christmasEndsAt - 1).theme, 'none')
+  const expired = select(storage, christmasEndsAt)
+  assert.equal(expired.theme, 'sunsetskycity')
+  assert.equal(expired.nextChangeAt, null)
+  assert.equal(storage.removals, 3)
+  storage.setItem(THEME_STORAGE_KEY, 'tech')
+  assert.equal(select(storage, christmasEndsAt + 1).theme, 'tech')
+  assert.equal(storage.removals, 3)
 })
 
 test('a returning visitor who skips the campaign still receives the expiry reset', () => {
