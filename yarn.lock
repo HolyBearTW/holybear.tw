@@ -3344,10 +3344,10 @@ lru-cache@^11.5.3:
   resolved "https://registry.yarnpkg.com/lru-cache/-/lru-cache-11.5.3.tgz#a7767b4034e35269562d2b9da2b185b5df70c421"
   integrity sha512-U4N8FgzmWxc8k1VH8Kr6lQg18U7Fjvby6wXHVRX/ZZ7IwWbRMgrRbP0Wrb5q5NVinryp4SQampHKdvtecItxUg==
 
-lucide-react@^1.85.0:
-  version "1.85.0"
-  resolved "https://registry.yarnpkg.com/lucide-react/-/lucide-react-1.85.0.tgz#876dfb5cad9804408ec91aeff2847303a186b658"
-  integrity sha512-LKMsNNmDCJnnx/sPm5A4HrOXN/x/+nxfxwaud7s2Z7RX7mukpJyyySCH10bO0PIDQvQofMOIoBzd6q7CxMxGiQ==
+lucide-react@^1.87.0:
+  version "1.87.0"
+  resolved "https://registry.yarnpkg.com/lucide-react/-/lucide-react-1.87.0.tgz#7315e6d2d761b18e12ed9185430f33fcf12bb9ed"
+  integrity sha512-SknCZh7z3kMrElgPqccejETuS8GQwm69UoISu9XyeyXZIXdVUmrBukvbfAsy81JwrrojoiyZmnYRo/uzABIpFw==
 
 lucide-vue-next@^1.0.0:
   version "1.0.0"
