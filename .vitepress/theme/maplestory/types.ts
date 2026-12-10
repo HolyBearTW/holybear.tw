@@ -10,7 +10,7 @@ export interface OcidResponse {
 }
 
 export interface CharacterBasic {
-  date?: string;
+  date?: string | null;
   character_name: string;
   world_name: string;
   character_gender: string;
@@ -33,10 +33,10 @@ export interface FinalStat {
 }
 
 export interface CharacterStat {
-  date: string;
+  date: string | null;
   character_class: string;
   final_stat: FinalStat[];
-  remain_ap: number;
+  remain_ap: number | null;
   pop?: number; // Popularity/Fame
 }
 
@@ -121,10 +121,10 @@ export interface EquipmentItem {
 }
 
 export interface CharacterEquipment {
-  date: string;
+  date: string | null;
   character_gender: string;
   character_class: string;
-  preset_no: number;
+  preset_no: number | null;
   item_equipment: EquipmentItem[];
   title: {
     title_name: string;
@@ -146,10 +146,10 @@ export interface AbilityInfo {
 }
 
 export interface CharacterAbility {
-  date: string;
+  date: string | null;
   ability_grade: string;
   ability_info: AbilityInfo[];
-  remain_fame: number;
+  remain_fame: number | null;
 }
 
 export interface HyperStat {
@@ -162,7 +162,7 @@ export interface HyperStat {
 export interface CharacterHyperStat {
   character_class: string;
   hyper_stat_preset_1: HyperStat[];
-  hyper_stat_preset_1_remain_point: number;
+  hyper_stat_preset_1_remain_point: number | null;
 }
 
 export interface LinkSkill {
@@ -177,7 +177,7 @@ export interface CharacterLinkSkill {
   preset_no?: number | string;
   use_preset_no?: number | string;
   character_link_skill: LinkSkill[];
-  character_owned_link_skill: LinkSkill;
+  character_owned_link_skill: LinkSkill | null;
   character_link_skill_preset_1?: LinkSkill[];
   character_link_skill_preset_2?: LinkSkill[];
   character_link_skill_preset_3?: LinkSkill[];
@@ -210,6 +210,7 @@ export interface DashboardData {
   skill6?: CharacterSkill;
   cashItemEquipment?: CharacterCashItemEquipment;
   beautyEquipment?: CharacterBeautyEquipment;
+  androidEquipment?: CharacterAndroidEquipment;
   dojo?: CharacterDojo;
   familiar?: CharacterFamiliar;
   character_basic_7days_ago?: CharacterBasic;
@@ -217,11 +218,11 @@ export interface DashboardData {
 }
 
 export interface CharacterUnion {
-  date: string;
-  union_level: number;
-  union_grade: string;
-  union_artifact_level?: number;
-  union_artifact_exp?: number;
+  date: string | null;
+  union_level: number | null;
+  union_grade: string | null;
+  union_artifact_level?: number | null;
+  union_artifact_exp?: number | null;
 }
 
 type LegacyUnionPresetKey = `union_raider_preset_${1 | 2 | 3 | 4 | 5}`;
@@ -594,12 +595,19 @@ export interface CharacterBeautyEquipment {
   } | null;
 }
 
-export interface CharacterAndroidEquipment {
-  date: string;
-  android_name: string;
-  android_nickname: string;
-  android_icon: string;
-  android_description: string;
+export interface AndroidEquipmentPreset {
+  android_name: string | null;
+  android_nickname: string | null;
+  android_icon: string | null;
+  android_description: string | null;
+}
+
+export interface CharacterAndroidEquipment extends AndroidEquipmentPreset {
+  date: string | null;
+  preset_no: number | null;
+  android_preset_1: AndroidEquipmentPreset | null;
+  android_preset_2: AndroidEquipmentPreset | null;
+  android_preset_3: AndroidEquipmentPreset | null;
 }
 
 export interface FamiliarInfo {

@@ -249,6 +249,9 @@ const MainDashboard: React.FC<MainDashboardProps> = ({
       [appearanceSettings, data.basic.character_image],
     );
     const hasJobArtwork = Boolean(getJobArtwork(data.basic.character_class));
+    const { android_preset_1, android_preset_2, android_preset_3 } = data.androidEquipment ?? {};
+    const androidPresets = [android_preset_1, android_preset_2, android_preset_3];
+    const activeAndroid = androidPresets[(data.equipment.preset_no || 1) - 1] ?? android_preset_1 ?? undefined;
     const profileMapId = getJobBackgroundMap(data.basic.character_class);
     const profileBannerScene = mapleAsset(`map-banners/${profileMapId}.webp`);
     const selectedMapId = useCharacterMapScene(
@@ -397,7 +400,7 @@ const MainDashboard: React.FC<MainDashboardProps> = ({
                          </div>
                          <div className="flex justify-between border-b border-slate-800/50 pb-1.5">
                             <span>聯盟戰地</span>
-                            <span className="text-slate-300 font-mono">{data.union?.union_level || 0}</span>
+                            <span className="text-slate-300 font-mono">{data.union?.union_level ?? '尚無資料'}</span>
                          </div>
                          <div className="flex justify-between border-b border-slate-800/50 pb-1.5">
                             <span>神器等級</span>
@@ -605,7 +608,7 @@ const MainDashboard: React.FC<MainDashboardProps> = ({
                  equipment={data.equipment} 
                  setEffect={data.setEffect}
                  characterImage={characterAppearanceImage}
-                 androidEquipment={data.androidEquipment?.[`android_preset_${data.equipment?.preset_no || 1}`] || data.androidEquipment?.android_preset_1} 
+                 androidEquipment={activeAndroid}
                  appearanceSettings={appearanceSettings}
                  onAppearanceSettingsChange={handleAppearanceSettingsChange}
                  selectedMapId={selectedMapId}

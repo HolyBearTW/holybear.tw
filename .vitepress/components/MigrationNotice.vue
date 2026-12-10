@@ -1,7 +1,6 @@
 <template>
-  <Teleport to="body">
+  <Teleport v-if="showModal && props.introFinished" to="body">
     <div
-      v-if="showModal && props.introFinished"
       class="migration-modal-overlay"
       @click="closeModal"
     >

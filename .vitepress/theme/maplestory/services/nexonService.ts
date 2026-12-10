@@ -1,4 +1,4 @@
-import { 
+import type {
   CharacterBasic, CharacterEquipment, CharacterStat, DashboardData, OcidResponse
 } from '../types';
 import { normalizeCharacterBasic } from './growthEventFormat';
@@ -10,6 +10,14 @@ export { normalizeCharacterBasic };
 // the browser bundle. Existing apiKey parameters now carry only the maintenance
 // bypass credential to avoid a broad component-prop migration.
 const BASE_URL = '/api/nexon';
+
+const readNexonJson = async <T>(response: Response): Promise<T | undefined> =>
+  response.ok ? (await response.json() as T | null) ?? undefined : undefined;
+
+const readNexonOcid = async (response: Response) => {
+  const payload = await readNexonJson<OcidResponse>(response);
+  return typeof payload?.ocid === 'string' ? payload.ocid : undefined;
+};
 
 // Helper to get date in Taiwan timezone (UTC+8)
 const getTaiwanDate = (offsetDays = 0) => {
@@ -55,17 +63,18 @@ export const fetchCharacterBasic = async (characterName: string, apiKey: string)
       const ocidRes = await fetchWithRetry(`${BASE_URL}/id?character_name=${encodeURIComponent(characterName)}`, {
         headers: { 'x-bypass-key': apiKey, accept: 'application/json' },
       });
-      if (!ocidRes.ok) throw new Error('OCID lookup failed');
-      const ocidData: OcidResponse = await ocidRes.json();
-      ocid = ocidData.ocid;
+      const resolvedOcid = await readNexonOcid(ocidRes);
+      if (!resolvedOcid) throw new Error('OCID lookup failed');
+      ocid = resolvedOcid;
       ocidCache[characterName] = ocid;
     }
 
     const basicRes = await fetchWithRetry(`${BASE_URL}/character/basic?ocid=${encodeURIComponent(ocid)}`, {
       headers: { 'x-bypass-key': apiKey, accept: 'application/json' },
     });
-    if (!basicRes.ok) throw new Error('Basic profile lookup failed');
-    const basic = normalizeCharacterBasic(await basicRes.json() as CharacterBasic);
+    const profile = await readNexonJson<CharacterBasic>(basicRes);
+    if (!profile) throw new Error('Basic profile lookup failed');
+    const basic = normalizeCharacterBasic(profile);
     basicCharacterCache[normalizedName] = basic;
     return basic;
   } catch {
@@ -168,9 +177,9 @@ export const fetchBossTeammateProfile = async (characterName: string, apiKey: st
   let ocid = ocidCache[normalizedName];
   if (!ocid) {
     const response = await fetchWithRetry(`${BASE_URL}/id?character_name=${encodeURIComponent(normalizedName)}`, { headers });
-    if (!response.ok) throw new Error('找不到這個角色暱稱');
-    const payload: OcidResponse = await response.json();
-    ocid = payload.ocid;
+    const resolvedOcid = await readNexonOcid(response);
+    if (!resolvedOcid) throw new Error('找不到這個角色暱稱');
+    ocid = resolvedOcid;
     ocidCache[normalizedName] = ocid;
   }
 
@@ -179,19 +188,19 @@ export const fetchBossTeammateProfile = async (characterName: string, apiKey: st
     fetchWithRetry(buildUrl('/character/stat', ocid), { headers }),
     fetchWithRetry(buildUrl('/character/symbol-equipment', ocid), { headers }),
   ]);
-  if (!basicResponse.ok || !statResponse.ok) throw new Error('無法讀取隊友目前資料');
+  const basic = await readNexonJson<CharacterBasic>(basicResponse);
+  const stat = await readNexonJson<CharacterStat>(statResponse);
+  if (!basic || !stat) throw new Error('無法讀取隊友目前資料');
 
-  const basic = await basicResponse.json();
-  const stat = await statResponse.json();
-  const symbolEquipment = symbolResponse.ok ? await symbolResponse.json() : { symbol: [] };
-  const stats = Array.isArray(stat?.final_stat) ? stat.final_stat : [];
+  const symbolEquipment = await readNexonJson<DashboardData['symbolEquipment']>(symbolResponse);
+  const stats = stat.final_stat ?? [];
   const statNumber = (names: string[]) => {
-    const raw = stats.find((item: any) => names.includes(item?.stat_name))?.stat_value;
+    const raw = stats.find(item => names.includes(item.stat_name))?.stat_value;
     const parsed = Number(String(raw ?? '').replace(/,/g, ''));
     return Number.isFinite(parsed) ? parsed : 0;
   };
-  const symbols = Array.isArray(symbolEquipment?.symbol) ? symbolEquipment.symbol : [];
-  const symbolNumber = (patterns: RegExp[]) => symbols.reduce((sum: number, symbol: any) => {
+  const symbols = symbolEquipment?.symbol ?? [];
+  const symbolNumber = (patterns: RegExp[]) => symbols.reduce((sum, symbol) => {
     if (!patterns.some((pattern) => pattern.test(String(symbol?.symbol_name || '')))) return sum;
     const parsed = Number(String(symbol?.symbol_force ?? '').replace(/,/g, ''));
     return sum + (Number.isFinite(parsed) ? parsed : 0);
@@ -223,18 +232,14 @@ export const fetchCharacterData = async (characterName: string, apiKey: string, 
     const ocidUrl = `${BASE_URL}/id?character_name=${encodeURIComponent(characterName)}`;
     const ocidRes = await fetchWithRetry(ocidUrl, { headers });
     
-    if (!ocidRes.ok) {
-       try {
-          const errorData = await ocidRes.json();
-          console.warn('OCID Fetch Error:', errorData);
-       } catch (e) {
-          // Ignore
-       }
-       throw new Error('該角色在資料庫中找不到');
+    const resolvedOcid = await readNexonOcid(ocidRes);
+    if (!resolvedOcid) {
+      const errorData: unknown = ocidRes.ok ? undefined : await ocidRes.json().catch(() => undefined);
+      if (errorData) console.warn('OCID Fetch Error:', errorData);
+      throw new Error('該角色在資料庫中找不到');
     }
     
-    const ocidData: OcidResponse = await ocidRes.json();
-    ocid = ocidData.ocid;
+    ocid = resolvedOcid;
     ocidCache[characterName] = ocid;
   }
 
@@ -310,56 +315,31 @@ export const fetchCharacterData = async (characterName: string, apiKey: string, 
     basic7DaysRes, popularityRes, hexaStatRes, cashItemRes, beautyRes, androidRes
   ] = responses;
 
-  if (!basicRes.ok) {
-      throw new Error('Failed to fetch basic character details. API might be unstable or maintenance.');
-  }
-
-  const basic: CharacterBasic = normalizeCharacterBasic(await basicRes.json());
-  const stat: CharacterStat = statRes.ok ? await statRes.json() : { final_stat: [] }; 
-  const equipment: CharacterEquipment = equipRes.ok ? await equipRes.json() : { item_equipment: [] };
-
-  const safeJson = async (res: Response, fallback: any = undefined) => {
-      return res.ok ? await res.json() : fallback;
+  const profile = await readNexonJson<CharacterBasic>(basicRes);
+  if (!profile) throw new Error('Failed to fetch basic character details. API might be unstable or maintenance.');
+  const basic = normalizeCharacterBasic(profile);
+  const date = basic.date ?? null;
+  const stat: CharacterStat = await readNexonJson<CharacterStat>(statRes) ?? {
+    date, character_class: basic.character_class, final_stat: [], remain_ap: null,
+  };
+  const equipment: CharacterEquipment = await readNexonJson<CharacterEquipment>(equipRes) ?? {
+    date, character_class: basic.character_class, character_gender: basic.character_gender,
+    preset_no: null, item_equipment: [], title: null,
+  };
+  const ability = await readNexonJson<DashboardData['ability']>(abilityRes) ?? {
+    date, ability_grade: 'Hidden', ability_info: [], remain_fame: null,
+  };
+  const hyperStat = await readNexonJson<DashboardData['hyperStat']>(hyperRes) ?? {
+    character_class: basic.character_class, hyper_stat_preset_1: [], hyper_stat_preset_1_remain_point: null,
+  };
+  const linkSkill = await readNexonJson<DashboardData['linkSkill']>(linkRes) ?? {
+    character_link_skill: [], character_owned_link_skill: null,
   };
 
-  const ability = await safeJson(abilityRes, { ability_grade: "Hidden", ability_info: [] });
-  const hyperStat = await safeJson(hyperRes, { character_class: basic.character_class, hyper_stat_preset_1: [] });
-  const linkSkill = await safeJson(linkRes, { character_link_skill: [] });
-  const union = await safeJson(unionRes);
-  const unionRaider = await safeJson(unionRaiderRes);
-  const unionArtifact = await safeJson(artifactRes);
-  const unionChampion = await safeJson(unionChampionRes);
-  const petEquipment = await safeJson(petRes);
-  const symbolEquipment = await safeJson(symbolRes);
-  const familiar = await safeJson(familiarRes);
-  const setEffect = await safeJson(setRes);
-  const vMatrix = await safeJson(vmatrixRes);
-  const hexaMatrix = await safeJson(hexaRes);
-  const dojo = await safeJson(dojoRes);
-  
-  const skill5 = await safeJson(skill5Res);
-  const skill6 = await safeJson(skill6Res);
-  const skill0 = await safeJson(skill0Res);
-  const skill1 = await safeJson(skill1Res);
-  const skill2 = await safeJson(skill2Res);
-  const skill3 = await safeJson(skill3Res);
-  const skill4 = await safeJson(skill4Res);
-  
-  const basic7Days = normalizeCharacterBasic(await safeJson(basic7DaysRes));
-  const hexaMatrixStat = await safeJson(hexaStatRes);
-  const cashItemEquipment = await safeJson(cashItemRes);
-  const beautyEquipment = await safeJson(beautyRes);
-  const androidEquipment = await safeJson(androidRes);
-
-  if (popularityRes && popularityRes.ok) {
-      const popData = await popularityRes.json();
-      stat.pop = typeof popData.popularity === 'string' ? parseInt(popData.popularity, 10) : popData.popularity;
-  } else {
-      const popStat = stat.final_stat?.find((s: any) => s.stat_name === 'Popularity' || s.stat_name === '名聲');
-      if (popStat) {
-          stat.pop = parseInt(popStat.stat_value);
-      }
-  }
+  const popularity = (await readNexonJson<{ popularity: number | string | null }>(popularityRes))?.popularity
+    ?? stat.final_stat?.find(s => s.stat_name === 'Popularity' || s.stat_name === '名聲')?.stat_value;
+  if (popularity != null) stat.pop = typeof popularity === 'string' ? parseInt(popularity, 10) : popularity;
+  const basic7Days = await readNexonJson<CharacterBasic>(basic7DaysRes);
 
   let lastUpdated: string = specificDate || '';
   if (!lastUpdated) {
@@ -371,11 +351,31 @@ export const fetchCharacterData = async (characterName: string, apiKey: string, 
   }
 
   return {
-    ocid, basic, stat, equipment, ability, hyperStat, linkSkill, union, unionRaider, unionArtifact, unionChampion,
-    petEquipment, familiar, symbolEquipment, setEffect, vMatrix, hexaMatrix, hexaMatrixStat,
-    dojo, skill5, skill6, skill0, skill1, skill2, skill3, skill4,
-    character_basic_7days_ago: basic7Days,
-    cashItemEquipment, beautyEquipment, androidEquipment, lastUpdated
+    ocid, basic, stat, equipment, ability, hyperStat, linkSkill,
+    union: await readNexonJson<DashboardData['union']>(unionRes),
+    unionRaider: await readNexonJson<DashboardData['unionRaider']>(unionRaiderRes),
+    unionArtifact: await readNexonJson<DashboardData['unionArtifact']>(artifactRes),
+    unionChampion: await readNexonJson<DashboardData['unionChampion']>(unionChampionRes),
+    petEquipment: await readNexonJson<DashboardData['petEquipment']>(petRes),
+    familiar: await readNexonJson<DashboardData['familiar']>(familiarRes),
+    symbolEquipment: await readNexonJson<DashboardData['symbolEquipment']>(symbolRes),
+    setEffect: await readNexonJson<DashboardData['setEffect']>(setRes),
+    vMatrix: await readNexonJson<DashboardData['vMatrix']>(vmatrixRes),
+    hexaMatrix: await readNexonJson<DashboardData['hexaMatrix']>(hexaRes),
+    hexaMatrixStat: await readNexonJson<DashboardData['hexaMatrixStat']>(hexaStatRes),
+    dojo: await readNexonJson<DashboardData['dojo']>(dojoRes),
+    skill0: await readNexonJson<DashboardData['skill0']>(skill0Res),
+    skill1: await readNexonJson<DashboardData['skill1']>(skill1Res),
+    skill2: await readNexonJson<DashboardData['skill2']>(skill2Res),
+    skill3: await readNexonJson<DashboardData['skill3']>(skill3Res),
+    skill4: await readNexonJson<DashboardData['skill4']>(skill4Res),
+    skill5: await readNexonJson<DashboardData['skill5']>(skill5Res),
+    skill6: await readNexonJson<DashboardData['skill6']>(skill6Res),
+    cashItemEquipment: await readNexonJson<DashboardData['cashItemEquipment']>(cashItemRes),
+    beautyEquipment: await readNexonJson<DashboardData['beautyEquipment']>(beautyRes),
+    androidEquipment: await readNexonJson<DashboardData['androidEquipment']>(androidRes),
+    character_basic_7days_ago: basic7Days ? normalizeCharacterBasic(basic7Days) : undefined,
+    lastUpdated,
   };
 };
 
@@ -387,9 +387,9 @@ export const findBestDateInPastWeek = async (characterName: string, apiKey: stri
     const ocidUrl = `${BASE_URL}/id?character_name=${encodeURIComponent(characterName)}`;
     try {
       const res = await maintenanceFetch(ocidUrl, { headers });
-      if (!res.ok) throw new Error('無法取得 OCID');
-      const data = await res.json();
-      ocid = data.ocid;
+      const resolvedOcid = await readNexonOcid(res);
+      if (!resolvedOcid) throw new Error('無法取得 OCID');
+      ocid = resolvedOcid;
       ocidCache[characterName] = ocid;
     } catch (e) {
       console.error('OCID fetch failed inside findBestDate', e);
@@ -399,7 +399,6 @@ export const findBestDateInPastWeek = async (characterName: string, apiKey: stri
 
   const dates = Array.from({ length: 7 }, (_, i) => getTaiwanDate(i));
   const currentDate = dates[0];
-  console.log('[BestRecord] Scanning dates:', dates);
 
   const requests = dates.map(async (date) => {
     try {
@@ -407,9 +406,8 @@ export const findBestDateInPastWeek = async (characterName: string, apiKey: stri
         ? `${BASE_URL}/character/stat?ocid=${ocid}`
         : `${BASE_URL}/character/stat?ocid=${ocid}&date=${date}`;
       const res = await maintenanceFetch(url, { headers, cache: 'no-store' });
-      if (!res.ok) return null; 
-      const data = await res.json();
-      const cpStat = data.final_stat.find((s: any) => s.stat_name === '戰鬥力' || s.stat_name === 'Combat Power');
+      const data = await readNexonJson<CharacterStat>(res);
+      const cpStat = data?.final_stat?.find(s => s.stat_name === '戰鬥力' || s.stat_name === 'Combat Power');
       if (!cpStat) return null;
       const combatPower = parseInt(cpStat.stat_value.replace(/,/g, ''), 10);
       return { date, combatPower };
@@ -419,7 +417,7 @@ export const findBestDateInPastWeek = async (characterName: string, apiKey: stri
   });
 
   const results = await Promise.all(requests);
-  const validRecords = results.filter(r => r !== null) as { date: string, combatPower: number }[];
+  const validRecords = results.filter(r => r !== null);
   
   if (validRecords.length === 0) return null;
 
@@ -439,9 +437,9 @@ const fetchWeeklyHistoryUncached = async (characterName: string, apiKey: string)
     const ocidUrl = `${BASE_URL}/id?character_name=${encodeURIComponent(characterName)}`;
     try {
       const res = await maintenanceFetch(ocidUrl, { headers });
-      if (!res.ok) throw new Error('無法取得 OCID');
-      const data = await res.json();
-      ocid = data.ocid;
+      const resolvedOcid = await readNexonOcid(res);
+      if (!resolvedOcid) throw new Error('無法取得 OCID');
+      ocid = resolvedOcid;
       ocidCache[characterName] = ocid;
     } catch (e) { return []; }
   }
@@ -461,7 +459,8 @@ const fetchWeeklyHistoryUncached = async (characterName: string, apiKey: string)
         const dateObj = new Date(queryDate);
         const displayDate = `${dateObj.getMonth() + 1}/${dateObj.getDate()}`;
 
-        if (!res.ok) {
+        const data = await readNexonJson<CharacterBasic>(res);
+        if (!data) {
             return { 
                 success: false, 
                 diffDays: i, 
@@ -470,7 +469,6 @@ const fetchWeeklyHistoryUncached = async (characterName: string, apiKey: string)
             };
         } 
 
-        const data = await res.json();
         return {
           success: true,
           date: displayDate,

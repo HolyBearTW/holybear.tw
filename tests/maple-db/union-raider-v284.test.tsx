@@ -64,6 +64,15 @@ describe('V284 union raider display', () => {
     expect(container.textContent).not.toContain('增加爆擊機率 4%');
   });
 
+  it('shows unavailable union information for a character with null rank and level', () => {
+    const union = { date: null, union_grade: null, union_level: null };
+    act(() => root.render(<UnionRaiderSection union={union} />));
+    expect(container.querySelector('dt')?.textContent).toBe('聯盟階級');
+    expect(Array.from(container.querySelectorAll('dd'), entry => entry.textContent)).toEqual(['尚無資料', '尚無資料']);
+    expect(container.querySelectorAll('button')).toHaveLength(10);
+    expect(container.textContent).toContain('攻擊隊員效果');
+  });
+
   it('keeps old occupation effects available on dates before V284', () => {
     const history = { ...legacyPayload, date: '2026-12-01T00:00+08:00' };
     act(() => root.render(<UnionRaiderSection unionRaider={history} />));

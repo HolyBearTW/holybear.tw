@@ -1,8 +1,8 @@
-const assetModules = import.meta.glob('./assets/**/*.{png,jpg,jpeg,svg,webp}', {
+const assetModules = import.meta.glob<string>('./assets/**/*.{png,jpg,jpeg,svg,webp}', {
   eager: true,
   query: '?url',
   import: 'default',
-}) as Record<string, string>;
+});
 
 export const mapleAsset = (path: string): string => {
   const normalizedPath = path.replace(/^\/+/, '');

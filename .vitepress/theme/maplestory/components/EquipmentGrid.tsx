@@ -6,7 +6,7 @@ import CharacterAppearancePreviewModal from './CharacterAppearancePreviewModal';
 import ReliableEquipmentIcon from './ReliableEquipmentIcon';
 import { Eye, RotateCcw, Square, CheckSquare, X } from 'lucide-react';
 
-import { CharacterAndroidEquipment } from '../types';
+import type { AndroidEquipmentPreset } from '../types';
 import { mapleAsset, mapleAssetOrNull } from '../assets';
 import { CharacterAppearanceSettings } from '../characterAppearance';
 import { MAP_SCENE_ANCHORS, MAP_SCENE_OPTIONS, getMaplestoryIoMapVersion } from '../constants';
@@ -20,7 +20,7 @@ interface EquipmentGridProps {
   equipment: CharacterEquipment;
   setEffect?: CharacterSetEffect;
   characterImage?: string;
-  androidEquipment?: CharacterAndroidEquipment;
+  androidEquipment?: AndroidEquipmentPreset;
   appearanceSettings: CharacterAppearanceSettings;
   onAppearanceSettingsChange: (settings: CharacterAppearanceSettings) => void;
   selectedMapId: string;
@@ -694,8 +694,8 @@ const EquipmentGrid: React.FC<EquipmentGridProps> = ({ equipment, setEffect, cha
         item_equipment_part: 'android',
         item_equipment_slot: 'android',
         item_name: androidEquipment.android_name,
-        item_icon: androidEquipment.android_icon,
-        item_description: androidEquipment.android_description,
+        item_icon: androidEquipment.android_icon ?? '',
+        item_description: androidEquipment.android_description ?? '',
         // ... (補齊其他必要欄位以防 TS 報錯)
         item_shape_name: '', item_shape_icon: '', item_gender: '',
         item_total_option: {} as any, item_base_option: {} as any, item_add_option: {} as any, item_etc_option: {} as any, item_starforce_option: {} as any,

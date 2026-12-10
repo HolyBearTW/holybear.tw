@@ -567,8 +567,8 @@ const CharacterDetails: React.FC<CharacterDetailsProps> = ({ data, apiKey }) => 
             <div className="flex justify-between items-center bg-slate-800/50 p-3 rounded-lg">
               <span className="text-slate-400">聯盟等級</span>
               <div className="text-right">
-                <div className="text-xl font-bold text-yellow-400">{union.union_level}</div>
-                <div className="text-xs text-slate-500">{union.union_grade}</div>
+                <div className="text-xl font-bold text-yellow-400">{union.union_level ?? '尚無資料'}</div>
+                <div className="text-xs text-slate-500">{union.union_grade ?? '尚無資料'}</div>
               </div>
             </div>
           )}

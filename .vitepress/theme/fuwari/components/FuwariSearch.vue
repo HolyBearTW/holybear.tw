@@ -75,8 +75,8 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
     </button>
   </div>
 
-  <Teleport to="body">
-    <div v-if="open" class="fuwari-search-overlay" role="presentation" @mousedown.self="close">
+  <Teleport v-if="open" to="body">
+    <div class="fuwari-search-overlay" role="presentation" @mousedown.self="close">
       <section class="fuwari-search-panel" role="dialog" aria-modal="true" :aria-label="en ? 'Search site' : '搜尋全站'">
         <label class="fuwari-search-panel__input">
           <Search :size="20" aria-hidden="true" />

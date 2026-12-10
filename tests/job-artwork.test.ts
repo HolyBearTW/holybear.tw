@@ -11,6 +11,7 @@ import {
 const artworkDirectory = join(process.cwd(), 'public', 'maplestory', 'class-artwork')
 
 const mappedFilenames = Object.values(JOB_ARTWORK_MAPPING).flatMap((artwork) => {
+  if (!artwork) return []
   if (typeof artwork === 'string') return [artwork]
   return [artwork.default, artwork.male, artwork.female].filter(
     (filename): filename is string => Boolean(filename),

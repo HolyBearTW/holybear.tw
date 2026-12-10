@@ -61,7 +61,7 @@ const UnionRaiderSection = ({ union, unionRaider }: UnionRaiderSectionProps) => 
       <dl className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
         {[
           ['聯盟階級', union?.union_grade ?? '尚無資料'],
-          ['聯盟等級', union ? 'Lv.' + union.union_level.toLocaleString() : '尚無資料'],
+          ['聯盟等級', union?.union_level == null ? '尚無資料' : 'Lv.' + union.union_level.toLocaleString()],
           ...(unionRaider?.union_max_point != null ? [['聯盟點數', unionRaider.union_max_point.toLocaleString()]] : []),
         ].map(([label, value]) => (
           <div key={label} className="maple-union-summary rounded-lg border border-slate-800 bg-[#0d1117]/70 px-3 py-2.5">

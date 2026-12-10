@@ -10,6 +10,7 @@ describe('public MapleStory client requests', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
@@ -75,6 +76,35 @@ describe('public MapleStory client requests', () => {
       character_image: 'https://example.com/restored-character.png',
     });
     expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('preserves dashboard identity and available data when stat and equipment requests fail', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input), 'https://example.test');
+      if (url.pathname.endsWith('/id')) return Response.json({ ocid: 'dashboard-ocid' });
+      if (url.pathname.endsWith('/character/basic') && !url.searchParams.has('date')) {
+        return Response.json({ character_name: '成長角色', character_class: '蕾媞', character_gender: '女', date: null });
+      }
+      if (url.pathname.endsWith('/user/union')) {
+        return Response.json({ date: null, union_level: null, union_grade: null });
+      }
+      if (url.pathname.endsWith('/character/android-equipment')) {
+        return Response.json({ android_preset_1: { android_name: '測試機器人' } });
+      }
+      return new Response(null, { status: 404 });
+    }));
+
+    const { fetchCharacterData } = await loadClient();
+    const result = fetchCharacterData('成長角色', '');
+    await vi.runAllTimersAsync();
+    await expect(result).resolves.toMatchObject({
+      basic: { character_name: '成長角色' },
+      stat: { final_stat: [], character_class: '蕾媞', remain_ap: null },
+      equipment: { item_equipment: [], character_gender: '女', character_class: '蕾媞', preset_no: null, title: null },
+      union: { union_level: null, union_grade: null },
+      androidEquipment: { android_preset_1: { android_name: '測試機器人' } },
+    });
   });
 
   it('loads BOSS teammate data without a maintenance bypass key', async () => {
