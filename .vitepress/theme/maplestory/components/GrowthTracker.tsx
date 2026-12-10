@@ -510,9 +510,9 @@ const GrowthTracker: React.FC<GrowthTrackerProps> = ({
         {status?.tracked && status.job?.status === 'failed' && (
           <p role="status" className="mb-2 text-xs leading-relaxed text-amber-500">自動更新已停止：{status.job.error || '角色資料目前無法確認'}。已儲存的成長報告仍保留。</p>
         )}
-        <div className="maple-growth-progress-card flex min-h-10 w-full items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 px-10 py-2 text-xs text-emerald-800 dark:border-emerald-500/20 dark:bg-emerald-950/20 dark:text-emerald-300">
+        <div className="maple-growth-progress-card flex min-h-10 w-full items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800 dark:border-emerald-500/20 dark:bg-emerald-950/20 dark:text-emerald-300">
           {creating ? (
-            <div className="flex w-full max-w-44 flex-col items-center gap-1.5">
+            <div className="flex w-full flex-col items-center gap-1.5">
               <div className="maple-growth-progress-header flex w-full items-center justify-between gap-2 text-[11px]">
                 <span>{updatingEquipmentHistory && !creatingProfile ? '大事記資料同步中' : isInitialBackfill ? '正在生成成長檔案' : '資料更新中'}</span>
                 {creationProgress !== null && <span className="maple-growth-progress-percent">{Math.round(creationProgress)}%</span>}
@@ -527,23 +527,22 @@ const GrowthTracker: React.FC<GrowthTrackerProps> = ({
                   <div className="maple-growth-progress-fill h-full w-1/2 animate-pulse rounded-full bg-emerald-400" />
                 )}
               </div>
-              {status?.job?.lastProcessedDate && (
-                <span className="maple-growth-progress-date text-[10px] text-emerald-600/80 dark:text-emerald-400/70">
-                  {isInitialBackfill ? '已處理至' : '目前已同步至'} {status.job.lastProcessedDate.replace(/-/g, '/')}
-                </span>
-              )}
-              {status?.job?.phase && status?.currentProcessingDate && (
+              {status?.currentProcessingDate && status.job?.phase ? (
                 <span className="maple-growth-progress-meta text-[10px] text-emerald-600/80 dark:text-emerald-400/70">
                   {status.job.phase === 'basic' ? '基本資料' : '武陵資料'} · 正在處理 {status.currentProcessingDate.replace(/-/g, '/')}
                 </span>
-              )}
+              ) : status?.job?.lastProcessedDate ? (
+                <span className="maple-growth-progress-date text-[10px] text-emerald-600/80 dark:text-emerald-400/70">
+                  {isInitialBackfill ? '已處理至' : '目前已同步至'} {status.job.lastProcessedDate.replace(/-/g, '/')}
+                </span>
+              ) : null}
               {updatingEquipmentHistory && !creatingProfile && (
                 <span className="maple-growth-progress-meta text-[10px] text-emerald-600/80 dark:text-emerald-400/70">
                   正在同步靈魂武器、阿斯特拉與命運武器紀錄
                 </span>
               )}
               {isInitialBackfill && (
-                <span className="maple-growth-progress-hint text-center text-[10px] leading-4 text-emerald-700/80 dark:text-emerald-300/70">
+                <span className="maple-growth-progress-hint w-full text-center text-[10px] leading-4 text-emerald-700/80 dark:text-emerald-300/70">
                   可以關閉此頁面；歷史資料會在背景自動分批整理，實際完成時間會依待處理資料量而定，完成後即可查看成長報告。
                 </span>
               )}
