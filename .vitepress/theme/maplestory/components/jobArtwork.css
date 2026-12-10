@@ -1,6 +1,8 @@
 #maplestory-root .maple-profile-banner--artwork {
   isolation: isolate;
   overflow: visible;
+  border-top-left-radius: 0.75rem;
+  border-top-right-radius: 0.75rem;
 }
 
 #maplestory-root .maple-profile-banner--artwork .maple-profile-city {

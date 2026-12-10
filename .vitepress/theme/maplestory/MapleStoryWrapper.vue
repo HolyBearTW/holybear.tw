@@ -1724,6 +1724,350 @@ html:not(.dark) #maplestory-root .maple-growth-progress-hint {
   color: #315e50 !important;
 }
 
+/* Growth tips follow the site appearance and each background theme.
+   Dark amber is only the fallback; light mode and named themes replace it. */
+#maplestory-root {
+  --maple-tip-fg: #fde68a;
+  --maple-tip-bg: rgba(251, 191, 36, 0.16);
+  --maple-tip-border: rgba(252, 211, 77, 0.55);
+  --maple-tip-hover: rgba(251, 191, 36, 0.28);
+  --maple-notice-fg: #e2e8f0;
+  --maple-notice-muted: #94a3b8;
+  --maple-notice-bg: #161b22;
+  --maple-notice-border: #3f4d63;
+  --maple-notice-title: #f8fafc;
+  --maple-notice-link: #fcd34d;
+  --maple-notice-primary-fg: #1c1405;
+  --maple-notice-primary-bg: #fbbf24;
+  --maple-notice-primary-hover: #f59e0b;
+  --maple-notice-secondary-fg: #cbd5e1;
+  --maple-notice-secondary-border: #64748b;
+}
+
+html:not(.dark) #maplestory-root {
+  --maple-tip-fg: #7a4b00;
+  --maple-tip-bg: #fff6d8;
+  --maple-tip-border: rgba(180, 120, 0, 0.45);
+  --maple-tip-hover: #ffefbf;
+  --maple-notice-fg: #1e3a46;
+  --maple-notice-muted: #5b7480;
+  --maple-notice-bg: #f9fdff;
+  --maple-notice-border: rgba(36, 94, 112, 0.28);
+  --maple-notice-title: #123044;
+  --maple-notice-link: #9a6200;
+  --maple-notice-primary-fg: #1c1405;
+  --maple-notice-primary-bg: #f5b942;
+  --maple-notice-primary-hover: #e8a317;
+  --maple-notice-secondary-fg: #24556a;
+  --maple-notice-secondary-border: rgba(36, 94, 112, 0.35);
+}
+
+html.dark body.theme-halloween #maplestory-root {
+  --maple-tip-fg: #ffd7a1;
+  --maple-tip-bg: rgba(134, 57, 17, 0.4);
+  --maple-tip-border: rgba(255, 173, 66, 0.55);
+  --maple-tip-hover: rgba(255, 109, 0, 0.3);
+  --maple-notice-fg: #fff0df;
+  --maple-notice-muted: #f3c99a;
+  --maple-notice-bg: #2a1418;
+  --maple-notice-border: rgba(255, 173, 66, 0.45);
+  --maple-notice-title: #ffc266;
+  --maple-notice-link: #ffd7a1;
+  --maple-notice-primary-fg: #291105;
+  --maple-notice-primary-bg: #ffad42;
+  --maple-notice-primary-hover: #ffc266;
+  --maple-notice-secondary-fg: #ffe3c4;
+  --maple-notice-secondary-border: rgba(255, 173, 66, 0.5);
+}
+
+html:not(.dark) body.theme-halloween #maplestory-root {
+  --maple-tip-fg: #9a3412;
+  --maple-tip-bg: #fff1e4;
+  --maple-tip-border: rgba(234, 88, 12, 0.4);
+  --maple-tip-hover: #ffe4cc;
+  --maple-notice-fg: #431407;
+  --maple-notice-muted: #7c4a2d;
+  --maple-notice-bg: #fffaf5;
+  --maple-notice-border: rgba(234, 88, 12, 0.28);
+  --maple-notice-title: #9a3412;
+  --maple-notice-link: #c2410c;
+  --maple-notice-primary-fg: #fff7ed;
+  --maple-notice-primary-bg: #ea580c;
+  --maple-notice-primary-hover: #c2410c;
+  --maple-notice-secondary-fg: #9a3412;
+  --maple-notice-secondary-border: rgba(234, 88, 12, 0.4);
+}
+
+html.dark body.theme-christmas #maplestory-root {
+  --maple-tip-fg: #ffe7a3;
+  --maple-tip-bg: rgba(120, 18, 24, 0.55);
+  --maple-tip-border: rgba(240, 196, 76, 0.72);
+  --maple-tip-hover: rgba(217, 48, 37, 0.48);
+  --maple-notice-fg: #fff6e8;
+  --maple-notice-muted: #f0d7a8;
+  --maple-notice-bg: #2a1014;
+  --maple-notice-border: rgba(240, 196, 76, 0.5);
+  --maple-notice-title: #f0c44c;
+  --maple-notice-link: #ffe08a;
+  --maple-notice-primary-fg: #3b0d0d;
+  --maple-notice-primary-bg: #f0c44c;
+  --maple-notice-primary-hover: #ffe08a;
+  --maple-notice-secondary-fg: #ffe7c2;
+  --maple-notice-secondary-border: rgba(240, 196, 76, 0.55);
+}
+
+html.dark body:is(.theme-coretower) #maplestory-root,
+html:not(.dark) body:is(.theme-coretower) #maplestory-root {
+  --maple-tip-fg: #083344;
+  --maple-tip-bg: rgba(236, 254, 255, 0.94);
+  --maple-tip-border: rgba(8, 145, 178, 0.42);
+  --maple-tip-hover: #cffafe;
+  --maple-notice-fg: #164e63;
+  --maple-notice-muted: #3f6f7c;
+  --maple-notice-bg: #f4fdff;
+  --maple-notice-border: rgba(8, 145, 178, 0.28);
+  --maple-notice-title: #0e7490;
+  --maple-notice-link: #0f766e;
+  --maple-notice-primary-fg: #04242c;
+  --maple-notice-primary-bg: #22d3ee;
+  --maple-notice-primary-hover: #06b6d4;
+  --maple-notice-secondary-fg: #0e7490;
+  --maple-notice-secondary-border: rgba(8, 145, 178, 0.4);
+}
+
+html.dark body.theme-coretower #maplestory-root {
+  --maple-tip-fg: #d7fbff;
+  --maple-tip-bg: rgba(8, 70, 92, 0.62);
+  --maple-tip-border: rgba(66, 223, 242, 0.5);
+  --maple-tip-hover: rgba(66, 223, 242, 0.22);
+  --maple-notice-fg: #e7fbff;
+  --maple-notice-muted: #9ed7e4;
+  --maple-notice-bg: #07141c;
+  --maple-notice-border: rgba(66, 223, 242, 0.4);
+  --maple-notice-title: #7eecf8;
+  --maple-notice-link: #9af0ff;
+  --maple-notice-primary-fg: #04242c;
+  --maple-notice-primary-bg: #42dff2;
+  --maple-notice-primary-hover: #7eecf8;
+  --maple-notice-secondary-fg: #d7fbff;
+  --maple-notice-secondary-border: rgba(66, 223, 242, 0.45);
+}
+
+html:not(.dark) body.theme-gravityfield #maplestory-root,
+html.dark body.theme-gravityfield #maplestory-root {
+  --maple-tip-fg: #6b21a8;
+  --maple-tip-bg: #faf5ff;
+  --maple-tip-border: rgba(126, 34, 206, 0.35);
+  --maple-tip-hover: #f3e8ff;
+  --maple-notice-fg: #3b0764;
+  --maple-notice-muted: #6b4c7a;
+  --maple-notice-bg: #fdfaff;
+  --maple-notice-border: rgba(126, 34, 206, 0.24);
+  --maple-notice-title: #6b21a8;
+  --maple-notice-link: #7e22ce;
+  --maple-notice-primary-fg: #faf5ff;
+  --maple-notice-primary-bg: #7e22ce;
+  --maple-notice-primary-hover: #6b21a8;
+  --maple-notice-secondary-fg: #6b21a8;
+  --maple-notice-secondary-border: rgba(126, 34, 206, 0.35);
+}
+
+html.dark body.theme-gravityfield #maplestory-root {
+  --maple-tip-fg: #f3e8ff;
+  --maple-tip-bg: rgba(88, 28, 135, 0.45);
+  --maple-tip-border: rgba(192, 132, 252, 0.5);
+  --maple-tip-hover: rgba(168, 85, 247, 0.3);
+  --maple-notice-fg: #f5f3ff;
+  --maple-notice-muted: #d8b4fe;
+  --maple-notice-bg: #16081f;
+  --maple-notice-border: rgba(192, 132, 252, 0.4);
+  --maple-notice-title: #e9d5ff;
+  --maple-notice-link: #e9d5ff;
+  --maple-notice-primary-fg: #2e1065;
+  --maple-notice-primary-bg: #d8b4fe;
+  --maple-notice-primary-hover: #e9d5ff;
+  --maple-notice-secondary-fg: #f3e8ff;
+  --maple-notice-secondary-border: rgba(192, 132, 252, 0.45);
+}
+
+html:not(.dark) body.theme-tech #maplestory-root,
+html.dark body.theme-tech #maplestory-root {
+  --maple-tip-fg: #0f766e;
+  --maple-tip-bg: #f0fdfa;
+  --maple-tip-border: rgba(13, 148, 136, 0.35);
+  --maple-tip-hover: #ccfbf1;
+  --maple-notice-fg: #134e4a;
+  --maple-notice-muted: #3f6f6a;
+  --maple-notice-bg: #f7fffd;
+  --maple-notice-border: rgba(13, 148, 136, 0.24);
+  --maple-notice-title: #0f766e;
+  --maple-notice-link: #0f766e;
+  --maple-notice-primary-fg: #042f2e;
+  --maple-notice-primary-bg: #2dd4bf;
+  --maple-notice-primary-hover: #14b8a6;
+  --maple-notice-secondary-fg: #0f766e;
+  --maple-notice-secondary-border: rgba(13, 148, 136, 0.35);
+}
+
+html.dark body.theme-tech #maplestory-root {
+  --maple-tip-fg: #ccfbf1;
+  --maple-tip-bg: rgba(13, 148, 136, 0.32);
+  --maple-tip-border: rgba(45, 212, 191, 0.5);
+  --maple-tip-hover: rgba(45, 212, 191, 0.22);
+  --maple-notice-fg: #ecfeff;
+  --maple-notice-muted: #99f6e4;
+  --maple-notice-bg: #041614;
+  --maple-notice-border: rgba(45, 212, 191, 0.4);
+  --maple-notice-title: #5eead4;
+  --maple-notice-link: #99f6e4;
+  --maple-notice-primary-fg: #042f2e;
+  --maple-notice-primary-bg: #2dd4bf;
+  --maple-notice-primary-hover: #5eead4;
+  --maple-notice-secondary-fg: #ccfbf1;
+  --maple-notice-secondary-border: rgba(45, 212, 191, 0.45);
+}
+
+html:not(.dark) body.theme-gaming #maplestory-root,
+html.dark body.theme-gaming #maplestory-root {
+  --maple-tip-fg: #9d174d;
+  --maple-tip-bg: #fdf2f8;
+  --maple-tip-border: rgba(219, 39, 119, 0.35);
+  --maple-tip-hover: #fce7f3;
+  --maple-notice-fg: #500724;
+  --maple-notice-muted: #7a3b55;
+  --maple-notice-bg: #fffafc;
+  --maple-notice-border: rgba(219, 39, 119, 0.24);
+  --maple-notice-title: #9d174d;
+  --maple-notice-link: #be185d;
+  --maple-notice-primary-fg: #fff1f6;
+  --maple-notice-primary-bg: #db2777;
+  --maple-notice-primary-hover: #be185d;
+  --maple-notice-secondary-fg: #9d174d;
+  --maple-notice-secondary-border: rgba(219, 39, 119, 0.35);
+}
+
+html.dark body.theme-gaming #maplestory-root {
+  --maple-tip-fg: #fce7f3;
+  --maple-tip-bg: rgba(157, 23, 77, 0.42);
+  --maple-tip-border: rgba(244, 114, 182, 0.55);
+  --maple-tip-hover: rgba(236, 72, 153, 0.28);
+  --maple-notice-fg: #fdf2f8;
+  --maple-notice-muted: #f9a8d4;
+  --maple-notice-bg: #1a0a14;
+  --maple-notice-border: rgba(244, 114, 182, 0.45);
+  --maple-notice-title: #f9a8d4;
+  --maple-notice-link: #fbcfe8;
+  --maple-notice-primary-fg: #500724;
+  --maple-notice-primary-bg: #f9a8d4;
+  --maple-notice-primary-hover: #fbcfe8;
+  --maple-notice-secondary-fg: #fce7f3;
+  --maple-notice-secondary-border: rgba(244, 114, 182, 0.5);
+}
+
+html:not(.dark) body.theme-uponthesky #maplestory-root,
+html.dark body.theme-uponthesky #maplestory-root {
+  --maple-tip-fg: #0c4a6e;
+  --maple-tip-bg: rgba(255, 255, 255, 0.92);
+  --maple-tip-border: rgba(14, 116, 144, 0.4);
+  --maple-tip-hover: #e0f2fe;
+  --maple-notice-fg: #173747;
+  --maple-notice-muted: #365967;
+  --maple-notice-bg: rgba(248, 252, 255, 0.98);
+  --maple-notice-border: rgba(36, 94, 112, 0.28);
+  --maple-notice-title: #0d3042;
+  --maple-notice-link: #087f94;
+  --maple-notice-primary-fg: #f8fcff;
+  --maple-notice-primary-bg: #087f94;
+  --maple-notice-primary-hover: #0e7490;
+  --maple-notice-secondary-fg: #0d3042;
+  --maple-notice-secondary-border: rgba(36, 94, 112, 0.35);
+}
+
+html.dark body.theme-uponthesky #maplestory-root {
+  --maple-tip-fg: #e0f2fe;
+  --maple-tip-bg: rgba(12, 74, 110, 0.55);
+  --maple-tip-border: rgba(125, 211, 252, 0.5);
+  --maple-tip-hover: rgba(56, 189, 248, 0.24);
+  --maple-notice-fg: #f0f9ff;
+  --maple-notice-muted: #bae6fd;
+  --maple-notice-bg: #082033;
+  --maple-notice-border: rgba(125, 211, 252, 0.4);
+  --maple-notice-title: #7dd3fc;
+  --maple-notice-link: #bae6fd;
+  --maple-notice-primary-fg: #082f49;
+  --maple-notice-primary-bg: #7dd3fc;
+  --maple-notice-primary-hover: #bae6fd;
+  --maple-notice-secondary-fg: #e0f2fe;
+  --maple-notice-secondary-border: rgba(125, 211, 252, 0.45);
+}
+
+#maplestory-root .maple-growth-permanent-note,
+#maplestory-root .maple-growth-permanent-hint {
+  color: var(--maple-tip-fg);
+  background: var(--maple-tip-bg);
+  border: 1px solid var(--maple-tip-border);
+}
+
+#maplestory-root .maple-growth-permanent-hint:hover,
+#maplestory-root .maple-growth-permanent-hint:focus-visible {
+  background: var(--maple-tip-hover);
+}
+
+#maplestory-root .maple-growth-resume-hint,
+#maplestory-root .maple-growth-notice-muted {
+  color: var(--maple-notice-muted);
+}
+
+#maplestory-root .maple-growth-notice {
+  color: var(--maple-notice-fg);
+  background: var(--maple-notice-bg);
+  border-color: var(--maple-notice-border);
+}
+
+#maplestory-root .maple-growth-notice-title {
+  color: var(--maple-notice-title) !important;
+  text-shadow: none !important;
+}
+
+#maplestory-root .maple-growth-notice-body {
+  color: var(--maple-notice-fg);
+}
+
+#maplestory-root .maple-growth-notice-link {
+  color: var(--maple-notice-link);
+  text-decoration-color: color-mix(in srgb, var(--maple-notice-link) 45%, transparent);
+}
+
+#maplestory-root .maple-growth-notice-link:hover {
+  color: var(--maple-notice-title);
+}
+
+#maplestory-root .maple-growth-notice-primary {
+  color: var(--maple-notice-primary-fg);
+  background: var(--maple-notice-primary-bg);
+}
+
+#maplestory-root .maple-growth-notice-primary:hover {
+  background: var(--maple-notice-primary-hover);
+}
+
+#maplestory-root .maple-growth-notice-secondary {
+  color: var(--maple-notice-secondary-fg);
+  border-color: var(--maple-notice-secondary-border);
+  background: transparent;
+}
+
+#maplestory-root .maple-growth-notice-secondary:hover {
+  background: var(--maple-tip-hover);
+}
+
+#maplestory-root .maple-growth-permanent-hint:focus-visible,
+#maplestory-root .maple-growth-notice-primary:focus-visible,
+#maplestory-root .maple-growth-notice-secondary:focus-visible {
+  outline: 2px solid var(--maple-tip-border);
+  outline-offset: 2px;
+}
+
 html:not(.dark) #maplestory-root .maple-link-summary {
   background: linear-gradient(135deg, rgba(255, 247, 220, 0.94), rgba(250, 252, 245, 0.94)) !important;
   border-color: rgba(184, 124, 0, 0.32) !important;

@@ -46,6 +46,8 @@ CURATED_MAP_IDS = {
     "875010000",
     "402000500",
     "331000000",
+    # Sky is composited from the GMS back layers; the density crop has no sky.
+    "807000000",
 }
 
 

@@ -142,25 +142,25 @@ export const GrowthBackfillNotice = ({
         role="dialog"
         aria-modal="true"
         aria-labelledby="growth-backfill-title"
-        className="maple-growth-backfill-notice w-full max-w-md rounded-xl border border-slate-700 bg-[#161b22] p-5 text-left shadow-2xl"
+        className="maple-growth-notice maple-growth-backfill-notice w-full max-w-md rounded-xl border p-5 text-left shadow-2xl"
         onMouseDown={(event) => event.stopPropagation()}
       >
-        <h2 id="growth-backfill-title" className="text-base font-bold text-slate-100">生成前先看一下資料範圍</h2>
-        <p className="mt-3 text-sm leading-6 text-slate-300">
+        <h2 id="growth-backfill-title" className="maple-growth-notice-title text-base font-bold">生成前先看一下資料範圍</h2>
+        <p className="maple-growth-notice-body mt-3 text-sm leading-6">
           這次會整理 {characterName} 近一年的官方紀錄，之後在角色仍有效時每天自動更新。一年以前的日期，不會在這次生成裡回補。
         </p>
-        <p className="mt-3 text-sm leading-6 text-slate-400">
+        <p className="maple-growth-notice-muted mt-3 text-sm leading-6">
           網站維護成本目前比較吃緊，所以預設先做到這裡。如果可以的話，想留下更早的紀錄，請先到網站的{' '}
-          <a className="text-amber-300 underline decoration-amber-300/40 underline-offset-2 hover:text-amber-200" href="/sponsor">贊助</a>
+          <a className="maple-growth-notice-link underline underline-offset-2" href="/sponsor">贊助</a>
           {' '}頁，用 PayPal 或 Buy Me a Coffee 贊助，再把付款收據和角色名稱寄到{' '}
-          <a className="text-amber-300 underline decoration-amber-300/40 underline-offset-2 hover:text-amber-200" href="mailto:support@holybear.tw">support@holybear.tw</a>
+          <a className="maple-growth-notice-link underline underline-offset-2" href="mailto:support@holybear.tw">support@holybear.tw</a>
           。收據是贊助當下的付款成功畫面或確認信。金額不限，不影響這次生成。
         </p>
         <div className="mt-5 flex flex-wrap justify-end gap-2">
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg border border-slate-600 px-3 py-2 text-sm text-slate-300 transition-colors hover:border-slate-400 hover:text-white"
+            className="maple-growth-notice-secondary rounded-lg border px-3 py-2 text-sm transition-colors"
           >
             先不要
           </button>
@@ -168,7 +168,7 @@ export const GrowthBackfillNotice = ({
             type="button"
             autoFocus
             onClick={onConfirm}
-            className="rounded-lg bg-amber-500 px-3 py-2 text-sm font-bold text-white transition-colors hover:bg-amber-400"
+            className="maple-growth-notice-primary rounded-lg px-3 py-2 text-sm font-bold transition-colors"
           >
             開始生成
           </button>
@@ -443,7 +443,7 @@ const GrowthTracker: React.FC<GrowthTrackerProps> = ({
           {submitting ? '正在繼續追蹤...' : '繼續追蹤成長報告'}
         </button>
       </div>
-      <p className="mt-1.5 text-center text-[10px] leading-4 text-slate-400">
+      <p className="maple-growth-resume-hint mt-1.5 text-center text-[10px] leading-4">
         超過一個月沒有查詢，追蹤已暫停。已保存的紀錄還在。按下後會從上次停下的日期繼續，近一年以外不會補。
       </p>
       {error && <p role="alert" className="mt-1.5 text-[10px] text-rose-400">{error}</p>}

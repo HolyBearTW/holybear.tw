@@ -98,7 +98,7 @@ export const PermanentBackfillHint = () => {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="inline-flex items-center gap-1 rounded-md border border-amber-400/40 bg-amber-400/10 px-2 py-1 text-xs text-amber-200 transition-colors hover:bg-amber-400/20"
+        className="maple-growth-permanent-hint inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs transition-colors"
       >
         <Info className="h-3.5 w-3.5" aria-hidden="true" />
         永久回補說明
@@ -113,18 +113,18 @@ export const PermanentBackfillHint = () => {
             role="dialog"
             aria-modal="true"
             aria-labelledby="growth-permanent-backfill-title"
-            className="w-full max-w-md rounded-xl border border-slate-700 bg-[#161b22] p-5 text-left shadow-2xl"
+            className="maple-growth-notice w-full max-w-md rounded-xl border p-5 text-left shadow-2xl"
             onMouseDown={(event) => event.stopPropagation()}
           >
-            <h2 id="growth-permanent-backfill-title" className="text-base font-bold text-slate-100">永久回補條件</h2>
-            <p className="mt-3 text-sm leading-6 text-slate-300">
+            <h2 id="growth-permanent-backfill-title" className="maple-growth-notice-title text-base font-bold">永久回補條件</h2>
+            <p className="maple-growth-notice-body mt-3 text-sm leading-6">
               一般角色的成長概覽只顯示近一年。已列入永久回補的角色，標題會改成「角色成長歷史概覽」，日期下面會標出來，下面的天數、日曆和大事記都會改看完整歷史。
             </p>
-            <p className="mt-3 text-sm leading-6 text-slate-400">
+            <p className="maple-growth-notice-muted mt-3 text-sm leading-6">
               網站維護成本目前比較吃緊，所以預設先做到近一年。如果可以的話，想幫某個角色留下更早的紀錄，請先到網站上方的{' '}
-              <a className="text-amber-300 underline decoration-amber-300/40 underline-offset-2 hover:text-amber-200" href="/sponsor">贊助</a>
+              <a className="maple-growth-notice-link underline underline-offset-2" href="/sponsor">贊助</a>
               {' '}頁，用 PayPal 或 Buy Me a Coffee 贊助，再把付款收據（付款成功畫面或確認信）和角色名稱寄到{' '}
-              <a className="text-amber-300 underline decoration-amber-300/40 underline-offset-2 hover:text-amber-200" href="mailto:support@holybear.tw">support@holybear.tw</a>
+              <a className="maple-growth-notice-link underline underline-offset-2" href="mailto:support@holybear.tw">support@holybear.tw</a>
               。金額不限，不影響目前已經能看的資料。
             </p>
             <div className="mt-5 flex justify-end">
@@ -132,7 +132,7 @@ export const PermanentBackfillHint = () => {
                 type="button"
                 autoFocus
                 onClick={close}
-                className="rounded-lg bg-amber-500 px-3 py-2 text-sm font-bold text-white transition-colors hover:bg-amber-400"
+                className="maple-growth-notice-primary rounded-lg px-3 py-2 text-sm font-bold transition-colors"
               >
                 知道了
               </button>
@@ -735,7 +735,7 @@ const CharacterGrowthHistory: React.FC<CharacterGrowthHistoryProps> = ({ data, a
             <h3 className="font-semibold text-slate-200">{fullHistory ? '角色成長歷史概覽' : '近一年成長概覽'}</h3>
             <p className="mt-1 text-xs text-slate-500">{deferredHistory.start} 至 {deferredHistory.end}</p>
             {fullHistory && (
-              <p className="mt-2 inline-flex rounded-md bg-amber-400/15 px-2 py-1 text-xs font-medium text-amber-100 ring-1 ring-amber-300/50">
+              <p className="maple-growth-permanent-note mt-2 inline-flex rounded-md px-2 py-1 text-xs font-medium">
                 此角色已列入永久回補名單，下面顯示的是完整歷史。
                 {archiveFilling ? '回補還在進行，還沒補到的日期會先顯示為無資料。' : ''}
               </p>

@@ -290,9 +290,9 @@ const MainDashboard: React.FC<MainDashboardProps> = ({
     return (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <div className="h-full space-y-4 lg:col-span-3" data-maple-side-ad-anchor="profile">
-               <div className="maple-result-surface relative h-full overflow-hidden rounded-xl border border-slate-800 bg-[#161b22] shadow-xl group">
-                  <div className={`maple-profile-banner h-32 bg-slate-800 relative overflow-hidden ${hasJobArtwork ? 'maple-profile-banner--artwork' : ''}`}>
-                      <div className="maple-profile-scene absolute inset-0 overflow-hidden">
+               <div className="maple-result-surface relative h-full overflow-hidden rounded-xl border border-t-0 border-slate-800 bg-[#161b22] shadow-xl group">
+                  <div className={`maple-profile-banner relative -mt-px h-[calc(8rem+1px)] overflow-hidden bg-transparent ${hasJobArtwork ? 'maple-profile-banner--artwork' : ''}`}>
+                      <div className="maple-profile-scene absolute -inset-px overflow-hidden">
                         <img
                           key={profileMapId}
                           src={profileBannerScene}
