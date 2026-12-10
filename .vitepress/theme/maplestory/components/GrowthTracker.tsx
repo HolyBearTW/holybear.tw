@@ -147,11 +147,11 @@ export const GrowthBackfillNotice = ({
           這次會整理 {characterName} 近一年的官方紀錄，之後在角色仍有效時每天自動更新。一年以前的日期，不會在這次生成裡回補。
         </p>
         <p className="mt-3 text-sm leading-6 text-slate-400">
-          網站維護成本目前比較吃緊，所以預設先做到這裡。如果可以的話，想留下更早的紀錄，可以把收據和角色名稱寄到{' '}
+          網站維護成本目前比較吃緊，所以預設先做到這裡。如果可以的話，想留下更早的紀錄，請先到網站的{' '}
+          <a className="text-amber-300 underline decoration-amber-300/40 underline-offset-2 hover:text-amber-200" href="/sponsor">贊助</a>
+          {' '}頁，用 PayPal 或 Buy Me a Coffee 贊助，再把付款收據和角色名稱寄到{' '}
           <a className="text-amber-300 underline decoration-amber-300/40 underline-offset-2 hover:text-amber-200" href="mailto:support@holybear.tw">support@holybear.tw</a>
-          ，我們會為這個角色開啟永久回補。金額不限，收據可以從{' '}
-          <a className="text-amber-300 underline decoration-amber-300/40 underline-offset-2 hover:text-amber-200" href="/sponsor">贊助方式</a>
-          {' '}取得。不影響這次生成。
+          。收據是贊助當下的付款成功畫面或確認信。金額不限，不影響這次生成。
         </p>
         <div className="mt-5 flex flex-wrap justify-end gap-2">
           <button
