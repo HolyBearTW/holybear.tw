@@ -37,6 +37,7 @@ const basic = (date: string, overrides: Record<string, unknown> = {}) => ({
   character_exp_rate: '10.000',
   character_guild_name: '測試公會',
   liberation_quest_clear: '1',
+  access_flag: 'true',
   ...overrides,
 });
 
@@ -232,6 +233,7 @@ describe('persistent growth tracking', () => {
         return Response.json(basic(date, {
           character_exp: 1500,
           character_exp_rate: '15.000',
+          access_flag: 'false',
         }));
       }
       if (url.pathname.endsWith('/character/dojang')) {
@@ -262,6 +264,8 @@ describe('persistent growth tracking', () => {
       .toBe(1);
     expect(local.sqlite.prepare(`SELECT liberation_status FROM growth_snapshots WHERE snapshot_date='2025-10-17'`).get()?.liberation_status)
       .toBe('1');
+    expect(local.sqlite.prepare(`SELECT recent_login FROM growth_profiles WHERE ocid=?`).get(OCID))
+      .toEqual({ recent_login: 0 });
   });
 
   it('automatically requeues completed profiles on the next target date without a browser request', async () => {
@@ -285,6 +289,8 @@ describe('persistent growth tracking', () => {
     const dojangRun = await backfillGrowthBatch(env);
     expect(dojangRun).toMatchObject({ processed: 1, completed: 1, requests: 2 });
     expect((await getGrowthStatus(env.DB, OCID)).lastSyncedDate).toBe('2025-10-19');
+    expect(local.sqlite.prepare(`SELECT recent_login FROM growth_profiles WHERE ocid=?`).get(OCID))
+      .toEqual({ recent_login: 1 });
 
     vi.mocked(fetch).mockClear();
     const noWork = await backfillGrowthBatch(env);

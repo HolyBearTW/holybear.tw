@@ -28,7 +28,6 @@
         <button type="submit" class="hb-admin-button hb-admin-primary" :disabled="granting || !grantInput.trim()">{{ granting ? '處理中…' : '開啟永久回補' }}</button>
       </form>
       <p v-if="grantMessage" class="hb-admin-data-note" role="status">{{ grantMessage }}</p>
-      <p class="hb-admin-data-note">「報告最後更新」是歷史資料實際寫入的時間；「完整同步至」是已完成同步的歷史日期。一般生成只回補近一年。超過一個月沒有查詢的角色會暫停追蹤，原因會寫在同步狀態裡；玩家按下「繼續追蹤成長報告」後，只補近一年裡還沒完成的日期。永久回補角色不會因為沒查詢而暫停。第一次開啟永久回補時，會從 API 上線日 2025/10/15 重新整理，更早的日期不會抓；之後每天只補最新一天。已停止更新的角色無法開啟。時間皆以台灣時間顯示。</p>
       <section v-if="dashboard || loading" class="hb-admin-panel" :aria-busy="loading" aria-label="角色成長報告列表">
         <div class="hb-admin-results-heading">
           <h2>角色成長報告<span v-if="dashboard"> · {{ dashboard.total }} 位</span></h2>
@@ -42,9 +41,11 @@
               <tr v-for="report in dashboard.reports" :key="report.ocid">
                 <td>
                   <div class="hb-admin-identity">
-                    <span class="hb-admin-avatar" aria-hidden="true">
-                      <img v-if="report.characterImage" :src="report.characterImage" alt="" />
-                      <span v-else>?</span>
+                    <span class="hb-admin-avatar-frame" :class="loginFrameClass(report.recentLogin)" :title="loginFrameTitle(report.recentLogin)">
+                      <span class="hb-admin-avatar" aria-hidden="true">
+                        <img v-if="report.characterImage" :src="report.characterImage" alt="" />
+                        <span v-else>?</span>
+                      </span>
                     </span>
                     <div class="hb-admin-identity-text">
                       <div class="hb-admin-name-line">
@@ -121,6 +122,7 @@ interface GrowthDashboard {
     scanStartDate: string;
     pausedAt: string | null;
     lastQueriedAt: string | null;
+    recentLogin: boolean | null;
   }[];
 }
 
@@ -155,6 +157,12 @@ const copyCharacterName = async (report: GrowthDashboard['reports'][number]) => 
   }
 };
 const statusLabels: Record<SyncStatus, string> = { pending: '等待同步', running: '同步中', retry: '等待重試', completed: '同步完成', paused: '已暫停追蹤', failed: '已停止更新' };
+const loginFrameClass = (recentLogin: boolean | null) => (
+  recentLogin === true ? 'is-recent' : recentLogin === false ? 'is-inactive' : ''
+);
+const loginFrameTitle = (recentLogin: boolean | null) => (
+  recentLogin === true ? '近7日有登入' : recentLogin === false ? '近7日未登入' : '尚未取得近7日登入狀態'
+);
 const dateFormatter = new Intl.DateTimeFormat('zh-TW', { timeZone: 'Asia/Taipei', dateStyle: 'medium', timeStyle: 'short', hourCycle: 'h23' });
 const formatDate = (value: string) => dateFormatter.format(new Date(value));
 

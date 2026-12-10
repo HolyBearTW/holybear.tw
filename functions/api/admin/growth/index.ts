@@ -23,6 +23,7 @@ interface GrowthAdminRow {
   scan_start_date: string;
   paused_at: string | null;
   last_queried_at: string | null;
+  recent_login: number | null;
   latest_snapshot_date: string | null;
   report_updated_at: string | null;
   snapshot_count: number;
@@ -142,7 +143,7 @@ export const onRequestGet: AppPagesFunction = async ({ env, request }) => {
           COALESCE(s.character_level, c.level) AS character_level,
           NULLIF(c.character_image, '') AS character_image,
           p.created_at, p.history_start_date, p.last_synced_date, p.sync_target_date,
-          p.full_history, p.scan_start_date, p.paused_at, p.last_queried_at,
+          p.full_history, p.scan_start_date, p.paused_at, p.last_queried_at, p.recent_login,
           ${syncStatus} AS sync_status, p.next_retry_at,
           CASE
             WHEN p.paused_at IS NOT NULL THEN '超過一個月沒有查詢，已暫停追蹤。已保存的紀錄仍在；玩家按下「繼續追蹤成長報告」後，會從上次停下的日期繼續，且仍只補近一年。永久回補角色不受此限制。'
@@ -181,6 +182,7 @@ export const onRequestGet: AppPagesFunction = async ({ env, request }) => {
         scanStartDate: row.scan_start_date,
         pausedAt: row.paused_at,
         lastQueriedAt: row.last_queried_at,
+        recentLogin: row.recent_login == null ? null : row.recent_login === 1,
         status: row.sync_status,
         stopReason: row.stop_reason,
         nextRetryAt: row.next_retry_at,

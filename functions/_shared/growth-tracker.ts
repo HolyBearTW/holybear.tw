@@ -108,7 +108,16 @@ interface NexonBasicHistory {
   character_exp_rate?: string;
   character_guild_name?: string | null;
   liberation_quest_clear?: string | null;
+  access_flag?: string | null;
 }
+
+export const recentLoginFromAccessFlag = (value: unknown): 0 | 1 | null => {
+  if (typeof value !== 'string') return null;
+  const normalized = value.trim().toLowerCase();
+  if (normalized === 'true') return 1;
+  if (normalized === 'false') return 0;
+  return null;
+};
 
 export class GrowthAdmissionError extends Error {
   constructor(
@@ -246,6 +255,7 @@ const assertValidGrowthIdentity = async (env: Env, ocid: string) => {
       || !Number.isSafeInteger(Number(basic.character_level)) || Number(basic.character_level) <= 0) {
       throw new GrowthAdmissionError(400, 'invalid_growth_ocid', '這個角色識別碼無法由 NEXON 驗證');
     }
+    const recentLogin = recentLoginFromAccessFlag(basic.access_flag);
     const identity = await fetchNexonJson<{ ocid?: string }>(env, `/id?character_name=${encodeURIComponent(basic.character_name)}`);
     if (!identity.ocid) throw new GrowthAdmissionError(503, 'growth_identity_unavailable', 'NEXON 角色驗證暫時無法使用，請稍後再試', 60);
     if (identity.ocid !== ocid) {
@@ -257,7 +267,7 @@ const assertValidGrowthIdentity = async (env: Env, ocid: string) => {
       }
       throw new GrowthAdmissionError(400, 'invalid_growth_ocid', '這個名字已不再對應原角色，無法建立舊角色的成長檔案');
     }
-    return basic.character_name;
+    return { characterName: basic.character_name, recentLogin };
   } catch (error) {
     if (error instanceof GrowthAdmissionError) throw error;
     if (error instanceof NexonRequestError && !error.retryable) {
@@ -305,7 +315,7 @@ export const admitGrowthProfile = async (
     throw new GrowthAdmissionError(429, 'growth_generation_limit', '今日可建立的成長檔案已達上限，請稍後再試', 3600);
   }
 
-  const characterName = await assertValidGrowthIdentity(env, ocid);
+  const identity = await assertValidGrowthIdentity(env, ocid);
 
   // The capacity predicates and insert share one D1 statement. Concurrent
   // requests for the same OCID therefore create one row, while requests for
@@ -313,9 +323,11 @@ export const admitGrowthProfile = async (
   const inserted = await env.DB.prepare(`
     INSERT INTO growth_profiles (
       ocid, scan_start_date, sync_target_date, status, phase, character_name,
-      current_processing_date, created_at, updated_at, last_queried_at
+      current_processing_date, created_at, updated_at, last_queried_at,
+      recent_login, recent_login_at
     )
-    SELECT ?1, ?2, ?3, 'pending', 'basic', ?8, ?2, ?4, ?4, ?4
+    SELECT ?1, ?2, ?3, 'pending', 'basic', ?8, ?2, ?4, ?4, ?4, ?9,
+      CASE WHEN ?9 IS NOT NULL THEN ?4 ELSE NULL END
     WHERE (SELECT COUNT(*) FROM growth_profiles WHERE created_at >= ?5) < ?6
       AND (SELECT COUNT(*) FROM growth_profiles WHERE status IN ('pending', 'retry')) < ?7
     ON CONFLICT(ocid) DO NOTHING
@@ -328,7 +340,8 @@ export const admitGrowthProfile = async (
     since,
     config.growthNewProfile24hLimit,
     config.growthPendingProfileLimit,
-    characterName,
+    identity.characterName,
+    identity.recentLogin,
   ).first<GrowthProfileRow>();
   if (inserted) return { profile: inserted, created: true };
 
@@ -680,6 +693,8 @@ const fetchBasicBatch = async (
     && !validSnapshots.some((snapshot) => snapshot.date === row.sync_target_date);
   const nameChanged = Boolean(row.last_synced_date && row.character_name
     && validSnapshots.some(({ basic }) => basic!.character_name !== row.character_name));
+  let recentLogin: 0 | 1 | null = null;
+  let recentLoginDate = '';
   // Historical empty dates are normal. Only probe the current identity when
   // the existing history requests indicate missing data or a possible rename.
   // This uses no additional D1 reads and never writes empty daily snapshots.
@@ -741,6 +756,11 @@ const fetchBasicBatch = async (
       if (identity.ocid !== row.ocid) {
         throw new GrowthIdentityError('此名字已不再對應原角色，已停止舊角色的自動更新並移出排名', row.character_name, timestamp);
       }
+      const currentLogin = recentLoginFromAccessFlag(current.access_flag);
+      if (currentLogin !== null) {
+        recentLogin = currentLogin;
+        recentLoginDate = '9999-99-99';
+      }
     } catch (error) {
       throw annotateGrowthBatchFailure(
         error,
@@ -754,6 +774,11 @@ const fetchBasicBatch = async (
     if (outcome.status !== 'fulfilled' || !outcome.value.basic) continue;
     firstValidDate ||= outcome.value.date;
     latestName = outcome.value.basic.character_name || latestName;
+    const snapshotLogin = recentLoginFromAccessFlag(outcome.value.basic.access_flag);
+    if (snapshotLogin !== null && outcome.value.date >= recentLoginDate) {
+      recentLogin = snapshotLogin;
+      recentLoginDate = outcome.value.date;
+    }
     statements.push(basicStatement(env.DB, claim, outcome.value.date, outcome.value.basic, timestamp));
   }
   const snapshotMutations = statements.length;
@@ -771,11 +796,14 @@ const fetchBasicBatch = async (
       next_retry_at = NULL, last_error = NULL,
       claim_token = NULL, claim_until = NULL,
       nexon_request_count = nexon_request_count + ?8,
+      recent_login = COALESCE(?11, recent_login),
+      recent_login_at = CASE WHEN ?11 IS NOT NULL THEN ?9 ELSE recent_login_at END,
       updated_at = ?9
     WHERE ocid = ?1 AND claim_token = ?2 AND queue_version = ?10
   `).bind(
     row.ocid, claim.token, latestName, firstValidDate, processedDate,
     basicComplete ? 1 : 0, row.sync_target_date, requests, timestamp, claim.queueVersion,
+    recentLogin,
   ));
   const d1WriteStartedAt = Date.now();
   await env.DB.batch(statements);

@@ -81,7 +81,8 @@ describe('read-only growth report administration', () => {
       WHERE ocid='idle'
     `).run();
     addProfile('kept', '永久回補角色', 'completed');
-    local.sqlite.prepare(`UPDATE growth_profiles SET full_history=1, last_queried_at='2026-10-01T00:00:00.000Z' WHERE ocid='kept'`).run();
+    local.sqlite.prepare(`UPDATE growth_profiles SET full_history=1, last_queried_at='2026-10-01T00:00:00.000Z', recent_login=1 WHERE ocid='kept'`).run();
+    local.sqlite.prepare(`UPDATE growth_profiles SET recent_login=0 WHERE ocid='idle'`).run();
 
     const body = await data();
     expect(body.summary).toMatchObject({ totalProfiles: 2, syncingProfiles: 0, pausedProfiles: 1, failedProfiles: 0 });
@@ -89,11 +90,13 @@ describe('read-only growth report administration', () => {
     expect(paused).toMatchObject({
       status: 'paused',
       lastQueriedAt: '2026-11-01T00:00:00.000Z',
+      recentLogin: false,
       stopReason: expect.stringContaining('超過一個月沒有查詢'),
     });
     expect(body.reports.find((row) => row.ocid === 'kept')).toMatchObject({
       status: 'completed',
       fullHistory: true,
+      recentLogin: true,
       stopReason: null,
     });
     expect((await data('?status=paused')).reports.map((row) => row.ocid)).toEqual(['idle']);
@@ -129,6 +132,7 @@ describe('read-only growth report administration', () => {
     expect(body.reports).toEqual([expect.objectContaining({
       ocid: 'a', characterName: '目前角色名稱', worldName: '艾麗亞', jobName: '卡蒂娜', level: 280,
       characterImage: 'https://example.test/character.png',
+      recentLogin: null,
       reportUpdatedAt: '2026-10-07T06:00:00.000Z', latestSnapshotDate: '2026-10-07',
       lastSyncedDate: '2026-10-06', snapshotCount: 2, status: 'completed',
     })]);

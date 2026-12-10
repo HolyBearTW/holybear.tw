@@ -72,6 +72,9 @@
 .hb-admin-table small { display: block; margin-top: 5px; color: var(--admin-muted); font-size: .72rem; line-height: 1.6; }
 .hb-admin-table time { white-space: nowrap; }
 .hb-admin-identity { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
+.hb-admin-avatar-frame { display: grid; flex: none; border: 2px solid transparent; border-radius: 50%; }
+.hb-admin-avatar-frame.is-recent { border-color: #34d399; box-shadow: 0 0 8px rgba(52, 211, 153, .9), 0 0 18px rgba(34, 197, 94, .5); }
+.hb-admin-avatar-frame.is-inactive { border-color: #f87171; box-shadow: 0 0 8px rgba(248, 113, 113, .9), 0 0 18px rgba(239, 68, 68, .5); }
 .hb-admin-avatar { position: relative; display: grid; width: 42px; height: 42px; flex: none; place-items: center; overflow: hidden; border: 1px solid var(--admin-border); border-radius: 50%; background: #111b35; color: #94a3b8; font-size: .72rem; }
 .hb-admin-avatar img { position: absolute; left: 50%; top: 46%; width: 84px; height: 84px; max-width: none; transform: translate(-50%, -50%); object-fit: cover; }
 .hb-admin-identity-text { min-width: 0; }
