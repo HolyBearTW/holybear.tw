@@ -13,7 +13,7 @@ export type PowerResult =
   | { type: 'range'; high: number; low: number }
 
 /** 武器套裝 key（命運/創世/神秘/航海/深淵） */
-export type WeaponSetKey = 'fortune' | 'genesis' | 'arcane' | 'absolab' | 'fafnir'
+export type WeaponSetKey = 'fortune' | 'fortune2' | 'genesis' | 'arcane' | 'absolab' | 'fafnir'
 
 export interface WeaponSetData {
   name: string
@@ -22,6 +22,9 @@ export interface WeaponSetData {
   hideSubFields: boolean
   /** 16~24 星各星攻擊加成（index 0 = 16星） */
   stars16_24: number[]
+  /** 第25星攻擊加成；未設定時沿用第24星。 */
+  star25?: number
+  bossDamagePercent?: number
   /** 火花等級 0~7 攻擊加成 */
   flames: number[]
 }

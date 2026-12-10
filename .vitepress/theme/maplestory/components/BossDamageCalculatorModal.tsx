@@ -53,6 +53,46 @@ interface StoredBossCalculator extends StoredBossMeasurement {
 
 const DEFAULT_BOSS = BOSS_HEALTH_DATA.find((row) => row.name === '尤比太' && row.difficulty === '普通')!;
 const DEFAULT_REMAINING = { min: '', sec: '' };
+// 新楓之谷圖示由 MapleKit 資料頁取得，遊戲圖像 © NEXON Korea Corporation。
+const BOSS_ICON_FILES: Record<string, string> = {
+  巴德利斯: 'Baldrix_icon.png',
+  林波: 'Limbo_icon.png',
+  燦爛的凶星: 'RadiantMaleficStar_icon.png',
+  咖凌: 'Kaling_icon.png',
+  尤比太: 'Jupiter_icon.png',
+  貝蘿娜: 'Bellona_icon.png',
+  梅琳: 'Maerin_icon.png',
+  凱伊: 'Kai_S4_icon.png',
+  最初的敵對者: 'FirstAdversary_icon.png',
+  監視者卡洛斯: 'Kalos_icon.png',
+  受選的賽蓮: 'Seren_icon.png',
+  黑魔法師: 'BlackMage_icon.png',
+  頓凱爾: 'Darknell_icon.png',
+  瑪麗西亞: 'Malitia_icon.png',
+  真希拉: 'VerusHilla_icon.png',
+  戴斯克: 'Gloom_icon.png',
+  威爾: 'Will_icon.png',
+  露希妲: 'Lucid_icon.png',
+  守護天使綠水靈: 'GuardianAngelSlime_icon.png',
+  戴米安: 'Damien_icon.png',
+  史烏: 'Lotus_icon.png',
+  西格諾斯: 'Cygnus_icon.png',
+  粉豆: 'PinkBean_icon.png',
+  濃姬: 'PrincessNo_icon.png',
+  阿卡伊農: 'Arkarium_icon.png',
+  暗黑龍王: 'Horntail_icon.png',
+  凡雷恩: 'VonLeon_icon.png',
+  貝倫: 'Vellum_icon.png',
+  血腥皇后: 'CrimsonQueen_icon.png',
+  斑斑: 'VonBon_icon.png',
+  比艾樂: 'Pierre_icon.png',
+  拉圖斯: 'Papulatus_icon.png',
+  卡翁: 'OMNICLN_icon.png',
+  森蘭丸: 'MoriRanmaru_icon.png',
+  希拉: 'Hilla_icon.png',
+  梅格耐斯: 'Magnus_icon.png',
+  殘暴炎魔: 'Zakum_icon.png',
+};
 const BOSS_NOTES: Partial<Record<string, string>> = {
   凱伊: '挑戰者伺服器 S4',
   梅琳: '挑戰者伺服器 S4',
@@ -156,6 +196,22 @@ function TimeInput({ value, onChange, label }: { value: TimeValue; onChange: (va
         aria-label={`${label}秒數`}
       />
     </div>
+  );
+}
+
+function BossIcon({ name }: { name: string }) {
+  const file = BOSS_ICON_FILES[name];
+  if (!file) return null;
+  return (
+    <img
+      src={'/maplestory/boss-icons/' + file}
+      alt=""
+      width={28}
+      height={28}
+      loading="lazy"
+      decoding="async"
+      className="h-7 w-7 shrink-0 rounded-md object-contain"
+    />
   );
 }
 
@@ -398,7 +454,8 @@ const BossDamageCalculatorModal: React.FC<BossDamageCalculatorModalProps> = ({ d
           ) : null}
 
           <section className="mt-3 rounded-xl border border-slate-800 bg-[#0d1117]/65 p-3">
-            <div className="flex flex-wrap items-center gap-2 text-sm font-black text-white"><span>{row.name}</span><DifficultyBadge difficulty={row.difficulty} /><span className="text-slate-300">總血量 {formatBossHp(row.hpTrillion)}</span>
+            <div className="flex flex-wrap items-center gap-2 text-sm font-black text-white">
+              <span className="inline-flex items-center gap-2"><BossIcon name={row.name} />{row.name}</span><DifficultyBadge difficulty={row.difficulty} /><span className="text-slate-300">總血量 {formatBossHp(row.hpTrillion)}</span>
               {BOSS_NOTES[row.name] && <span className="text-xs text-slate-400">{BOSS_NOTES[row.name]}</span>}
               {!retiredDifficulty && <span className="text-slate-400">時限 {formatBossTime(row.timeLimitMinutes * 60)}</span>}
             </div>
@@ -484,8 +541,13 @@ const BossDamageCalculatorModal: React.FC<BossDamageCalculatorModalProps> = ({ d
                 <tbody>{eligibleBosses.map((item) => (
                   <tr key={`${item.name}-${item.difficulty}`} className="border-t border-slate-800/80 text-slate-300 transition hover:bg-slate-800/35">
                     <td className="p-3 font-bold text-white">
-                      {item.name}
-                      {BOSS_NOTES[item.name] && <div className="mt-1 text-[10px] font-normal text-slate-400">{BOSS_NOTES[item.name]}</div>}
+                      <div className="flex items-center gap-2">
+                        <BossIcon name={item.name} />
+                        <div>
+                          {item.name}
+                          {BOSS_NOTES[item.name] && <div className="mt-1 text-[10px] font-normal text-slate-400">{BOSS_NOTES[item.name]}</div>}
+                        </div>
+                      </div>
                     </td>
                     <td className="p-3"><DifficultyBadge difficulty={item.difficulty} /></td>
                     <td className={`p-3 text-right font-mono ${item.hpTrillion / item.capacityTrillion > 0.8 ? 'font-bold text-amber-300' : ''}`}>{formatBossHp(item.hpTrillion)}</td>
@@ -506,9 +568,10 @@ const BossDamageCalculatorModal: React.FC<BossDamageCalculatorModalProps> = ({ d
             血量會把同一難度列出的所有階段全部相加；需要 ARC／AUT 的 BOSS 會依目前角色 API 自動修正，多階段採最高力量需求。沒有 ARC／AUT 場地需求的 BOSS 不額外套用力量倍率。隊伍模式只能以目前查詢角色的倍率近似全隊；實際通關仍會受到防禦率、機制、無敵時間、死亡與輸出空窗影響。
             <a href="https://script.google.com/macros/s/AKfycbxohYZ7oByYB6K7ffQj_GMgidn8c10DvTxATeuSeFiBlX3ogtkmM02IFfm0e2jvH-Uf/exec" target="_blank" rel="noreferrer" className="ml-1 font-semibold text-indigo-300 hover:text-indigo-200 hover:underline">MapleEZ 原始公式</a>
             <a href="https://forum.gamer.com.tw/C.php?bsn=7650&amp;snA=1024013" target="_blank" rel="noreferrer" className="ml-2 font-semibold text-indigo-300 hover:text-indigo-200 hover:underline">台版 V284 血量表</a>
-            <a href="https://maple-kit.com/data/bosses" target="_blank" rel="noreferrer" className="ml-2 font-semibold text-indigo-300 hover:text-indigo-200 hover:underline">MapleKit 血量</a>
+            <a href="https://maple-kit.com/data/bosses" target="_blank" rel="noreferrer" className="ml-2 font-semibold text-indigo-300 hover:text-indigo-200 hover:underline">MapleKit 血量與圖示</a>
             <a href="https://maplet.me/boss" target="_blank" rel="noreferrer" className="ml-2 font-semibold text-indigo-300 hover:text-indigo-200 hover:underline">Maple Tool BOSS 資料</a>
             <a href="https://beanfun-event.beanfun.com/EventAD_Mobile/EventAD?eventAdId=20389" target="_blank" rel="noreferrer" className="ml-2 font-semibold text-indigo-300 hover:text-indigo-200 hover:underline">台版改版公告</a>
+            <span className="ml-2">新楓之谷圖示 © NEXON</span>
           </div>
         </div>
       </div>

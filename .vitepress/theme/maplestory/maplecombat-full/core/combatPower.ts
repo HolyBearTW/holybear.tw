@@ -1,4 +1,5 @@
-import type { BuffDelta, FieldValues, JobCategory, PowerResult } from './types'
+import type { BuffDelta, FieldValues, JobCategory, PowerResult, WeaponSetKey } from './types'
+import { weaponDatabase } from '@maplecombat/data/weapons'
 import { resolveFamMult } from './familiar'
 import { floorPercentApplied } from './percentFloor'
 import type { CombatCorrectionState } from './combatCorrections'
@@ -199,6 +200,7 @@ export function resolveCombatFormulaInputs(
   const damage = getVal('dmg') - getVal('skillDmg')
   const bossDamage =
     getVal('bossDmg') +
+    (weaponDatabase[ctx.weaponSet as WeaponSetKey]?.bossDamagePercent ?? 0) +
     adjEventBossDmg -
     adjMentorBossDmg -
     zeroBossDmgPenalty -

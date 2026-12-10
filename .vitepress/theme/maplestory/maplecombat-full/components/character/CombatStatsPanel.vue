@@ -22,7 +22,8 @@ const hideSubFields = computed(() => store.weaponSetData.hideSubFields)
 const genesisFinalActive = computed(() => store.fields.genesisFinalCheck === true)
 
 const weaponSetOptions = [
-  { value: 'fortune', label: '命運' },
+  { value: 'fortune', label: '命運I' },
+  { value: 'fortune2', label: '命運II' },
   { value: 'genesis', label: '創世' },
   { value: 'arcane', label: '神祕' },
   { value: 'absolab', label: '航海' },

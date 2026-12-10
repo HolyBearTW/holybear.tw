@@ -60,7 +60,7 @@ export function calculateWeaponCorrectionValue(
       const calcBase = currentAtk - flameAtk
       gain = Math.floor(calcBase / 50) + 1
     } else {
-      gain = (star <= 24 ? setData.stars16_24[star - 16] : setData.stars16_24[8]) || 0
+      gain = (star <= 24 ? setData.stars16_24[star - 16] : (setData.star25 ?? setData.stars16_24[8])) || 0
     }
     currentAtk += gain
     if (star <= targetStar) starAtkBonus += gain

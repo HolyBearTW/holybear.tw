@@ -160,6 +160,23 @@ if (familiarProfile.equipmentAttackPercent !== 0 || familiarProfile.familiarAtta
   })}`);
 }
 
+const letheProfile = calculator.createCalculatorProfile({
+  basic: { character_name: '蕾媞測試', character_class: '蕾媞' },
+  stat: {
+    final_stat: [
+      { stat_name: 'INT', stat_value: '50000' },
+      { stat_name: 'LUK', stat_value: '10000' },
+      { stat_name: 'STR', stat_value: '1000' },
+      { stat_name: '攻擊力', stat_value: '1200' },
+      { stat_name: '魔法攻擊力', stat_value: '5000' },
+    ],
+  },
+});
+if (!letheProfile.usesMagic || letheProfile.mainStat !== 'INT' || letheProfile.subStat !== 'LUK'
+  || letheProfile.main !== 50000 || letheProfile.sub !== 10000 || letheProfile.attack !== 5000) {
+  throw new Error('蕾媞應使用 INT、LUK 與魔法攻擊力');
+}
+
 const xenonProfile = {
   ...profile,
   jobName: '傑諾',

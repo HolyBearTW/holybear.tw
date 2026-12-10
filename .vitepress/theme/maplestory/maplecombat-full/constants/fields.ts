@@ -34,7 +34,7 @@ export const fieldDefs: FieldDef[] = [
   n('dmg'), n('skillDmg'), n('bossDmg'), n('skillBossDmg'), n('critDmg'), n('skillCritDmg'),
   // ── 戰鬥力資料：特殊項目 ──
   c('genesisFinalCheck'),
-  s('weaponSet', 'fortune', ['fortune', 'genesis', 'arcane', 'absolab', 'fafnir']),
+  s('weaponSet', 'fortune', ['fortune', 'fortune2', 'genesis', 'arcane', 'absolab', 'fafnir']),
   s('flameLevel', '3', ['0', '1', '2', '3', '4', '5', '6', '7']),
   n('currentWeaponAtk'), n('scrollAtk', '72'), n('starCount', '22'),
   // ── 2026 新版靈魂武器：共鳴攻擊、階級與靈魂烙印 ──

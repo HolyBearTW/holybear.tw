@@ -39,6 +39,7 @@ export const jobOptions: JobOption[] = [
   { name: '煉獄巫師', category: 'normal' },
   { name: '狂豹獵人', category: 'normal' },
   { name: '機甲戰神', category: 'normal' },
+  { name: '蕾媞', category: 'normal' },
   { name: '惡魔殺手', category: 'normal' },
   { name: '惡魔復仇者', category: 'da', aliases: ['DA'] },
   { name: '傑諾', category: 'xenon', aliases: ['Xenon'] },
@@ -71,7 +72,7 @@ interface JobStatDisplayGroup {
 // prettier-ignore
 const jobStatDisplayGroups: JobStatDisplayGroup[] = [
   { names: ['英雄', '聖騎士', '黑騎士', '拳霸', '重砲指揮官', '聖魂劍士', '閃雷悍將', '米哈逸', '狂狼勇士', '隱月', '爆拳槍神', '惡魔殺手', '凱撒', '阿戴爾', '亞克', '蓮', '神之子', '劍豪'], main: 'STR', sub: 'DEX' },
-  { names: ['大魔導士（冰、雷）', '大魔導士（火、毒）', '主教', '烈焰巫師', '龍魔導士', '夜光', '煉獄巫師', '伊利恩', '菈菈', '凱內西斯', '陰陽師', '琳恩'], main: 'INT', sub: 'LUK' },
+  { names: ['大魔導士（冰、雷）', '大魔導士（火、毒）', '主教', '烈焰巫師', '龍魔導士', '夜光', '煉獄巫師', '伊利恩', '菈菈', '凱內西斯', '陰陽師', '琳恩', '蕾媞'], main: 'INT', sub: 'LUK' },
   { names: ['箭神', '神射手', '開拓者', '槍神', '破風使者', '精靈遊俠', '狂豹獵人', '機甲戰神', '凱殷', '天使破壞者', '墨玄'], main: 'DEX', sub: 'STR' },
   { names: ['夜使者', '暗夜行者', '幻影俠盜', '卡莉', '虎影'], main: 'LUK', sub: 'DEX' },
   { names: ['暗影神偷', '影武者', '卡蒂娜'], main: 'LUK', sub: 'STR', secondSub: 'DEX' },

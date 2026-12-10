@@ -1,5 +1,6 @@
 import type { DashboardData, EquipmentItem, LinkSkill } from '../types'
 import { createCalculatorProfile } from '../calculator/mapleCombatCalculator'
+import { detectWeaponItemLiberationStage } from '../services/growthEventFormat'
 import { fieldDefs } from '@maplecombat/constants/fields'
 import { emptyBuffState, clampBuffLevel } from '@maplecombat/core/buffs/delta'
 import { parseBuffTable } from '@maplecombat/core/buffs/parse'
@@ -279,7 +280,8 @@ export function createMapleCombatAutoFill(data: DashboardData): MapleCombatAutoF
   // Nexon API 的 final_stat 或本站來源分析小計。API 沒有回傳「套用中的數值」
   // 三欄與「技能」分類，因此不得再用可歸屬來源小計冒充完整輸入。
   // 這些欄位由使用者依遊戲 tooltip 填寫並保留；此處只帶入 API 能精確確認的資料。
-  const weaponSet = weaponSetFromItem(weapon)
+  const liberationStage = detectWeaponItemLiberationStage(weapon)
+  const weaponSet = liberationStage === 'destiny_phase_2' ? 'fortune2' : weaponSetFromItem(weapon)
   const isZero = profile.jobName === '神之子'
   const petSetAttack = petSetAttackFromApi(data)
   const zeroWeaponBaseBossDamage =
@@ -295,7 +297,7 @@ export function createMapleCombatAutoFill(data: DashboardData): MapleCombatAutoF
     includeSecondSub: Boolean(profile.secondSubStat),
     famFinal: String(profile.familiarFinalDamageSources.reduce((sum, value) => sum + value, 0)),
     famFinalSources: profile.familiarFinalDamageSources.join(','),
-    genesisFinalCheck: weaponSet === 'genesis',
+    genesisFinalCheck: liberationStage !== null || weaponSet === 'genesis',
     weaponSet,
     flameLevel: inferFlameLevel(weapon, weaponSet, profile.usesMagic, isZero),
     currentWeaponAtk: String(weaponAttack(weapon, profile.usesMagic, 'total')),

@@ -296,7 +296,7 @@ export const useCharacterStore = defineStore('character', () => {
 
   function syncGenesisFinalFromWeaponSet(): void {
     const setKey = str('weaponSet')
-    const shouldApply = setKey === 'fortune' || setKey === 'genesis'
+    const shouldApply = setKey === 'fortune' || setKey === 'fortune2' || setKey === 'genesis'
     fields.genesisFinalCheck = shouldApply
     persistField('genesisFinalCheck', shouldApply)
     slots.saveField('genesisFinalCheck', shouldApply)
