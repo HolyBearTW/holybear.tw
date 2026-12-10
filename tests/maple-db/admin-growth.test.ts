@@ -97,6 +97,7 @@ describe('read-only growth report administration', () => {
       stopReason: null,
     });
     expect((await data('?status=paused')).reports.map((row) => row.ocid)).toEqual(['idle']);
+    expect((await data('?history=permanent')).reports.map((row) => row.ocid)).toEqual(['kept']);
     expect(JSON.stringify(body)).not.toContain('private-diagnostic');
   });
 
@@ -110,6 +111,12 @@ describe('read-only growth report administration', () => {
   });
   it('uses actual snapshot writes as the report update time and prefers the latest historical identity', async () => {
     addProfile('a', '過去角色名稱');
+    local.sqlite.prepare(`
+      INSERT INTO characters (ocid, character_name, normalized_name, world_name, job_name, level,
+        character_image, first_seen_at, last_seen_at)
+      VALUES ('a', '目前角色名稱', '目前角色名稱', '艾麗亞', '卡蒂娜', 280,
+        'https://example.test/character.png', '2026-10-01T00:00:00.000Z', '2026-10-07T00:00:00.000Z')
+    `).run();
     addSnapshot('a', '2026-10-06', '2026-10-07T01:00:00.000Z');
     addSnapshot('a', '2026-10-07', '2026-10-07T03:00:00.000Z');
     // Repairing an older day is still a report update. Queue claims/profile
@@ -121,6 +128,7 @@ describe('read-only growth report administration', () => {
     const body = await response.json() as AdminData;
     expect(body.reports).toEqual([expect.objectContaining({
       ocid: 'a', characterName: '目前角色名稱', worldName: '艾麗亞', jobName: '卡蒂娜', level: 280,
+      characterImage: 'https://example.test/character.png',
       reportUpdatedAt: '2026-10-07T06:00:00.000Z', latestSnapshotDate: '2026-10-07',
       lastSyncedDate: '2026-10-06', snapshotCount: 2, status: 'completed',
     })]);
@@ -184,7 +192,7 @@ describe('read-only growth report administration', () => {
     });
   });
 
-  it.each(['?limit=0', '?limit=101', '?limit=1.5', '?offset=-1', '?offset=Infinity', '?report=invalid', '?status=invalid', `?query=${'a'.repeat(101)}`])('rejects invalid parameters %s before querying', async (search) => {
+  it.each(['?limit=0', '?limit=101', '?limit=1.5', '?offset=-1', '?offset=Infinity', '?report=invalid', '?status=invalid', '?history=invalid', `?query=${'a'.repeat(101)}`])('rejects invalid parameters %s before querying', async (search) => {
     const prepare = vi.spyOn(local.db, 'prepare');
     expect((await get(search)).status).toBe(400);
     expect(prepare).not.toHaveBeenCalled();

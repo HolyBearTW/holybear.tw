@@ -3,6 +3,7 @@ import { requireSurveyAdmin } from '../../../_shared/admin-auth';
 import { errorResponse, HttpError, json, methodNotAllowed } from '../../../_shared/http';
 
 type ReportFilter = 'all' | 'generated' | 'waiting';
+type HistoryFilter = 'all' | 'permanent';
 type SyncStatus = 'pending' | 'running' | 'retry' | 'completed' | 'failed' | 'paused';
 
 interface GrowthAdminRow {
@@ -25,6 +26,7 @@ interface GrowthAdminRow {
   latest_snapshot_date: string | null;
   report_updated_at: string | null;
   snapshot_count: number;
+  character_image: string | null;
 }
 
 const profileJoins = `
@@ -84,9 +86,11 @@ export const onRequestGet: AppPagesFunction = async ({ env, request }) => {
     const query = (params.get('query') || '').trim();
     const report = (params.get('report') || 'all') as ReportFilter;
     const status = params.get('status') || 'all';
+    const history = (params.get('history') || 'all') as HistoryFilter;
     if (query.length > 100) throw new HttpError(400, 'invalid_query', '搜尋文字最多 100 個字');
     if (!['all', 'generated', 'waiting'].includes(report)
-      || !['all', 'pending', 'running', 'retry', 'completed', 'failed', 'paused'].includes(status)) {
+      || !['all', 'pending', 'running', 'retry', 'completed', 'failed', 'paused'].includes(status)
+      || !['all', 'permanent'].includes(history)) {
       throw new HttpError(400, 'invalid_filter', '篩選條件格式不正確');
     }
     const limit = integerParam(params.get('limit'), 50, 1, 100);
@@ -108,6 +112,7 @@ export const onRequestGet: AppPagesFunction = async ({ env, request }) => {
     if (report === 'generated') conditions.push(hasReport);
     if (report === 'waiting') conditions.push(`NOT ${hasReport}`);
     if (status !== 'all') conditions.push(`(${syncStatus}) = ${bind(status)}`);
+    if (history === 'permanent') conditions.push('p.full_history = 1');
     const where = `WHERE ${conditions.join(' AND ')}`;
     const limitParam = `?${values.length + 1}`;
     const offsetParam = `?${values.length + 2}`;
@@ -135,6 +140,7 @@ export const onRequestGet: AppPagesFunction = async ({ env, request }) => {
           COALESCE(s.world_name, c.world_name, '') AS world_name,
           COALESCE(s.job_name, c.job_name, '') AS job_name,
           COALESCE(s.character_level, c.level) AS character_level,
+          NULLIF(c.character_image, '') AS character_image,
           p.created_at, p.history_start_date, p.last_synced_date, p.sync_target_date,
           p.full_history, p.scan_start_date, p.paused_at, p.last_queried_at,
           ${syncStatus} AS sync_status, p.next_retry_at,
@@ -157,7 +163,7 @@ export const onRequestGet: AppPagesFunction = async ({ env, request }) => {
     const total = Number(matched?.total) || 0;
     return json({
       summary: summary || { totalProfiles: 0, generatedReports: 0, syncingProfiles: 0, failedProfiles: 0, pausedProfiles: 0 },
-      query, report, status, total, limit, offset,
+      query, report, status, history, total, limit, offset,
       hasMore: offset + page.results.length < total,
       checkedAt,
       reports: page.results.map((row) => ({
@@ -166,6 +172,7 @@ export const onRequestGet: AppPagesFunction = async ({ env, request }) => {
         worldName: row.world_name,
         jobName: row.job_name,
         level: row.character_level,
+        characterImage: row.character_image,
         createdAt: row.created_at,
         historyStartDate: row.history_start_date,
         lastSyncedDate: row.last_synced_date,

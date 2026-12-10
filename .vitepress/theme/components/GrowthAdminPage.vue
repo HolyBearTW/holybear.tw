@@ -20,6 +20,7 @@
         <label class="hb-admin-field"><span>角色搜尋</span><input v-model="queryInput" type="search" maxlength="100" placeholder="角色名稱或 OCID" :disabled="loading" /></label>
         <label class="hb-admin-field"><span>報告生成狀態</span><select v-model="reportInput" :disabled="loading"><option value="all">全部角色</option><option value="generated">已有成長報告</option><option value="waiting">尚未生成報告</option></select></label>
         <label class="hb-admin-field"><span>同步狀態</span><select v-model="statusInput" :disabled="loading"><option value="all">全部狀態</option><option v-for="(label, value) in statusLabels" :key="value" :value="value">{{ label }}</option></select></label>
+        <label class="hb-admin-field"><span>永久回補</span><select v-model="historyInput" :disabled="loading"><option value="all">全部角色</option><option value="permanent">僅永久回補</option></select></label>
         <button type="submit" class="hb-admin-button hb-admin-primary" :disabled="loading">查詢</button>
       </form>
       <form class="hb-admin-panel hb-admin-filters" @submit.prevent="grantFullHistory(grantInput)">
@@ -39,10 +40,31 @@
             <thead><tr><th scope="col">角色</th><th scope="col">報告最後更新</th><th scope="col">歷史資料</th><th scope="col">同步狀態</th></tr></thead>
             <tbody>
               <tr v-for="report in dashboard.reports" :key="report.ocid">
-                <td><strong>{{ report.characterName || '角色資料尚未取得' }}</strong><small>{{ [report.worldName, report.jobName, report.level ? `Lv. ${report.level}` : ''].filter(Boolean).join(' · ') || '等待首次同步' }}</small><span class="hb-admin-ocid" :title="report.ocid">{{ report.ocid }}</span></td>
+                <td>
+                  <div class="hb-admin-identity">
+                    <span class="hb-admin-avatar" aria-hidden="true">
+                      <img v-if="report.characterImage" :src="report.characterImage" alt="" />
+                      <span v-else>?</span>
+                    </span>
+                    <div class="hb-admin-identity-text">
+                      <div class="hb-admin-name-line">
+                        <a v-if="report.characterName" class="hb-admin-character-link" :href="characterPageHref(report.characterName)">{{ report.characterName }}</a>
+                        <strong v-else>角色資料尚未取得</strong>
+                        <button v-if="report.characterName" class="hb-admin-copy" type="button" :aria-label="`複製 ${report.characterName}`" @click="copyCharacterName(report)">{{ copiedOcid === report.ocid ? '已複製' : '複製' }}</button>
+                      </div>
+                      <small class="hb-admin-character-meta">
+                        <span v-if="report.worldName" class="hb-admin-world"><img v-if="serverIcon(report.worldName)" :src="serverIcon(report.worldName)" alt="" width="14" height="14" />{{ report.worldName }}</span>
+                        <template v-if="report.jobName"><span v-if="report.worldName"> · </span>{{ report.jobName }}</template>
+                        <template v-if="report.level"><span v-if="report.worldName || report.jobName"> · </span>Lv. {{ report.level }}</template>
+                        <template v-if="!report.worldName && !report.jobName && !report.level">等待首次同步</template>
+                      </small>
+                      <span class="hb-admin-ocid" :title="report.ocid">{{ report.ocid }}</span>
+                    </div>
+                  </div>
+                </td>
                 <td><time v-if="report.reportUpdatedAt" :datetime="report.reportUpdatedAt">{{ formatDate(report.reportUpdatedAt) }}</time><span v-else class="hb-admin-muted">尚未生成報告</span><small>建立追蹤：{{ formatDate(report.createdAt) }}</small></td>
                 <td><span v-if="report.latestSnapshotDate">{{ report.historyStartDate || report.latestSnapshotDate }} ～ {{ report.latestSnapshotDate }}</span><span v-else class="hb-admin-muted">尚無歷史資料</span><small>{{ report.snapshotCount }} 天資料 · 完整同步至 {{ report.lastSyncedDate || '尚未完成' }}</small><small v-if="report.fullHistory">永久回補 · 起點 {{ report.scanStartDate }}</small></td>
-                <td><span class="hb-admin-status" :class="report.status">{{ statusLabels[report.status] }}</span><small>同步目標：{{ report.syncTargetDate }}</small><small v-if="report.lastQueriedAt">上次查詢：{{ formatDate(report.lastQueriedAt) }}</small><small v-else-if="report.status === 'paused'">上次查詢：建立追蹤後尚未再查詢</small><small v-if="report.status === 'retry' && report.nextRetryAt">下次重試：{{ formatDate(report.nextRetryAt) }}</small><small v-if="report.stopReason">{{ report.stopReason }}</small><button v-if="!report.fullHistory && report.status !== 'failed'" class="hb-admin-button" type="button" :disabled="granting" @click="grantFullHistory(report.ocid)">開啟永久回補</button></td>
+                <td><span class="hb-admin-status" :class="report.status">{{ statusLabels[report.status] }}</span><small>同步目標：{{ report.syncTargetDate }}</small><small v-if="report.lastQueriedAt">上次查詢：{{ formatDate(report.lastQueriedAt) }}</small><small v-else-if="report.status === 'paused'">上次查詢：建立追蹤後尚未再查詢</small><small v-if="report.status === 'retry' && report.nextRetryAt">下次重試：{{ formatDate(report.nextRetryAt) }}</small><small v-if="report.stopReason">{{ report.stopReason }}</small></td>
               </tr>
             </tbody>
           </table>
@@ -50,19 +72,25 @@
         </div>
       </section>
       <nav v-if="dashboard && dashboard.total > dashboard.limit" class="hb-admin-pagination" aria-label="成長報告列表分頁">
-        <button class="hb-admin-button" type="button" :disabled="loading || dashboard.offset === 0" @click="loadReports(Math.max(0, dashboard.offset - dashboard.limit))">上一頁</button>
-        <span>第 {{ Math.floor(dashboard.offset / dashboard.limit) + 1 }} / {{ Math.ceil(dashboard.total / dashboard.limit) }} 頁</span>
-        <button class="hb-admin-button" type="button" :disabled="loading || !dashboard.hasMore" @click="loadReports(dashboard.offset + dashboard.limit)">下一頁</button>
+        <span>共 {{ dashboard.total }} 位 · 第 {{ currentPage }} / {{ totalPages }} 頁</span>
+        <form class="hb-admin-page-form" @submit.prevent="goToPage">
+          <button class="hb-admin-button" type="button" :disabled="loading || currentPage <= 1" @click="loadReports((currentPage - 2) * dashboard.limit)">上一頁</button>
+          <label class="hb-admin-sr" for="growth-admin-page">輸入頁次</label>
+          <input id="growth-admin-page" v-model="pageInput" class="hb-admin-page-input" type="number" inputmode="numeric" min="1" :max="totalPages" :disabled="loading" />
+          <button class="hb-admin-button hb-admin-primary" type="submit" :disabled="loading">前往</button>
+          <button class="hb-admin-button" type="button" :disabled="loading || currentPage >= totalPages" @click="loadReports(currentPage * dashboard.limit)">下一頁</button>
+        </form>
       </nav>
     </template>
   </AdminShell>
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import AdminShell from './AdminShell.vue';
 import AdminLoginForm from './AdminLoginForm.vue';
 import { useAdminSession } from '../composables/useAdminSession';
+import { SERVER_ICONS } from '../maplestory/constants';
 
 type SyncStatus = 'pending' | 'running' | 'retry' | 'completed' | 'failed' | 'paused';
 interface GrowthDashboard {
@@ -78,6 +106,7 @@ interface GrowthDashboard {
     worldName: string;
     jobName: string;
     level: number | null;
+    characterImage: string | null;
     createdAt: string;
     historyStartDate: string | null;
     latestSnapshotDate: string | null;
@@ -102,10 +131,29 @@ const errorMessage = ref('');
 const queryInput = ref('');
 const reportInput = ref('all');
 const statusInput = ref('all');
-const filters = ref({ query: '', report: 'all', status: 'all' });
+const historyInput = ref('all');
+const filters = ref({ query: '', report: 'all', status: 'all', history: 'all' });
 const grantInput = ref('');
 const granting = ref(false);
 const grantMessage = ref('');
+const pageInput = ref('1');
+const copiedOcid = ref('');
+let copyTimer = 0;
+const serverIcon = (worldName: string) => SERVER_ICONS[worldName] || '';
+const characterPageHref = (name: string) => `/maplestory#${encodeURIComponent(name)}`;
+const copyCharacterName = async (report: GrowthDashboard['reports'][number]) => {
+  if (!report.characterName) return;
+  try {
+    await navigator.clipboard.writeText(report.characterName);
+    copiedOcid.value = report.ocid;
+    window.clearTimeout(copyTimer);
+    copyTimer = window.setTimeout(() => {
+      if (copiedOcid.value === report.ocid) copiedOcid.value = '';
+    }, 1500);
+  } catch {
+    copiedOcid.value = '';
+  }
+};
 const statusLabels: Record<SyncStatus, string> = { pending: '等待同步', running: '同步中', retry: '等待重試', completed: '同步完成', paused: '已暫停追蹤', failed: '已停止更新' };
 const dateFormatter = new Intl.DateTimeFormat('zh-TW', { timeZone: 'Asia/Taipei', dateStyle: 'medium', timeStyle: 'short', hourCycle: 'h23' });
 const formatDate = (value: string) => dateFormatter.format(new Date(value));
@@ -156,10 +204,20 @@ const grantFullHistory = async (value: string) => {
   }
 };
 
+const totalPages = computed(() => dashboard.value ? Math.max(1, Math.ceil(dashboard.value.total / dashboard.value.limit)) : 1);
+const currentPage = computed(() => dashboard.value ? Math.floor(dashboard.value.offset / dashboard.value.limit) + 1 : 1);
+const goToPage = () => {
+  if (!dashboard.value || loading.value) return;
+  const requested = Number.parseInt(pageInput.value, 10);
+  const next = Number.isFinite(requested) ? Math.min(Math.max(requested, 1), totalPages.value) : currentPage.value;
+  pageInput.value = String(next);
+  if (next !== currentPage.value) void loadReports((next - 1) * dashboard.value.limit);
+};
 const applyFilters = () => {
-  filters.value = { query: queryInput.value.trim(), report: reportInput.value, status: statusInput.value };
+  filters.value = { query: queryInput.value.trim(), report: reportInput.value, status: statusInput.value, history: historyInput.value };
   void loadReports();
 };
+watch(currentPage, (page) => { pageInput.value = String(page); });
 watch(authenticated, (value) => {
   if (value) void loadReports();
   else dashboard.value = null;
