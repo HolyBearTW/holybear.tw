@@ -2183,6 +2183,21 @@ html:not(.dark) .maple-boss-calculator-panel .maple-boss-calculator-field:not(.m
   color-scheme: light;
 }
 
+html:not(.dark) .maple-boss-picker-list {
+  background: #ffffff;
+  border-color: rgba(36, 94, 112, 0.3);
+}
+
+html:not(.dark) .maple-boss-picker-option {
+  color: var(--maple-light-text-strong);
+}
+
+html:not(.dark) .maple-boss-picker-option:hover,
+html:not(.dark) .maple-boss-picker-option.is-highlighted {
+  color: #075f70;
+  background: #d9f2f6;
+}
+
 html:not(.dark) .maple-boss-calculator-panel .maple-boss-calculator-field::placeholder {
   color: #71818a !important;
   opacity: 1;

@@ -39,6 +39,12 @@ const flameLevelOptions = [
   { value: '6', label: 'T6攻' },
   { value: '7', label: 'T7攻' },
 ]
+const lunaPetAttackOptions = [
+  { value: '0', label: '+0' },
+  { value: '15', label: '+15（月光回歸）' },
+  { value: '30', label: '+30（含月光擴展）' },
+  { value: '60', label: '+60（含月光力量提升）' },
+]
 const ruinFinalOptions = [
   { value: '0', label: '0%' },
   { value: '10', label: '10%' },
@@ -179,6 +185,9 @@ const ruinFinalOptions = [
         <p class="holybear-field-note">
           武器總攻擊請填「含星火、不含潛能」的總值；多個活動 Buff 要相加。萌獸每條終傷會先逐條加總，再依遊戲的單精度規則計算。
         </p>
+        <p class="holybear-field-note">
+          裝備同套組 3 隻月光迷你寵物時，可補入已生效且未填入攻擊來源的月光迷你技能攻魔。
+        </p>
         <div class="stat-table stat-table--bonus">
           <div class="st-row">
             <span class="st-row-group-title">武器、寵物與常駐能力</span>
@@ -222,6 +231,10 @@ const ruinFinalOptions = [
                   { value: '36', label: '36 (3set)' },
                 ]"
               />
+            </div>
+            <div class="st-cell">
+              <span class="st-cell-label">月光迷你攻魔</span>
+              <CustomSelect id="adjLunaPetAtk" aria-label="月光迷你技能攻魔補值" :options="lunaPetAttackOptions" />
             </div>
             <div class="st-cell">
               <span class="st-cell-label">萌獸終傷</span><FamFinalSourcesControl field-id="famFinal" />

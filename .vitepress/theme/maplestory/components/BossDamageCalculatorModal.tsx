@@ -1,6 +1,6 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
-import { Calculator, Loader2, Plus, RefreshCcw, Save, Search, Trash2, Users, X } from 'lucide-react';
+import { Calculator, Check, ChevronDown, Loader2, Plus, RefreshCcw, Save, Search, Trash2, Users, X } from 'lucide-react';
 import {
   BOSS_DATA_META,
   BOSS_HEALTH_DATA,
@@ -199,19 +199,119 @@ function TimeInput({ value, onChange, label }: { value: TimeValue; onChange: (va
   );
 }
 
-function BossIcon({ name }: { name: string }) {
+function BossIcon({ name, compact = false }: { name: string; compact?: boolean }) {
   const file = BOSS_ICON_FILES[name];
   if (!file) return null;
   return (
     <img
       src={'/maplestory/boss-icons/' + file}
       alt=""
-      width={28}
-      height={28}
+      width={compact ? 24 : 66}
+      height={compact ? 24 : 67}
       loading="lazy"
       decoding="async"
-      className="h-7 w-7 shrink-0 rounded-md object-contain"
+      className={'shrink-0 rounded-md object-contain ' + (compact ? 'h-6 w-6' : 'h-[67px] w-[66px]')}
     />
+  );
+}
+
+function BossPicker({ value, onChange }: { value: string; onChange: (name: string) => void }) {
+  const [highlightedIndex, setHighlightedIndex] = React.useState<number | null>(null);
+  const selectedIndex = BOSS_NAMES.indexOf(value);
+  const lastIndex = BOSS_NAMES.length - 1;
+  const open = highlightedIndex !== null;
+  const labelId = React.useId();
+  const valueId = React.useId();
+  const listId = React.useId();
+  const highlightedOption = React.useRef<HTMLLIElement>(null);
+
+  React.useEffect(() => {
+    highlightedOption.current?.scrollIntoView({ block: 'nearest' });
+  }, [highlightedIndex]);
+
+  const choose = (name: string) => {
+    setHighlightedIndex(null);
+    if (name !== value) onChange(name);
+  };
+
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
+    switch (event.key) {
+      case 'ArrowDown':
+      case 'ArrowUp': {
+        event.preventDefault();
+        const offset = event.key === 'ArrowDown' ? 1 : -1;
+        setHighlightedIndex(highlightedIndex === null
+          ? selectedIndex
+          : Math.max(0, Math.min(lastIndex, highlightedIndex + offset)));
+        break;
+      }
+      case 'Home':
+      case 'End':
+        event.preventDefault();
+        setHighlightedIndex(event.key === 'Home' ? 0 : lastIndex);
+        break;
+      case 'Enter':
+      case ' ':
+        if (highlightedIndex !== null) {
+          event.preventDefault();
+          choose(BOSS_NAMES[highlightedIndex]);
+        }
+        break;
+      case 'Escape':
+        if (open) {
+          event.preventDefault();
+          event.stopPropagation();
+          setHighlightedIndex(null);
+        }
+        break;
+    }
+  };
+
+  return (
+    <div className="relative min-w-0">
+      <span id={labelId} className="mb-1.5 block text-xs font-bold text-slate-500">BOSS</span>
+      <button
+        type="button"
+        role="combobox"
+        aria-labelledby={labelId + ' ' + valueId}
+        aria-expanded={open}
+        aria-controls={listId}
+        aria-activedescendant={open ? listId + '-' + highlightedIndex : undefined}
+        className={FIELD_CLASS + ' flex items-center gap-2 text-left'}
+        onClick={() => setHighlightedIndex(open ? null : selectedIndex)}
+        onKeyDown={handleKeyDown}
+        onBlur={() => setHighlightedIndex(null)}
+      >
+        <BossIcon name={value} compact />
+        <span id={valueId} className="min-w-0 flex-1 truncate">{value}</span>
+        <ChevronDown className="h-4 w-4 shrink-0 opacity-70" aria-hidden="true" />
+      </button>
+      <ul
+        id={listId}
+        role="listbox"
+        aria-labelledby={labelId}
+        hidden={!open}
+        className="maple-boss-picker-list absolute inset-x-0 top-full z-30 m-0 mt-1 max-h-[min(18rem,50dvh)] list-none overflow-y-auto overscroll-contain rounded-lg border border-slate-700 bg-[#111722] p-1 shadow-lg"
+      >
+        {BOSS_NAMES.map((name, index) => (
+          <li
+            id={listId + '-' + index}
+            key={name}
+            ref={index === highlightedIndex ? highlightedOption : undefined}
+            role="option"
+            aria-selected={name === value}
+            className={'maple-boss-picker-option flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm text-slate-100 hover:bg-cyan-950/70'
+              + (index === highlightedIndex ? ' is-highlighted bg-cyan-950/80' : '')}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => choose(name)}
+          >
+            <BossIcon name={name} compact />
+            <span className="min-w-0 flex-1">{name}</span>
+            {name === value && <Check className="h-4 w-4 shrink-0 text-cyan-500" aria-hidden="true" />}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -439,7 +539,7 @@ const BossDamageCalculatorModal: React.FC<BossDamageCalculatorModalProps> = ({ d
 
         <div className="maple-calculator-scroll min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
           <section className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-            <label className="block"><span className="mb-1.5 block text-xs font-bold text-slate-500">BOSS</span><select className={FIELD_CLASS} value={bossName} onChange={(event) => changeBoss(event.target.value)}>{BOSS_NAMES.map((name) => <option key={name}>{name}</option>)}</select></label>
+            <BossPicker value={bossName} onChange={changeBoss} />
             <label className="block"><span className="mb-1.5 block text-xs font-bold text-slate-500">難度</span><select style={DIFFICULTY_TEXT_STYLE} className={`${FIELD_CLASS} maple-boss-difficulty-select ${difficultyTextTone(difficulty)} ${DIFFICULTY_STYLE[difficulty]}`} value={difficulty} onChange={(event) => selectBoss(availableRows.find((item) => item.difficulty === event.target.value)!)}>
               {retiredDifficulty && <option value={difficulty} disabled>{difficulty}（舊存檔）</option>}
               {availableRows.map((item) => <option key={item.difficulty}>{item.difficulty}</option>)}</select></label>
@@ -453,23 +553,26 @@ const BossDamageCalculatorModal: React.FC<BossDamageCalculatorModalProps> = ({ d
             <div role="alert" className="mt-3 rounded-lg border border-rose-400/25 bg-rose-950/20 px-3 py-2 text-xs font-bold text-rose-200">剩餘時間必須小於一場總時間，且時間不可為負數。</div>
           ) : null}
 
-          <section className="mt-3 rounded-xl border border-slate-800 bg-[#0d1117]/65 p-3">
-            <div className="flex flex-wrap items-center gap-2 text-sm font-black text-white">
-              <span className="inline-flex items-center gap-2"><BossIcon name={row.name} />{row.name}</span><DifficultyBadge difficulty={row.difficulty} /><span className="text-slate-300">總血量 {formatBossHp(row.hpTrillion)}</span>
-              {BOSS_NOTES[row.name] && <span className="text-xs text-slate-400">{BOSS_NOTES[row.name]}</span>}
-              {!retiredDifficulty && <span className="text-slate-400">時限 {formatBossTime(row.timeLimitMinutes * 60)}</span>}
-            </div>
-            <div className="mt-1.5 text-xs text-slate-500">血量計算 {row.formula}</div>
-            {measuredHpTrillion !== row.hpTrillion && (
-              <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-amber-200">
-                <span>這筆存檔使用當時的血量 {formatBossHp(measuredHpTrillion)} 回算。</span>
-                <button type="button" onClick={() => selectBoss(row)} className="rounded-md border border-amber-400/35 px-2 py-1">改用現行數值</button>
+          <section className="mt-3 flex items-start gap-3 rounded-xl border border-slate-800 bg-[#0d1117]/65 p-3">
+            <BossIcon name={row.name} />
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2 text-sm font-black text-white">
+                <span>{row.name}</span><DifficultyBadge difficulty={row.difficulty} /><span className="text-slate-300">總血量 {formatBossHp(row.hpTrillion)}</span>
+                {BOSS_NOTES[row.name] && <span className="text-xs text-slate-400">{BOSS_NOTES[row.name]}</span>}
+                {!retiredDifficulty && <span className="text-slate-400">時限 {formatBossTime(row.timeLimitMinutes * 60)}</span>}
               </div>
-            )}
-            {row.crystalRewardHundredMillion !== undefined && <div className="mt-1 text-xs text-slate-500">結晶獎勵：{row.crystalRewardHundredMillion.toLocaleString('zh-TW', { maximumFractionDigits: 4 })} 億</div>}
-            <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] font-bold text-cyan-300">
-              <span>角色能力：Lv.{player.level}・ARC {formatBossNumber(player.arc)}・AUT {formatBossNumber(player.aut)}</span>
-              <span>這次通關紀錄的傷害環境：{combatMultiplierText(sourceCombat)}</span>
+              <div className="mt-1.5 text-xs text-slate-500">血量計算 {row.formula}</div>
+              {measuredHpTrillion !== row.hpTrillion && (
+                <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-amber-200">
+                  <span>這筆存檔使用當時的血量 {formatBossHp(measuredHpTrillion)} 回算。</span>
+                  <button type="button" onClick={() => selectBoss(row)} className="rounded-md border border-amber-400/35 px-2 py-1">改用現行數值</button>
+                </div>
+              )}
+              {row.crystalRewardHundredMillion !== undefined && <div className="mt-1 text-xs text-slate-500">結晶獎勵：{row.crystalRewardHundredMillion.toLocaleString('zh-TW', { maximumFractionDigits: 4 })} 億</div>}
+              <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] font-bold text-cyan-300">
+                <span>角色能力：Lv.{player.level}・ARC {formatBossNumber(player.arc)}・AUT {formatBossNumber(player.aut)}</span>
+                <span>這次通關紀錄的傷害環境：{combatMultiplierText(sourceCombat)}</span>
+              </div>
             </div>
           </section>
 

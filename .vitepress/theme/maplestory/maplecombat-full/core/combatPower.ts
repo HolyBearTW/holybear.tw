@@ -112,7 +112,7 @@ export function resolveCombatFormulaInputs(
         ? getVal('adjEmpressBless')
         : 0
       : getVal('adjEmpressBless')
-  const adjPetAtk = getVal('adjPetAtk')
+  const adjPetAtk = getVal('adjPetAtk') + getVal('adjLunaPetAtk')
 
   if (
     currentJob === 'overseas' &&

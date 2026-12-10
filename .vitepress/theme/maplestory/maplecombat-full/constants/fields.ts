@@ -1,4 +1,4 @@
-// 欄位註冊表：所有可儲存輸入欄位（150 個）。
+// 欄位註冊表：所有可儲存輸入欄位。
 // id 同時是 localStorage key 與匯出 JSON values 的 key，不可更動。
 import { SOUL_WEAPON_OPTION_STAT_KEYS } from '@maplecombat/core/soulWeapon'
 
@@ -40,7 +40,8 @@ export const fieldDefs: FieldDef[] = [
   // ── 2026 新版靈魂武器：共鳴攻擊、階級與靈魂烙印 ──
   c('soulWeaponEnabled'), n('soulWeaponGrade'), n('soulWeaponLevel'), n('soulWeaponPowerIncrease'),
   s('soulWeaponOptionStat', 'none', [...SOUL_WEAPON_OPTION_STAT_KEYS]), n('soulWeaponOptionValue'),
-  n('adjEmpressBless', '30'), n('adjPetAtk', '0'), n('famFinal'), h('famFinalSources', ''),
+  n('adjEmpressBless', '30'), n('adjPetAtk', '0'), s('adjLunaPetAtk', '0', ['0', '15', '30', '60']),
+  n('famFinal'), h('famFinalSources', ''),
   n('adjEventBossDmg'), n('adjEventCritDmg'), n('adjEventAtk'), n('adjEventAllStat'), n('adjEventHP'),
   n('adjBarrierMainStat'), n('adjBarrierSubStat'), n('adjBarrierAtk'), n('adjBarrierMainStatPercent'),
   n('adjMentorBossDmg', '10'), n('adjMentorAtk', '10'),
