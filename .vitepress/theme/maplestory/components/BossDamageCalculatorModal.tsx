@@ -2,6 +2,7 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import { Calculator, Loader2, Plus, RefreshCcw, Save, Search, Trash2, Users, X } from 'lucide-react';
 import {
+  BOSS_DATA_META,
   BOSS_HEALTH_DATA,
   BOSS_NAMES,
   bossDamageStorageRoot,
@@ -365,7 +366,16 @@ const BossDamageCalculatorModal: React.FC<BossDamageCalculatorModalProps> = ({ d
             <span className="mt-0.5 rounded-xl bg-rose-500/15 p-2.5 text-rose-300"><Calculator className="h-5 w-5" /></span>
             <div className="min-w-0">
               <h2 id="boss-damage-calculator-title" className="truncate text-lg font-black text-white">BOSS 傷害計算機</h2>
-              <p className="mt-0.5 text-xs text-slate-400">{characterName ? `${characterName}・` : ''}依實際擊殺時間反推平均輸出，估算目前能擊破的 BOSS</p>
+              <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-slate-400">
+                <span>{characterName ? `${characterName}・` : ''}依實際擊殺時間反推平均輸出，估算目前能擊破的 BOSS</span>
+                <span
+                  className="maple-calculator-version rounded-full border border-emerald-400/25 bg-emerald-500/10 px-2 py-0.5 font-semibold text-emerald-300"
+                  title={['台版', BOSS_DATA_META.releaseName, BOSS_DATA_META.version, BOSS_DATA_META.updatedAt].join(' ')}
+                >
+                  <span className="hidden sm:inline">資料更新 {BOSS_DATA_META.updatedAt}・{BOSS_DATA_META.version}</span>
+                  <span className="sm:hidden">資料 {BOSS_DATA_META.updatedAt.slice(5)}・{BOSS_DATA_META.version}</span>
+                </span>
+              </div>
             </div>
           </div>
           <button type="button" onClick={onClose} className="maple-boss-calculator-close rounded-lg p-2 text-slate-400 transition hover:bg-slate-800 hover:text-white" aria-label="關閉 BOSS 傷害計算機"><X className="h-5 w-5" /></button>

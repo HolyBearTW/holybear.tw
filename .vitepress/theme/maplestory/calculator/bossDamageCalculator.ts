@@ -1,3 +1,9 @@
+export const BOSS_DATA_META = {
+  version: 'V284',
+  releaseName: 'OVERDRIVE',
+  updatedAt: '2026/12/10',
+} as const;
+
 export type BossDifficulty = '簡單' | '一般' | '普通' | '困難' | '混沌' | '極限';
 
 export interface BossHealthRow {
