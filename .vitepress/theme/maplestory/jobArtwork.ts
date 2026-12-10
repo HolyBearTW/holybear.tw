@@ -57,6 +57,7 @@ export const JOB_ARTWORK_MAPPING: JobArtworkMapping = {
   煉獄巫師: { female: 'ClassArtwork_Battle_Mage_(Black_Heaven,_Female).png' },
   狂豹獵人: 'ClassArtwork_Wild_Hunter_(2025).png',
   機甲戰神: { female: 'ClassArtwork_Mechanic_(Black_Heaven,_Female).png' },
+  蕾媞: 'ClassArtwork_Lethe.png',
   惡魔殺手: 'ClassArtwork_Demon_Slayer_(Awake).png',
   惡魔復仇者: 'ClassArtwork_Demon_Avenger_(Awake).png',
   傑諾: {
@@ -87,9 +88,8 @@ export const JOB_ARTWORK_MAPPING: JobArtworkMapping = {
   琳恩: 'ClassArtwork_Lynn.png',
   墨玄: { male: 'ClassArtwork_Mo_Xuan_(Dreamer,_Male).png' },
 
-  // Future/special mappings retained outside the current calculator job list.
+  // 不在一般職業計算機選單中的特殊職業。
   初心者: 'ClassArtwork_Beginner_(Original).png',
-  蕾媞: 'ClassArtwork_Lethe.png',
   皮卡啾: 'ClassArtwork_Pink_Bean_(2021).png',
   雪吉拉: 'ClassArtwork_Yeti.png',
 }
@@ -102,6 +102,7 @@ const JOB_ARTWORK_ALIASES: Record<string, string> = {
   拉拉: '菈菈',
   da: '惡魔復仇者',
   xenon: '傑諾',
+  lethe: '蕾媞',
 }
 
 export const normalizeJobArtworkName = (value: unknown): string =>

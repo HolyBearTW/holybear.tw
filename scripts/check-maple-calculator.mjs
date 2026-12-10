@@ -237,7 +237,7 @@ if (bossCalculator.BOSS_NAMES[0] !== '尤比太') {
   throw new Error(`BOSS 預設排序錯誤：${bossCalculator.BOSS_NAMES[0]}`);
 }
 const yupitaNormal = bossCalculator.BOSS_HEALTH_DATA.find((row) => row.name === '尤比太' && row.difficulty === '普通');
-if (yupitaNormal?.hpTrillion !== 6980.81 || yupitaNormal?.crystalRewardHundredMillion !== 7.896) {
+if (yupitaNormal?.hpTrillion !== 6980.81) {
   throw new Error(`尤比太普通資料錯誤：${JSON.stringify(yupitaNormal)}`);
 }
 const yupitaCombat = bossCalculator.getBossCombatMultiplier(yupitaNormal, { level: 300, arc: 0, aut: 810 });

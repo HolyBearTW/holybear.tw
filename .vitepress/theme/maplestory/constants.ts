@@ -86,6 +86,10 @@ export const MAP_SCENE_ANCHORS: Record<string, MapSceneAnchor> = {
   '875010000': { x: 1264, y: 709 },
 };
 
+// 蕾媞宅邸的場景取自公開地圖預覽，已裁成站內角色背景素材。
+// https://maple.dwjeong.com/archive/map-elements/301080000
+const LETHE_BEDROOM_MAP_ID = '301080000';
+
 export const MAP_SCENE_OPTIONS = [
   ['100000000', '弓箭手村'],
   ['100030102', '龍魔導士起始地'],
@@ -100,6 +104,7 @@ export const MAP_SCENE_OPTIONS = [
   ['130000000', '耶雷弗'],
   ['140000000', '瑞恩'],
   ['150000000', '幻影俠盜起始地'],
+  [LETHE_BEDROOM_MAP_ID, '蕾媞的宅邸'],
   ['3000300', '重砲指揮官起始地'],
   ['310000000', '埃德爾斯坦'],
   ['320000000', '神之子神殿'],
@@ -145,6 +150,7 @@ export const getJobBackgroundMap = (jobName: string): string => {
   if (['劍豪', '陰陽師'].some(k => jobName.includes(k))) return '807000000';
   if (jobName.includes('墨玄')) return '875000000';
   if (jobName.includes('琳恩')) return '875010000';
+  if (jobName.includes('蕾媞')) return LETHE_BEDROOM_MAP_ID;
   if (jobName.includes('開拓者')) return '100051000';
   if (jobName.includes('重砲')) return '3000300';
   if (jobName.includes('影武者')) return '103050100';
@@ -164,7 +170,7 @@ export const getJobFallbackVillageMap = (jobName: string): string => {
   if (jobName.includes('爆拳槍神')) return '102000000';
   if (['劍豪', '陰陽師'].some(k => jobName.includes(k))) return '807000000';
 
-  if (['法師', '巫師', '魔導士', '主教', '僧侶', '祭司', '烈焰巫師', '龍魔導士', '夜光', '煉獄巫師', '凱內西斯', '伊利恩', '菈菈', '陰陽師', '幻獸師', '琳恩'].some((keyword) => jobName.includes(keyword))) return '101000000';
+  if (['法師', '巫師', '魔導士', '主教', '僧侶', '祭司', '烈焰巫師', '龍魔導士', '夜光', '煉獄巫師', '凱內西斯', '伊利恩', '菈菈', '陰陽師', '幻獸師', '琳恩', '蕾媞'].some((keyword) => jobName.includes(keyword))) return '101000000';
   if (['弓箭手', '弓手', '箭神', '神射手', '破風使者', '精靈遊俠', '狂豹獵人', '開拓者', '凱殷'].some((keyword) => jobName.includes(keyword))) return '100000000';
   if (['盜賊', '夜使者', '暗影神偷', '影武者', '刺客', '暗殺者', '俠盜', '神偷', '暗夜行者', '幻影俠盜', '傑諾', '卡蒂娜', '虎影', '卡莉'].some((keyword) => jobName.includes(keyword))) return '103000000';
   if (['海盜', '拳霸', '槍神', '重砲', '閃雷悍將', '機甲戰神', '天使破壞者', '隱月', '亞克', '墨玄'].some((keyword) => jobName.includes(keyword))) return '120000000';

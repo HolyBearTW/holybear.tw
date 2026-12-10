@@ -39,7 +39,7 @@ export const jobOptions: JobOption[] = [
   { name: '煉獄巫師', category: 'normal' },
   { name: '狂豹獵人', category: 'normal' },
   { name: '機甲戰神', category: 'normal' },
-  { name: '蕾媞', category: 'normal' },
+  { name: '蕾媞', category: 'normal', aliases: ['Lethe'] },
   { name: '惡魔殺手', category: 'normal' },
   { name: '惡魔復仇者', category: 'da', aliases: ['DA'] },
   { name: '傑諾', category: 'xenon', aliases: ['Xenon'] },

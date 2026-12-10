@@ -25,12 +25,12 @@ describe('MapleStory job artwork mapping', () => {
     )
     const officialJobs = [...jobsSource.matchAll(/\{ name: '([^']+)'/g)].map((match) => match[1])
 
-    expect(officialJobs).toHaveLength(51)
+    expect(officialJobs).toHaveLength(52)
     expect(officialJobs.filter((jobName) => !getJobArtwork(jobName))).toEqual([])
   })
 
-  it('retains all future and special mappings', () => {
-    expect(['初心者', '蕾媞', '皮卡啾', '雪吉拉'].filter((jobName) => !getJobArtwork(jobName))).toEqual([])
+  it('retains the special job mappings', () => {
+    expect(['初心者', '皮卡啾', '雪吉拉'].filter((jobName) => !getJobArtwork(jobName))).toEqual([])
   })
 
   it('uses the manually confirmed Bowman files for 箭神', () => {
@@ -47,6 +47,7 @@ describe('MapleStory job artwork mapping', () => {
       'ClassArtwork_Arch_Mage_(Ice,_Lightning)_(Destiny,_Female).png',
     )
     expect(resolveJobArtworkFileName('拉拉')).toBe('ClassArtwork_Lara_(2).png')
+    expect(resolveJobArtworkFileName('Lethe')).toBe('ClassArtwork_Lethe.png')
   })
 
   it('resolves matching gender, default, and single-gender fallbacks in order', () => {

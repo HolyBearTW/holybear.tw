@@ -160,6 +160,7 @@ const classPortraits: Record<string, string> = {
   卡莉: 'khali.jpg',
   凱內西斯: 'kinesis.jpg',
   菈菈: 'lara.jpg',
+  蕾媞: 'lethe.png',
   夜光: 'luminous.jpg',
   琳恩: 'lynn.jpg',
   箭神: 'marksman.jpg',
@@ -198,7 +199,7 @@ const getUnionBlockName = (block: UnionBlock) => {
 };
 
 type UnionEffectKind =
-  | 'STR' | 'DEX' | 'INT' | 'LUK' | 'ALL_STAT'
+  | 'STR' | 'DEX' | 'INT' | 'LUK' | 'ALL_STAT' | 'ALL_STAT_AND_HP'
   | 'CRIT_DAMAGE' | 'BOSS_DAMAGE' | 'IGNORE_DEF' | 'CRIT_RATE'
   | 'BUFF_DURATION' | 'SUMMON_DURATION' | 'COOLDOWN' | 'EXP' | 'MESO'
   | 'STATUS_DAMAGE' | 'WILD_HUNTER_DAMAGE' | 'FLAT_HP' | 'MAX_HP' | 'MAX_MP'
@@ -214,6 +215,7 @@ registerUnionEffect('DEX', ['天使破壞者', '箭神', '凱殷', '開拓者', 
 registerUnionEffect('INT', ['大魔導士(冰、雷)', '煉獄巫師', '主教', '烈焰巫師', '凱內西斯', '菈菈', '伊利恩', '夜光']);
 registerUnionEffect('LUK', ['卡蒂娜', '影武者', '虎影', '卡莉', '暗夜行者', '暗影神偷']);
 registerUnionEffect('ALL_STAT', ['傑諾']);
+registerUnionEffect('ALL_STAT_AND_HP', ['蕾媞']);
 registerUnionEffect('CRIT_DAMAGE', ['劍豪', '隱月', '墨玄']);
 registerUnionEffect('BOSS_DAMAGE', ['惡魔復仇者', '陰陽師', '葉里萊特', '艾瑞爾', 'Erel Light']);
 registerUnionEffect('IGNORE_DEF', ['爆拳槍神', '琳恩', '幻獸師']);
@@ -239,6 +241,7 @@ const unionEffectValues: Record<UnionEffectKind, number[]> = {
   INT: [10, 20, 40, 80, 100],
   LUK: [10, 20, 40, 80, 100],
   ALL_STAT: [5, 10, 20, 40, 50],
+  ALL_STAT_AND_HP: [10, 20, 30, 40, 50],
   CRIT_DAMAGE: [1, 2, 3, 5, 6],
   BOSS_DAMAGE: [1, 2, 3, 5, 6],
   IGNORE_DEF: [1, 2, 3, 5, 6],
@@ -283,6 +286,8 @@ const matchesUnionEffect = (effect: string, kind: UnionEffectKind, value: number
     case 'INT': return normalized.includes(`增加INT${value}`);
     case 'LUK': return normalized.includes(`增加LUK${value}`) && !normalized.includes('STR');
     case 'ALL_STAT': return normalized.includes('STR') && normalized.includes('DEX') && normalized.includes('LUK') && normalized.endsWith(String(value));
+    case 'ALL_STAT_AND_HP': return (normalized.includes('全屬性') || normalized.includes('所有能力值'))
+      && normalized.includes(String(value)) && normalized.includes('HP') && normalized.includes(String(value * 50));
     case 'CRIT_DAMAGE': return normalized.includes(`爆擊傷害${value}%`);
     case 'BOSS_DAMAGE': return normalized.includes(`BOSS傷害${value}%`);
     case 'IGNORE_DEF': return normalized.includes(`無視防禦率${value}%`);
@@ -313,6 +318,7 @@ const formatUnionEffectFallback = (kind: UnionEffectKind, value: number) => {
     INT: `增加INT ${value}`,
     LUK: `增加LUK ${value}`,
     ALL_STAT: `增加STR、DEX、LUK ${value}`,
+    ALL_STAT_AND_HP: `全屬性 +${value}、最大 HP +${value * 50}`,
     CRIT_DAMAGE: `增加爆擊傷害 ${value}%`,
     BOSS_DAMAGE: `增加攻擊BOSS傷害 ${value}%`,
     IGNORE_DEF: `增加無視防禦率 ${value}%`,

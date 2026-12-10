@@ -568,7 +568,6 @@ const BossDamageCalculatorModal: React.FC<BossDamageCalculatorModalProps> = ({ d
                   <button type="button" onClick={() => selectBoss(row)} className="rounded-md border border-amber-400/35 px-2 py-1">改用現行數值</button>
                 </div>
               )}
-              {row.crystalRewardHundredMillion !== undefined && <div className="mt-1 text-xs text-slate-500">結晶獎勵：{row.crystalRewardHundredMillion.toLocaleString('zh-TW', { maximumFractionDigits: 4 })} 億</div>}
               <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] font-bold text-cyan-300">
                 <span>角色能力：Lv.{player.level}・ARC {formatBossNumber(player.arc)}・AUT {formatBossNumber(player.aut)}</span>
                 <span>這次通關紀錄的傷害環境：{combatMultiplierText(sourceCombat)}</span>

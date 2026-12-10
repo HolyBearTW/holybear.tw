@@ -13,7 +13,6 @@ export interface BossHealthRow {
   timeLimitMinutes: number;
   formula: string;
   previousHpTrillion?: number;
-  crystalRewardHundredMillion?: number;
 }
 
 export interface StoredBossMeasurement {
@@ -282,11 +281,11 @@ export const BOSS_HEALTH_DATA: BossHealthRow[] = [
   { name: '咖凌', difficulty: '困難', hpTrillion: 6873.3, timeLimitMinutes: 20, formula: '621.7兆×3+957.3兆+957.3兆×3+1179兆', previousHpTrillion: 12091 },
   { name: '咖凌', difficulty: '普通', hpTrillion: 2254.1, timeLimitMinutes: 20, formula: '270.5兆×3+317.3兆+270.7兆×3+313.2兆', previousHpTrillion: 3926 },
   { name: '咖凌', difficulty: '簡單', hpTrillion: 531.085, timeLimitMinutes: 20, formula: '65.495兆×3+71.19兆+63.22兆×3+73.75兆', previousHpTrillion: 921 },
-  { name: '尤比太', difficulty: '困難', hpTrillion: 32000, timeLimitMinutes: 20, formula: '1.0688京×2+1.0624京', previousHpTrillion: 49400, crystalRewardHundredMillion: 19.4152 },
-  { name: '尤比太', difficulty: '普通', hpTrillion: 6980.81, timeLimitMinutes: 20, formula: '2331.59兆×2+2317.63兆', previousHpTrillion: 10266, crystalRewardHundredMillion: 7.896 },
-  { name: '貝蘿娜', difficulty: '困難', hpTrillion: 13716, timeLimitMinutes: 20, formula: '2782兆+2782兆+4076兆+4076兆', crystalRewardHundredMillion: 10.55 },
-  { name: '貝蘿娜', difficulty: '普通', hpTrillion: 4122, timeLimitMinutes: 20, formula: '826兆+826兆+1235兆+1235兆', crystalRewardHundredMillion: 5 },
-  { name: '貝蘿娜', difficulty: '簡單', hpTrillion: 779, timeLimitMinutes: 20, formula: '158兆+158兆+231.5兆+231.5兆', crystalRewardHundredMillion: 2.685 },
+  { name: '尤比太', difficulty: '困難', hpTrillion: 32000, timeLimitMinutes: 20, formula: '1.0688京×2+1.0624京', previousHpTrillion: 49400 },
+  { name: '尤比太', difficulty: '普通', hpTrillion: 6980.81, timeLimitMinutes: 20, formula: '2331.59兆×2+2317.63兆', previousHpTrillion: 10266 },
+  { name: '貝蘿娜', difficulty: '困難', hpTrillion: 13716, timeLimitMinutes: 20, formula: '2782兆+2782兆+4076兆+4076兆' },
+  { name: '貝蘿娜', difficulty: '普通', hpTrillion: 4122, timeLimitMinutes: 20, formula: '826兆+826兆+1235兆+1235兆' },
+  { name: '貝蘿娜', difficulty: '簡單', hpTrillion: 779, timeLimitMinutes: 20, formula: '158兆+158兆+231.5兆+231.5兆' },
   { name: '梅琳', difficulty: '困難', hpTrillion: 580, timeLimitMinutes: 20, formula: '290兆+290兆' },
   { name: '梅琳', difficulty: '普通', hpTrillion: 117.85, timeLimitMinutes: 20, formula: '58.925兆+58.925兆' },
   { name: '凱伊', difficulty: '普通', hpTrillion: 12.6, timeLimitMinutes: 20, formula: '6.3兆×2', previousHpTrillion: 126 },

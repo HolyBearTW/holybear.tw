@@ -44,7 +44,7 @@ const runStartedAt = Date.now();
 
 const groups = [
   [['英雄', '聖騎士', '黑騎士', '拳霸', '重砲指揮官', '聖魂劍士', '閃雷悍將', '米哈逸', '狂狼勇士', '隱月', '爆拳槍神', '惡魔殺手', '凱撒', '阿戴爾', '亞克', '蓮', '神之子', '劍豪'], 'STR', 'DEX'],
-  [['大魔導士火毒', '大魔導士冰雷', '主教', '烈焰巫師', '龍魔導士', '夜光', '煉獄巫師', '伊利恩', '菈菈', '凱內西斯', '陰陽師', '琳恩'], 'INT', 'LUK'],
+  [['大魔導士火毒', '大魔導士冰雷', '主教', '烈焰巫師', '龍魔導士', '夜光', '煉獄巫師', '伊利恩', '菈菈', '凱內西斯', '陰陽師', '琳恩', '蕾媞'], 'INT', 'LUK'],
   [['箭神', '神射手', '開拓者', '槍神', '破風使者', '精靈遊俠', '狂豹獵人', '機甲戰神', '凱殷', '天使破壞者', '墨玄'], 'DEX', 'STR'],
   [['夜使者', '暗夜行者', '幻影俠盜', '卡莉', '虎影'], 'LUK', 'DEX'],
   [['暗影神偷', '影武者', '卡蒂娜'], 'LUK', 'STR', 'DEX'],
@@ -151,6 +151,7 @@ async function readRadarRecord(entry) {
       : (4 * main + sub + second) / 4;
   return {
     job: info.normalized,
+    mainStat: info.main,
     effectiveMain,
     combatPower: Number(entry.combatPower || statNumber(stats, '戰鬥力') || statNumber(stats, 'Combat Power') || 0),
     main,
@@ -230,7 +231,10 @@ for (const entry of sampledCharacters) {
   const key = cacheKeyFor(entry);
   const cached = cache.records[key];
   const cachedAt = Date.parse(cached?.fetchedAt || '');
-  const compatible = cached?.radar && cached.job === normalizeJob(entry.job);
+  const job = normalizeJob(entry.job);
+  // 蕾媞的舊快取曾沿用未知職業的 STR 與物攻基準。
+  const compatible = cached?.radar && cached.job === job
+    && (job !== '蕾媞' || cached.radar.mainStat === 'INT');
   if (compatible) {
     recordsByKey.set(key, withCurrentRankingValues(cached.radar, entry));
     if (!shouldRefreshRadarCache({ forceRefresh, cachedAt, now: Date.now(), cacheTtlMs })) {
