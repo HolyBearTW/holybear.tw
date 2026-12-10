@@ -4,8 +4,16 @@ export interface BossHealthRow {
   name: string;
   difficulty: BossDifficulty;
   hpTrillion: number;
+  timeLimitMinutes: number;
   formula: string;
+  previousHpTrillion?: number;
   crystalRewardHundredMillion?: number;
+}
+
+export interface StoredBossMeasurement {
+  bossName: string;
+  difficulty: BossDifficulty;
+  measuredHpTrillion?: number;
 }
 
 export interface BossDamageResult {
@@ -62,16 +70,13 @@ export interface BossDamageAiSnapshot {
     damageTrillion: number;
     dpsTrillion: number;
   } | null;
-  limits: {
-    normalBossSeconds: number;
-    blackMageSeconds: number;
-  };
   apiCombat: BossPlayerContext;
   sourceCombat: BossCombatMultiplier;
   soloEligible: Array<{
     name: string;
     difficulty: BossDifficulty;
     estimatedSeconds: number;
+    timeLimitSeconds: number;
     marginPercent: number;
     adjustmentRatio: number;
     combat: BossCombatMultiplier;
@@ -79,6 +84,7 @@ export interface BossDamageAiSnapshot {
   soloHighestByBoss: Record<string, {
     difficulty: BossDifficulty;
     estimatedSeconds: number;
+    timeLimitSeconds: number;
     marginPercent: number;
     adjustmentRatio: number;
     combat: BossCombatMultiplier;
@@ -90,14 +96,14 @@ const requirementKey = (name: string, difficulty: BossDifficulty) => `${name}|${
 
 // 多階段 BOSS 採用該難度最高的地圖需求，避免低估實戰所需輸出。
 const BOSS_COMBAT_REQUIREMENTS: Record<string, BossCombatRequirement> = {
-  [requirementKey('史烏', '普通')]: { bossLevel: 190, forceType: null, forceRequired: null },
+  [requirementKey('史烏', '普通')]: { bossLevel: 210, forceType: null, forceRequired: null },
   [requirementKey('史烏', '困難')]: { bossLevel: 210, forceType: null, forceRequired: null },
   [requirementKey('史烏', '極限')]: { bossLevel: 285, forceType: null, forceRequired: null },
-  [requirementKey('戴米安', '普通')]: { bossLevel: 190, forceType: null, forceRequired: null },
+  [requirementKey('戴米安', '普通')]: { bossLevel: 210, forceType: null, forceRequired: null },
   [requirementKey('戴米安', '困難')]: { bossLevel: 210, forceType: null, forceRequired: null },
   [requirementKey('守護天使綠水靈', '普通')]: { bossLevel: 220, forceType: null, forceRequired: null },
   [requirementKey('守護天使綠水靈', '混沌')]: { bossLevel: 250, forceType: null, forceRequired: null },
-  [requirementKey('露希妲', '簡單')]: { bossLevel: 220, forceType: 'arc', forceRequired: 360 },
+  [requirementKey('露希妲', '簡單')]: { bossLevel: 230, forceType: 'arc', forceRequired: 360 },
   [requirementKey('露希妲', '普通')]: { bossLevel: 230, forceType: 'arc', forceRequired: 360 },
   [requirementKey('露希妲', '困難')]: { bossLevel: 230, forceType: 'arc', forceRequired: 360 },
   [requirementKey('威爾', '簡單')]: { bossLevel: 235, forceType: 'arc', forceRequired: 560 },
@@ -111,22 +117,22 @@ const BOSS_COMBAT_REQUIREMENTS: Record<string, BossCombatRequirement> = {
   [requirementKey('真希拉', '困難')]: { bossLevel: 250, forceType: 'arc', forceRequired: 900 },
   [requirementKey('黑魔法師', '困難')]: { bossLevel: 275, forceType: 'arc', forceRequired: 1320 },
   [requirementKey('黑魔法師', '極限')]: { bossLevel: 280, forceType: 'arc', forceRequired: 1320 },
-  [requirementKey('受選的賽蓮', '普通')]: { bossLevel: 260, forceType: 'aut', forceRequired: 200 },
-  [requirementKey('受選的賽蓮', '困難')]: { bossLevel: 260, forceType: 'aut', forceRequired: 200 },
-  [requirementKey('受選的賽蓮', '極限')]: { bossLevel: 260, forceType: 'aut', forceRequired: 200 },
-  [requirementKey('監視者卡洛斯', '簡單')]: { bossLevel: 265, forceType: 'aut', forceRequired: 200 },
-  [requirementKey('監視者卡洛斯', '普通')]: { bossLevel: 265, forceType: 'aut', forceRequired: 300 },
-  [requirementKey('監視者卡洛斯', '混沌')]: { bossLevel: 265, forceType: 'aut', forceRequired: 330 },
-  [requirementKey('監視者卡洛斯', '極限')]: { bossLevel: 265, forceType: 'aut', forceRequired: 440 },
+  [requirementKey('受選的賽蓮', '普通')]: { bossLevel: 270, forceType: 'aut', forceRequired: 200 },
+  [requirementKey('受選的賽蓮', '困難')]: { bossLevel: 275, forceType: 'aut', forceRequired: 200 },
+  [requirementKey('受選的賽蓮', '極限')]: { bossLevel: 280, forceType: 'aut', forceRequired: 200 },
+  [requirementKey('監視者卡洛斯', '簡單')]: { bossLevel: 270, forceType: 'aut', forceRequired: 200 },
+  [requirementKey('監視者卡洛斯', '普通')]: { bossLevel: 280, forceType: 'aut', forceRequired: 300 },
+  [requirementKey('監視者卡洛斯', '混沌')]: { bossLevel: 285, forceType: 'aut', forceRequired: 330 },
+  [requirementKey('監視者卡洛斯', '極限')]: { bossLevel: 285, forceType: 'aut', forceRequired: 440 },
   [requirementKey('最初的敵對者', '簡單')]: { bossLevel: 270, forceType: 'aut', forceRequired: 220 },
-  [requirementKey('最初的敵對者', '普通')]: { bossLevel: 270, forceType: 'aut', forceRequired: 320 },
-  [requirementKey('最初的敵對者', '困難')]: { bossLevel: 270, forceType: 'aut', forceRequired: 340 },
-  [requirementKey('最初的敵對者', '極限')]: { bossLevel: 270, forceType: 'aut', forceRequired: 460 },
+  [requirementKey('最初的敵對者', '普通')]: { bossLevel: 280, forceType: 'aut', forceRequired: 320 },
+  [requirementKey('最初的敵對者', '困難')]: { bossLevel: 285, forceType: 'aut', forceRequired: 340 },
+  [requirementKey('最初的敵對者', '極限')]: { bossLevel: 290, forceType: 'aut', forceRequired: 460 },
   [requirementKey('咖凌', '簡單')]: { bossLevel: 275, forceType: 'aut', forceRequired: 230 },
-  [requirementKey('咖凌', '普通')]: { bossLevel: 275, forceType: 'aut', forceRequired: 330 },
-  [requirementKey('咖凌', '困難')]: { bossLevel: 275, forceType: 'aut', forceRequired: 350 },
-  [requirementKey('咖凌', '極限')]: { bossLevel: 275, forceType: 'aut', forceRequired: 480 },
-  [requirementKey('燦爛的凶星', '普通')]: { bossLevel: 280, forceType: 'aut', forceRequired: 400 },
+  [requirementKey('咖凌', '普通')]: { bossLevel: 285, forceType: 'aut', forceRequired: 330 },
+  [requirementKey('咖凌', '困難')]: { bossLevel: 285, forceType: 'aut', forceRequired: 350 },
+  [requirementKey('咖凌', '極限')]: { bossLevel: 285, forceType: 'aut', forceRequired: 480 },
+  [requirementKey('燦爛的凶星', '普通')]: { bossLevel: 270, forceType: 'aut', forceRequired: 400 },
   [requirementKey('燦爛的凶星', '困難')]: { bossLevel: 280, forceType: 'aut', forceRequired: 550 },
   [requirementKey('林波', '普通')]: { bossLevel: 285, forceType: 'aut', forceRequired: 500 },
   [requirementKey('林波', '困難')]: { bossLevel: 285, forceType: 'aut', forceRequired: 500 },
@@ -134,6 +140,50 @@ const BOSS_COMBAT_REQUIREMENTS: Record<string, BossCombatRequirement> = {
   [requirementKey('巴德利斯', '困難')]: { bossLevel: 290, forceType: 'aut', forceRequired: 700 },
   [requirementKey('尤比太', '普通')]: { bossLevel: 295, forceType: 'aut', forceRequired: 810 },
   [requirementKey('尤比太', '困難')]: { bossLevel: 295, forceType: 'aut', forceRequired: 810 },
+  [requirementKey('瑪麗西亞', '普通')]: { bossLevel: 250, forceType: null, forceRequired: null },
+  [requirementKey('瑪麗西亞', '極限')]: { bossLevel: 250, forceType: null, forceRequired: null },
+  [requirementKey('貝蘿娜', '簡單')]: { bossLevel: 280, forceType: 'aut', forceRequired: 400 },
+  [requirementKey('貝蘿娜', '普通')]: { bossLevel: 280, forceType: 'aut', forceRequired: 450 },
+  [requirementKey('貝蘿娜', '困難')]: { bossLevel: 280, forceType: 'aut', forceRequired: 550 },
+  [requirementKey('梅琳', '普通')]: { bossLevel: 270, forceType: null, forceRequired: null },
+  [requirementKey('梅琳', '困難')]: { bossLevel: 280, forceType: null, forceRequired: null },
+  [requirementKey('凱伊', '普通')]: { bossLevel: 235, forceType: null, forceRequired: null },
+  [requirementKey('凱伊', '困難')]: { bossLevel: 280, forceType: null, forceRequired: null },
+  [requirementKey('西格諾斯', '簡單')]: { bossLevel: 140, forceType: null, forceRequired: null },
+  [requirementKey('濃姬', '普通')]: { bossLevel: 180, forceType: null, forceRequired: null },
+  [requirementKey('森蘭丸', '普通')]: { bossLevel: 129, forceType: null, forceRequired: null },
+  [requirementKey('森蘭丸', '混沌')]: { bossLevel: 195, forceType: null, forceRequired: null },
+  [requirementKey('拉圖斯', '簡單')]: { bossLevel: 125, forceType: null, forceRequired: null },
+  [requirementKey('拉圖斯', '普通')]: { bossLevel: 155, forceType: null, forceRequired: null },
+  [requirementKey('拉圖斯', '混沌')]: { bossLevel: 190, forceType: null, forceRequired: null },
+  [requirementKey('卡翁', '普通')]: { bossLevel: 180, forceType: null, forceRequired: null },
+  [requirementKey('西格諾斯', '普通')]: { bossLevel: 190, forceType: null, forceRequired: null },
+  [requirementKey('粉豆', '普通')]: { bossLevel: 180, forceType: null, forceRequired: null },
+  [requirementKey('粉豆', '混沌')]: { bossLevel: 190, forceType: null, forceRequired: null },
+  [requirementKey('梅格耐斯', '簡單')]: { bossLevel: 110, forceType: null, forceRequired: null },
+  [requirementKey('梅格耐斯', '普通')]: { bossLevel: 130, forceType: null, forceRequired: null },
+  [requirementKey('梅格耐斯', '困難')]: { bossLevel: 190, forceType: null, forceRequired: null },
+  [requirementKey('阿卡伊農', '簡單')]: { bossLevel: 130, forceType: null, forceRequired: null },
+  [requirementKey('阿卡伊農', '普通')]: { bossLevel: 170, forceType: null, forceRequired: null },
+  [requirementKey('凡雷恩', '簡單')]: { bossLevel: 120, forceType: null, forceRequired: null },
+  [requirementKey('凡雷恩', '普通')]: { bossLevel: 120, forceType: null, forceRequired: null },
+  [requirementKey('凡雷恩', '困難')]: { bossLevel: 120, forceType: null, forceRequired: null },
+  [requirementKey('貝倫', '普通')]: { bossLevel: 130, forceType: null, forceRequired: null },
+  [requirementKey('貝倫', '混沌')]: { bossLevel: 190, forceType: null, forceRequired: null },
+  [requirementKey('血腥皇后', '普通')]: { bossLevel: 120, forceType: null, forceRequired: null },
+  [requirementKey('血腥皇后', '混沌')]: { bossLevel: 190, forceType: null, forceRequired: null },
+  [requirementKey('斑斑', '普通')]: { bossLevel: 120, forceType: null, forceRequired: null },
+  [requirementKey('斑斑', '混沌')]: { bossLevel: 190, forceType: null, forceRequired: null },
+  [requirementKey('比艾樂', '普通')]: { bossLevel: 120, forceType: null, forceRequired: null },
+  [requirementKey('比艾樂', '混沌')]: { bossLevel: 190, forceType: null, forceRequired: null },
+  [requirementKey('希拉', '普通')]: { bossLevel: 110, forceType: null, forceRequired: null },
+  [requirementKey('希拉', '困難')]: { bossLevel: 190, forceType: null, forceRequired: null },
+  [requirementKey('暗黑龍王', '簡單')]: { bossLevel: 130, forceType: null, forceRequired: null },
+  [requirementKey('暗黑龍王', '普通')]: { bossLevel: 160, forceType: null, forceRequired: null },
+  [requirementKey('暗黑龍王', '混沌')]: { bossLevel: 160, forceType: null, forceRequired: null },
+  [requirementKey('殘暴炎魔', '簡單')]: { bossLevel: 50, forceType: null, forceRequired: null },
+  [requirementKey('殘暴炎魔', '一般')]: { bossLevel: 110, forceType: null, forceRequired: null },
+  [requirementKey('殘暴炎魔', '混沌')]: { bossLevel: 180, forceType: null, forceRequired: null },
 };
 
 const apiNumber = (value: unknown): number => {
@@ -213,90 +263,101 @@ export function getBossCombatMultiplier(row: BossHealthRow, player: BossPlayerCo
   return { ...requirement, levelMultiplier, forceMultiplier, combinedMultiplier: levelMultiplier * forceMultiplier, requirementKnown: true, forceRequirementKnown };
 }
 
-// 血量與原頁面 2026-08-25 回傳的 BOSS 傷害計算腳本一致，單位為兆。
+// 台版 V284 OVERDRIVE。血量參考台版 V284 血量表、MapleKit 與 Maple Tool 的各階段資料，單位為兆。
+// 攻略時限依台版公告及 BOSS 資料。梅琳為挑戰者 S4 賽季 BOSS，時限 20 分鐘。
 export const BOSS_HEALTH_DATA: BossHealthRow[] = [
-  { name: '巴德利斯', difficulty: '困難', hpTrillion: 20271, formula: '5345兆+5686兆+9240兆=2京271兆' },
-  { name: '巴德利斯', difficulty: '普通', hpTrillion: 9364, formula: '2530兆+2550兆+4284兆=9364兆' },
-  { name: '林波', difficulty: '困難', hpTrillion: 12553, formula: '1890兆×4+4993兆=1京2553兆' },
-  { name: '林波', difficulty: '普通', hpTrillion: 6480, formula: '972兆×4+2592兆=6480兆' },
-  { name: '燦爛的凶星', difficulty: '困難', hpTrillion: 14740, formula: '1京4740兆' },
-  { name: '燦爛的凶星', difficulty: '普通', hpTrillion: 3288, formula: '3288兆' },
-  { name: '咖凌', difficulty: '極限', hpTrillion: 54571, formula: '6063兆×3+6930兆+6930兆×3+8662兆=5京4571兆' },
-  { name: '咖凌', difficulty: '困難', hpTrillion: 12091, formula: '920兆×3+1404兆+1827兆×3+2446兆=1京2091兆' },
-  { name: '咖凌', difficulty: '普通', hpTrillion: 3926, formula: '400兆×3+468兆+512兆×3+722兆=3926兆' },
-  { name: '咖凌', difficulty: '簡單', hpTrillion: 921, formula: '96兆×3+105兆+126兆×3+150兆=921兆' },
-  { name: '尤比太', difficulty: '困難', hpTrillion: 49400, formula: '1京6499.6兆×2+1京6400.8兆=4京9400兆', crystalRewardHundredMillion: 51 },
-  { name: '尤比太', difficulty: '普通', hpTrillion: 10266, formula: '3428兆8440億×2+3408兆3120億=1京266兆', crystalRewardHundredMillion: 17 },
-  { name: '凱伊', difficulty: '困難', hpTrillion: 483, formula: '241.5兆×2=483兆' },
-  { name: '凱伊', difficulty: '普通', hpTrillion: 126, formula: '63兆×2=126兆' },
-  { name: '最初的敵對者', difficulty: '極限', hpTrillion: 25580, formula: '6355兆×2+1京2870兆=2京5580兆' },
-  { name: '最初的敵對者', difficulty: '困難', hpTrillion: 10450, formula: '3135兆×2+4180兆=1京450兆' },
-  { name: '最初的敵對者', difficulty: '普通', hpTrillion: 1650, formula: '495兆×2+660兆=1650兆' },
-  { name: '最初的敵對者', difficulty: '簡單', hpTrillion: 570, formula: '171兆×2+228兆=570兆' },
-  { name: '監視者卡洛斯', difficulty: '極限', hpTrillion: 21570, formula: '5970兆+1京5600兆=2京1570兆' },
-  { name: '監視者卡洛斯', difficulty: '混沌', hpTrillion: 5120, formula: '1060兆+4060兆=5120兆' },
-  { name: '監視者卡洛斯', difficulty: '普通', hpTrillion: 1056, formula: '336兆+720兆=1056兆' },
-  { name: '監視者卡洛斯', difficulty: '簡單', hpTrillion: 357, formula: '94.5兆+262.5兆=357兆' },
-  { name: '受選的賽蓮', difficulty: '極限', hpTrillion: 6480, formula: '1320兆+5160兆=6480兆' },
-  { name: '受選的賽蓮', difficulty: '困難', hpTrillion: 483, formula: '126兆+357兆=483兆' },
-  { name: '受選的賽蓮', difficulty: '普通', hpTrillion: 208, formula: '52.5兆+155.5兆=208兆' },
-  { name: '黑魔法師', difficulty: '極限', hpTrillion: 4811, formula: '1180兆+1191兆+1285兆+1155兆=4811兆' },
-  { name: '黑魔法師', difficulty: '困難', hpTrillion: 472.5, formula: '63兆+115.5兆+157.5兆+136.5兆=472.5兆' },
-  { name: '頓凱爾', difficulty: '困難', hpTrillion: 157.5, formula: '157.5兆' },
-  { name: '頓凱爾', difficulty: '普通', hpTrillion: 26, formula: '26兆' },
-  { name: '瑪麗西亞', difficulty: '普通', hpTrillion: 178, formula: '70兆+56兆+24兆+28兆=178兆' },
-  { name: '真希拉', difficulty: '困難', hpTrillion: 176, formula: '176兆' },
-  { name: '真希拉', difficulty: '普通', hpTrillion: 88, formula: '88兆' },
-  { name: '戴斯克', difficulty: '混沌', hpTrillion: 127.5, formula: '127.5兆' },
-  { name: '戴斯克', difficulty: '普通', hpTrillion: 25.5, formula: '25.5兆' },
-  { name: '威爾', difficulty: '困難', hpTrillion: 126, formula: '21兆+21兆+31.5兆+52.5兆=126兆' },
-  { name: '威爾', difficulty: '普通', hpTrillion: 25.2, formula: '4.2兆+4.2兆+6.3兆+10.5兆=25.2兆' },
-  { name: '威爾', difficulty: '簡單', hpTrillion: 16.8, formula: '2.8兆+2.8兆+4.2兆+7兆=16.8兆' },
-  { name: '露希妲', difficulty: '困難', hpTrillion: 117.6079, formula: '50.8兆+54兆+12兆8079億=117兆6079億' },
-  { name: '露希妲', difficulty: '普通', hpTrillion: 24, formula: '12兆+12兆=24兆' },
-  { name: '露希妲', difficulty: '簡單', hpTrillion: 12, formula: '6兆+6兆=12兆' },
-  { name: '守護天使綠水靈', difficulty: '混沌', hpTrillion: 115.5, formula: '115.5兆' },
-  { name: '守護天使綠水靈', difficulty: '普通', hpTrillion: 5, formula: '5兆' },
-  { name: '戴米安', difficulty: '困難', hpTrillion: 36, formula: '25.2兆+10.8兆=36兆' },
-  { name: '戴米安', difficulty: '普通', hpTrillion: 1.2, formula: '8400億+3600億=1.2兆' },
-  { name: '史烏', difficulty: '極限', hpTrillion: 1810, formula: '545兆+545兆+720兆=1810兆' },
-  { name: '史烏', difficulty: '困難', hpTrillion: 33.5, formula: '10兆+10兆+13.5兆=33.5兆' },
-  { name: '史烏', difficulty: '普通', hpTrillion: 1.57, formula: '4700億+4700億+6300億=1.57兆' },
-  { name: '西格諾斯', difficulty: '普通', hpTrillion: 0.063, formula: '630億' },
-  { name: '西格諾斯', difficulty: '簡單', hpTrillion: 0.0105, formula: '105億' },
-  { name: '粉豆', difficulty: '混沌', hpTrillion: 0.0693, formula: '693億' },
-  { name: '粉豆', difficulty: '普通', hpTrillion: 0.0021, formula: '21億' },
-  { name: '濃姬', difficulty: '普通', hpTrillion: 0.5, formula: '5000億' },
-  { name: '阿卡伊農', difficulty: '普通', hpTrillion: 0.0126, formula: '126億' },
-  { name: '阿卡伊農', difficulty: '簡單', hpTrillion: 0.0021, formula: '21億' },
-  { name: '暗黑龍王', difficulty: '混沌', hpTrillion: 0.0266, formula: '33億+33億+200億=266億' },
-  { name: '暗黑龍王', difficulty: '普通', hpTrillion: 0.00275, formula: '3.3億+3.3億+20.9億=27.5億' },
-  { name: '暗黑龍王', difficulty: '簡單', hpTrillion: 0.0010176, formula: '1億+1億+8.176億=10.176億' },
-  { name: '凡雷恩', difficulty: '困難', hpTrillion: 0.0105, formula: '105億' },
-  { name: '凡雷恩', difficulty: '普通', hpTrillion: 0.0063, formula: '63億' },
-  { name: '凡雷恩', difficulty: '簡單', hpTrillion: 0.0007, formula: '7億' },
-  { name: '貝倫', difficulty: '混沌', hpTrillion: 0.2, formula: '2000億' },
-  { name: '貝倫', difficulty: '普通', hpTrillion: 0.00055, formula: '5.5億' },
-  { name: '血腥皇后', difficulty: '混沌', hpTrillion: 0.14, formula: '1400億' },
-  { name: '血腥皇后', difficulty: '普通', hpTrillion: 0.000315, formula: '3.15億' },
-  { name: '斑斑', difficulty: '混沌', hpTrillion: 0.1008, formula: '1008億' },
-  { name: '斑斑', difficulty: '普通', hpTrillion: 0.000315, formula: '3.15億' },
-  { name: '比艾樂', difficulty: '混沌', hpTrillion: 0.08, formula: '800億' },
-  { name: '比艾樂', difficulty: '普通', hpTrillion: 0.000315, formula: '3.15億' },
-  { name: '拉圖斯', difficulty: '混沌', hpTrillion: 0.504, formula: '3780億+1260億=5040億' },
-  { name: '拉圖斯', difficulty: '普通', hpTrillion: 0.0166, formula: '124.5億+41.5億=166億' },
-  { name: '拉圖斯', difficulty: '簡單', hpTrillion: 0.0004, formula: '3億+1億=4億' },
-  { name: '卡翁', difficulty: '普通', hpTrillion: 0.00168, formula: '16.8億' },
-  { name: '森蘭丸', difficulty: '混沌', hpTrillion: 0.0105, formula: '105億' },
-  { name: '森蘭丸', difficulty: '普通', hpTrillion: 0.001, formula: '10億' },
-  { name: '希拉', difficulty: '困難', hpTrillion: 0.0168, formula: '168億' },
-  { name: '希拉', difficulty: '普通', hpTrillion: 0.0005, formula: '5億' },
-  { name: '梅格耐斯', difficulty: '困難', hpTrillion: 0.12, formula: '1200億' },
-  { name: '梅格耐斯', difficulty: '普通', hpTrillion: 0.006, formula: '60億' },
-  { name: '梅格耐斯', difficulty: '簡單', hpTrillion: 0.0004, formula: '4億' },
-  { name: '殘暴炎魔', difficulty: '混沌', hpTrillion: 0.0945, formula: '840億+105億=945億' },
-  { name: '殘暴炎魔', difficulty: '一般', hpTrillion: 0.0000077, formula: '700萬+70萬=770萬' },
-  { name: '殘暴炎魔', difficulty: '簡單', hpTrillion: 0.000002404, formula: '220萬+20.4萬=240.4萬' },
+  { name: '巴德利斯', difficulty: '困難', hpTrillion: 12629.7, timeLimitMinutes: 20, formula: '3620.5兆+3856.4兆+5152.8兆', previousHpTrillion: 20271 },
+  { name: '巴德利斯', difficulty: '普通', hpTrillion: 5621.8, timeLimitMinutes: 20, formula: '1612.9兆+1716兆+2292.9兆', previousHpTrillion: 9364 },
+  { name: '林波', difficulty: '困難', hpTrillion: 8391.5, timeLimitMinutes: 20, formula: '2547.4兆×2+3296.7兆', previousHpTrillion: 12553 },
+  { name: '林波', difficulty: '普通', hpTrillion: 4368.3, timeLimitMinutes: 20, formula: '1310.5兆+1310.4兆+1747.4兆', previousHpTrillion: 6480 },
+  { name: '燦爛的凶星', difficulty: '困難', hpTrillion: 10023.2, timeLimitMinutes: 20, formula: '2004.64兆+4009.28兆×2', previousHpTrillion: 14740 },
+  { name: '燦爛的凶星', difficulty: '普通', hpTrillion: 2235.84, timeLimitMinutes: 20, formula: '447.168兆+894.336兆×2', previousHpTrillion: 3288 },
+  { name: '咖凌', difficulty: '極限', hpTrillion: 28723.86, timeLimitMinutes: 20, formula: '3672.18兆×3+4228.65兆+3171.51兆×3+3964.14兆', previousHpTrillion: 54571 },
+  { name: '咖凌', difficulty: '困難', hpTrillion: 6873.3, timeLimitMinutes: 20, formula: '621.7兆×3+957.3兆+957.3兆×3+1179兆', previousHpTrillion: 12091 },
+  { name: '咖凌', difficulty: '普通', hpTrillion: 2254.1, timeLimitMinutes: 20, formula: '270.5兆×3+317.3兆+270.7兆×3+313.2兆', previousHpTrillion: 3926 },
+  { name: '咖凌', difficulty: '簡單', hpTrillion: 531.085, timeLimitMinutes: 20, formula: '65.495兆×3+71.19兆+63.22兆×3+73.75兆', previousHpTrillion: 921 },
+  { name: '尤比太', difficulty: '困難', hpTrillion: 32000, timeLimitMinutes: 20, formula: '1.0688京×2+1.0624京', previousHpTrillion: 49400, crystalRewardHundredMillion: 19.4152 },
+  { name: '尤比太', difficulty: '普通', hpTrillion: 6980.81, timeLimitMinutes: 20, formula: '2331.59兆×2+2317.63兆', previousHpTrillion: 10266, crystalRewardHundredMillion: 7.896 },
+  { name: '貝蘿娜', difficulty: '困難', hpTrillion: 13716, timeLimitMinutes: 20, formula: '2782兆+2782兆+4076兆+4076兆', crystalRewardHundredMillion: 10.55 },
+  { name: '貝蘿娜', difficulty: '普通', hpTrillion: 4122, timeLimitMinutes: 20, formula: '826兆+826兆+1235兆+1235兆', crystalRewardHundredMillion: 5 },
+  { name: '貝蘿娜', difficulty: '簡單', hpTrillion: 779, timeLimitMinutes: 20, formula: '158兆+158兆+231.5兆+231.5兆', crystalRewardHundredMillion: 2.685 },
+  { name: '梅琳', difficulty: '困難', hpTrillion: 580, timeLimitMinutes: 20, formula: '290兆+290兆' },
+  { name: '梅琳', difficulty: '普通', hpTrillion: 117.85, timeLimitMinutes: 20, formula: '58.925兆+58.925兆' },
+  { name: '凱伊', difficulty: '普通', hpTrillion: 12.6, timeLimitMinutes: 20, formula: '6.3兆×2', previousHpTrillion: 126 },
+  { name: '最初的敵對者', difficulty: '極限', hpTrillion: 22753.2, timeLimitMinutes: 20, formula: '6834兆×2+9085.2兆', previousHpTrillion: 25580 },
+  { name: '最初的敵對者', difficulty: '困難', hpTrillion: 7177.9, timeLimitMinutes: 20, formula: '2156兆×2+2865.9兆', previousHpTrillion: 10450 },
+  { name: '最初的敵對者', difficulty: '普通', hpTrillion: 1115.2, timeLimitMinutes: 20, formula: '335兆×2+445.2兆', previousHpTrillion: 1650 },
+  { name: '最初的敵對者', difficulty: '簡單', hpTrillion: 386.5, timeLimitMinutes: 20, formula: '116兆×2+154.5兆', previousHpTrillion: 570 },
+  { name: '監視者卡洛斯', difficulty: '極限', hpTrillion: 14407.9, timeLimitMinutes: 20, formula: '3987.9兆+1京420兆', previousHpTrillion: 21570 },
+  { name: '監視者卡洛斯', difficulty: '混沌', hpTrillion: 3420, timeLimitMinutes: 20, formula: '708兆+2712兆', previousHpTrillion: 5120 },
+  { name: '監視者卡洛斯', difficulty: '普通', hpTrillion: 704.8, timeLimitMinutes: 20, formula: '224.4兆+480.4兆', previousHpTrillion: 1056 },
+  { name: '監視者卡洛斯', difficulty: '簡單', hpTrillion: 238.3, timeLimitMinutes: 20, formula: '63.1兆+175.2兆', previousHpTrillion: 357 },
+  { name: '受選的賽蓮', difficulty: '極限', hpTrillion: 4399.9, timeLimitMinutes: 20, formula: '896.3兆+3503.6兆', previousHpTrillion: 6480 },
+  { name: '受選的賽蓮', difficulty: '困難', hpTrillion: 328, timeLimitMinutes: 20, formula: '85.6兆+242.4兆', previousHpTrillion: 483 },
+  { name: '受選的賽蓮', difficulty: '普通', hpTrillion: 141.2, timeLimitMinutes: 20, formula: '35.6兆+105.6兆', previousHpTrillion: 208 },
+  { name: '黑魔法師', difficulty: '極限', hpTrillion: 3257.0437, timeLimitMinutes: 20, formula: '798.86兆+806.3037兆+869.945兆+781.935兆', previousHpTrillion: 4811 },
+  { name: '黑魔法師', difficulty: '困難', hpTrillion: 165.8475, timeLimitMinutes: 20, formula: '22.113兆+40.5405兆+55.2825兆+47.9115兆', previousHpTrillion: 472.5 },
+  { name: '頓凱爾', difficulty: '困難', hpTrillion: 108.2, timeLimitMinutes: 20, formula: '108.2兆', previousHpTrillion: 157.5 },
+  { name: '頓凱爾', difficulty: '普通', hpTrillion: 17.8, timeLimitMinutes: 20, formula: '17.8兆', previousHpTrillion: 26 },
+  { name: '瑪麗西亞', difficulty: '極限', hpTrillion: 108888, timeLimitMinutes: 20, formula: '9586兆+4108兆+1京4258兆+7京2360兆+8576兆' },
+  { name: '瑪麗西亞', difficulty: '普通', hpTrillion: 119.26, timeLimitMinutes: 20, formula: '32.83兆+14.07兆+37.52兆+16.08兆+18.76兆', previousHpTrillion: 178 },
+  { name: '真希拉', difficulty: '困難', hpTrillion: 122.451, timeLimitMinutes: 20, formula: '122.451兆', previousHpTrillion: 176 },
+  { name: '真希拉', difficulty: '普通', hpTrillion: 61.2255, timeLimitMinutes: 20, formula: '61.2255兆', previousHpTrillion: 88 },
+  { name: '戴斯克', difficulty: '混沌', hpTrillion: 86, timeLimitMinutes: 20, formula: '86兆', previousHpTrillion: 127.5 },
+  { name: '戴斯克', difficulty: '普通', hpTrillion: 17.197, timeLimitMinutes: 20, formula: '17.197兆', previousHpTrillion: 25.5 },
+  { name: '威爾', difficulty: '困難', hpTrillion: 84.546, timeLimitMinutes: 20, formula: '28.182兆+21.1365兆+35.2275兆', previousHpTrillion: 126 },
+  { name: '威爾', difficulty: '普通', hpTrillion: 16.9092, timeLimitMinutes: 20, formula: '5.6364兆+4.2273兆+7.0455兆', previousHpTrillion: 25.2 },
+  { name: '威爾', difficulty: '簡單', hpTrillion: 11.2728, timeLimitMinutes: 20, formula: '3.7576兆+2.8182兆+4.697兆', previousHpTrillion: 16.8 },
+  { name: '露希妲', difficulty: '困難', hpTrillion: 87.732, timeLimitMinutes: 20, formula: '36.322兆+38.61兆+12.8兆', previousHpTrillion: 117.6079 },
+  { name: '露希妲', difficulty: '普通', hpTrillion: 16.44, timeLimitMinutes: 20, formula: '8.22兆+8.22兆', previousHpTrillion: 24 },
+  { name: '露希妲', difficulty: '簡單', hpTrillion: 8.22, timeLimitMinutes: 20, formula: '4.11兆+4.11兆', previousHpTrillion: 12 },
+  { name: '守護天使綠水靈', difficulty: '混沌', hpTrillion: 61.74, timeLimitMinutes: 20, formula: '61.74兆', previousHpTrillion: 115.5 },
+  { name: '守護天使綠水靈', difficulty: '普通', hpTrillion: 3.43, timeLimitMinutes: 20, formula: '3.43兆', previousHpTrillion: 5 },
+  { name: '戴米安', difficulty: '困難', hpTrillion: 24.66, timeLimitMinutes: 20, formula: '17.262兆+7.398兆', previousHpTrillion: 36 },
+  { name: '戴米安', difficulty: '普通', hpTrillion: 0.822, timeLimitMinutes: 20, formula: '5754億+2466億', previousHpTrillion: 1.2 },
+  { name: '史烏', difficulty: '極限', hpTrillion: 1227.2, timeLimitMinutes: 20, formula: '369.5兆×2+488.2兆', previousHpTrillion: 1810 },
+  { name: '史烏', difficulty: '困難', hpTrillion: 22.8, timeLimitMinutes: 20, formula: '6.84兆+6.84兆+9.12兆', previousHpTrillion: 33.5 },
+  { name: '史烏', difficulty: '普通', hpTrillion: 1.0737, timeLimitMinutes: 20, formula: '3214億×2+4309億', previousHpTrillion: 1.57 },
+  { name: '西格諾斯', difficulty: '普通', hpTrillion: 0.063, timeLimitMinutes: 30, formula: '630億' },
+  { name: '粉豆', difficulty: '混沌', hpTrillion: 0.0693, timeLimitMinutes: 30, formula: '693億' },
+  { name: '粉豆', difficulty: '普通', hpTrillion: 0.0021, timeLimitMinutes: 30, formula: '21億' },
+  { name: '濃姬', difficulty: '普通', hpTrillion: 0.351368, timeLimitMinutes: 20, formula: '3513.68億', previousHpTrillion: 0.5 },
+  { name: '阿卡伊農', difficulty: '普通', hpTrillion: 0.0126, timeLimitMinutes: 30, formula: '126億' },
+  { name: '阿卡伊農', difficulty: '簡單', hpTrillion: 0.0021, timeLimitMinutes: 30, formula: '21億' },
+  { name: '暗黑龍王', difficulty: '混沌', hpTrillion: 0.0266, timeLimitMinutes: 30, formula: '33億+33億+200億=266億' },
+  { name: '暗黑龍王', difficulty: '普通', hpTrillion: 0.00275, timeLimitMinutes: 30, formula: '3.3億+3.3億+20.9億=27.5億' },
+  { name: '暗黑龍王', difficulty: '簡單', hpTrillion: 0.0010176, timeLimitMinutes: 30, formula: '1億+1億+8.176億=10.176億' },
+  { name: '凡雷恩', difficulty: '困難', hpTrillion: 0.0105, timeLimitMinutes: 30, formula: '105億' },
+  { name: '凡雷恩', difficulty: '普通', hpTrillion: 0.0063, timeLimitMinutes: 30, formula: '63億' },
+  { name: '凡雷恩', difficulty: '簡單', hpTrillion: 0.0007, timeLimitMinutes: 30, formula: '7億' },
+  { name: '貝倫', difficulty: '混沌', hpTrillion: 0.2, timeLimitMinutes: 20, formula: '2000億' },
+  { name: '貝倫', difficulty: '普通', hpTrillion: 0.00055, timeLimitMinutes: 15, formula: '5.5億' },
+  { name: '血腥皇后', difficulty: '混沌', hpTrillion: 0.14, timeLimitMinutes: 20, formula: '1400億' },
+  { name: '血腥皇后', difficulty: '普通', hpTrillion: 0.000315, timeLimitMinutes: 15, formula: '3.15億' },
+  { name: '斑斑', difficulty: '混沌', hpTrillion: 0.1, timeLimitMinutes: 10, formula: '1000億', previousHpTrillion: 0.1008 },
+  { name: '斑斑', difficulty: '普通', hpTrillion: 0.000315, timeLimitMinutes: 8, formula: '3.15億' },
+  { name: '比艾樂', difficulty: '混沌', hpTrillion: 0.08, timeLimitMinutes: 20, formula: '800億' },
+  { name: '比艾樂', difficulty: '普通', hpTrillion: 0.000315, timeLimitMinutes: 15, formula: '3.15億' },
+  { name: '拉圖斯', difficulty: '混沌', hpTrillion: 0.346248, timeLimitMinutes: 20, formula: '2596.86億+865.62億', previousHpTrillion: 0.504 },
+  { name: '拉圖斯', difficulty: '普通', hpTrillion: 0.0166, timeLimitMinutes: 30, formula: '124.5億+41.5億' },
+  { name: '拉圖斯', difficulty: '簡單', hpTrillion: 0.0004, timeLimitMinutes: 30, formula: '3億+1億=4億' },
+  { name: '卡翁', difficulty: '普通', hpTrillion: 0.00168, timeLimitMinutes: 30, formula: '16.8億' },
+  { name: '森蘭丸', difficulty: '混沌', hpTrillion: 0.084, timeLimitMinutes: 60, formula: '840億', previousHpTrillion: 0.0105 },
+  { name: '森蘭丸', difficulty: '普通', hpTrillion: 0.001, timeLimitMinutes: 60, formula: '10億' },
+  { name: '希拉', difficulty: '困難', hpTrillion: 0.0168, timeLimitMinutes: 30, formula: '168億' },
+  { name: '希拉', difficulty: '普通', hpTrillion: 0.0005, timeLimitMinutes: 30, formula: '5億' },
+  { name: '梅格耐斯', difficulty: '困難', hpTrillion: 0.08196, timeLimitMinutes: 20, formula: '819.6億', previousHpTrillion: 0.12 },
+  { name: '梅格耐斯', difficulty: '普通', hpTrillion: 0.006, timeLimitMinutes: 30, formula: '60億' },
+  { name: '梅格耐斯', difficulty: '簡單', hpTrillion: 0.0004, timeLimitMinutes: 30, formula: '4億' },
+  { name: '殘暴炎魔', difficulty: '混沌', hpTrillion: 0.0567, timeLimitMinutes: 20, formula: '567億', previousHpTrillion: 0.0945 },
+  { name: '殘暴炎魔', difficulty: '一般', hpTrillion: 0.000007, timeLimitMinutes: 30, formula: '700萬', previousHpTrillion: 0.0000077 },
+  { name: '殘暴炎魔', difficulty: '簡單', hpTrillion: 0.0000022, timeLimitMinutes: 20, formula: '220萬', previousHpTrillion: 0.000002404 },
+];
+
+// 這些已移除的難度只用於回算舊存檔。
+const RETIRED_BOSS_ROWS: BossHealthRow[] = [
+  { name: '凱伊', difficulty: '困難', hpTrillion: 483, timeLimitMinutes: 30, formula: '241.5兆×2=483兆' },
+  { name: '西格諾斯', difficulty: '簡單', hpTrillion: 0.0105, timeLimitMinutes: 30, formula: '105億' },
 ];
 
 export const BOSS_NAMES = [
@@ -308,8 +369,20 @@ export function bossDamageStorageRoot(characterName: string): string {
   return `holybear_boss_damage_v1_${characterName || 'shared'}`;
 }
 
+export function restoreBossMeasurement(saved: Partial<StoredBossMeasurement>) {
+  const matches = (row: BossHealthRow) => row.name === saved.bossName && row.difficulty === saved.difficulty;
+  const row = BOSS_HEALTH_DATA.find(matches) ?? RETIRED_BOSS_ROWS.find(matches);
+  if (!row) return null;
+  return {
+    row,
+    hpTrillion: typeof saved.measuredHpTrillion === 'number' && saved.measuredHpTrillion > 0
+      ? saved.measuredHpTrillion
+      : (row.previousHpTrillion ?? row.hpTrillion),
+  };
+}
+
 export function calculateBossDamage(
-  row: BossHealthRow,
+  row: Pick<BossHealthRow, 'hpTrillion'>,
   totalSeconds: number,
   remainingSeconds: number,
 ): BossDamageResult | null {
@@ -327,8 +400,6 @@ export function calculateBossDamage(
 export function getEligibleBosses(
   teamDamageTrillion: number,
   sourceTotalSeconds: number,
-  normalLimitSeconds: number,
-  blackMageLimitSeconds: number,
   sourceRow?: BossHealthRow,
   player?: BossPlayerContext,
 ): EligibleBoss[] {
@@ -338,7 +409,7 @@ export function getEligibleBosses(
   const sourceMultiplier = sourceCombat && sourceCombat.combinedMultiplier > 0 ? sourceCombat.combinedMultiplier : 1;
   const neutralTeamDps = measuredTeamDps / sourceMultiplier;
   return BOSS_HEALTH_DATA.map((row) => {
-    const timeLimitSeconds = row.name === '黑魔法師' ? blackMageLimitSeconds : normalLimitSeconds;
+    const timeLimitSeconds = row.timeLimitMinutes * 60;
     const combat = player ? getBossCombatMultiplier(row, player) : getBossCombatMultiplier(row, { level: 0, arc: 0, aut: 0 });
     // 無 ARC／AUT 場地需求的 BOSS 採實測基準，不額外套用力量倍率。
     const targetMultiplier = player ? combat.combinedMultiplier : sourceMultiplier;
@@ -383,13 +454,14 @@ export function readBossDamageAiSnapshot(characterName: string, player: BossPlay
     const saved = JSON.parse(raw);
     if (saved?.measurementConfirmed !== true) return null;
 
+    const timeParts = [saved.total?.min, saved.total?.sec, saved.remaining?.min, saved.remaining?.sec];
+    if (timeParts.some((part) => part == null || part === '')) return null;
     const totalSeconds = Math.max(0, Number(saved.total?.min || 0) * 60 + Math.min(59, Number(saved.total?.sec || 0)));
     const remainingSeconds = Math.max(0, Number(saved.remaining?.min || 0) * 60 + Math.min(59, Number(saved.remaining?.sec || 0)));
-    const normalBossSeconds = Math.max(1, Number(saved.normalLimit?.min || 0) * 60 + Math.min(59, Number(saved.normalLimit?.sec || 0)));
-    const blackMageSeconds = Math.max(1, Number(saved.blackMageMinutes || 60)) * 60;
-    const row = BOSS_HEALTH_DATA.find((item) => item.name === saved.bossName && item.difficulty === saved.difficulty);
-    if (!row) return null;
-    const measured = calculateBossDamage(row, totalSeconds, remainingSeconds);
+    const measurement = restoreBossMeasurement(saved);
+    if (!measurement) return null;
+    const { row, hpTrillion } = measurement;
+    const measured = calculateBossDamage(measurement, totalSeconds, remainingSeconds);
     if (!measured) return null;
 
     const personalDamage = saved.selfAuto === false
@@ -421,11 +493,12 @@ export function readBossDamageAiSnapshot(characterName: string, player: BossPlay
       })
       : [];
     const teamDamage = personalDamage + teammates.reduce((sum: number, value: number) => sum + value, 0);
-    const soloEligibleRows = getEligibleBosses(personalDamage, totalSeconds, normalBossSeconds, blackMageSeconds, row, player);
+    const soloEligibleRows = getEligibleBosses(personalDamage, totalSeconds, row, player);
     const soloEligible = soloEligibleRows.map((item) => ({
       name: item.name,
       difficulty: item.difficulty,
       estimatedSeconds: item.estimatedSeconds,
+      timeLimitSeconds: item.timeLimitSeconds,
       marginPercent: item.marginPercent,
       adjustmentRatio: item.adjustmentRatio,
       combat: item.combat,
@@ -436,6 +509,7 @@ export function readBossDamageAiSnapshot(characterName: string, player: BossPlay
         soloHighestByBoss[item.name] = {
           difficulty: item.difficulty,
           estimatedSeconds: item.estimatedSeconds,
+          timeLimitSeconds: item.timeLimitSeconds,
           marginPercent: item.marginPercent,
           adjustmentRatio: item.adjustmentRatio,
           combat: item.combat,
@@ -447,7 +521,7 @@ export function readBossDamageAiSnapshot(characterName: string, player: BossPlay
       measuredBoss: {
         name: row.name,
         difficulty: row.difficulty,
-        hpTrillion: row.hpTrillion,
+        hpTrillion,
         totalSeconds,
         remainingSeconds,
         elapsedSeconds: measured.elapsedSeconds,
@@ -463,7 +537,6 @@ export function readBossDamageAiSnapshot(characterName: string, player: BossPlay
         damageTrillion: teamDamage,
         dpsTrillion: teamDamage / totalSeconds,
       } : null,
-      limits: { normalBossSeconds, blackMageSeconds },
       apiCombat: player,
       sourceCombat,
       soloEligible,

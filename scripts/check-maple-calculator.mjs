@@ -220,7 +220,7 @@ if (bossCalculator.BOSS_NAMES[0] !== '尤比太') {
   throw new Error(`BOSS 預設排序錯誤：${bossCalculator.BOSS_NAMES[0]}`);
 }
 const yupitaNormal = bossCalculator.BOSS_HEALTH_DATA.find((row) => row.name === '尤比太' && row.difficulty === '普通');
-if (yupitaNormal?.hpTrillion !== 10266 || yupitaNormal?.crystalRewardHundredMillion !== 17) {
+if (yupitaNormal?.hpTrillion !== 6980.81 || yupitaNormal?.crystalRewardHundredMillion !== 7.896) {
   throw new Error(`尤比太普通資料錯誤：${JSON.stringify(yupitaNormal)}`);
 }
 const yupitaCombat = bossCalculator.getBossCombatMultiplier(yupitaNormal, { level: 300, arc: 0, aut: 810 });
@@ -229,18 +229,18 @@ if (yupitaCombat.bossLevel !== 295 || yupitaCombat.forceRequired !== 810 || yupi
 }
 const lotusNormal = bossCalculator.BOSS_HEALTH_DATA.find((row) => row.name === '史烏' && row.difficulty === '普通');
 const lotusCombat = bossCalculator.getBossCombatMultiplier(lotusNormal, { level: 300, arc: 0, aut: 0 });
-if (lotusCombat.bossLevel !== 190 || lotusCombat.levelMultiplier !== 1.2 || lotusCombat.forceMultiplier !== 1 || lotusCombat.combinedMultiplier !== 1.2) {
+if (lotusCombat.bossLevel !== 210 || lotusCombat.levelMultiplier !== 1.2 || lotusCombat.forceMultiplier !== 1 || lotusCombat.combinedMultiplier !== 1.2) {
   throw new Error(`無 ARC／AUT BOSS 等級倍率錯誤：${JSON.stringify(lotusCombat)}`);
 }
-const bossResult = bossCalculator.calculateBossDamage(sourceBoss, 1800, 1264);
+const bossResult = bossCalculator.calculateBossDamage(sourceBoss, 1200, 664);
 if (!bossResult || bossResult.elapsedSeconds !== 536) {
   throw new Error(`BOSS 實際戰鬥時間計算失敗：${bossResult?.elapsedSeconds}`);
 }
-const expectedDps = 1650 / 536;
+const expectedDps = 1115.2 / 536;
 if (Math.abs(bossResult.dpsTrillion - expectedDps) > 1e-12) {
   throw new Error(`BOSS DPS 反推失敗：${bossResult.dpsTrillion}`);
 }
-if (Math.abs(bossResult.projectedDamageTrillion - expectedDps * 1800) > 1e-9) {
+if (Math.abs(bossResult.projectedDamageTrillion - expectedDps * 1200) > 1e-9) {
   throw new Error(`BOSS 總時間傷害量計算失敗：${bossResult.projectedDamageTrillion}`);
 }
 const teammateEstimate = bossCalculator.estimateTeammateDamage(6000, 100_000_000, 150_000_000, 1.2, 0.8);
@@ -250,16 +250,47 @@ if (Math.abs(teammateEstimate - 6000) > 1e-9) {
 
 const eligible = bossCalculator.getEligibleBosses(
   bossResult.projectedDamageTrillion,
-  1800,
-  1800,
-  3600,
+  1200,
 );
 if (!eligible.some((row) => row.name === '最初的敵對者' && row.difficulty === '普通')) {
   throw new Error('BOSS 可擊破清單缺少來源 BOSS');
 }
-const blackMage = eligible.find((row) => row.name === '黑魔法師' && row.difficulty === '極限');
-if (!blackMage || blackMage.timeLimitSeconds !== 3600) {
-  throw new Error(`黑魔法師獨立時限失敗：${blackMage?.timeLimitSeconds}`);
+const blackMage = eligible.find((row) => row.name === '黑魔法師' && row.difficulty === '困難');
+if (blackMage?.timeLimitSeconds !== 1200 || blackMage.hpTrillion !== 165.8475) {
+  throw new Error('困難黑魔法師的 V284 血量或時限錯誤');
+}
+
+const longFight = bossCalculator.getEligibleBosses(0.048, 1200);
+const ranmaru = longFight.find((row) => row.name === '森蘭丸' && row.difficulty === '混沌');
+if (ranmaru?.timeLimitSeconds !== 3600 || ranmaru.estimatedSeconds <= 1200) {
+  throw new Error('每日 BOSS 的 60 分鐘時限未用於通關判定');
+}
+const fifteenMinuteVonBon = bossCalculator.getEligibleBosses(0.1, 900);
+if (fifteenMinuteVonBon.some((row) => row.name === '斑斑' && row.difficulty === '混沌')) {
+  throw new Error('混沌斑斑應採 10 分鐘開場時限');
+}
+
+const newBosses = [
+  ['貝蘿娜', '簡單', 779, 280, 400],
+  ['貝蘿娜', '普通', 4122, 280, 450],
+  ['貝蘿娜', '困難', 13716, 280, 550],
+  ['梅琳', '普通', 117.85, 270, null],
+  ['梅琳', '困難', 580, 280, null],
+];
+for (const [name, difficulty, hp, level, force] of newBosses) {
+  const row = bossCalculator.BOSS_HEALTH_DATA.find((item) => item.name === name && item.difficulty === difficulty);
+  if (row?.hpTrillion !== hp || row.timeLimitMinutes !== 20) {
+    throw new Error(name + difficulty + '的血量或時限錯誤');
+  }
+  const combat = bossCalculator.getBossCombatMultiplier(row, { level, arc: 0, aut: force ?? 0 });
+  if (combat.bossLevel !== level || combat.forceRequired !== force || combat.forceMultiplier !== 1) {
+    throw new Error(name + difficulty + '的 BOSS 等級或 AUT 需求錯誤');
+  }
+}
+
+if (bossCalculator.BOSS_HEALTH_DATA.some((row) => row.name === '西格諾斯' && row.difficulty === '簡單')
+  || bossCalculator.restoreBossMeasurement({ bossName: '西格諾斯', difficulty: '簡單' })?.hpTrillion !== 0.0105) {
+  throw new Error('簡單西格諾斯只應在舊版實測中保留');
 }
 
 const apiCombat = bossCalculator.createBossPlayerContext({
@@ -286,9 +317,7 @@ if (bossCalculator.getArcDamageMultiplier(1320, 1320) !== 1
 }
 const sourceAdjusted = bossCalculator.getEligibleBosses(
   bossResult.projectedDamageTrillion,
-  1800,
-  1800,
-  3600,
+  1200,
   sourceBoss,
   apiCombat,
 );
@@ -318,13 +347,34 @@ bossStorage.set(aiStorageKey, JSON.stringify({
   savedAt: 1,
 }));
 const aiSnapshot = bossCalculator.readBossDamageAiSnapshot('公式測試角色', apiCombat);
-if (!aiSnapshot || Math.abs(aiSnapshot.personal.dpsTrillion - expectedDps) > 1e-12) {
+if (!aiSnapshot || Math.abs(aiSnapshot.personal.dpsTrillion - 1650 / 536) > 1e-12) {
   throw new Error(`AI 未讀取 BOSS 實測 DPS：${aiSnapshot?.personal.dpsTrillion}`);
 }
 if (aiSnapshot.team?.memberCount !== 2 || aiSnapshot.team.damageTrillion <= aiSnapshot.personal.damageTrillion) {
   throw new Error('AI BOSS 快照未正確分離個人與隊伍輸出');
 }
-bossStorage.set(aiStorageKey, JSON.stringify({ ...JSON.parse(bossStorage.get(aiStorageKey)), measurementConfirmed: false }));
+if (aiSnapshot.measuredBoss.hpTrillion !== 1650
+  || aiSnapshot.soloHighestByBoss['黑魔法師']?.timeLimitSeconds !== 1200) {
+  throw new Error('舊存檔應保留實測血量，並以現行時限預估目標 BOSS');
+}
+
+const currentMeasurement = {
+  ...JSON.parse(bossStorage.get(aiStorageKey)),
+  total: { min: '20', sec: '00' },
+  remaining: { min: '11', sec: '04' },
+  measuredHpTrillion: 1115.2,
+};
+bossStorage.set(aiStorageKey, JSON.stringify(currentMeasurement));
+const currentSnapshot = bossCalculator.readBossDamageAiSnapshot('公式測試角色', apiCombat);
+if (!currentSnapshot || Math.abs(currentSnapshot.personal.dpsTrillion - expectedDps) > 1e-12) {
+  throw new Error('AI 未採用新存檔的實測血量');
+}
+bossStorage.set(aiStorageKey, JSON.stringify({ ...currentMeasurement, remaining: { min: '11', sec: '' } }));
+if (bossCalculator.readBossDamageAiSnapshot('公式測試角色', apiCombat) !== null) {
+  throw new Error('AI 不應使用尚未填完的實測時間');
+}
+
+bossStorage.set(aiStorageKey, JSON.stringify({ ...currentMeasurement, measurementConfirmed: false }));
 if (bossCalculator.readBossDamageAiSnapshot('公式測試角色', apiCombat) !== null) {
   throw new Error('AI 不應讀取尚未確認的 BOSS 預設資料');
 }
