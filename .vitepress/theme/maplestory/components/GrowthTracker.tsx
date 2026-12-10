@@ -4,6 +4,7 @@ import {
   createGrowthProfile,
   fetchGrowthSiteKey,
   fetchGrowthHistoryStatus,
+  resumeGrowthTracking,
   GrowthHistoryStatus,
 } from '../services/growthService';
 
@@ -93,7 +94,9 @@ const isEquipmentHistoryUpdating = (status: GrowthHistoryStatus | null) => (
       .some((sync) => sync.status === 'pending' || sync.status === 'running' || sync.status === 'retry'))
 );
 
-const isSyncing = (status: GrowthHistoryStatus | null) => isCreating(status) || isEquipmentHistoryUpdating(status);
+const isSyncing = (status: GrowthHistoryStatus | null) => (
+  !status?.trackingPaused && (isCreating(status) || isEquipmentHistoryUpdating(status))
+);
 
 const parseStatusDate = (value?: string | null) => {
   if (!value) return null;
@@ -380,6 +383,23 @@ const GrowthTracker: React.FC<GrowthTrackerProps> = ({
     return () => window.clearInterval(timer);
   }, [loadStatus, notifyTrackingComplete, status]);
 
+  const handleResume = async () => {
+    if (submitting || startingGenerateRef.current) return;
+    startingGenerateRef.current = true;
+    setSubmitting(true);
+    setError(null);
+    try {
+      const result = await resumeGrowthTracking(ocid);
+      setStatus(result);
+      setSubmitted(true);
+    } catch (err) {
+      setError(formatGrowthTrackerError(err, '無法繼續追蹤成長報告'));
+    } finally {
+      setSubmitting(false);
+      startingGenerateRef.current = false;
+    }
+  };
+
   const handleCreate = async () => {
     if (submitting || startingGenerateRef.current) return;
     startingGenerateRef.current = true;
@@ -410,6 +430,25 @@ const GrowthTracker: React.FC<GrowthTrackerProps> = ({
   };
 
   if (loading) return null;
+  if (status?.trackingPaused) return (
+    <div className="mb-2.5 w-full">
+      <div className="relative w-full">
+        <button
+          type="button"
+          disabled={submitting || !ocid}
+          onClick={() => { void handleResume(); }}
+          className="maple-growth-create-button flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-amber-500 px-10 py-2 text-sm font-bold text-white shadow-lg shadow-amber-900/25 transition-all hover:translate-y-[-1px] hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 dark:bg-amber-600 dark:hover:bg-amber-500"
+        >
+          {submitting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Database className="h-3.5 w-3.5" />}
+          {submitting ? '正在繼續追蹤...' : '繼續追蹤成長報告'}
+        </button>
+      </div>
+      <p className="mt-1.5 text-center text-[10px] leading-4 text-slate-400">
+        超過一個月沒有查詢，追蹤已暫停。已保存的紀錄還在。按下後會從上次停下的日期繼續，近一年以外不會補。
+      </p>
+      {error && <p role="alert" className="mt-1.5 text-[10px] text-rose-400">{error}</p>}
+    </div>
+  );
   if (status?.tracked && status.job?.status === 'failed' && !isEquipmentHistoryUpdating(status)) return (
     <p role="status" className="mb-2 text-xs leading-relaxed text-amber-500">自動更新已停止：{status.job.error || '角色資料目前無法確認'}。已儲存的成長報告仍保留。</p>
   );

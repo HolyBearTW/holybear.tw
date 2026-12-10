@@ -1,5 +1,8 @@
 export interface GrowthHistoryStatus {
   tracked: boolean;
+  fullHistory?: boolean;
+  trackingPaused?: boolean;
+  scanStartDate?: string | null;
   historyStartDate?: string | null;
   lastSyncedDate?: string | null;
   availableEndDate?: string | null;
@@ -85,6 +88,8 @@ export interface GrowthCharacterHistory {
     bestDay: { date: string; expGain: string } | null;
   };
   events: GrowthHistoryEvent[];
+  fullHistory?: boolean;
+  scanStartDate?: string | null;
   historyStartDate?: string | null;
   lastSyncedDate?: string | null;
   availableEndDate?: string | null;

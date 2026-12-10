@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { CalendarDays, Clock3, RefreshCw, TrendingUp } from 'lucide-react';
+import { CalendarDays, Clock3, Info, RefreshCw, TrendingUp } from 'lucide-react';
 import {
   Line,
   LineChart,
@@ -80,6 +80,69 @@ const growthEventTitle = (growthEvent: GrowthHistoryEvent) => (
     ? growthEvent.from ? eventLabels.liberation : '首次觀測到命運二階'
     : eventLabels[growthEvent.type] || growthEvent.title || growthEvent.type
 );
+
+export const PermanentBackfillHint = () => {
+  const [open, setOpen] = useState(false);
+  const close = () => setOpen(false);
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') close();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open]);
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="inline-flex items-center gap-1 rounded-md border border-amber-400/40 bg-amber-400/10 px-2 py-1 text-xs text-amber-200 transition-colors hover:bg-amber-400/20"
+      >
+        <Info className="h-3.5 w-3.5" aria-hidden="true" />
+        永久回補說明
+      </button>
+      {open && (
+        <div
+          className="fixed inset-0 z-[80] flex items-end justify-center bg-slate-950/60 px-4 py-6 sm:items-center"
+          role="presentation"
+          onMouseDown={close}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="growth-permanent-backfill-title"
+            className="w-full max-w-md rounded-xl border border-slate-700 bg-[#161b22] p-5 text-left shadow-2xl"
+            onMouseDown={(event) => event.stopPropagation()}
+          >
+            <h2 id="growth-permanent-backfill-title" className="text-base font-bold text-slate-100">永久回補條件</h2>
+            <p className="mt-3 text-sm leading-6 text-slate-300">
+              一般角色的成長概覽只顯示近一年。已列入永久回補的角色，標題會改成「角色成長歷史概覽」，日期下面會標出來，下面的天數、日曆和大事記都會改看完整歷史。
+            </p>
+            <p className="mt-3 text-sm leading-6 text-slate-400">
+              網站維護成本目前比較吃緊，所以預設先做到近一年。如果可以的話，想幫某個角色留下更早的紀錄，請先到網站上方的{' '}
+              <a className="text-amber-300 underline decoration-amber-300/40 underline-offset-2 hover:text-amber-200" href="/sponsor">贊助</a>
+              {' '}頁，用 PayPal 或 Buy Me a Coffee 贊助，再把付款收據（付款成功畫面或確認信）和角色名稱寄到{' '}
+              <a className="text-amber-300 underline decoration-amber-300/40 underline-offset-2 hover:text-amber-200" href="mailto:support@holybear.tw">support@holybear.tw</a>
+              。金額不限，不影響目前已經能看的資料。
+            </p>
+            <div className="mt-5 flex justify-end">
+              <button
+                type="button"
+                autoFocus
+                onClick={close}
+                className="rounded-lg bg-amber-500 px-3 py-2 text-sm font-bold text-white transition-colors hover:bg-amber-400"
+              >
+                知道了
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+};
 
 export const GrowthEventChronicle = ({
   events,
@@ -356,6 +419,8 @@ const CharacterGrowthHistory: React.FC<CharacterGrowthHistoryProps> = ({ data, a
   const [eventPageData, setEventPageData] = useState<GrowthEventPage | null>(null);
   const [eventsLoading, setEventsLoading] = useState(false);
   const [eventsError, setEventsError] = useState<string | null>(null);
+  const [fullHistory, setFullHistory] = useState(false);
+  const [archiveFilling, setArchiveFilling] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -387,7 +452,10 @@ const CharacterGrowthHistory: React.FC<CharacterGrowthHistoryProps> = ({ data, a
         if (cancelled) return;
         const jobStatus = status.job?.status;
         const updating = jobStatus === 'pending' || jobStatus === 'running';
-        if (!status.tracked || (updating && !status.lastSyncedDate)) {
+        const permanent = Boolean(status.fullHistory);
+        setFullHistory(permanent);
+        setArchiveFilling(permanent && updating);
+        if (!status.tracked || (updating && !status.lastSyncedDate && !permanent)) {
           setHistory(null);
           setLoading(false);
           if (status.tracked) {
@@ -398,19 +466,24 @@ const CharacterGrowthHistory: React.FC<CharacterGrowthHistoryProps> = ({ data, a
 
         // During a later incremental sync, keep showing the already persisted
         // report and poll server-side progress.  Only the first backfill has no
-        // usable history yet.
-        const endDate = updating
-          ? status.lastSyncedDate
-          : (status.availableEndDate || status.lastSyncedDate);
+        // usable history yet. A permanent archive keeps the saved days visible
+        // while the earlier dates are fetched again.
+        const endDate = permanent
+          ? (status.lastSyncedDate || status.availableEndDate)
+          : updating
+            ? status.lastSyncedDate
+            : (status.availableEndDate || status.lastSyncedDate);
         if (!endDate) {
           setLoading(false);
           return;
         }
 
         const calendarStart = formatDate(addDays(parseDate(endDate), -364));
-        const requestStart = status.historyStartDate && status.historyStartDate > calendarStart
-          ? status.historyStartDate
-          : calendarStart;
+        const requestStart = permanent && status.scanStartDate
+          ? status.scanStartDate
+          : status.historyStartDate && status.historyStartDate > calendarStart
+            ? status.historyStartDate
+            : calendarStart;
         const result = await fetchGrowthCharacterHistory(data.ocid, requestStart, endDate);
         if (!cancelled) {
           setHistory(result);
@@ -448,6 +521,8 @@ const CharacterGrowthHistory: React.FC<CharacterGrowthHistoryProps> = ({ data, a
     setEventPageInput('1');
     setEventPageData(null);
     setEventsError(null);
+    setFullHistory(false);
+    setArchiveFilling(false);
   }, [data.ocid]);
 
   useEffect(() => {
@@ -550,31 +625,37 @@ const CharacterGrowthHistory: React.FC<CharacterGrowthHistoryProps> = ({ data, a
 
   const calendar = useMemo(() => {
     if (!deferredHistory || !historyDays) return null;
-    const end = parseDate(deferredHistory.availableEndDate || deferredHistory.end);
-    const start = addDays(end, -364);
+    const end = parseDate(fullHistory ? deferredHistory.end : (deferredHistory.availableEndDate || deferredHistory.end));
+    const oneYearStart = addDays(end, -364);
+    const archiveStart = fullHistory ? parseDate(deferredHistory.start) : oneYearStart;
+    const start = archiveStart.getTime() <= end.getTime() ? archiveStart : oneYearStart;
+    const dayCount = Math.floor((end.getTime() - start.getTime()) / DAY_MS) + 1;
     const dayMap = new Map(historyDays.map((day) => [day.date, day]));
     const leading = start.getUTCDay();
     const cells: Array<{ key: string; day: GrowthHistoryDay | null; empty?: boolean }> = [];
     for (let index = 0; index < leading; index += 1) {
       cells.push({ key: `empty-${index}`, day: null, empty: true });
     }
-    for (let index = 0; index < 365; index += 1) {
+    for (let index = 0; index < dayCount; index += 1) {
       const date = formatDate(addDays(start, index));
       cells.push({ key: date, day: dayMap.get(date) || null });
     }
     const monthLabels: Array<{ key: string; label: string; week: number }> = [];
     let previousMonth = -1;
-    for (let index = 0; index < 365; index += 1) {
+    let previousYear = -1;
+    for (let index = 0; index < dayCount; index += 1) {
       const date = addDays(start, index);
       const month = date.getUTCMonth();
-      if (index === 0 || month !== previousMonth) {
+      const year = date.getUTCFullYear();
+      if (index === 0 || month !== previousMonth || year !== previousYear) {
         monthLabels.push({
-          key: `${date.getUTCFullYear()}-${month}`,
-          label: `${month + 1}月`,
+          key: `${year}-${month}`,
+          label: year !== previousYear ? `${year}/${month + 1}` : `${month + 1}月`,
           week: Math.floor((leading + index) / 7),
         });
       }
       previousMonth = month;
+      previousYear = year;
     }
     return {
       start: formatDate(start),
@@ -583,7 +664,7 @@ const CharacterGrowthHistory: React.FC<CharacterGrowthHistoryProps> = ({ data, a
       monthLabels,
       weekCount: Math.ceil(cells.length / 7),
     };
-  }, [deferredHistory, historyDays]);
+  }, [deferredHistory, fullHistory, historyDays]);
 
   if ((loading || historyRenderPending || weeklyLoading) && !deferredHistory && !weeklyDays.length) {
     return (
@@ -634,7 +715,7 @@ const CharacterGrowthHistory: React.FC<CharacterGrowthHistoryProps> = ({ data, a
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2 text-lg font-bold text-slate-100">
-            <TrendingUp className="h-5 w-5 text-emerald-400" />近一年成長紀錄
+            <TrendingUp className="h-5 w-5 text-emerald-400" />{fullHistory ? '角色成長歷史' : '近一年成長紀錄'}
           </div>
           <p className="mt-1 text-xs text-slate-500">資料更新至 {deferredHistory.lastSyncedDate || deferredHistory.end}</p>
         </div>
@@ -649,9 +730,18 @@ const CharacterGrowthHistory: React.FC<CharacterGrowthHistoryProps> = ({ data, a
       />
 
       <div className="maple-growth-panel space-y-4 rounded-xl border border-slate-800 bg-slate-950/30 p-4">
-        <div>
-          <h3 className="font-semibold text-slate-200">近一年成長概覽</h3>
-          <p className="mt-1 text-xs text-slate-500">{deferredHistory.start} 至 {deferredHistory.end}</p>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h3 className="font-semibold text-slate-200">{fullHistory ? '角色成長歷史概覽' : '近一年成長概覽'}</h3>
+            <p className="mt-1 text-xs text-slate-500">{deferredHistory.start} 至 {deferredHistory.end}</p>
+            {fullHistory && (
+              <p className="mt-2 inline-flex rounded-md bg-amber-400/15 px-2 py-1 text-xs font-medium text-amber-100 ring-1 ring-amber-300/50">
+                此角色已列入永久回補名單，下面顯示的是完整歷史。
+                {archiveFilling ? '回補還在進行，還沒補到的日期會先顯示為無資料。' : ''}
+              </p>
+            )}
+          </div>
+          <PermanentBackfillHint />
         </div>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {[
@@ -673,11 +763,15 @@ const CharacterGrowthHistory: React.FC<CharacterGrowthHistoryProps> = ({ data, a
             <CalendarDays className="h-4 w-4 text-emerald-400" />
             <div>
               <h4 className="text-sm font-semibold text-slate-200">年度成長日曆</h4>
-              <p className="mt-0.5 text-xs text-slate-500">顯示近一年；角色建立前或可查詢範圍外的日期會顯示為無資料。</p>
+              <p className="mt-0.5 text-xs text-slate-500">
+                {fullHistory
+                  ? '顯示永久回補後的完整歷史；角色建立前或還沒回補到的日期會顯示為無資料。'
+                  : '顯示近一年；角色建立前或可查詢範圍外的日期會顯示為無資料。'}
+              </p>
             </div>
           </div>
           <div className="overflow-x-auto pb-2">
-            <div className="min-w-[890px]">
+            <div style={{ minWidth: Math.max(890, calendar.weekCount * 17) }}>
               <div className="ml-10 grid h-5 gap-1 text-[11px] text-slate-500" style={{ gridTemplateColumns: `repeat(${calendar.weekCount}, minmax(0, 1fr))` }}>
                 {calendar.monthLabels.map((month) => (
                   <span key={month.key} className="whitespace-nowrap" style={{ gridColumnStart: month.week + 1, gridRow: 1 }}>
@@ -723,7 +817,11 @@ const CharacterGrowthHistory: React.FC<CharacterGrowthHistoryProps> = ({ data, a
 
         <div>
           <h4 className="text-sm font-semibold text-slate-200">角色成長大事記</h4>
-          <p className="mt-1 text-xs text-slate-500">記錄升級、改名、職業、世界、公會、解放狀態、命運武器、武陵、靈魂武器及阿斯特拉輔助武器變化。這裡列出成長檔案裡的全部紀錄，包含超過一年的舊變化；首次生成仍只抓近一年，之後的每日更新會繼續保留。</p>
+          <p className="mt-1 text-xs text-slate-500">
+            {fullHistory
+              ? '記錄升級、改名、職業、世界、公會、解放狀態、命運武器、武陵、靈魂武器及阿斯特拉輔助武器變化。這裡是永久回補後的全部紀錄，每頁最多 5 筆。'
+              : '記錄升級、改名、職業、世界、公會、解放狀態、命運武器、武陵、靈魂武器及阿斯特拉輔助武器變化。這裡列出成長檔案裡的全部紀錄，包含超過一年的舊變化；首次生成仍只抓近一年，之後的每日更新會繼續保留。'}
+          </p>
           {eventsLoading && !eventPageData ? (
             <div className="mt-4 rounded-lg border border-dashed border-slate-800 px-4 py-6 text-center text-sm text-slate-500">讀取大事記中...</div>
           ) : eventsError && !eventPageData ? (

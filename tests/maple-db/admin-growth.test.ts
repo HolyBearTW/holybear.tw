@@ -21,7 +21,7 @@ const request = (search = '', password: string | null = PASSWORD) => new Request
 });
 const get = (search = '') => getGrowthAdmin({ env, request: request(search) } as never);
 interface AdminData {
-  summary: { totalProfiles: number; generatedReports: number; syncingProfiles: number; failedProfiles: number };
+  summary: { totalProfiles: number; generatedReports: number; syncingProfiles: number; failedProfiles: number; pausedProfiles: number };
   total: number;
   reports: { ocid: string }[];
 }
@@ -72,6 +72,34 @@ describe('shared administrator authorization', () => {
 });
 
 describe('read-only growth report administration', () => {
+  it('shows why an idle profile paused and does not treat that pause as a sync or a permanent profile', async () => {
+    addProfile('idle', '久未查詢', 'pending');
+    addSnapshot('idle', '2026-10-06', '2026-10-07T01:00:00.000Z', '久未查詢');
+    local.sqlite.prepare(`
+      UPDATE growth_profiles
+      SET paused_at='2026-12-10T00:00:00.000Z', last_queried_at='2026-11-01T00:00:00.000Z'
+      WHERE ocid='idle'
+    `).run();
+    addProfile('kept', '永久回補角色', 'completed');
+    local.sqlite.prepare(`UPDATE growth_profiles SET full_history=1, last_queried_at='2026-10-01T00:00:00.000Z' WHERE ocid='kept'`).run();
+
+    const body = await data();
+    expect(body.summary).toMatchObject({ totalProfiles: 2, syncingProfiles: 0, pausedProfiles: 1, failedProfiles: 0 });
+    const paused = body.reports.find((row) => row.ocid === 'idle');
+    expect(paused).toMatchObject({
+      status: 'paused',
+      lastQueriedAt: '2026-11-01T00:00:00.000Z',
+      stopReason: expect.stringContaining('超過一個月沒有查詢'),
+    });
+    expect(body.reports.find((row) => row.ocid === 'kept')).toMatchObject({
+      status: 'completed',
+      fullHistory: true,
+      stopReason: null,
+    });
+    expect((await data('?status=paused')).reports.map((row) => row.ocid)).toEqual(['idle']);
+    expect(JSON.stringify(body)).not.toContain('private-diagnostic');
+  });
+
   it('exposes a public stopped reason without returning raw diagnostics', async () => {
     addProfile('stopped', '舊名字', 'failed');
     local.sqlite.prepare(`UPDATE growth_profiles SET last_error=? WHERE ocid='stopped'`)
@@ -106,7 +134,7 @@ describe('read-only growth report administration', () => {
     addProfile('c', '失敗角色', 'failed'); addSnapshot('c', '2026-10-06', '2026-10-07T01:00:00.000Z');
     addProfile('d', '新角色', 'pending');
     const all = await data();
-    expect(all.summary).toEqual({ totalProfiles: 4, generatedReports: 3, syncingProfiles: 3, failedProfiles: 1 });
+    expect(all.summary).toEqual({ totalProfiles: 4, generatedReports: 3, syncingProfiles: 3, failedProfiles: 1, pausedProfiles: 0 });
     const generated = await data('?report=generated');
     expect(generated.total).toBe(3);
     const waiting = await data('?report=waiting');
@@ -151,7 +179,7 @@ describe('read-only growth report administration', () => {
 
   it('returns an empty summary when no reports have been requested', async () => {
     expect(await (await get()).json()).toMatchObject({
-      summary: { totalProfiles: 0, generatedReports: 0, syncingProfiles: 0, failedProfiles: 0 },
+      summary: { totalProfiles: 0, generatedReports: 0, syncingProfiles: 0, failedProfiles: 0, pausedProfiles: 0 },
       total: 0, reports: [], hasMore: false,
     });
   });

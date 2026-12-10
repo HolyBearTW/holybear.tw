@@ -13,12 +13,11 @@
         <a class="hb-admin-panel hb-admin-module" href="/admin/growth">
           <span class="hb-admin-module-icon" aria-hidden="true">↗</span>
           <h2>楓之谷成長報告管理後台</h2>
-          <p>查看已建立成長追蹤的角色、報告最後更新時間、歷史資料範圍與同步狀態。</p>
-          <span class="hb-admin-module-badge">僅供查詢</span>
+          <p>查看已建立成長追蹤的角色、報告最後更新時間、歷史資料範圍、同步狀態與停止原因，並可指定角色永久回補。</p>
           <span class="hb-admin-module-action">進入成長報告管理 <span aria-hidden="true">→</span></span>
         </a>
       </div>
-      <p class="hb-admin-data-note">成長報告後台只提供查詢與重新整理最新資料。</p>
+      <p class="hb-admin-data-note">超過一個月沒有查詢的角色會顯示為已暫停追蹤，並寫明原因；角色失效則顯示已停止更新。永久回補角色不會因為沒查詢而暫停。</p>
     </template>
   </AdminShell>
 </template>

@@ -417,6 +417,7 @@ export const backfillGrowthEquipmentBatch = async (
     LEFT JOIN growth_astra_tracking a ON a.ocid = p.ocid
     LEFT JOIN growth_destiny_backfill b ON b.ocid = p.ocid
     WHERE p.basic_last_synced_date IS NOT NULL
+      AND p.paused_at IS NULL
       AND (s.last_synced_date IS NULL OR s.last_synced_date < p.basic_last_synced_date
         OR (COALESCE(a.has_astra, 0) = 0
           AND (a.last_synced_date IS NULL OR a.last_synced_date < p.basic_last_synced_date)))

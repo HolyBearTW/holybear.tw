@@ -11,9 +11,11 @@ import { getRuntimeConfig } from './runtime-config';
 import { invalidateCachedCharacterRank } from './ranking-cache';
 import { consumeGrowthInvocationBudget, type GrowthInvocationBudget } from './growth-equipment';
 
+// Taiwan MapleStory history API data begins on this date. Nothing earlier is requested.
 export const GROWTH_HISTORY_START_DATE = '2025-10-15';
 export const GROWTH_INITIAL_HISTORY_DAYS = 365;
 export const GROWTH_EVENT_PAGE_SIZE = 5;
+export const GROWTH_QUERY_IDLE_DAYS = 30;
 const DAY_MS = 86_400_000;
 // Keep initial backfill ahead of normal daily refreshes, but reserve one
 // bounded group for daily work so a large initial queue cannot starve it.
@@ -31,6 +33,11 @@ const addDays = (value: string, days: number) => {
 export const growthInitialScanStartDate = (targetDate: string) => {
   const rollingStart = addDays(targetDate, 1 - GROWTH_INITIAL_HISTORY_DAYS);
   return rollingStart > GROWTH_HISTORY_START_DATE ? rollingStart : GROWTH_HISTORY_START_DATE;
+};
+
+const growthFetchStart = (cursor: string | null, fallback: string) => {
+  const start = cursor ? addDays(cursor, 1) : fallback;
+  return start < GROWTH_HISTORY_START_DATE ? GROWTH_HISTORY_START_DATE : start;
 };
 
 export const latestAvailableGrowthDate = (now = new Date()) => {
@@ -67,6 +74,8 @@ interface GrowthProfileRow {
   updated_at: string;
   completed_at: string | null;
   full_history: number;
+  last_queried_at: string | null;
+  paused_at: string | null;
 }
 
 interface GrowthSnapshotRow {
@@ -218,8 +227,8 @@ export const createGrowthProfile = async (db: D1Database, ocid: string, targetDa
   await db.prepare(`
     INSERT INTO growth_profiles (
       ocid, scan_start_date, sync_target_date, status, phase,
-      current_processing_date, created_at, updated_at
-    ) VALUES (?1, ?2, ?3, 'pending', 'basic', ?2, ?4, ?4)
+      current_processing_date, created_at, updated_at, last_queried_at
+    ) VALUES (?1, ?2, ?3, 'pending', 'basic', ?2, ?4, ?4, ?4)
     ON CONFLICT(ocid) DO NOTHING
   `).bind(ocid, growthInitialScanStartDate(targetDate), targetDate, timestamp).run();
   return getProfile(db, ocid);
@@ -304,9 +313,9 @@ export const admitGrowthProfile = async (
   const inserted = await env.DB.prepare(`
     INSERT INTO growth_profiles (
       ocid, scan_start_date, sync_target_date, status, phase, character_name,
-      current_processing_date, created_at, updated_at
+      current_processing_date, created_at, updated_at, last_queried_at
     )
-    SELECT ?1, ?2, ?3, 'pending', 'basic', ?8, ?2, ?4, ?4
+    SELECT ?1, ?2, ?3, 'pending', 'basic', ?8, ?2, ?4, ?4, ?4
     WHERE (SELECT COUNT(*) FROM growth_profiles WHERE created_at >= ?5) < ?6
       AND (SELECT COUNT(*) FROM growth_profiles WHERE status IN ('pending', 'retry')) < ?7
     ON CONFLICT(ocid) DO NOTHING
@@ -341,22 +350,24 @@ export const grantPermanentFullHistory = async (
   if (!profile) return { status: 'missing' as const };
   if (profile.status === 'failed') return { status: 'stopped' as const };
   const timestamp = nowIso();
-  const needsRewind = profile.scan_start_date > GROWTH_HISTORY_START_DATE;
+  // Only the first permanent mark rewinds. It starts at the API launch date and
+  // never earlier. A later grant, and every daily refresh, keeps the cursors.
+  const needsRewind = profile.full_history !== 1 && profile.scan_start_date > GROWTH_HISTORY_START_DATE;
   if (!needsRewind) {
     if (profile.full_history !== 1) {
       await db.prepare(`
-        UPDATE growth_profiles SET full_history = 1, updated_at = ?2 WHERE ocid = ?1
+        UPDATE growth_profiles SET full_history = 1, paused_at = NULL, updated_at = ?2 WHERE ocid = ?1
       `).bind(ocid, timestamp).run();
     }
     const current = await getProfile(db, ocid);
     return { status: 'granted' as const, created: false, rewound: false, profile: current! };
   }
-  // Move the forward cursor back to the earliest official date. Saved snapshots
-  // stay in place and are refreshed when that date is fetched again. Bumping
-  // queue_version drops any batch already holding the previous cursor.
+  // Saved snapshots stay. This one walk requests each date again from the API
+  // launch date; dates before that are not requested.
   await db.prepare(`
     UPDATE growth_profiles SET
       full_history = 1,
+      paused_at = NULL,
       scan_start_date = ?2,
       history_start_date = NULL,
       basic_last_synced_date = NULL,
@@ -391,14 +402,111 @@ export const createPermanentFullHistoryProfile = async (
   await db.prepare(`
     INSERT INTO growth_profiles (
       ocid, character_name, scan_start_date, sync_target_date, status, phase,
-      full_history, current_processing_date, created_at, updated_at
-    ) VALUES (?1, ?2, ?3, ?4, 'pending', 'basic', 1, ?3, ?5, ?5)
+      full_history, current_processing_date, created_at, updated_at, last_queried_at
+    ) VALUES (?1, ?2, ?3, ?4, 'pending', 'basic', 1, ?3, ?5, ?5, ?5)
     ON CONFLICT(ocid) DO NOTHING
   `).bind(ocid, characterName, GROWTH_HISTORY_START_DATE, targetDate, timestamp).run();
   return grantPermanentFullHistory(db, ocid, targetDate);
 };
 
+export const pauseIdleGrowthProfiles = async (db: D1Database, now = new Date()) => {
+  const timestamp = now.toISOString();
+  const cutoff = new Date(now.getTime() - GROWTH_QUERY_IDLE_DAYS * DAY_MS).toISOString();
+  const result = await db.prepare(`
+    UPDATE growth_profiles SET
+      paused_at = ?1,
+      claim_token = NULL,
+      claim_until = NULL,
+      queue_version = queue_version + 1,
+      updated_at = ?1
+    WHERE full_history != 1
+      AND paused_at IS NULL
+      AND status != 'failed'
+      AND COALESCE(last_queried_at, created_at) < ?2
+  `).bind(timestamp, cutoff).run();
+  return Number((result as { meta?: { changes?: number } }).meta?.changes) || 0;
+};
+
+const clampGrowthCursor = (cursor: string | null, earliest: string) => {
+  const floor = addDays(earliest, -1);
+  if (!cursor || cursor >= floor) return cursor;
+  return floor;
+};
+
+export const resumeGrowthTracking = async (
+  db: D1Database,
+  ocid: string,
+  targetDate = latestAvailableGrowthDate(),
+) => {
+  const profile = await getProfile(db, ocid);
+  if (!profile) return { status: 'missing' as const };
+  if (profile.status === 'failed') return { status: 'stopped' as const };
+  if (!profile.paused_at) return { status: 'active' as const, profile };
+  const timestamp = nowIso();
+  const permanent = profile.full_history === 1;
+  const oneYearStart = growthInitialScanStartDate(targetDate);
+  const scanStart = permanent || profile.scan_start_date >= oneYearStart
+    ? profile.scan_start_date
+    : oneYearStart;
+  const basicLast = permanent
+    ? profile.basic_last_synced_date
+    : clampGrowthCursor(profile.basic_last_synced_date, scanStart);
+  const dojangLast = permanent
+    ? profile.dojang_last_synced_date
+    : clampGrowthCursor(profile.dojang_last_synced_date, scanStart);
+  const lastSynced = permanent
+    ? profile.last_synced_date
+    : clampGrowthCursor(profile.last_synced_date, scanStart);
+  const basicCaughtUp = Boolean(basicLast && basicLast >= targetDate);
+  const current = basicCaughtUp
+    ? (dojangLast ? addDays(dojangLast, 1) : scanStart)
+    : (basicLast ? addDays(basicLast, 1) : scanStart);
+  await db.prepare(`
+    UPDATE growth_profiles SET
+      paused_at = NULL,
+      last_queried_at = ?2,
+      scan_start_date = ?3,
+      basic_last_synced_date = ?4,
+      dojang_last_synced_date = ?5,
+      last_synced_date = ?6,
+      sync_target_date = CASE WHEN sync_target_date < ?7 THEN ?7 ELSE sync_target_date END,
+      status = 'pending',
+      phase = ?8,
+      dojang_mode = CASE WHEN ?8 = 'basic' THEN 'unknown' ELSE dojang_mode END,
+      current_processing_date = ?9,
+      attempt_count = 0,
+      next_retry_at = NULL,
+      last_error = NULL,
+      claim_token = NULL,
+      claim_until = NULL,
+      completed_at = NULL,
+      queue_version = queue_version + 1,
+      updated_at = ?2
+    WHERE ocid = ?1 AND paused_at IS NOT NULL AND status != 'failed'
+  `).bind(
+    ocid,
+    timestamp,
+    scanStart,
+    basicLast,
+    dojangLast,
+    lastSynced,
+    targetDate,
+    basicCaughtUp ? 'dojang' : 'basic',
+    current,
+  ).run();
+  const currentProfile = await getProfile(db, ocid);
+  return { status: 'resumed' as const, profile: currentProfile! };
+};
+
+export const recordGrowthProfileQuery = async (db: D1Database, ocid: string) => {
+  await db.prepare(`
+    UPDATE growth_profiles SET last_queried_at = ?2
+    WHERE ocid = ?1 AND paused_at IS NULL AND status != 'failed'
+  `).bind(ocid, nowIso()).run();
+};
+
 export const scheduleGrowthProfiles = async (db: D1Database, targetDate = latestAvailableGrowthDate()) => {
+  await pauseIdleGrowthProfiles(db);
   const state = await db.prepare(`SELECT last_target_date FROM growth_scheduler_state WHERE id = 1`)
     .first<{ last_target_date: string | null }>();
   if (state?.last_target_date === targetDate) return { targetDate, requeued: 0, scanned: false };
@@ -411,6 +519,7 @@ export const scheduleGrowthProfiles = async (db: D1Database, targetDate = latest
         next_retry_at = NULL, last_error = NULL, completed_at = NULL,
         queue_version = queue_version + 1, updated_at = ?2
       WHERE status = 'completed'
+        AND paused_at IS NULL
         AND (last_synced_date IS NULL OR last_synced_date < ?1)
     `).bind(targetDate, timestamp),
     db.prepare(`UPDATE growth_scheduler_state SET last_target_date = ?1, updated_at = ?2 WHERE id = 1`)
@@ -427,6 +536,7 @@ const claimProfile = async (db: D1Database, row: GrowthProfileRow, leaseSeconds:
   const claimed = await db.prepare(`
     UPDATE growth_profiles SET claim_token = ?2, claim_until = ?3, updated_at = ?4
     WHERE ocid = ?1 AND queue_version = ?5
+      AND paused_at IS NULL
       AND (status = 'pending' OR (status = 'retry' AND (next_retry_at IS NULL OR next_retry_at <= ?4)))
       AND (claim_until IS NULL OR claim_until <= ?4)
     RETURNING ocid
@@ -509,9 +619,7 @@ const fetchBasicBatch = async (
 ) => {
   const batchStartedAt = Date.now();
   const { row } = claim;
-  const firstDate = row.basic_last_synced_date
-    ? addDays(row.basic_last_synced_date, 1)
-    : row.scan_start_date;
+  const firstDate = growthFetchStart(row.basic_last_synced_date, row.scan_start_date);
   const remaining = Math.floor((Date.parse(`${row.sync_target_date}T00:00:00Z`)
     - Date.parse(`${firstDate}T00:00:00Z`)) / DAY_MS) + 1;
   const count = Math.max(0, Math.min(batchSize, remaining));
@@ -766,9 +874,10 @@ const fetchDojangBatch = async (
   // non-zero record evolves between arbitrary request dates.  Until that
   // historical contract is verified, collect every date; do not infer an
   // entire timeline from one target-date response.
-  const firstDate = row.dojang_last_synced_date
-    ? addDays(row.dojang_last_synced_date, 1)
-    : (row.history_start_date || row.scan_start_date);
+  const firstDate = growthFetchStart(
+    row.dojang_last_synced_date,
+    row.history_start_date || row.scan_start_date,
+  );
   const remaining = Math.floor((Date.parse(`${row.sync_target_date}T00:00:00Z`)
     - Date.parse(`${firstDate}T00:00:00Z`)) / DAY_MS) + 1;
   const count = Math.max(0, Math.min(batchSize, remaining));
@@ -930,6 +1039,7 @@ export const backfillGrowthBatch = async (env: Env, invocationBudget?: GrowthInv
         SELECT * FROM growth_profiles
         WHERE last_synced_date IS NOT NULL
           AND (status = 'pending' OR (status = 'retry' AND (next_retry_at IS NULL OR next_retry_at <= ?1)))
+          AND paused_at IS NULL
           AND (claim_until IS NULL OR claim_until <= ?1)
         ORDER BY
           CASE WHEN status = 'pending' THEN 0 ELSE 1 END,
@@ -946,7 +1056,8 @@ export const backfillGrowthBatch = async (env: Env, invocationBudget?: GrowthInv
             SELECT * FROM growth_profiles
             WHERE last_synced_date IS NULL
               AND (status = 'pending' OR (status = 'retry' AND (next_retry_at IS NULL OR next_retry_at <= ?1)))
-              AND (claim_until IS NULL OR claim_until <= ?1)
+              AND paused_at IS NULL
+          AND (claim_until IS NULL OR claim_until <= ?1)
             ORDER BY created_at, ocid
             LIMIT ?2
           `).bind(timestamp, initialLimit).all<GrowthProfileRow>()
@@ -956,7 +1067,8 @@ export const backfillGrowthBatch = async (env: Env, invocationBudget?: GrowthInv
         const eligible = await env.DB.prepare(`
           SELECT * FROM growth_profiles
           WHERE (status = 'pending' OR (status = 'retry' AND (next_retry_at IS NULL OR next_retry_at <= ?1)))
-            AND (claim_until IS NULL OR claim_until <= ?1)
+            AND paused_at IS NULL
+          AND (claim_until IS NULL OR claim_until <= ?1)
           ORDER BY
             CASE
               WHEN last_synced_date IS NULL THEN 0
@@ -975,6 +1087,7 @@ export const backfillGrowthBatch = async (env: Env, invocationBudget?: GrowthInv
       const eligible = await env.DB.prepare(`
         SELECT * FROM growth_profiles
         WHERE (status = 'pending' OR (status = 'retry' AND (next_retry_at IS NULL OR next_retry_at <= ?1)))
+          AND paused_at IS NULL
           AND (claim_until IS NULL OR claim_until <= ?1)
         ORDER BY
           CASE
@@ -1149,7 +1262,7 @@ const publicJobStatus = (row: GrowthProfileRow, now = nowIso()) => {
 export const getGrowthStatus = async (db: D1Database, ocid: string) => {
   const row = await getProfile(db, ocid);
   const availableEndDate = latestAvailableGrowthDate();
-  if (!row) return { tracked: false, availableEndDate, job: null };
+  if (!row) return { tracked: false, trackingPaused: false, availableEndDate, job: null };
   const [soulSync, astraSync] = await Promise.all([
     db.prepare(`SELECT last_synced_date, claim_until, retry_at FROM growth_soul_tracking WHERE ocid = ?1`)
       .bind(ocid).first<{ last_synced_date: string | null; claim_until: string | null; retry_at: string | null }>(),
@@ -1197,6 +1310,9 @@ export const getGrowthStatus = async (db: D1Database, ocid: string) => {
     : 50 + (dojangProcessed / dojangTotal) * 50;
   return {
     tracked: true,
+    fullHistory: row.full_history === 1,
+    trackingPaused: Boolean(row.paused_at),
+    scanStartDate: row.scan_start_date,
     historyStartDate: row.history_start_date,
     lastSyncedDate: row.last_synced_date,
     availableEndDate,
@@ -1385,6 +1501,25 @@ export const getGrowthEventsPage = async (db: D1Database, ocid: string, page: nu
   };
 };
 
+export const growthHistoryRangeDecision = async (
+  db: D1Database,
+  ocid: string,
+  start: string,
+  end: string,
+) => {
+  const startTime = Date.parse(`${start}T00:00:00Z`);
+  const endTime = Date.parse(`${end}T00:00:00Z`);
+  if (!Number.isFinite(startTime) || !Number.isFinite(endTime) || endTime < startTime) return 'invalid' as const;
+  const span = endTime - startTime;
+  if (span <= 366 * DAY_MS) return 'ok' as const;
+  const profile = await getProfile(db, ocid);
+  const floor = Date.parse(`${GROWTH_HISTORY_START_DATE}T00:00:00Z`);
+  if (profile?.full_history === 1 && start >= GROWTH_HISTORY_START_DATE && span <= endTime - floor) {
+    return 'ok' as const;
+  }
+  return profile?.full_history === 1 ? 'invalid' as const : 'too_long' as const;
+};
+
 export const getGrowthHistory = async (db: D1Database, ocid: string, start: string, end: string) => {
   const profile = await getProfile(db, ocid);
   if (!profile) return null;
@@ -1472,6 +1607,8 @@ export const getGrowthHistory = async (db: D1Database, ocid: string, start: stri
       bestDay,
     },
     events,
+    fullHistory: profile.full_history === 1,
+    scanStartDate: profile.scan_start_date,
     historyStartDate: profile.history_start_date,
     lastSyncedDate: profile.last_synced_date,
     availableEndDate: latestAvailableGrowthDate(),

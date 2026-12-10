@@ -22,6 +22,7 @@ export const backfillGrowthAstraBatch = async (env: Env) => {
     SELECT p.ocid, p.basic_last_synced_date
     FROM growth_profiles p LEFT JOIN growth_astra_tracking a ON a.ocid = p.ocid
     WHERE p.basic_last_synced_date IS NOT NULL
+      AND p.paused_at IS NULL
       AND (a.last_synced_date IS NULL OR a.last_synced_date < p.basic_last_synced_date)
       AND (a.claim_until IS NULL OR a.claim_until <= ?1)
       AND (a.retry_at IS NULL OR a.retry_at <= ?1)

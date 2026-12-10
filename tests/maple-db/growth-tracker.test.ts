@@ -7,6 +7,8 @@ import {
   getGrowthHistory,
   getGrowthStatus,
   growthInitialScanStartDate,
+  pauseIdleGrowthProfiles,
+  resumeGrowthTracking,
   latestAvailableGrowthDate,
 } from '../../functions/_shared/growth-tracker';
 import {
@@ -703,6 +705,145 @@ describe('persistent growth tracking', () => {
     await createGrowthProfile(env.DB, SECOND_OCID, '2026-12-09');
     local.sqlite.prepare(`UPDATE growth_profiles SET status='failed' WHERE ocid=?`).run(SECOND_OCID);
     expect(await grantPermanentFullHistory(env.DB, SECOND_OCID, '2026-12-09')).toEqual({ status: 'stopped' });
+  });
+
+  it('fetches permanent history from the earliest official date and keeps the saved snapshot', async () => {
+    env.GROWTH_BACKFILL_BATCH_SIZE = '2';
+    await createGrowthProfile(env.DB, OCID, '2026-12-09');
+    local.sqlite.prepare(`
+      UPDATE growth_profiles
+      SET status='completed', history_start_date='2025-12-10', basic_last_synced_date='2026-12-09',
+        dojang_last_synced_date='2026-12-09', last_synced_date='2026-12-09'
+      WHERE ocid=?
+    `).run(OCID);
+    local.sqlite.prepare(`
+      INSERT INTO growth_snapshots (
+        ocid, snapshot_date, character_name, world_name, job_name,
+        character_level, character_exp, character_exp_rate, guild_name,
+        dojang_state, fetched_at, updated_at
+      ) VALUES (?, '2026-12-09', '測試角色', '艾麗亞', '卡蒂娜', 276, 1000, 10, '', 'not_collected', 'now', 'now')
+    `).run(OCID);
+    expect((await grantPermanentFullHistory(env.DB, OCID, '2026-12-09')).rewound).toBe(true);
+
+    const requested: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: string) => {
+      const url = new URL(input);
+      const date = url.searchParams.get('date') || '';
+      requested.push(`${url.pathname}?${date}`);
+      if (url.pathname.endsWith('/character/basic')) return Response.json(basic(date, { character_level: 200 }));
+      throw new Error(`Unexpected ${url.pathname}`);
+    }));
+
+    const run = await backfillGrowthBatch(env);
+    expect(run).toMatchObject({ processed: 1, failed: 0, retry: 0 });
+    expect(requested).toEqual([
+      '/maplestorytw/v1/character/basic?2025-10-15',
+      '/maplestorytw/v1/character/basic?2025-10-16',
+    ]);
+    expect(local.sqlite.prepare(`
+      SELECT snapshot_date FROM growth_snapshots WHERE ocid=? ORDER BY snapshot_date
+    `).all(OCID)).toEqual([
+      { snapshot_date: '2025-10-15' },
+      { snapshot_date: '2025-10-16' },
+      { snapshot_date: '2026-12-09' },
+    ]);
+    expect(local.sqlite.prepare(`
+      SELECT full_history, scan_start_date, basic_last_synced_date, history_start_date
+      FROM growth_profiles WHERE ocid=?
+    `).get(OCID)).toEqual({
+      full_history: 1,
+      scan_start_date: '2025-10-15',
+      basic_last_synced_date: '2025-10-16',
+      history_start_date: '2025-10-15',
+    });
+    const archive = await getGrowthHistory(env.DB, OCID, '2025-10-15', '2026-12-09');
+    expect(archive).toMatchObject({ fullHistory: true, scanStartDate: '2025-10-15' });
+    expect(archive?.days.map((day) => day.date)).toEqual(['2025-10-15', '2025-10-16', '2026-12-09']);
+    expect((await getGrowthStatus(env.DB, OCID)).fullHistory).toBe(true);
+  });
+
+  it('does not request dates before the API launch and resumes a permanent profile from the latest day', async () => {
+    env.GROWTH_BACKFILL_BATCH_SIZE = '1';
+    await createGrowthProfile(env.DB, OCID, '2025-10-17');
+    local.sqlite.prepare(`
+      UPDATE growth_profiles
+      SET scan_start_date='2025-10-01', basic_last_synced_date='2025-10-13', status='pending'
+      WHERE ocid=?
+    `).run(OCID);
+    const requested: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: string) => {
+      const url = new URL(input);
+      const date = url.searchParams.get('date') || '';
+      requested.push(date);
+      if (url.pathname.endsWith('/character/basic')) return Response.json(basic(date));
+      return Response.json({ date, dojang_best_floor: 0, dojang_best_time: 0, date_dojang_record: null });
+    }));
+    await backfillGrowthBatch(env);
+    expect(requested).toEqual(['2025-10-15']);
+
+    local.sqlite.prepare(`
+      UPDATE growth_profiles
+      SET full_history=1, scan_start_date='2025-10-15', status='completed', phase='dojang',
+        basic_last_synced_date='2025-10-17', dojang_last_synced_date='2025-10-17',
+        last_synced_date='2025-10-17'
+      WHERE ocid=?
+    `).run(OCID);
+    vi.setSystemTime('2025-10-19T19:00:00.000Z');
+    requested.length = 0;
+    const daily = await backfillGrowthBatch(env);
+    expect(daily).toMatchObject({ processed: 1, failed: 0 });
+    expect(requested).toEqual(['2025-10-18']);
+    expect(local.sqlite.prepare('SELECT scan_start_date, basic_last_synced_date FROM growth_profiles WHERE ocid=?').get(OCID))
+      .toEqual({ scan_start_date: '2025-10-15', basic_last_synced_date: '2025-10-18' });
+    expect((await grantPermanentFullHistory(env.DB, OCID, '2025-10-19')).rewound).toBe(false);
+    expect(local.sqlite.prepare('SELECT basic_last_synced_date FROM growth_profiles WHERE ocid=?').get(OCID))
+      .toEqual({ basic_last_synced_date: '2025-10-18' });
+  });
+
+  it('pauses an unread profile after a month, exempts permanent history, and resumes inside one year', async () => {
+    vi.setSystemTime('2026-12-10T04:00:00.000Z');
+    await createGrowthProfile(env.DB, OCID, '2026-12-09');
+    await createGrowthProfile(env.DB, SECOND_OCID, '2026-12-09');
+    local.sqlite.prepare(`
+      UPDATE growth_profiles
+      SET status='completed', basic_last_synced_date='2025-11-01', dojang_last_synced_date='2025-11-01',
+        last_synced_date='2025-11-01', last_queried_at='2026-10-01T00:00:00.000Z'
+      WHERE ocid=?
+    `).run(OCID);
+    local.sqlite.prepare(`
+      UPDATE growth_profiles
+      SET status='completed', full_history=1, scan_start_date='2025-10-15',
+        basic_last_synced_date='2026-12-09', last_synced_date='2026-12-09',
+        last_queried_at='2026-10-01T00:00:00.000Z'
+      WHERE ocid=?
+    `).run(SECOND_OCID);
+    local.sqlite.prepare(`
+      INSERT INTO growth_snapshots (
+        ocid, snapshot_date, character_name, world_name, job_name,
+        character_level, character_exp, character_exp_rate, guild_name,
+        dojang_state, fetched_at, updated_at
+      ) VALUES (?, '2025-11-01', '測試角色', '艾麗亞', '卡蒂娜', 200, 1000, 10, '', 'not_collected', 'now', 'now')
+    `).run(OCID);
+
+    expect(await pauseIdleGrowthProfiles(env.DB)).toBe(1);
+    expect(local.sqlite.prepare('SELECT paused_at IS NOT NULL AS paused FROM growth_profiles WHERE ocid=?').get(OCID)).toEqual({ paused: 1 });
+    expect(local.sqlite.prepare('SELECT paused_at IS NOT NULL AS paused FROM growth_profiles WHERE ocid=?').get(SECOND_OCID)).toEqual({ paused: 0 });
+
+    const resumed = await resumeGrowthTracking(env.DB, OCID, '2026-12-09');
+    expect(resumed).toMatchObject({
+      status: 'resumed',
+      profile: {
+        paused_at: null,
+        scan_start_date: '2025-12-10',
+        basic_last_synced_date: '2025-12-09',
+        dojang_last_synced_date: '2025-12-09',
+        current_processing_date: '2025-12-10',
+        status: 'pending',
+        full_history: 0,
+      },
+    });
+    expect(local.sqlite.prepare('SELECT snapshot_date FROM growth_snapshots WHERE ocid=?').get(OCID)).toEqual({ snapshot_date: '2025-11-01' });
+    expect((await getGrowthStatus(env.DB, OCID)).trackingPaused).toBe(false);
   });
 
   it('does not derive fake dojang events from null, zero, or invalid records', async () => {

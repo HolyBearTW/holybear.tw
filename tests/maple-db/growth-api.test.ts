@@ -277,4 +277,22 @@ describe('growth primary API', () => {
     expect(invalid.status).toBe(400);
     expect(growthEventsMethod()).toMatchObject({ status: 405 });
   });
+
+  it('serves a range older than one year only after the profile is permanently backfilled', async () => {
+    expect((await requestFor(OCID_A)).status).toBe(202);
+    const longRange = `https://example.test/api/growth/history?ocid=${OCID_A}&start=2025-10-15&end=2026-12-09`;
+    const blocked = await getGrowthHistory({ env, request: new Request(longRange) } as never);
+    expect(blocked.status).toBe(400);
+    expect(await blocked.json()).toMatchObject({ error: { code: 'invalid_growth_range' } });
+
+    local.sqlite.prepare(`UPDATE growth_profiles SET full_history=1, scan_start_date='2025-10-15' WHERE ocid=?`).run(OCID_A);
+    const allowed = await getGrowthHistory({ env, request: new Request(longRange) } as never);
+    expect(allowed.status).toBe(200);
+    expect(await allowed.json()).toMatchObject({ fullHistory: true, scanStartDate: '2025-10-15', start: '2025-10-15', end: '2026-12-09' });
+
+    const status = await getGrowthStatus({
+      env, request: new Request(`https://example.test/api/growth/status?ocid=${OCID_A}`),
+    } as never);
+    expect(await status.json()).toMatchObject({ fullHistory: true, scanStartDate: '2025-10-15' });
+  });
 });

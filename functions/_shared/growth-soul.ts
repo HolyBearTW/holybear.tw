@@ -49,6 +49,7 @@ export const backfillGrowthSoulBatch = async (env: Env) => {
     SELECT p.ocid, p.basic_last_synced_date
     FROM growth_profiles p LEFT JOIN growth_soul_tracking s ON s.ocid = p.ocid
     WHERE p.basic_last_synced_date IS NOT NULL
+      AND p.paused_at IS NULL
       AND (s.last_synced_date IS NULL OR s.last_synced_date < p.basic_last_synced_date)
       AND (s.claim_until IS NULL OR s.claim_until <= ?1)
       AND (s.retry_at IS NULL OR s.retry_at <= ?1)

@@ -38,6 +38,17 @@ export const createGrowthProfile = async (ocid: string, turnstileToken: string) 
   return response.json();
 };
 
+export const resumeGrowthTracking = async (ocid: string): Promise<GrowthHistoryStatus> => {
+  const response = await fetch('/api/growth/resume', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ ocid }),
+    cache: 'no-store',
+  });
+  if (!response.ok) throw new Error(await parseError(response, `繼續追蹤成長報告失敗 (${response.status})`));
+  return response.json();
+};
+
 export const fetchGrowthEvents = async (ocid: string, page: number): Promise<GrowthEventPage> => {
   const params = new URLSearchParams({ ocid, page: String(page) });
   const response = await fetch(`/api/growth/events?${params.toString()}`, { cache: 'no-store' });
