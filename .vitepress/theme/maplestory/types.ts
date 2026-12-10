@@ -224,18 +224,18 @@ export interface CharacterUnion {
   union_artifact_exp?: number;
 }
 
-export interface CharacterUnionRaider {
-  date: string;
-  union_raider_stat: string[];
-  union_occupied_stat: string[];
-  union_block: UnionBlock[];
-  union_inner_stat: UnionInnerStat[];
-  use_preset_no?: number | string;
-  union_raider_preset_1?: UnionRaiderPreset;
-  union_raider_preset_2?: UnionRaiderPreset;
-  union_raider_preset_3?: UnionRaiderPreset;
-  union_raider_preset_4?: UnionRaiderPreset;
-  union_raider_preset_5?: UnionRaiderPreset;
+type LegacyUnionPresetKey = `union_raider_preset_${1 | 2 | 3 | 4 | 5}`;
+
+export interface CharacterUnionRaider extends Partial<Record<LegacyUnionPresetKey, UnionRaiderPreset | null>> {
+  date: string | null;
+  union_raider_stat?: string[] | null;
+  union_state_stat?: string[] | null;
+  union_state_stat_preset?: { preset_no: number; union_state_stat: string[] }[] | null;
+  union_max_point?: number | null;
+  use_preset_no?: number | string | null;
+  union_occupied_stat?: string[] | null;
+  union_block?: UnionBlock[] | null;
+  union_inner_stat?: UnionInnerStat[] | null;
 }
 
 export interface UnionBlockPosition {

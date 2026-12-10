@@ -102,7 +102,8 @@ export class GrowthAdmissionError extends Error {
   }
 }
 
-const OCID_PATTERN = /^[0-9a-f]{32}$/i;
+// NEXON issues both 32- and 64-character hexadecimal OCIDs in Taiwan.
+const OCID_PATTERN = /^(?:[0-9a-f]{32}|[0-9a-f]{64})$/;
 
 export const normalizeGrowthOcid = (value: unknown) => {
   if (typeof value !== 'string') return null;

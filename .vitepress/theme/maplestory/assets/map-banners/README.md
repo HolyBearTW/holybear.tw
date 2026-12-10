@@ -1,3 +1,9 @@
+The local profile banners are cropped to 896×256 WebP. The 2026-12-10 refresh used
+the [rendered map previews](https://maple.dwjeong.com/archive/dynamicmaps) and town map
+images from the MapleStory map archive for scenes with clearer landmarks or richer backgrounds.
+
+The original sources and generators are documented below for the earlier banners.
+
 The numbered WebP files are local `896x256` profile-banner scenes generated
 by `scripts/download-map-banner-scenes.py`. The generator composites the
 background and foreground layers from MapleStory.io's GMS map renders, selects

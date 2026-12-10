@@ -65,7 +65,7 @@ export default function UpdateLogBoard() {
                   {item.featuredTitle ? '：' : ' '}{item.content}
                 </>
               ) : (
-                <> {item.content}</>
+                <span className="whitespace-pre-line">{' '}{item.content}</span>
               )}
             </li>
           ))}

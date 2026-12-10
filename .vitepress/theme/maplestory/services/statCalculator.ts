@@ -1,5 +1,7 @@
 import { DashboardData, EquipmentItem, ItemOption, CharacterHexaMatrixStat } from '../types';
 import { getUnionMemberEffectOverride } from '../constants';
+import type { CharacterUnionRaider } from '../types';
+import { getActiveUnionStats, getLegacyUnionPreset, isLegacyUnionSnapshot } from './unionRaider';
 
 interface BreakdownItem {
   label: string;
@@ -225,16 +227,14 @@ const sumAbility = (ability: any, statKey: string): number => {
     return sum;
 };
 
-const getUnionStatValue = (unionRaider: any, statKey: string): number => {
+const getUnionStatValue = (unionRaider: CharacterUnionRaider | undefined, statKey: string): number => {
     if (!unionRaider) return 0;
     const keywords = getKeywords(statKey);
     let sum = 0;
 
-    // 1. 攻擊隊員效果 (Raider Stat)
-    // 2. 佔領效果 (Occupied Stat)
     const allLines = [
         ...(unionRaider.union_raider_stat || []),
-        ...(unionRaider.union_occupied_stat || [])
+        ...(getActiveUnionStats(unionRaider) ?? [])
     ];
 
     allLines.forEach((line: string) => {
@@ -256,12 +256,11 @@ const getUnionStatValue = (unionRaider: any, statKey: string): number => {
     // have a corresponding line in union_raider_stat. Apply their fixed
     // attack/magic effect when the API omits that line, without double-counting
     // an effect that was already reported by the API.
-    if (['攻擊力', '魔法攻擊力', 'Attack Power', 'Magic Power'].includes(statKey)) {
-        const presetNo = Math.max(1, Math.min(5, Number(unionRaider.use_preset_no || 1)));
-        const activePreset = unionRaider[`union_raider_preset_${presetNo}`];
-        const blocks = activePreset?.union_block || unionRaider.union_block || [];
+    if (isLegacyUnionSnapshot(unionRaider) && ['攻擊力', '魔法攻擊力', 'Attack Power', 'Magic Power'].includes(statKey)) {
+        const activePreset = getLegacyUnionPreset(unionRaider, Number(unionRaider.use_preset_no));
+        const blocks = activePreset?.union_block ?? unionRaider.union_block ?? [];
         const expectedSpecialEffectCounts = new Map<number, number>();
-        blocks.forEach((block: any) => {
+        blocks.forEach((block) => {
             const effect = getUnionMemberEffectOverride(block?.block_class, block?.block_level)
                 || getUnionMemberEffectOverride(block?.block_type, block?.block_level);
             const value = Number(effect?.match(/(\d+(?:\.\d+)?)/)?.[1]);

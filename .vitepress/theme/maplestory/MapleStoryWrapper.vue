@@ -1789,9 +1789,7 @@ html:not(.dark) #maplestory-root .maple-growth-eta,
 html:not(.dark) #maplestory-root .maple-growth-summary-card,
 html:not(.dark) #maplestory-root .maple-growth-event-card,
 html:not(.dark) #maplestory-root .maple-union-summary,
-html:not(.dark) #maplestory-root .maple-union-stat,
-html:not(.dark) #maplestory-root .maple-union-member,
-html:not(.dark) #maplestory-root .maple-union-board-frame {
+html:not(.dark) #maplestory-root .maple-union-stat {
   background: rgba(255, 255, 255, 0.9) !important;
   border-color: rgba(36, 94, 112, 0.18) !important;
 }
@@ -1895,47 +1893,6 @@ html:not(.dark) #maplestory-root .maple-growth-event-after {
   border-color: rgba(8, 122, 75, 0.3) !important;
 }
 
-html:not(.dark) #maplestory-root .maple-union-board {
-  background: rgba(220, 234, 239, 0.72) !important;
-  border-color: rgba(36, 94, 112, 0.24) !important;
-}
-
-html:not(.dark) #maplestory-root .maple-union-board-cell {
-  border-color: rgba(36, 94, 112, 0.2) !important;
-}
-
-html:not(.dark) #maplestory-root .maple-union-board-cell.is-empty {
-  background: rgba(244, 249, 251, 0.86) !important;
-}
-
-html:not(.dark) #maplestory-root .maple-union-board-cell.is-highlighted {
-  --tw-ring-color: rgba(81, 69, 205, 0.86) !important;
-  filter: brightness(1.04) saturate(1.1) !important;
-}
-
-html:not(.dark) #maplestory-root .maple-union-board-cell.is-zone-highlighted {
-  --tw-ring-color: rgba(217, 119, 6, 0.9) !important;
-  filter: brightness(1.035) saturate(1.12) !important;
-}
-
-html:not(.dark) #maplestory-root .maple-union-zone-label {
-  color: rgba(50, 76, 89, 0.72) !important;
-  filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.9)) !important;
-}
-
-html:not(.dark) #maplestory-root .maple-union-zone-label.is-active {
-  color: #422006 !important;
-  background: rgba(251, 191, 36, 0.96) !important;
-  filter: drop-shadow(0 2px 3px rgba(146, 64, 14, 0.25)) !important;
-}
-
-html:not(.dark) #maplestory-root .maple-union-member-tooltip {
-  color: #173746 !important;
-  background: rgba(249, 253, 255, 0.96) !important;
-  border-color: rgba(36, 94, 112, 0.28) !important;
-  box-shadow: 0 10px 28px rgba(35, 76, 94, 0.2) !important;
-}
-
 html:not(.dark) #maplestory-root .maple-union-preset {
   color: #526b78 !important;
   background: rgba(237, 247, 250, 0.96) !important;
@@ -1962,18 +1919,8 @@ html:not(.dark) #maplestory-root .maple-union-preset:disabled {
   border-color: rgba(36, 94, 112, 0.12) !important;
 }
 
-html:not(.dark) #maplestory-root .maple-union-member:hover {
-  background: rgba(238, 244, 255, 0.96) !important;
-  border-color: rgba(81, 69, 205, 0.32) !important;
-}
-
 html:not(.dark) #maplestory-root .maple-union-live-dot {
   border-color: #ffffff !important;
-}
-
-html:not(.dark) #maplestory-root .maple-union-rank {
-  color: #704900 !important;
-  background: rgba(245, 201, 94, 0.72) !important;
 }
 
 html:not(.dark) #maplestory-root .maple-calculator-open-button {

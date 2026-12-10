@@ -5,6 +5,7 @@ import type { AiModelOption, CompatibleAiServiceConfig } from "../data/aiModels"
 import type { BossDamageAiSnapshot } from "../calculator/bossDamageCalculator";
 import { redactAiSecrets } from './aiErrorPrivacy';
 import { resolveCharacterLiberationDetails } from './growthEventFormat';
+import { getActiveUnionStats, isLegacyUnionSnapshot } from './unionRaider';
 
 // === Helper: 錯誤訊息美化 ===
 const extractRawErrorMessage = (error: any): string => {
@@ -145,15 +146,10 @@ const buildAiSnapshot = (data: DashboardData) => {
       level: data.union.union_level,
       grade: data.union.union_grade,
       artifactLevel: data.unionArtifact?.union_artifact_level ?? data.unionArtifact?.level ?? data.union.union_artifact_level,
-      raiderPreset: data.unionRaider?.use_preset_no,
       raiderStats: data.unionRaider?.union_raider_stat || [],
-      occupiedStats: data.unionRaider?.union_occupied_stat || [],
-      innerStats: data.unionRaider?.union_inner_stat || [],
-      blocks: (data.unionRaider?.union_block || []).map(block => ({
-        class: block.block_class,
-        level: block.block_level,
-        type: block.block_type,
-      })),
+      unionStats: getActiveUnionStats(data.unionRaider),
+      legacyRaiderData: Boolean(data.unionRaider && (isLegacyUnionSnapshot(data.unionRaider)
+        || (data.unionRaider.union_state_stat == null && data.unionRaider.union_occupied_stat != null))),
       artifactEffects: data.unionArtifact?.union_artifact_effect || [],
       artifactCrystals: (data.unionArtifact?.union_artifact_crystal || []).map(crystal => ({
         name: crystal.name,

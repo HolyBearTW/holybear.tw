@@ -106,6 +106,26 @@ describe('growth primary API', () => {
     expect(local.sqlite.prepare(`SELECT COUNT(*) AS count FROM growth_profiles`).get()?.count).toBe(1);
   });
 
+  it('generates and reads a growth profile with a 64-character OCID', async () => {
+    const ocid = OCID_A + OCID_B;
+    expect((await requestFor(ocid)).status).toBe(202);
+    expect(local.sqlite.prepare('SELECT ocid FROM growth_profiles').get()?.ocid).toBe(ocid);
+
+    const params = new URLSearchParams({ ocid });
+    const status = await getGrowthStatus({
+      env, request: new Request('https://example.test/api/growth/status?' + params),
+    } as never);
+    expect(status.status).toBe(200);
+    expect(await status.json()).toMatchObject({ tracked: true });
+
+    params.set('start', '2026-12-08');
+    params.set('end', '2026-12-09');
+    const history = await getGrowthHistory({
+      env, request: new Request('https://example.test/api/growth/history?' + params),
+    } as never);
+    expect(history.status).toBe(200);
+  });
+
   it('does not admit a formerly cached character whose current identifier has become unavailable', async () => {
     await upsertCanonicalNexonCharacter(env.DB, {
       ocid: OCID_A, characterName: '失效舊名字', worldName: '艾麗亞', jobName: '主教',
