@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { onRequestGet as getGrowthAdmin, onRequest as growthAdminMethod } from '../../functions/api/admin/growth';
+import { onRequestPost as grantFullHistory } from '../../functions/api/admin/growth/full-history';
 import { onRequestGet as getAdminSession, onRequest as adminSessionMethod } from '../../functions/api/admin/session';
 import type { Env } from '../../functions/_shared/env';
 import { createTestD1 } from './sqlite-d1';
@@ -159,6 +160,39 @@ describe('read-only growth report administration', () => {
     const prepare = vi.spyOn(local.db, 'prepare');
     expect((await get(search)).status).toBe(400);
     expect(prepare).not.toHaveBeenCalled();
+  });
+
+  it('lets an administrator grant permanent full history for one character', async () => {
+    addProfile('a3e399217d603631033dd65ebaa08275', '永久回補角色', 'completed');
+    const denied = await grantFullHistory({
+      env,
+      request: new Request('https://example.test/api/admin/growth/full-history', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ ocid: 'a3e399217d603631033dd65ebaa08275' }),
+      }),
+    } as never);
+    expect(denied.status).toBe(401);
+
+    const granted = await grantFullHistory({
+      env,
+      request: new Request('https://example.test/api/admin/growth/full-history', {
+        method: 'POST',
+        headers: { authorization: `Bearer ${PASSWORD}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ characterName: '永久回補角色' }),
+      }),
+    } as never);
+    expect(granted.status).toBe(200);
+    expect(await granted.json()).toMatchObject({
+      ocid: 'a3e399217d603631033dd65ebaa08275',
+      characterName: '永久回補角色',
+      fullHistory: true,
+      scanStartDate: '2025-10-15',
+      rewound: true,
+      created: false,
+    });
+    const listed = await data();
+    expect(listed.reports[0]).toMatchObject({ fullHistory: true, scanStartDate: '2025-10-15' });
   });
 
   it('does not write either database or make outgoing API requests', async () => {

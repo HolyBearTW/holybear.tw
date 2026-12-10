@@ -12,6 +12,8 @@ import { invalidateCachedCharacterRank } from './ranking-cache';
 import { consumeGrowthInvocationBudget, type GrowthInvocationBudget } from './growth-equipment';
 
 export const GROWTH_HISTORY_START_DATE = '2025-10-15';
+export const GROWTH_INITIAL_HISTORY_DAYS = 365;
+export const GROWTH_EVENT_PAGE_SIZE = 5;
 const DAY_MS = 86_400_000;
 // Keep initial backfill ahead of normal daily refreshes, but reserve one
 // bounded group for daily work so a large initial queue cannot starve it.
@@ -22,6 +24,13 @@ const addDays = (value: string, days: number) => {
   const date = new Date(`${value}T00:00:00Z`);
   date.setUTCDate(date.getUTCDate() + days);
   return date.toISOString().slice(0, 10);
+};
+
+// A new profile backfills one year. Later daily syncs keep those snapshots, so
+// the archive can grow past that first window without another full history pull.
+export const growthInitialScanStartDate = (targetDate: string) => {
+  const rollingStart = addDays(targetDate, 1 - GROWTH_INITIAL_HISTORY_DAYS);
+  return rollingStart > GROWTH_HISTORY_START_DATE ? rollingStart : GROWTH_HISTORY_START_DATE;
 };
 
 export const latestAvailableGrowthDate = (now = new Date()) => {
@@ -57,6 +66,7 @@ interface GrowthProfileRow {
   created_at: string;
   updated_at: string;
   completed_at: string | null;
+  full_history: number;
 }
 
 interface GrowthSnapshotRow {
@@ -211,7 +221,7 @@ export const createGrowthProfile = async (db: D1Database, ocid: string, targetDa
       current_processing_date, created_at, updated_at
     ) VALUES (?1, ?2, ?3, 'pending', 'basic', ?2, ?4, ?4)
     ON CONFLICT(ocid) DO NOTHING
-  `).bind(ocid, GROWTH_HISTORY_START_DATE, targetDate, timestamp).run();
+  `).bind(ocid, growthInitialScanStartDate(targetDate), targetDate, timestamp).run();
   return getProfile(db, ocid);
 };
 
@@ -303,7 +313,7 @@ export const admitGrowthProfile = async (
     RETURNING *
   `).bind(
     ocid,
-    GROWTH_HISTORY_START_DATE,
+    growthInitialScanStartDate(targetDate),
     targetDate,
     timestamp,
     since,
@@ -320,6 +330,72 @@ export const admitGrowthProfile = async (
     throw new GrowthAdmissionError(503, 'growth_backlog_full', '目前成長檔案佇列已滿，請稍後再試', 300);
   }
   throw new GrowthAdmissionError(429, 'growth_generation_limit', '今日可建立的成長檔案已達上限，請稍後再試', 3600);
+};
+
+export const grantPermanentFullHistory = async (
+  db: D1Database,
+  ocid: string,
+  targetDate = latestAvailableGrowthDate(),
+) => {
+  const profile = await getProfile(db, ocid);
+  if (!profile) return { status: 'missing' as const };
+  if (profile.status === 'failed') return { status: 'stopped' as const };
+  const timestamp = nowIso();
+  const needsRewind = profile.scan_start_date > GROWTH_HISTORY_START_DATE;
+  if (!needsRewind) {
+    if (profile.full_history !== 1) {
+      await db.prepare(`
+        UPDATE growth_profiles SET full_history = 1, updated_at = ?2 WHERE ocid = ?1
+      `).bind(ocid, timestamp).run();
+    }
+    const current = await getProfile(db, ocid);
+    return { status: 'granted' as const, created: false, rewound: false, profile: current! };
+  }
+  // Move the forward cursor back to the earliest official date. Saved snapshots
+  // stay in place and are refreshed when that date is fetched again. Bumping
+  // queue_version drops any batch already holding the previous cursor.
+  await db.prepare(`
+    UPDATE growth_profiles SET
+      full_history = 1,
+      scan_start_date = ?2,
+      history_start_date = NULL,
+      basic_last_synced_date = NULL,
+      dojang_last_synced_date = NULL,
+      last_synced_date = NULL,
+      sync_target_date = CASE WHEN sync_target_date < ?3 THEN ?3 ELSE sync_target_date END,
+      status = 'pending',
+      phase = 'basic',
+      dojang_mode = 'unknown',
+      current_processing_date = ?2,
+      attempt_count = 0,
+      next_retry_at = NULL,
+      last_error = NULL,
+      claim_token = NULL,
+      claim_until = NULL,
+      completed_at = NULL,
+      queue_version = queue_version + 1,
+      updated_at = ?4
+    WHERE ocid = ?1 AND status != 'failed'
+  `).bind(ocid, GROWTH_HISTORY_START_DATE, targetDate, timestamp).run();
+  const current = await getProfile(db, ocid);
+  return { status: 'granted' as const, created: false, rewound: true, profile: current! };
+};
+
+export const createPermanentFullHistoryProfile = async (
+  db: D1Database,
+  ocid: string,
+  characterName: string,
+  targetDate = latestAvailableGrowthDate(),
+) => {
+  const timestamp = nowIso();
+  await db.prepare(`
+    INSERT INTO growth_profiles (
+      ocid, character_name, scan_start_date, sync_target_date, status, phase,
+      full_history, current_processing_date, created_at, updated_at
+    ) VALUES (?1, ?2, ?3, ?4, 'pending', 'basic', 1, ?3, ?5, ?5)
+    ON CONFLICT(ocid) DO NOTHING
+  `).bind(ocid, characterName, GROWTH_HISTORY_START_DATE, targetDate, timestamp).run();
+  return grantPermanentFullHistory(db, ocid, targetDate);
 };
 
 export const scheduleGrowthProfiles = async (db: D1Database, targetDate = latestAvailableGrowthDate()) => {
@@ -1171,65 +1247,26 @@ const dojangRecord = (floorValue: unknown, timeValue: unknown) => {
   return { floor, time };
 };
 
-export const getGrowthHistory = async (db: D1Database, ocid: string, start: string, end: string) => {
-  const profile = await getProfile(db, ocid);
-  if (!profile) return null;
-  const [result, previousResult, soulEvents, astraEvents] = await Promise.all([db.prepare(`
-    SELECT * FROM growth_snapshots
-    WHERE ocid = ?1 AND snapshot_date >= ?2 AND snapshot_date <= ?3
-    ORDER BY snapshot_date ASC
-  `).bind(ocid, start, end).all<GrowthSnapshotRow>(), db.prepare(`
-    SELECT * FROM growth_snapshots
-    WHERE ocid = ?1 AND snapshot_date < ?2
-    ORDER BY snapshot_date DESC
-    LIMIT 1
-  `).bind(ocid, start).all<GrowthSnapshotRow>(), db.prepare(`
-    SELECT snapshot_date, event_type, before_value, after_value FROM growth_soul_events
-    WHERE ocid = ?1 AND snapshot_date >= ?2 AND snapshot_date <= ?3
-    ORDER BY snapshot_date ASC
-  `).bind(ocid, start, end).all<{
-    snapshot_date: string; event_type: string; before_value: string; after_value: string;
-  }>(), db.prepare(`
-    SELECT snapshot_date, before_value, after_value FROM growth_astra_events
-    WHERE ocid = ?1 AND snapshot_date >= ?2 AND snapshot_date <= ?3
-  `).bind(ocid, start, end).all<{
-    snapshot_date: string; before_value: string; after_value: string;
-  }>()]);
-  const snapshots = result.results;
-  const previousSnapshot = previousResult.results[0];
-  const days = snapshots.map((row, index) => {
-    const previous = snapshots[index - 1] || previousSnapshot;
-    const sameLevel = previous && row.character_level === previous.character_level;
-    const expGain = sameLevel ? Math.max(0, row.character_exp - previous.character_exp) : 0;
-    return {
-      date: row.snapshot_date,
-      level: row.character_level,
-      exp: String(row.character_exp),
-      expRate: String(row.character_exp_rate),
-      expGain: String(expGain),
-      expPending: !previous || !sameLevel,
-      growthPercent: sameLevel ? row.character_exp_rate - previous.character_exp_rate : null,
-      growthBucket: 0,
-      active: Boolean(previous && sameLevel && expGain > 0),
-      name: row.character_name,
-      world: row.world_name,
-      class: row.job_name,
-      guild: row.guild_name || '',
-      liberationStatus: row.liberation_status ?? '',
-      dojangBestFloor: row.dojang_best_floor,
-      dojangBestTime: row.dojang_best_time,
-      dojangRecordDate: row.dojang_record_date,
-    };
-  });
-  const positiveGains = days.filter((day) => !day.expPending && Number(day.expGain) > 0)
-    .map((day) => Number(day.expGain)).sort((left, right) => left - right);
-  for (const day of days) {
-    const gain = Number(day.expGain);
-    if (day.expPending || gain <= 0 || positiveGains.length === 0) continue;
-    const rank = positiveGains.filter((value) => value <= gain).length;
-    day.growthBucket = Math.max(1, Math.min(4, Math.ceil((rank / positiveGains.length) * 4)));
-  }
-  const destinyPhase2Date = soulEvents.results
+interface GrowthSoulEventRow {
+  snapshot_date: string;
+  event_type: string;
+  before_value: string;
+  after_value: string;
+}
+
+interface GrowthAstraEventRow {
+  snapshot_date: string;
+  before_value: string;
+  after_value: string;
+}
+
+const buildGrowthEvents = (
+  snapshots: GrowthSnapshotRow[],
+  previousSnapshot: GrowthSnapshotRow | undefined,
+  soulEvents: GrowthSoulEventRow[],
+  astraEvents: GrowthAstraEventRow[],
+) => {
+  const destinyPhase2Date = soulEvents
     .find((row) => row.event_type === 'destiny_phase2')?.snapshot_date;
   const events: ReturnType<typeof event>[] = [];
   for (let index = 0; index < snapshots.length; index += 1) {
@@ -1292,13 +1329,126 @@ export const getGrowthHistory = async (db: D1Database, ocid: string, start: stri
       ));
     }
   }
-  for (const soulEvent of soulEvents.results) {
+  for (const soulEvent of soulEvents) {
     events.push(event(soulEvent.snapshot_date, soulEvent.event_type, soulEvent.before_value, soulEvent.after_value));
   }
-  for (const astraEvent of astraEvents.results) {
+  for (const astraEvent of astraEvents) {
     events.push(event(astraEvent.snapshot_date, 'astra_acquired', astraEvent.before_value, astraEvent.after_value));
   }
   events.sort((left, right) => left.date.localeCompare(right.date));
+  return events;
+};
+
+export const getGrowthEventsPage = async (db: D1Database, ocid: string, page: number) => {
+  const profile = await getProfile(db, ocid);
+  if (!profile) return null;
+  const [snapshotResult, soulEvents, astraEvents] = await Promise.all([
+    db.prepare(`
+      SELECT * FROM growth_snapshots
+      WHERE ocid = ?1
+      ORDER BY snapshot_date ASC
+    `).bind(ocid).all<GrowthSnapshotRow>(),
+    db.prepare(`
+      SELECT snapshot_date, event_type, before_value, after_value FROM growth_soul_events
+      WHERE ocid = ?1
+      ORDER BY snapshot_date ASC
+    `).bind(ocid).all<GrowthSoulEventRow>(),
+    db.prepare(`
+      SELECT snapshot_date, before_value, after_value FROM growth_astra_events
+      WHERE ocid = ?1
+      ORDER BY snapshot_date ASC
+    `).bind(ocid).all<GrowthAstraEventRow>(),
+  ]);
+  const chronological = buildGrowthEvents(
+    snapshotResult.results,
+    undefined,
+    soulEvents.results,
+    astraEvents.results,
+  );
+  const events = chronological
+    .map((item, index) => ({ item, index }))
+    .sort((left, right) => right.item.date.localeCompare(left.item.date) || left.index - right.index)
+    .map(({ item }) => item);
+  const total = events.length;
+  const totalPages = Math.max(1, Math.ceil(total / GROWTH_EVENT_PAGE_SIZE));
+  const currentPage = Math.min(Math.max(page, 1), totalPages);
+  const start = (currentPage - 1) * GROWTH_EVENT_PAGE_SIZE;
+  return {
+    ocid,
+    page: currentPage,
+    pageSize: GROWTH_EVENT_PAGE_SIZE,
+    total,
+    totalPages,
+    events: events.slice(start, start + GROWTH_EVENT_PAGE_SIZE),
+    historyStartDate: profile.history_start_date,
+    lastSyncedDate: profile.last_synced_date,
+  };
+};
+
+export const getGrowthHistory = async (db: D1Database, ocid: string, start: string, end: string) => {
+  const profile = await getProfile(db, ocid);
+  if (!profile) return null;
+  const [result, previousResult, soulEvents, astraEvents] = await Promise.all([db.prepare(`
+    SELECT * FROM growth_snapshots
+    WHERE ocid = ?1 AND snapshot_date >= ?2 AND snapshot_date <= ?3
+    ORDER BY snapshot_date ASC
+  `).bind(ocid, start, end).all<GrowthSnapshotRow>(), db.prepare(`
+    SELECT * FROM growth_snapshots
+    WHERE ocid = ?1 AND snapshot_date < ?2
+    ORDER BY snapshot_date DESC
+    LIMIT 1
+  `).bind(ocid, start).all<GrowthSnapshotRow>(), db.prepare(`
+    SELECT snapshot_date, event_type, before_value, after_value FROM growth_soul_events
+    WHERE ocid = ?1 AND snapshot_date >= ?2 AND snapshot_date <= ?3
+    ORDER BY snapshot_date ASC
+  `).bind(ocid, start, end).all<{
+    snapshot_date: string; event_type: string; before_value: string; after_value: string;
+  }>(), db.prepare(`
+    SELECT snapshot_date, before_value, after_value FROM growth_astra_events
+    WHERE ocid = ?1 AND snapshot_date >= ?2 AND snapshot_date <= ?3
+  `).bind(ocid, start, end).all<{
+    snapshot_date: string; before_value: string; after_value: string;
+  }>()]);
+  const snapshots = result.results;
+  const previousSnapshot = previousResult.results[0];
+  const days = snapshots.map((row, index) => {
+    const previous = snapshots[index - 1] || previousSnapshot;
+    const sameLevel = previous && row.character_level === previous.character_level;
+    const expGain = sameLevel ? Math.max(0, row.character_exp - previous.character_exp) : 0;
+    return {
+      date: row.snapshot_date,
+      level: row.character_level,
+      exp: String(row.character_exp),
+      expRate: String(row.character_exp_rate),
+      expGain: String(expGain),
+      expPending: !previous || !sameLevel,
+      growthPercent: sameLevel ? row.character_exp_rate - previous.character_exp_rate : null,
+      growthBucket: 0,
+      active: Boolean(previous && sameLevel && expGain > 0),
+      name: row.character_name,
+      world: row.world_name,
+      class: row.job_name,
+      guild: row.guild_name || '',
+      liberationStatus: row.liberation_status ?? '',
+      dojangBestFloor: row.dojang_best_floor,
+      dojangBestTime: row.dojang_best_time,
+      dojangRecordDate: row.dojang_record_date,
+    };
+  });
+  const positiveGains = days.filter((day) => !day.expPending && Number(day.expGain) > 0)
+    .map((day) => Number(day.expGain)).sort((left, right) => left - right);
+  for (const day of days) {
+    const gain = Number(day.expGain);
+    if (day.expPending || gain <= 0 || positiveGains.length === 0) continue;
+    const rank = positiveGains.filter((value) => value <= gain).length;
+    day.growthBucket = Math.max(1, Math.min(4, Math.ceil((rank / positiveGains.length) * 4)));
+  }
+  const events = buildGrowthEvents(
+    snapshots,
+    previousSnapshot,
+    soulEvents.results,
+    astraEvents.results,
+  );
   const activeDays = days.filter((day) => day.active).length;
   let longestStreak = 0;
   let streak = 0;

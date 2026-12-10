@@ -18,6 +18,8 @@ interface GrowthAdminRow {
   sync_status: SyncStatus;
   stop_reason: string | null;
   next_retry_at: string | null;
+  full_history: number;
+  scan_start_date: string;
   latest_snapshot_date: string | null;
   report_updated_at: string | null;
   snapshot_count: number;
@@ -124,6 +126,7 @@ export const onRequestGet: AppPagesFunction = async ({ env, request }) => {
           COALESCE(s.job_name, c.job_name, '') AS job_name,
           COALESCE(s.character_level, c.level) AS character_level,
           p.created_at, p.history_start_date, p.last_synced_date, p.sync_target_date,
+          p.full_history, p.scan_start_date,
           ${syncStatus} AS sync_status, p.next_retry_at,
           CASE WHEN p.status = 'failed' AND (
             p.last_error LIKE '角色已改名為%' OR p.last_error LIKE '此名字已不再對應原角色%'
@@ -153,6 +156,8 @@ export const onRequestGet: AppPagesFunction = async ({ env, request }) => {
         historyStartDate: row.history_start_date,
         lastSyncedDate: row.last_synced_date,
         syncTargetDate: row.sync_target_date,
+        fullHistory: row.full_history === 1,
+        scanStartDate: row.scan_start_date,
         status: row.sync_status,
         stopReason: row.stop_reason,
         nextRetryAt: row.next_retry_at,

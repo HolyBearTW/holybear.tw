@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { onRequestPost as generateGrowth } from '../../functions/api/growth/generate';
 import { onRequest as generateGrowthMethod } from '../../functions/api/growth/generate';
+import { onRequestGet as getGrowthEvents, onRequest as growthEventsMethod } from '../../functions/api/growth/events';
 import { onRequestGet as getGrowthHistory } from '../../functions/api/growth/history';
 import { onRequestGet as getGrowthSiteKey } from '../../functions/api/growth/site-key';
 import { onRequestGet as getGrowthStatus } from '../../functions/api/growth/status';
@@ -233,5 +234,47 @@ describe('growth primary API', () => {
 
   it('keeps the Generate endpoint POST-only', () => {
     expect(generateGrowthMethod()).toMatchObject({ status: 405 });
+  });
+
+  it('stores a one-year scan start and serves chronicle pages for a new profile', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-10T04:00:00.000Z'));
+    try {
+      expect((await requestFor(OCID_A)).status).toBe(202);
+      expect(local.sqlite.prepare('SELECT scan_start_date, sync_target_date FROM growth_profiles').get())
+        .toEqual({ scan_start_date: '2025-12-10', sync_target_date: '2026-12-09' });
+    } finally {
+      vi.useRealTimers();
+    }
+
+    const insert = local.sqlite.prepare(`
+      INSERT INTO growth_snapshots (
+        ocid, snapshot_date, character_name, world_name, job_name,
+        character_level, character_exp, character_exp_rate, dojang_state, fetched_at, updated_at
+      ) VALUES (?, ?, '測試角色', '艾麗亞', '卡蒂娜', ?, 1, 1, 'not_collected', 'now', 'now')
+    `);
+    insert.run(OCID_A, '2025-11-01', 10);
+    insert.run(OCID_A, '2025-11-02', 11);
+    for (let index = 0; index < 5; index += 1) insert.run(OCID_A, `2026-12-0${index + 5}`, 12 + index);
+
+    const page = await getGrowthEvents({
+      env,
+      request: new Request(`https://example.test/api/growth/events?ocid=${OCID_A}&page=2`),
+    } as never);
+    expect(page.status).toBe(200);
+    expect(await page.json()).toMatchObject({
+      page: 2,
+      pageSize: 5,
+      total: 6,
+      totalPages: 2,
+      events: [expect.objectContaining({ date: '2025-11-02', type: 'level' })],
+    });
+
+    const invalid = await getGrowthEvents({
+      env,
+      request: new Request(`https://example.test/api/growth/events?ocid=${OCID_A}&page=0`),
+    } as never);
+    expect(invalid.status).toBe(400);
+    expect(growthEventsMethod()).toMatchObject({ status: 405 });
   });
 });

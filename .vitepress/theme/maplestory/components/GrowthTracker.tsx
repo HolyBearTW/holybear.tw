@@ -112,6 +112,69 @@ const calculateCreationProgress = (status: GrowthHistoryStatus | null) => {
   return Math.max(0, Math.min(100, ((processed - start) / (end - start)) * 100));
 };
 
+export const GrowthBackfillNotice = ({
+  characterName,
+  onConfirm,
+  onClose,
+}: {
+  characterName: string;
+  onConfirm: () => void;
+  onClose: () => void;
+}) => {
+  React.useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  return (
+    <div
+      className="fixed inset-0 z-[80] flex items-end justify-center bg-slate-950/60 px-4 py-6 sm:items-center"
+      role="presentation"
+      onMouseDown={onClose}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="growth-backfill-title"
+        className="maple-growth-backfill-notice w-full max-w-md rounded-xl border border-slate-700 bg-[#161b22] p-5 text-left shadow-2xl"
+        onMouseDown={(event) => event.stopPropagation()}
+      >
+        <h2 id="growth-backfill-title" className="text-base font-bold text-slate-100">生成前先看一下資料範圍</h2>
+        <p className="mt-3 text-sm leading-6 text-slate-300">
+          這次會整理 {characterName} 近一年的官方紀錄，之後在角色仍有效時每天自動更新。一年以前的日期，不會在這次生成裡回補。
+        </p>
+        <p className="mt-3 text-sm leading-6 text-slate-400">
+          網站維護成本目前比較吃緊，所以預設先做到這裡。如果可以的話，想留下更早的紀錄，可以把收據和角色名稱寄到{' '}
+          <a className="text-amber-300 underline decoration-amber-300/40 underline-offset-2 hover:text-amber-200" href="mailto:support@holybear.tw">support@holybear.tw</a>
+          ，我們會為這個角色開啟永久回補。金額不限，收據可以從{' '}
+          <a className="text-amber-300 underline decoration-amber-300/40 underline-offset-2 hover:text-amber-200" href="/sponsor">贊助方式</a>
+          {' '}取得。不影響這次生成。
+        </p>
+        <div className="mt-5 flex flex-wrap justify-end gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg border border-slate-600 px-3 py-2 text-sm text-slate-300 transition-colors hover:border-slate-400 hover:text-white"
+          >
+            先不要
+          </button>
+          <button
+            type="button"
+            autoFocus
+            onClick={onConfirm}
+            className="rounded-lg bg-amber-500 px-3 py-2 text-sm font-bold text-white transition-colors hover:bg-amber-400"
+          >
+            開始生成
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 const formatGrowthTrackerError = (error: unknown, fallback: string) => {
   const message = error instanceof Error ? error.message : '';
   if (/failed to fetch|networkerror|load failed/i.test(message)) {
@@ -137,6 +200,7 @@ const GrowthTracker: React.FC<GrowthTrackerProps> = ({
   const [turnstileToken, setTurnstileToken] = React.useState('');
   const [captchaState, setCaptchaState] = React.useState<'idle' | 'loading' | 'ready' | 'unavailable'>('idle');
   const [captchaActive, setCaptchaActive] = React.useState(false);
+  const [noticeOpen, setNoticeOpen] = React.useState(false);
   const captchaRef = React.useRef<HTMLDivElement>(null);
   const widgetIdRef = React.useRef<string | null>(null);
   const pendingGenerateRef = React.useRef(false);
@@ -168,6 +232,7 @@ const GrowthTracker: React.FC<GrowthTrackerProps> = ({
     setTurnstileToken('');
     setCaptchaState('idle');
     setCaptchaActive(false);
+    setNoticeOpen(false);
     pendingGenerateRef.current = false;
     startingGenerateRef.current = false;
 
@@ -458,7 +523,7 @@ const GrowthTracker: React.FC<GrowthTrackerProps> = ({
           ref={createButtonRef}
           type="button"
           disabled={creating || submitting || !ocid}
-          onClick={handleCreate}
+          onClick={() => setNoticeOpen(true)}
           className="maple-growth-create-button flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-amber-500 px-10 py-2 text-sm font-bold text-white shadow-lg shadow-amber-900/25 transition-all hover:translate-y-[-1px] hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 dark:bg-amber-600 dark:hover:bg-amber-500"
         >
           {submitting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Database className="h-3.5 w-3.5" />}
@@ -470,6 +535,16 @@ const GrowthTracker: React.FC<GrowthTrackerProps> = ({
       {captchaActive && captchaState === 'loading' && <p className="mt-1 text-center text-[10px] text-slate-400">正在準備安全驗證…</p>}
       {captchaActive && captchaState === 'unavailable' && <p className="mt-1 text-center text-[10px] text-rose-400">目前無法準備安全驗證，請稍後再試。</p>}
       {error && <p role="alert" className="mt-1.5 text-[10px] text-rose-400">{error}</p>}
+      {noticeOpen && (
+        <GrowthBackfillNotice
+          characterName={characterName}
+          onClose={() => setNoticeOpen(false)}
+          onConfirm={() => {
+            setNoticeOpen(false);
+            void handleCreate();
+          }}
+        />
+      )}
     </div>
   );
 };

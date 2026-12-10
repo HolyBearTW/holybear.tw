@@ -21,7 +21,12 @@
         <label class="hb-admin-field"><span>同步狀態</span><select v-model="statusInput" :disabled="loading"><option value="all">全部狀態</option><option v-for="(label, value) in statusLabels" :key="value" :value="value">{{ label }}</option></select></label>
         <button type="submit" class="hb-admin-button hb-admin-primary" :disabled="loading">查詢</button>
       </form>
-      <p class="hb-admin-data-note">「報告最後更新」是歷史資料實際寫入的時間；「完整同步至」是已完成同步的歷史日期。重新整理會讀取最新儲存資料，角色歷史由既有排程持續同步。時間皆以台灣時間顯示。</p>
+      <form class="hb-admin-panel hb-admin-filters" @submit.prevent="grantFullHistory(grantInput)">
+        <label class="hb-admin-field"><span>指定永久回補</span><input v-model="grantInput" type="text" maxlength="100" placeholder="角色名稱或 OCID" :disabled="granting" /></label>
+        <button type="submit" class="hb-admin-button hb-admin-primary" :disabled="granting || !grantInput.trim()">{{ granting ? '處理中…' : '開啟永久回補' }}</button>
+      </form>
+      <p v-if="grantMessage" class="hb-admin-data-note" role="status">{{ grantMessage }}</p>
+      <p class="hb-admin-data-note">「報告最後更新」是歷史資料實際寫入的時間；「完整同步至」是已完成同步的歷史日期。一般生成只回補近一年。對指定角色開啟永久回補後，會從官方最早可查的日期重新整理，已保存的紀錄會保留。已停止更新的角色無法開啟。時間皆以台灣時間顯示。</p>
       <section v-if="dashboard || loading" class="hb-admin-panel" :aria-busy="loading" aria-label="角色成長報告列表">
         <div class="hb-admin-results-heading">
           <h2>角色成長報告<span v-if="dashboard"> · {{ dashboard.total }} 位</span></h2>
@@ -35,8 +40,8 @@
               <tr v-for="report in dashboard.reports" :key="report.ocid">
                 <td><strong>{{ report.characterName || '角色資料尚未取得' }}</strong><small>{{ [report.worldName, report.jobName, report.level ? `Lv. ${report.level}` : ''].filter(Boolean).join(' · ') || '等待首次同步' }}</small><span class="hb-admin-ocid" :title="report.ocid">{{ report.ocid }}</span></td>
                 <td><time v-if="report.reportUpdatedAt" :datetime="report.reportUpdatedAt">{{ formatDate(report.reportUpdatedAt) }}</time><span v-else class="hb-admin-muted">尚未生成報告</span><small>建立追蹤：{{ formatDate(report.createdAt) }}</small></td>
-                <td><span v-if="report.latestSnapshotDate">{{ report.historyStartDate || report.latestSnapshotDate }} ～ {{ report.latestSnapshotDate }}</span><span v-else class="hb-admin-muted">尚無歷史資料</span><small>{{ report.snapshotCount }} 天資料 · 完整同步至 {{ report.lastSyncedDate || '尚未完成' }}</small></td>
-                <td><span class="hb-admin-status" :class="report.status">{{ statusLabels[report.status] }}</span><small>同步目標：{{ report.syncTargetDate }}</small><small v-if="report.status === 'retry' && report.nextRetryAt">下次重試：{{ formatDate(report.nextRetryAt) }}</small><small v-if="report.stopReason">{{ report.stopReason }}</small></td>
+                <td><span v-if="report.latestSnapshotDate">{{ report.historyStartDate || report.latestSnapshotDate }} ～ {{ report.latestSnapshotDate }}</span><span v-else class="hb-admin-muted">尚無歷史資料</span><small>{{ report.snapshotCount }} 天資料 · 完整同步至 {{ report.lastSyncedDate || '尚未完成' }}</small><small v-if="report.fullHistory">永久回補 · 起點 {{ report.scanStartDate }}</small></td>
+                <td><span class="hb-admin-status" :class="report.status">{{ statusLabels[report.status] }}</span><small>同步目標：{{ report.syncTargetDate }}</small><small v-if="report.status === 'retry' && report.nextRetryAt">下次重試：{{ formatDate(report.nextRetryAt) }}</small><small v-if="report.stopReason">{{ report.stopReason }}</small><button v-if="!report.fullHistory && report.status !== 'failed'" class="hb-admin-button" type="button" :disabled="granting" @click="grantFullHistory(report.ocid)">開啟永久回補</button></td>
               </tr>
             </tbody>
           </table>
@@ -82,6 +87,8 @@ interface GrowthDashboard {
     status: SyncStatus;
     stopReason?: string | null;
     nextRetryAt: string | null;
+    fullHistory: boolean;
+    scanStartDate: string;
   }[];
 }
 
@@ -93,6 +100,9 @@ const queryInput = ref('');
 const reportInput = ref('all');
 const statusInput = ref('all');
 const filters = ref({ query: '', report: 'all', status: 'all' });
+const grantInput = ref('');
+const granting = ref(false);
+const grantMessage = ref('');
 const statusLabels: Record<SyncStatus, string> = { pending: '等待同步', running: '同步中', retry: '等待重試', completed: '同步完成', failed: '已停止更新' };
 const dateFormatter = new Intl.DateTimeFormat('zh-TW', { timeZone: 'Asia/Taipei', dateStyle: 'medium', timeStyle: 'short', hourCycle: 'h23' });
 const formatDate = (value: string) => dateFormatter.format(new Date(value));
@@ -111,6 +121,35 @@ const loadReports = async (offset = 0) => {
     errorMessage.value = error instanceof Error ? error.message : '無法讀取成長報告資料';
   } finally {
     loading.value = false;
+  }
+};
+
+const grantFullHistory = async (value: string) => {
+  const target = value.trim();
+  if (!target || granting.value) return;
+  granting.value = true;
+  grantMessage.value = '';
+  errorMessage.value = '';
+  try {
+    const body = /^[0-9a-f]{32}$|^[0-9a-f]{64}$/i.test(target) ? { ocid: target } : { characterName: target };
+    const response = await request('/api/admin/growth/full-history', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const result = await response.json() as { characterName?: string; rewound?: boolean; created?: boolean };
+    const name = result.characterName || target;
+    grantMessage.value = result.created
+      ? `已為 ${name} 建立永久回補，會從官方最早可查的日期開始整理。`
+      : result.rewound
+        ? `已為 ${name} 開啟永久回補，會從官方最早可查的日期重新整理，已保存的紀錄會保留。`
+        : `${name} 已經是永久回補。`;
+    grantInput.value = '';
+    await loadReports(dashboard.value?.offset || 0);
+  } catch (error) {
+    errorMessage.value = error instanceof Error ? error.message : '無法開啟永久回補';
+  } finally {
+    granting.value = false;
   }
 };
 

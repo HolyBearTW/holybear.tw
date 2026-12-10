@@ -61,6 +61,17 @@ export interface GrowthHistoryEvent {
   };
 }
 
+export interface GrowthEventPage {
+  ocid: string;
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+  events: GrowthHistoryEvent[];
+  historyStartDate?: string | null;
+  lastSyncedDate?: string | null;
+}
+
 export interface GrowthCharacterHistory {
   server: string;
   ocid: string;

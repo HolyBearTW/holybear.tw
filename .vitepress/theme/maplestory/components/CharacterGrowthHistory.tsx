@@ -11,10 +11,11 @@ import {
 import { DashboardData } from '../types';
 import {
   fetchGrowthCharacterHistory,
+  fetchGrowthEvents,
   fetchGrowthHistoryStatus,
   GrowthCharacterHistory,
 } from '../services/growthService';
-import type { GrowthHistoryDay, GrowthHistoryEvent } from '../services/growthTypes';
+import type { GrowthEventPage, GrowthHistoryDay, GrowthHistoryEvent } from '../services/growthTypes';
 import { formatGrowthEventValue } from '../services/growthEventFormat';
 import { fetchWeeklyHistory } from '../services/nexonService';
 
@@ -73,6 +74,110 @@ const eventLabels: Record<string, string> = {
   soul_grade: '靈魂武器升階',
   astra_acquired: '阿斯特拉輔助武器取得',
 };
+
+const growthEventTitle = (growthEvent: GrowthHistoryEvent) => (
+  growthEvent.type === 'destiny_phase2'
+    ? growthEvent.from ? eventLabels.liberation : '首次觀測到命運二階'
+    : eventLabels[growthEvent.type] || growthEvent.title || growthEvent.type
+);
+
+export const GrowthEventChronicle = ({
+  events,
+  page,
+  pageInput,
+  total,
+  totalPages,
+  loading,
+  onPageInput,
+  onSubmitPage,
+  onStep,
+}: {
+  events: GrowthHistoryEvent[];
+  page: number;
+  pageInput: string;
+  total: number;
+  totalPages: number;
+  loading: boolean;
+  onPageInput: (value: string) => void;
+  onSubmitPage: (event: React.FormEvent) => void;
+  onStep: (page: number) => void;
+}) => (
+  <>
+    <div className="relative mt-5">
+      <span className="maple-growth-timeline-line absolute bottom-5 left-[11px] top-3 w-px bg-gradient-to-b from-emerald-400 via-emerald-700 to-slate-800" aria-hidden="true" />
+      {events.map((growthEvent, index) => {
+        const from = formatGrowthEventValue(growthEvent, 'before');
+        const to = formatGrowthEventValue(growthEvent, 'after');
+        const hideBeforeValue = growthEvent.type === 'destiny_phase2' && !growthEvent.from;
+        const latest = page === 1 && index === 0;
+        return (
+          <div key={`${growthEvent.date}-${growthEvent.type}-${index}`} className={`relative flex gap-4 ${index < events.length - 1 ? 'pb-5' : ''}`}>
+            <div className="relative z-10 flex w-6 shrink-0 justify-center pt-4">
+              <span className={`maple-growth-timeline-node h-3 w-3 rounded-full border-[3px] bg-[#161b22] shadow-[0_0_0_4px_rgba(22,27,34,1)] ${latest ? 'is-latest border-emerald-300 shadow-[0_0_12px_rgba(52,211,153,0.55)]' : 'border-emerald-600'}`} />
+            </div>
+            <span className="maple-growth-timeline-connector absolute left-5 top-[21px] h-px w-4 bg-emerald-800" aria-hidden="true" />
+            <article className="maple-growth-event-card min-w-0 flex-1 rounded-xl border border-slate-800 bg-slate-900/55 p-4 transition-colors hover:border-emerald-800/70">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <h5 className="text-sm font-bold text-slate-200">{growthEventTitle(growthEvent)}</h5>
+                  {latest && <span className="maple-growth-latest-badge rounded-full bg-emerald-950 px-2 py-0.5 text-[10px] font-bold text-emerald-300">最新</span>}
+                </div>
+                <time className="maple-growth-event-date rounded-md bg-slate-950/70 px-2 py-1 font-mono text-[11px] text-slate-500">{growthEvent.date}</time>
+              </div>
+              <div className="mt-3 flex min-w-0 flex-wrap items-center gap-2 text-xs">
+                {!hideBeforeValue && (
+                  <>
+                    <span className="maple-growth-event-before max-w-full break-words rounded-md border border-slate-700 bg-slate-950/70 px-2.5 py-1.5 text-slate-400">{from}</span>
+                    <span className="font-bold text-emerald-500" aria-label="變更為">→</span>
+                  </>
+                )}
+                <span className="maple-growth-event-after max-w-full break-words rounded-md border border-emerald-900/70 bg-emerald-950/30 px-2.5 py-1.5 font-semibold text-emerald-300">{to}</span>
+              </div>
+            </article>
+          </div>
+        );
+      })}
+    </div>
+    <nav className="maple-pagination maple-growth-event-pagination mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-800 pt-3 text-xs text-slate-300" aria-label="角色成長大事記頁數">
+      <span>共 {total.toLocaleString()} 筆・第 {page} / {totalPages} 頁</span>
+      <form onSubmit={onSubmitPage} className="maple-pagination-controls flex flex-wrap items-center gap-2 text-xs">
+        <button
+          type="button"
+          disabled={page <= 1 || loading}
+          onClick={() => onStep(page - 1)}
+          className="rounded border border-indigo-400/50 px-2 py-1 transition-colors hover:border-indigo-300 disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          上一頁
+        </button>
+        <label htmlFor="growth-events-page" className="sr-only">輸入大事記頁次</label>
+        <input
+          id="growth-events-page"
+          type="number"
+          min={1}
+          max={totalPages}
+          value={pageInput}
+          onChange={(inputEvent) => onPageInput(inputEvent.target.value)}
+          className="maple-pagination-page-input w-16 rounded border border-indigo-400/50 bg-transparent px-2 py-1 text-center outline-none focus:border-indigo-300"
+        />
+        <button
+          type="submit"
+          disabled={loading}
+          className="maple-pagination-go-button rounded bg-indigo-600 px-2 py-1 font-semibold text-white transition-colors hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          前往
+        </button>
+        <button
+          type="button"
+          disabled={page >= totalPages || loading}
+          onClick={() => onStep(page + 1)}
+          className="rounded border border-indigo-400/50 px-2 py-1 transition-colors hover:border-indigo-300 disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          下一頁
+        </button>
+      </form>
+    </nav>
+  </>
+);
 
 const GrowthTooltip = ({ active, payload }: any) => {
   const point = payload?.[0]?.payload;
@@ -246,6 +351,11 @@ const CharacterGrowthHistory: React.FC<CharacterGrowthHistoryProps> = ({ data, a
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [trendRange, setTrendRange] = useState<TrendRange>(30);
+  const [eventPage, setEventPage] = useState(1);
+  const [eventPageInput, setEventPageInput] = useState('1');
+  const [eventPageData, setEventPageData] = useState<GrowthEventPage | null>(null);
+  const [eventsLoading, setEventsLoading] = useState(false);
+  const [eventsError, setEventsError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -332,6 +442,53 @@ const CharacterGrowthHistory: React.FC<CharacterGrowthHistoryProps> = ({ data, a
       window.removeEventListener('maple-growth-profile-updated', handleProfileUpdate);
     };
   }, [data.ocid]);
+
+  useEffect(() => {
+    setEventPage(1);
+    setEventPageInput('1');
+    setEventPageData(null);
+    setEventsError(null);
+  }, [data.ocid]);
+
+  useEffect(() => {
+    if (!history) return undefined;
+    let cancelled = false;
+    setEventsLoading(true);
+    fetchGrowthEvents(data.ocid, eventPage)
+      .then((result) => {
+        if (cancelled) return;
+        setEventPageData(result);
+        setEventsError(null);
+        if (result.page !== eventPage) {
+          setEventPage(result.page);
+          setEventPageInput(String(result.page));
+        }
+      })
+      .catch((caught) => {
+        if (!cancelled) setEventsError(caught instanceof Error ? caught.message : '成長大事記讀取失敗');
+      })
+      .finally(() => {
+        if (!cancelled) setEventsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [data.ocid, eventPage, history]);
+
+  const changeEventPage = (nextPage: number) => {
+    const totalPages = eventPageData?.totalPages ?? 1;
+    const normalizedPage = Math.min(Math.max(nextPage, 1), totalPages);
+    setEventPage(normalizedPage);
+    setEventPageInput(String(normalizedPage));
+  };
+
+  const submitEventPage = (formEvent: React.FormEvent) => {
+    formEvent.preventDefault();
+    const totalPages = eventPageData?.totalPages ?? 1;
+    const requestedPage = Number.parseInt(eventPageInput, 10);
+    changeEventPage(Number.isFinite(requestedPage) ? requestedPage : eventPage);
+    if (!Number.isFinite(requestedPage)) setEventPageInput(String(Math.min(Math.max(eventPage, 1), totalPages)));
+  };
 
   // Building the chart, 365 calendar cells and event timeline is intentionally
   // deferred so the ranking and primary dashboard remain responsive when the
@@ -472,8 +629,6 @@ const CharacterGrowthHistory: React.FC<CharacterGrowthHistoryProps> = ({ data, a
       ? { date: day.date, expGain: day.expGain }
       : best;
   }, null);
-  const sortedEvents = [...deferredHistory.events].sort((a, b) => b.date.localeCompare(a.date));
-
   return (
     <section className="maple-result-surface maple-growth-history mt-6 space-y-5 rounded-xl border border-slate-800 bg-[#161b22] p-5 shadow-xl">
       <header className="flex flex-wrap items-center justify-between gap-3">
@@ -568,47 +723,28 @@ const CharacterGrowthHistory: React.FC<CharacterGrowthHistoryProps> = ({ data, a
 
         <div>
           <h4 className="text-sm font-semibold text-slate-200">角色成長大事記</h4>
-          <p className="mt-1 text-xs text-slate-500">記錄升級、改名、職業、世界、公會、解放狀態、命運武器、武陵、靈魂武器及阿斯特拉輔助武器變化。</p>
-          {sortedEvents.length ? (
-            <div className="relative mt-5">
-              <span className="maple-growth-timeline-line absolute bottom-5 left-[11px] top-3 w-px bg-gradient-to-b from-emerald-400 via-emerald-700 to-slate-800" aria-hidden="true" />
-              {sortedEvents.map((event, index) => {
-                const from = formatGrowthEventValue(event, 'before');
-                const to = formatGrowthEventValue(event, 'after');
-                const hideBeforeValue = event.type === 'destiny_phase2' && !event.from;
-                const eventTitle = event.type === 'destiny_phase2'
-                  ? event.from ? eventLabels.liberation : '首次觀測到命運二階'
-                  : eventLabels[event.type] || event.title || event.type;
-                return (
-                  <div key={`${event.date}-${event.type}-${index}`} className={`relative flex gap-4 ${index < sortedEvents.length - 1 ? 'pb-5' : ''}`}>
-                    <div className="relative z-10 flex w-6 shrink-0 justify-center pt-4">
-                      <span className={`maple-growth-timeline-node h-3 w-3 rounded-full border-[3px] bg-[#161b22] shadow-[0_0_0_4px_rgba(22,27,34,1)] ${index === 0 ? 'is-latest border-emerald-300 shadow-[0_0_12px_rgba(52,211,153,0.55)]' : 'border-emerald-600'}`} />
-                    </div>
-                    <span className="maple-growth-timeline-connector absolute left-5 top-[21px] h-px w-4 bg-emerald-800" aria-hidden="true" />
-                    <article className="maple-growth-event-card min-w-0 flex-1 rounded-xl border border-slate-800 bg-slate-900/55 p-4 transition-colors hover:border-emerald-800/70">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                          <h5 className="text-sm font-bold text-slate-200">{eventTitle}</h5>
-                          {index === 0 && <span className="maple-growth-latest-badge rounded-full bg-emerald-950 px-2 py-0.5 text-[10px] font-bold text-emerald-300">最新</span>}
-                        </div>
-                        <time className="maple-growth-event-date rounded-md bg-slate-950/70 px-2 py-1 font-mono text-[11px] text-slate-500">{event.date}</time>
-                      </div>
-                      <div className="mt-3 flex min-w-0 flex-wrap items-center gap-2 text-xs">
-                        {!hideBeforeValue && (
-                          <>
-                            <span className="maple-growth-event-before max-w-full break-words rounded-md border border-slate-700 bg-slate-950/70 px-2.5 py-1.5 text-slate-400">{from}</span>
-                            <span className="font-bold text-emerald-500" aria-label="變更為">→</span>
-                          </>
-                        )}
-                        <span className="maple-growth-event-after max-w-full break-words rounded-md border border-emerald-900/70 bg-emerald-950/30 px-2.5 py-1.5 font-semibold text-emerald-300">{to}</span>
-                      </div>
-                    </article>
-                  </div>
-                );
-              })}
-            </div>
+          <p className="mt-1 text-xs text-slate-500">記錄升級、改名、職業、世界、公會、解放狀態、命運武器、武陵、靈魂武器及阿斯特拉輔助武器變化。這裡列出成長檔案裡的全部紀錄，包含超過一年的舊變化；首次生成仍只抓近一年，之後的每日更新會繼續保留。</p>
+          {eventsLoading && !eventPageData ? (
+            <div className="mt-4 rounded-lg border border-dashed border-slate-800 px-4 py-6 text-center text-sm text-slate-500">讀取大事記中...</div>
+          ) : eventsError && !eventPageData ? (
+            <div className="mt-4 rounded-lg border border-rose-900/50 bg-rose-950/20 px-4 py-6 text-center text-sm text-rose-300">{eventsError}</div>
+          ) : eventPageData && eventPageData.total > 0 ? (
+            <GrowthEventChronicle
+              events={eventPageData.events}
+              page={eventPageData.page}
+              pageInput={eventPageInput}
+              total={eventPageData.total}
+              totalPages={eventPageData.totalPages}
+              loading={eventsLoading}
+              onPageInput={setEventPageInput}
+              onSubmitPage={submitEventPage}
+              onStep={changeEventPage}
+            />
           ) : (
-            <div className="mt-4 rounded-lg border border-dashed border-slate-800 px-4 py-6 text-center text-sm text-slate-500">近一年尚無角色重大變化</div>
+            <div className="mt-4 rounded-lg border border-dashed border-slate-800 px-4 py-6 text-center text-sm text-slate-500">目前尚無角色重大變化</div>
+          )}
+          {eventsError && eventPageData && (
+            <p className="mt-2 text-xs text-rose-300">{eventsError}</p>
           )}
         </div>
       </div>

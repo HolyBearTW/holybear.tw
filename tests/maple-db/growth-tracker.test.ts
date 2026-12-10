@@ -2,8 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   backfillGrowthBatch,
   createGrowthProfile,
+  grantPermanentFullHistory,
+  getGrowthEventsPage,
   getGrowthHistory,
   getGrowthStatus,
+  growthInitialScanStartDate,
   latestAvailableGrowthDate,
 } from '../../functions/_shared/growth-tracker';
 import {
@@ -628,6 +631,78 @@ describe('persistent growth tracking', () => {
       }),
     ]);
     expect(history?.exactCrossLevelExpGain).toBe(false);
+  });
+
+  it('pages chronicle events older than the initial one-year fetch', async () => {
+    expect(growthInitialScanStartDate('2026-12-09')).toBe('2025-12-10');
+    expect(growthInitialScanStartDate('2026-01-01')).toBe('2025-10-15');
+    const created = await createGrowthProfile(env.DB, OCID, '2026-12-09');
+    expect(created?.scan_start_date).toBe('2025-12-10');
+
+    const insert = local.sqlite.prepare(`
+      INSERT INTO growth_snapshots (
+        ocid, snapshot_date, character_name, world_name, job_name,
+        character_level, character_exp, character_exp_rate, guild_name,
+        dojang_state, fetched_at, updated_at
+      ) VALUES (?, ?, '測試角色', '艾麗亞', '卡蒂娜', ?, 1000, 10, '', 'not_collected', 'now', 'now')
+    `);
+    ['2025-10-16', '2025-10-17', '2026-12-05', '2026-12-06', '2026-12-07', '2026-12-08', '2026-12-09']
+      .forEach((date, index) => insert.run(OCID, date, 270 + index));
+
+    const recent = await getGrowthHistory(env.DB, OCID, '2025-12-10', '2026-12-09');
+    expect(recent?.events.map((item) => item.date)).toEqual([
+      '2026-12-05', '2026-12-06', '2026-12-07', '2026-12-08', '2026-12-09',
+    ]);
+
+    const firstPage = await getGrowthEventsPage(env.DB, OCID, 1);
+    expect(firstPage).toMatchObject({ page: 1, pageSize: 5, total: 6, totalPages: 2 });
+    expect(firstPage?.events.map((item) => item.date)).toEqual([
+      '2026-12-09', '2026-12-08', '2026-12-07', '2026-12-06', '2026-12-05',
+    ]);
+    const olderPage = await getGrowthEventsPage(env.DB, OCID, 2);
+    expect(olderPage?.events).toEqual([
+      expect.objectContaining({ date: '2025-10-17', type: 'level', from: '270', to: '271' }),
+    ]);
+    expect((await getGrowthEventsPage(env.DB, OCID, 9))?.page).toBe(2);
+  });
+
+  it('rewinds a one-year profile to permanent full history and keeps saved snapshots', async () => {
+    await createGrowthProfile(env.DB, OCID, '2026-12-09');
+    local.sqlite.prepare(`
+      UPDATE growth_profiles
+      SET status='completed', history_start_date='2025-12-10', basic_last_synced_date='2026-12-09',
+        last_synced_date='2026-12-09', queue_version=3
+      WHERE ocid=?
+    `).run(OCID);
+    local.sqlite.prepare(`
+      INSERT INTO growth_snapshots (
+        ocid, snapshot_date, character_name, world_name, job_name,
+        character_level, character_exp, character_exp_rate, guild_name,
+        dojang_state, fetched_at, updated_at
+      ) VALUES (?, '2026-12-09', '測試角色', '艾麗亞', '卡蒂娜', 276, 1000, 10, '', 'not_collected', 'now', 'now')
+    `).run(OCID);
+
+    const granted = await grantPermanentFullHistory(env.DB, OCID, '2026-12-09');
+    expect(granted).toMatchObject({
+      status: 'granted',
+      rewound: true,
+      profile: {
+        full_history: 1,
+        scan_start_date: '2025-10-15',
+        status: 'pending',
+        phase: 'basic',
+        history_start_date: null,
+        basic_last_synced_date: null,
+        queue_version: 4,
+      },
+    });
+    expect(local.sqlite.prepare('SELECT COUNT(*) AS n FROM growth_snapshots WHERE ocid=?').get(OCID)).toEqual({ n: 1 });
+    expect(await grantPermanentFullHistory(env.DB, OCID, '2026-12-09')).toMatchObject({ status: 'granted', rewound: false });
+
+    local.sqlite.prepare(`UPDATE growth_profiles SET status='failed' WHERE ocid=?`).run(SECOND_OCID);
+    await createGrowthProfile(env.DB, SECOND_OCID, '2026-12-09');
+    local.sqlite.prepare(`UPDATE growth_profiles SET status='failed' WHERE ocid=?`).run(SECOND_OCID);
+    expect(await grantPermanentFullHistory(env.DB, SECOND_OCID, '2026-12-09')).toEqual({ status: 'stopped' });
   });
 
   it('does not derive fake dojang events from null, zero, or invalid records', async () => {

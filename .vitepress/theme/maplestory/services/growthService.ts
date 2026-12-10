@@ -1,6 +1,6 @@
-import type { GrowthCharacterHistory, GrowthHistoryStatus } from './growthTypes';
+import type { GrowthCharacterHistory, GrowthEventPage, GrowthHistoryStatus } from './growthTypes';
 
-export type { GrowthCharacterHistory, GrowthHistoryStatus } from './growthTypes';
+export type { GrowthCharacterHistory, GrowthEventPage, GrowthHistoryStatus } from './growthTypes';
 
 const parseError = async (response: Response, fallback: string) => {
   try {
@@ -35,6 +35,13 @@ export const createGrowthProfile = async (ocid: string, turnstileToken: string) 
     cache: 'no-store',
   });
   if (!response.ok) throw new Error(await parseError(response, `生成成長檔案失敗 (${response.status})`));
+  return response.json();
+};
+
+export const fetchGrowthEvents = async (ocid: string, page: number): Promise<GrowthEventPage> => {
+  const params = new URLSearchParams({ ocid, page: String(page) });
+  const response = await fetch(`/api/growth/events?${params.toString()}`, { cache: 'no-store' });
+  if (!response.ok) throw new Error(await parseError(response, `成長大事記讀取失敗 (${response.status})`));
   return response.json();
 };
 
