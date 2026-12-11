@@ -2063,10 +2063,10 @@ algoliasearch@^5.14.2:
     "@algolia/requester-fetch" "5.44.0"
     "@algolia/requester-node-http" "5.44.0"
 
-animejs@^5.0.0:
-  version "5.0.0"
-  resolved "https://registry.yarnpkg.com/animejs/-/animejs-5.0.0.tgz#8ea9ef7c223bce3af24fbc71068da87d855afa81"
-  integrity sha512-2TpH4YlpqUT9PKELB54R323vwtPrh0FXQywZEMy4vbCPnMGVrqbaoA26elR1YKRUDWnMktzmMOtp4pPDIo7AsA==
+animejs@^5.0.1:
+  version "5.0.1"
+  resolved "https://registry.yarnpkg.com/animejs/-/animejs-5.0.1.tgz#0a505d9973222821b947bf6c83d38a6f85ecd374"
+  integrity sha512-GHtCu9uDUcVxDjGFiZ5VGN5OZSt3KExdMrtITnRXYQIZXt8GmHeImjI5uno6lDXhdEQ0SIoWbqX73m1kFaDYhw==
 
 ansi-regex@^5.0.1:
   version "5.0.1"
