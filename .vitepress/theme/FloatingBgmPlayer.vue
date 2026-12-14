@@ -10,7 +10,12 @@ const SKY_CITY_MUSIC = {
   title: '楓之谷 - 往天空之城'
 }
 
-const originalMusicList = ref([
+const CHRISTMAS_MUSIC = {
+  src: '/music/MapleStory_WhiteChristmas.mp3',
+  title: '楓之谷 - 幸福村（聖誕村莊）'
+}
+
+const musicList = ref([
   SKY_CITY_MUSIC,
   { src: '/music/MapleStory_SilentProtocol.mp3', title: '楓之谷 - 核心塔' },
   { src: '/music/Zelda/Hyrule_Warriors_Age_of_Imprisonment_OST_-_Main_Theme.mp3', title: '薩爾達無雙：封印戰記 - 主題曲' },
@@ -68,10 +73,9 @@ const originalMusicList = ref([
   { src: '/music/MapleStory_NeoTokyo_Rockbongi.mp3', title: '楓之谷：未來東京 - 澀谷 2102年' },
   { src: '/music/MapleStory_AnEternalBreath.mp3', title: '楓之谷：克拉奇亞 - 永恆的氣息' },
   { src: '/music/MapleStory_old_title.mp3', title: '楓之谷 - 懷舊登入音樂' },
-  { src: '/music/MapleStory_halloweenMainHall.mp3', title: '楓之谷 - 萬聖節主廳' }
+  { src: '/music/MapleStory_halloweenMainHall.mp3', title: '楓之谷 - 萬聖節主廳' },
+  CHRISTMAS_MUSIC
 ])
-
-const musicList = ref([...originalMusicList.value])
 
 /* --- LocalStorage Keys --- */
 const VOLUME_KEY = 'holybear-bgm-volume'
@@ -84,6 +88,7 @@ const PLAYLIST_RESET_VERSION_KEY = 'holybear-bgm-playlist-reset-version'
 const PLAYLIST_RESET_VERSION = 'upon-the-sky-first-v2'
 
 const THEME_MUSIC = {
+  christmas: CHRISTMAS_MUSIC,
   uponthesky: SKY_CITY_MUSIC,
   sunsetskycity: SKY_CITY_MUSIC,
   coretower: {
@@ -407,68 +412,14 @@ const progressPercent = computed(() => {
 /* --- 生命週期 --- */
 const themeHandler = (e) => {
   currentBackgroundTheme = e.detail?.theme || currentBackgroundTheme;
-  const isChristmasTheme = e.detail?.theme === 'christmas';
-  const themeSong = getThemeMusic();
-  const userInitiated = e.detail?.userInitiated === true;
-  const shouldSwitchToThemeMusic = Boolean(
-    themeSong && userInitiated && themeMusicEnabled.value === true
-  );
-  const shouldPromptForThemeMusic = Boolean(
-    themeSong && userInitiated && themeMusicEnabled.value === null
-  );
-  const christmasSong = {
-    src: '/music/MapleStory_WhiteChristmas.mp3',
-    title: '楓之谷 - 幸福村（聖誕村莊）'
-  };
-  const isChristmasSongInList = musicList.value.some(m => m.src === christmasSong.src);
-  const wasPlaying = playing.value; // 保存切換前是否正在播放
-
-  if (isChristmasTheme) {
-    if (!isChristmasSongInList) {
-      // 確保聖誕歌曲只添加一次
-      musicList.value.unshift(christmasSong);
-    }
-    // 無論是否在播放，切換到聖誕主題時都強制播放聖誕音樂
-    selectAndPlaySong(0, { forceRestart: true });
-  } else {
-    // 從聖誕主題切換到其他主題
-    if (isChristmasSongInList) {
-      const currentSongSrc = currentSong.value.src;
-      // 移除聖誕音樂
-      musicList.value = [...originalMusicList.value]; // 恢復原始列表
-
-      // 調整 currentIndex，確保其指向原始列表中的有效歌曲
-      // 移除聖誕音樂後，currentIndex 應該回到原始歌曲的索引
-      // 如果之前播放的是聖誕音樂 (索引為0)，則恢復後 currentIndex 仍為0 (原始列表的第一首)
-      // 如果之前播放的是非聖誕音樂 (索引為 X > 0)，則恢復後其索引應該為 X - 1
-      if (wasPlaying && currentSongSrc === christmasSong.src) { // 如果之前播放的是聖誕音樂
-        currentIndex.value = 0; // 恢復為原始列表的第一首
-      } else if (wasPlaying) { // 如果之前播放的是非聖誕音樂
-        // 找到該歌曲在原始列表中的位置
-        const originalIndex = originalMusicList.value.findIndex(m => m.src === currentSongSrc);
-        currentIndex.value = (originalIndex !== -1) ? originalIndex : 0;
-      } else { // 如果之前沒有播放
-        // 保持當前索引，但確保在原始列表範圍內
-        currentIndex.value = 0; // 可以簡化為總是設為0，或保持不變 (取決於設計)
-      }
-
-      if (wasPlaying && !shouldSwitchToThemeMusic && !shouldPromptForThemeMusic) {
-        selectAndPlaySong(currentIndex.value, { forceRestart: true });
-      } else {
-        // 保持選曲狀態即可；等使用者真正播放時才載入音訊。
-        currentTime.value = 0;
-        duration.value = 0;
-      }
-    }
+  if (!e.detail?.userInitiated || !getThemeMusic()) return
+  if (themeMusicEnabled.value === null) {
+    showThemeMusicPrompt.value = true
+    clearThemeMusicPromptInteraction()
+  } else if (themeMusicEnabled.value) {
+    playCurrentThemeMusic()
   }
-
-  if (shouldPromptForThemeMusic) {
-    showThemeMusicPrompt.value = true;
-    clearThemeMusicPromptInteraction();
-  } else if (shouldSwitchToThemeMusic) {
-    playCurrentThemeMusic();
-  }
-};
+}
 
 onMounted(async () => {
   // Initialize the mobile presentation before the player can become visible.
@@ -494,30 +445,10 @@ onMounted(async () => {
     armThemeMusicPromptOnInteraction()
   }
 
-  const christmasSong = {
-    src: '/music/MapleStory_WhiteChristmas.mp3',
-    title: '楓之谷 - 幸福村（聖誕村莊）'
-  };
-
-  let initialMusicIndex = 0; // 默認初始播放第一首
-
-  if (savedTheme === 'christmas') {
-    if (!musicList.value.find(m => m.src === christmasSong.src)) {
-      musicList.value.unshift(christmasSong);
-    }
-    initialMusicIndex = 0; // 如果是聖誕主題，強制為聖誕音樂
-  } else {
-    // 如果初始不是聖誕主題，且 musicList 包含了聖誕音樂 (可能是上次切換後殘留)
-    if (musicList.value.some(m => m.src === christmasSong.src)) {
-      musicList.value = [...originalMusicList.value];
-    }
-    const savedIndex = shouldResetPlaylist ? '0' : localStorage.getItem(INDEX_KEY);
-    if (savedIndex !== null && !isNaN(+savedIndex) && +savedIndex >= 0 && +savedIndex < musicList.value.length) {
-      initialMusicIndex = +savedIndex;
-    }
+  const savedIndex = Number(localStorage.getItem(INDEX_KEY))
+  if (Number.isInteger(savedIndex) && savedIndex >= 0 && savedIndex < musicList.value.length) {
+    currentIndex.value = savedIndex
   }
-
-  currentIndex.value = initialMusicIndex; // 統一設定 currentIndex
 
   // 主題事件
   window.addEventListener(THEME_CHANGE_EVENT, themeHandler)
@@ -567,12 +498,11 @@ onMounted(async () => {
 
     // 統一處理初始播放邏輯
     const savedPlayingState = localStorage.getItem(PLAYING_KEY)
-    const shouldStartOnInteraction = savedTheme === 'christmas' || savedPlayingState !== 'false'
+    const shouldStartOnInteraction = savedPlayingState !== 'false'
     const awaitsThemeMusicChoice = Boolean(
       getThemeMusic(savedTheme) && themeMusicEnabled.value === null
     )
-    intendedToPlay = shouldStartOnInteraction && !awaitsThemeMusicChoice
-
+    // 實際要求播放時才設定 intendedToPlay，避免 pageshow 提早恢復音訊。
     if (awaitsThemeMusicChoice) {
       initialPlaybackPending = true
       playing.value = false

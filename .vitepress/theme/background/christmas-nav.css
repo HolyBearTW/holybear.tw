@@ -1,0 +1,74 @@
+/* Keep the glass on the bar so it never covers the mobile menu. */
+html body.theme-christmas #app .VPNav {
+  background: transparent !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+html body.theme-christmas #app .VPNav .VPNavBar {
+  --bulb-spacing: 24px;
+  background:
+    radial-gradient(ellipse 14px 4px at 50% 0, #e4f5ff99 48%, transparent 75%) 0 0 / 46px 5px repeat-x,
+    radial-gradient(ellipse 9px 3px at 50% 0, #eefaff88 45%, transparent 75%) 21px 0 / 46px 4px repeat-x,
+    linear-gradient(#f0faffaa, transparent) top / 100% 3px no-repeat,
+    linear-gradient(#bedcf34d, #bedcf34d) 0 calc(100% - 3px) / 100% 1px no-repeat,
+    linear-gradient(180deg, rgba(23, 51, 81, .78), rgba(9, 26, 51, .86)) !important;
+  -webkit-backdrop-filter: blur(14px) saturate(125%) !important;
+  backdrop-filter: blur(14px) saturate(125%) !important;
+  border-bottom: 0 !important;
+}
+
+body.theme-christmas .hb-nav-menu-portal-translations .VPMenu .VPLink.link.hb-current-locale {
+  color: var(--vp-c-text-1) !important;
+}
+
+/* 兩組燈泡交錯明滅，只改變透明度，燈的位置保持固定。 */
+html body.theme-christmas #app .VPNav .VPNavBar::before,
+html body.theme-christmas #app .VPNav .VPNavBar::after {
+  content: '' !important;
+  display: block !important;
+  position: absolute !important;
+  inset: auto 0 0 !important;
+  width: 100% !important;
+  height: 7px !important;
+  pointer-events: none;
+  z-index: 1;
+  background:
+    radial-gradient(circle at 12.5% 50%, var(--bulb-a) 1.7px, transparent 2.5px),
+    radial-gradient(circle at 62.5% 50%, var(--bulb-b) 1.7px, transparent 2.5px) !important;
+  background-size: calc(4 * var(--bulb-spacing)) 100% !important;
+  filter: drop-shadow(0 0 2.5px rgba(255, 214, 150, .55));
+}
+
+html body.theme-christmas #app .VPNav .VPNavBar::before {
+  --bulb-a: #ff776d;
+  --bulb-b: #75e9ed;
+}
+
+html body.theme-christmas #app .VPNav .VPNavBar::after {
+  --bulb-a: #ffdb83;
+  --bulb-b: #84e5a3;
+  background-position-x: var(--bulb-spacing) !important;
+}
+
+@media (max-width: 767px) {
+  html body.theme-christmas #app .VPNav .VPNavBar {
+    --bulb-spacing: 18px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html body.theme-christmas #app .VPNav .VPNavBar::before,
+  html body.theme-christmas #app .VPNav .VPNavBar::after {
+    animation: christmas-nav-glow 2.4s ease-in-out infinite alternate;
+  }
+
+  html body.theme-christmas #app .VPNav .VPNavBar::after {
+    animation-delay: -2.4s;
+  }
+}
+
+@keyframes christmas-nav-glow {
+  from { opacity: .58; }
+  to { opacity: 1; }
+}

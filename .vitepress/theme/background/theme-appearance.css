@@ -271,23 +271,6 @@ body.theme-christmas h6 {
   color: #f0c44c !important;
   text-shadow: 0 0 2px #ffffff, 0 0 8px #f0c44c, 0 0 14px #d93025 !important;
 }
-/* Nav Bar background */
-body.theme-christmas .VPNav,
-body.theme-christmas .VPNavBar,
-body.theme-christmas header,
-body.theme-christmas .VPPage .VPNav,
-body.theme-christmas .VPPage .VPNavBar {
-  background: linear-gradient(rgba(18, 18, 18, 0.75), rgba(18, 18, 18, 0.75)), url('./assets/christmas/christmas2.png') repeat-x 0% 0% !important;
-  background-size: auto 60px !important;
-  border-bottom: 2px solid rgb(240, 196, 76) !important;
-}
-/* Hide the yellow bottom border on blog pages */
-body.theme-christmas.is-blog-page .VPNav,
-body.theme-christmas.is-blog-page .VPNavBar,
-body.theme-christmas.is-blog-page header {
-  border-bottom: none !important;
-}
-
 body.theme-christmas .hb-home-lobby .hero-logo,
 body.theme-christmas .VPHero .image-container .VPImage,
 body.theme-christmas .VPNavBarTitle .VPImage.logo {
@@ -408,6 +391,7 @@ body.theme-halloween .VPHero .actions .VPButton:is(:hover, :focus-visible) {
 }
 
 /* Halloween links use the seasonal orange palette across every site page. */
+body.theme-halloween .hb-nav-menu-portal-translations .VPMenu .VPLink.link.hb-current-locale,
 body.theme-halloween a:not(.VPButton):not(.hero-action):not(.about-button):not(.new-post-btn):not(.card):not(.post-item-link):not([role='button']) {
   color: #ffb74d !important;
   text-decoration-color: rgba(255, 183, 77, 0.68);
@@ -589,16 +573,7 @@ html body:is(.theme-halloween, .theme-christmas) #app .VPNav .VPNavBar {
   --vp-nav-col-offset: 0px !important;
 }
 
-/* Christmas uses the strip's glass layer too, rather than a second,
-   stronger filter inherited from ordinary scrolled navigation. */
-html body.theme-christmas #app .VPNav,
-html body.theme-christmas #app .VPNav .VPNavBar {
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
-}
-
-html body.theme-halloween #app .VPNav .VPNavBar::before,
-html body.theme-christmas:not(.hb-at-scroll-top) #app .VPNav .VPNavBar:not(.top)::before {
+html body.theme-halloween #app .VPNav .VPNavBar::before {
   display: block !important;
   content: '' !important;
   position: absolute !important;
@@ -622,7 +597,7 @@ html body:is(.theme-halloween, .theme-christmas) #app .VPNav .VPNavBar > .wrappe
 /* Disable the ordinary layout's extra background/side-column overlays. */
 html body:is(.theme-halloween, .theme-christmas) #app .VPNav::before,
 html body:is(.theme-halloween, .theme-christmas) #app .VPNav::after,
-html body:is(.theme-halloween, .theme-christmas) #app .VPNav .VPNavBar::after {
+html body.theme-halloween #app .VPNav .VPNavBar::after {
   display: none !important;
   content: none !important;
   -webkit-backdrop-filter: none !important;

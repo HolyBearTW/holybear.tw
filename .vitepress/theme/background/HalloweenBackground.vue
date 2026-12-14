@@ -10,8 +10,8 @@ import halloweenPumpkinUrl from './assets/halloween/halloween1.png?url'
 // 萬聖節主題背景元件
 // 注意：不要在模組載入時就寫入 root 變數，會導致其他主題被覆蓋
 
-// 儲存南瓜動畫 interval，以便清理
-let pumpkinIntervalId = null;
+// 南瓜燈彩蛋的收尾計時器，切換主題時一併清除
+let pumpkinTimers = [];
 let mutationObserver = null;
 let navObserver = null;
 let navResizeObserver = null;
@@ -80,7 +80,7 @@ function startHalloween() {
 
   // 立即對導航列、標題與文字套用 inline style（解決某些樣式被 inline 覆蓋或未即時更新的問題）
   try {
-    const navSelectors = ['.VPNav', '.VPNavBar', 'header'];
+    const navSelectors = ['.VPNav', '.VPNavBar'];
     navSelectors.forEach(sel => {
       document.querySelectorAll(sel).forEach(el => {
         // 儲存舊的 inline style，方便還原
@@ -163,57 +163,50 @@ function startHalloween() {
   // 新增：立即檢查導覽列狀態，避免主題切換時蝙蝠覆蓋已開啟的選單
   handleNavToggle();
 
-  // --- 2. 南瓜燈怪物 (位置在下方 + 可點擊) ---
-  const pumpkinLastClicked = localStorage.getItem('halloweenPumpkinClicked');
-  const oneDay = 24 * 60 * 60 * 1000;
+  // --- 2. 南瓜燈彩蛋：藏在左下角，點了冒出蝙蝠與祝福，下次進站會再出現 ---
+  const isEnglish = location.pathname.startsWith('/en/');
+  const pumpkin = document.createElement('button');
+  pumpkin.id = 'halloween-pumpkin';
+  pumpkin.type = 'button';
+  pumpkin.className = 'hw-pumpkin';
+  pumpkin.setAttribute('aria-label', isEnglish ? 'Poke the jack-o\'-lantern' : '戳一下南瓜燈');
+  pumpkin.innerHTML = `<img src="${halloweenPumpkinUrl}" alt="" draggable="false">`;
+  pumpkin.onclick = () => {
+    if (pumpkin.classList.contains('is-open')) return;
+    pumpkin.classList.add('is-open');
 
-  if (!pumpkinLastClicked || (Date.now() - parseInt(pumpkinLastClicked, 10) >= oneDay)) {
-    const pumpkin = document.createElement('div');
-    pumpkin.id = 'halloween-pumpkin';
-    pumpkin.style.position = 'fixed';
-    pumpkin.style.left = '50%';
-    pumpkin.style.bottom = '20px';
-    pumpkin.style.top = 'auto';
-    pumpkin.style.transform = 'translateX(-50%)';
-    pumpkin.style.zIndex = '9999';
-    pumpkin.style.pointerEvents = 'auto';
-    pumpkin.style.cursor = 'pointer';
+    const burst = document.createElement('span');
+    burst.className = 'hw-burst';
+    burst.innerHTML = '<span class="hw-smoke"></span>';
+    for (let i = 0; i < 7; i++) {
+      const bat = document.createElement('img');
+      const angle = -Math.PI * (0.12 + (0.76 * i) / 6) + (Math.random() - 0.5) * 0.2;
+      const distance = 110 + Math.random() * 90;
+      bat.src = halloweenBatUrl;
+      bat.alt = '';
+      bat.className = 'hw-burst-bat';
+      bat.style.setProperty('--dx', `${Math.cos(angle) * distance}px`);
+      bat.style.setProperty('--dy', `${Math.sin(angle) * distance}px`);
+      bat.style.setProperty('--delay', `${i * 0.05}s`);
+      burst.appendChild(bat);
+    }
+    pumpkin.appendChild(burst);
 
-    pumpkin.onclick = () => {
-      alert('halloween! 小熊祝你萬聖節快樂!');
-      const p = document.getElementById('halloween-pumpkin');
-      if (p) p.remove();
-      if (pumpkinIntervalId) {
-        clearInterval(pumpkinIntervalId);
-        pumpkinIntervalId = null;
-      }
-      localStorage.setItem('halloweenPumpkinClicked', Date.now().toString());
-    };
+    const rect = pumpkin.getBoundingClientRect();
+    const toast = document.createElement('div');
+    toast.className = 'hw-toast';
+    toast.setAttribute('role', 'status');
+    toast.textContent = isEnglish ? 'Happy Halloween! Little Bear wishes you a spooky night 🎃' : 'Happy Halloween！小熊祝你萬聖節快樂 🎃';
+    toast.style.left = `${Math.max(12, rect.left)}px`;
+    toast.style.bottom = `${window.innerHeight - rect.top + 12}px`;
+    document.body.appendChild(toast);
 
-    pumpkin.innerHTML = `
-    <div style="position:relative;width:320px;height:220px;">
-      <img src="${halloweenPumpkinUrl}" style="width:100%;filter:drop-shadow(0 0 48px #ff9800) brightness(1.2);transition:filter 1.2s;" id="pumpkin-img">
-      <div id="pumpkin-glow" style="position:absolute;left:80px;top:120px;width:160px;height:80px;background:radial-gradient(circle,#fff200 60%,#ff9800 100%);border-radius:50%;opacity:0.7;filter:blur(16px);transition:background 1.2s; pointer-events: none;"></div>
-    </div>
-  `;
-    document.body.appendChild(pumpkin);
-
-    // 南瓜呼吸燈動畫
-    const pumpkin_glowColors = [
-      ['#fff200', '#ff9800'],
-      ['#ff9800', '#fff200'],
-      ['#fff200', '#ff9800'],
-      ['#ff9800', '#fff200']
-    ];
-    let pumpkin_idx = 0;
-    pumpkinIntervalId = setInterval(()=>{
-      pumpkin_idx = (pumpkin_idx+1) % pumpkin_glowColors.length;
-      const glow = document.getElementById('pumpkin-glow');
-      if (glow) glow.style.background = `radial-gradient(circle,${pumpkin_glowColors[pumpkin_idx][0]} 60%,${pumpkin_glowColors[pumpkin_idx][1]} 100%)`;
-      const img = document.getElementById('pumpkin-img');
-      if (img) img.style.filter = `drop-shadow(0 0 48px ${pumpkin_glowColors[pumpkin_idx][1]}) brightness(1.2)`;
-    }, 1200);
-  }
+    pumpkinTimers.push(
+      setTimeout(() => pumpkin.classList.add('is-leaving'), 2400),
+      setTimeout(() => { pumpkin.remove(); toast.remove(); }, 3000),
+    );
+  };
+  document.body.appendChild(pumpkin);
 }
 
 function stopHalloween() {
@@ -221,11 +214,9 @@ function stopHalloween() {
   if (oldBats) oldBats.remove();
   const oldPumpkin = document.getElementById('halloween-pumpkin');
   if (oldPumpkin) oldPumpkin.remove();
-
-  if (pumpkinIntervalId) {
-    clearInterval(pumpkinIntervalId);
-    pumpkinIntervalId = null;
-  }
+  document.querySelectorAll('.hw-toast').forEach(toast => toast.remove());
+  pumpkinTimers.forEach(id => clearTimeout(id));
+  pumpkinTimers = [];
 
   // 移除我們設定的 inline CSS 變數，讓其他主題/預設樣式接手
   try {
@@ -243,7 +234,7 @@ function stopHalloween() {
 
   // 還原在 startHalloween 時以 inline 設定的樣式
   try {
-    const navSelectors = ['.VPNav', '.VPNavBar', 'header'];
+    const navSelectors = ['.VPNav', '.VPNavBar'];
     navSelectors.forEach(sel => {
       document.querySelectorAll(sel).forEach(el => {
         const old = el.getAttribute('data-hb-old-style');
@@ -434,7 +425,153 @@ body.theme-halloween:has(.VPNavBar) .halloween-background {
   }
 }
 
+/* --- 南瓜燈彩蛋：縮在左下角，眼睛慢慢明滅、偶爾眨眼 --- */
+.hw-pumpkin {
+  position: fixed;
+  left: calc(var(--hw-sidebar-edge, 0px) + 14px);
+  bottom: 10px;
+  z-index: 9990;
+  width: 112px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  transform-origin: 50% 100%;
+  transition: opacity 0.6s ease, transform 0.6s ease;
+}
+.hw-pumpkin img {
+  display: block;
+  width: 100%;
+  height: auto;
+  user-select: none;
+  animation: hw-pumpkin-glow 7s ease-in-out infinite;
+  transition: filter 0.25s ease, transform 0.25s ease;
+}
+.hw-pumpkin:focus-visible {
+  outline: 2px solid #ffb74d;
+  outline-offset: 4px;
+  border-radius: 12px;
+}
+/* 滑鼠靠近時眼睛突然亮起 */
+.hw-pumpkin:hover img,
+.hw-pumpkin:focus-visible img {
+  animation: none;
+  filter: drop-shadow(0 0 22px #ffb300) brightness(1.35) saturate(1.2);
+  transform: translateY(-3px) scale(1.04);
+}
+.hw-pumpkin.is-open img {
+  animation: hw-pumpkin-pop 0.5s ease-out both;
+}
+.hw-pumpkin.is-leaving {
+  opacity: 0;
+  transform: translateY(10px) scale(0.85);
+}
+.hw-burst {
+  position: absolute;
+  left: 50%;
+  top: 30%;
+  pointer-events: none;
+}
+.hw-smoke {
+  position: absolute;
+  left: -60px;
+  top: -60px;
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(170, 90, 255, 0.55), rgba(90, 30, 150, 0.25) 55%, transparent 72%);
+  filter: blur(6px);
+  animation: hw-smoke 1.8s ease-out both;
+}
+.hw-burst-bat {
+  position: absolute;
+  left: -14px;
+  top: -14px;
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+  animation: hw-bat-burst 1.6s cubic-bezier(0.2, 0.7, 0.3, 1) var(--delay, 0s) both;
+}
+.hw-toast {
+  position: fixed;
+  z-index: 9991;
+  width: max-content;
+  max-width: min(400px, calc(100vw - 24px));
+  padding: 10px 16px;
+  border: 1px solid rgba(255, 152, 0, 0.6);
+  border-radius: 14px;
+  color: #fff3e0;
+  background: rgba(28, 14, 36, 0.9);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4), 0 0 18px rgba(170, 90, 255, 0.25);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.5;
+  pointer-events: none;
+  animation: hw-toast 2.9s ease both;
+}
+
+@keyframes hw-pumpkin-glow {
+  0%, 100% { filter: drop-shadow(0 0 10px rgba(255, 152, 0, 0.45)) brightness(0.95); }
+  45% { filter: drop-shadow(0 0 18px rgba(255, 183, 77, 0.75)) brightness(1.12); }
+  /* 偶爾眨眼 */
+  80% { filter: drop-shadow(0 0 14px rgba(255, 152, 0, 0.6)) brightness(1.05); }
+  82% { filter: drop-shadow(0 0 2px rgba(255, 152, 0, 0.2)) brightness(0.7); }
+  84% { filter: drop-shadow(0 0 14px rgba(255, 152, 0, 0.6)) brightness(1.05); }
+}
+@keyframes hw-pumpkin-pop {
+  0% { transform: scale(1); filter: brightness(1.6) drop-shadow(0 0 26px #ffb300); }
+  40% { transform: scale(1.12, 0.9); }
+  100% { transform: scale(1); filter: brightness(1.1) drop-shadow(0 0 12px #ff9800); }
+}
+@keyframes hw-smoke {
+  from { opacity: 0.9; transform: scale(0.3); }
+  to { opacity: 0; transform: scale(2.2) translateY(-30px); }
+}
+@keyframes hw-bat-burst {
+  0% { opacity: 0; transform: translate(0, 0) scale(0.3); }
+  15% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(1.1) rotate(-12deg); }
+}
+@keyframes hw-toast {
+  0% { opacity: 0; transform: translateY(10px) scale(0.96); }
+  12%, 82% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: translateY(-6px); }
+}
+
+/* 文件頁的側欄固定在左側，讓南瓜燈從側欄右緣之後開始排 */
+@media (min-width: 960px) {
+  body:has(.VPContent.has-sidebar) {
+    --hw-sidebar-edge: var(--vp-sidebar-width, 272px);
+  }
+}
+@media (min-width: 1440px) {
+  body:has(.VPContent.has-sidebar) {
+    --hw-sidebar-edge: calc((100vw - var(--vp-layout-max-width, 1440px)) / 2 + var(--vp-sidebar-width, 272px));
+  }
+}
+@media (max-width: 480px) {
+  body:has(.music-container:not(.info-hidden)) .hw-pumpkin {
+    bottom: calc(232px + env(safe-area-inset-bottom));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hw-pumpkin img,
+  .hw-pumpkin.is-open img {
+    animation: none;
+  }
+  .hw-burst {
+    display: none;
+  }
+}
+
 @media (max-width: 600px) {
+  /* 手機縮小放在左下角；播放器展開、橫跨底部時才移到播放器上方 */
+  .hw-pumpkin {
+    left: 6px;
+    bottom: calc(6px + env(safe-area-inset-bottom));
+    width: 60px;
+  }
+
   .halloween-bat {
     left: var(--bat-mobile-x);
     top: var(--bat-mobile-y);

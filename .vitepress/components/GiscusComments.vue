@@ -11,7 +11,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, watch, computed } from 'vue'
+import { ref, onMounted, onUnmounted, nextTick, watch, computed } from 'vue'
 import { useRoute, useData } from 'vitepress'
 
 const props = defineProps({
@@ -22,9 +22,10 @@ const props = defineProps({
 const giscusLoaded = ref(false)
 const giscusContainer = ref(null)
 const route = useRoute()
-const { isDark, lang } = useData()
+const { lang } = useData()
 
-const giscusTheme = computed(() => isDark.value ? 'dark_dimmed' : 'light')
+const giscusTheme = ref('light')
+let appearanceObserver
 const giscusLang = computed(() => lang.value.startsWith('en') ? 'en' : 'zh-TW')
 
 // 多語系 placeholder
@@ -58,10 +59,20 @@ function loadGiscus() {
   }
 }
 
-// 第一次進入頁面時載入
-onMounted(() => {
+// 等父層套用佈景。聖誕節會直接設定 html.dark，保留使用者原本的明暗偏好。
+onMounted(async () => {
+  await nextTick()
+  const root = document.documentElement
+  const syncAppearance = () => {
+    giscusTheme.value = root.classList.contains('dark') ? 'dark_dimmed' : 'light'
+  }
+  syncAppearance()
+  appearanceObserver = new MutationObserver(syncAppearance)
+  appearanceObserver.observe(root, { attributes: true, attributeFilter: ['class'] })
   loadGiscus()
 })
+
+onUnmounted(() => appearanceObserver.disconnect())
 
 // 監聽路由變化，切換文章時重新載入 giscus
 watch(() => route.path, () => {
@@ -70,20 +81,10 @@ watch(() => route.path, () => {
 })
 
 // 監聽 dark mode 變化，動態切換主題
-watch(giscusTheme, (newTheme) => {
-  if (!import.meta.env.SSR) {
-    const iframe = document.querySelector('iframe.giscus-frame')
-    if (iframe && iframe.contentWindow) {
-      iframe.contentWindow.postMessage({
-        giscus: {
-          setConfig: {
-            theme: newTheme
-          }
-        }
-      }, 'https://giscus.app')
-    }
-  }
-}, { immediate: true })
+watch(giscusTheme, (theme) => {
+  const iframe = giscusContainer.value?.querySelector('iframe.giscus-frame')
+  iframe?.contentWindow?.postMessage({ giscus: { setConfig: { theme } } }, 'https://giscus.app')
+})
 
 // 監聽語言變化，切換時重新載入 giscus
 watch(giscusLang, () => {

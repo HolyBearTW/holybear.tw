@@ -554,7 +554,9 @@ const escapeHtmlAttribute = (value: string) => value
 const wrapWithOptimizedSource = (imageHtml: string, sourceUrl: string | null) => {
     const optimizedUrl = getOptimizedImageUrl(sourceUrl)
     if (!optimizedUrl) return imageHtml
-    return `<picture style="display: contents"><source type="image/webp" srcset="${escapeHtmlAttribute(optimizedUrl)}">${imageHtml}</picture>`
+    // picture 以 display: contents 攤平時，<source> 會變成父層 grid/flex 的空白項目，擠歪圖片旁的排版；
+    // 隱藏它不影響瀏覽器挑選 WebP 來源。
+    return `<picture style="display: contents"><source type="image/webp" srcset="${escapeHtmlAttribute(optimizedUrl)}" style="display: none">${imageHtml}</picture>`
 }
 
 viteLogger.warn = (message, options) => {

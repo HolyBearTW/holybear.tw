@@ -5,6 +5,7 @@ import './style.css';
 import './background/sky-theme-appearance.css';
 import './background/sunset-sky-city.css';
 import './background/theme-appearance.css';
+import './background/christmas-nav.css';
 import OpenCCConverter from '../components/OpenCCConverter.vue';
 import Spoiler from './Spoiler.vue';
 import { defaultTheme, THEME_STORAGE_KEY } from './background/themes';
@@ -296,7 +297,7 @@ export default {
             const alignmentOffset = sourceRoot.matches('.VPNavBarMenuGroup:has(a[href^="#theme-"])') ? 14 : 0;
             const rawLeft = Math.round(buttonRect.right - width + alignmentOffset);
             const left = Math.max(12, Math.min(rawLeft, window.innerWidth - width - 12));
-            const top = Math.round(buttonRect.bottom - 4);
+            const top = Math.round(buttonRect.bottom - 10);
             const height = Math.round(panelRect.height || fallbackHeight);
 
             if (activeNavPortalSource && activeNavPortalSource !== sourceRoot) {

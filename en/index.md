@@ -1,37 +1,20 @@
 ---
-# https://vitepress.dev/reference/default-theme-home-page
-layout: home
-image: /holybear.png
-
-hero:
-  name: "HolyBear's Blog"
-  text: "Mods and Technical Notes"
-  tagline: "A focused home for HyperOS / Android customization, experiments, release notes, and build notes."
-  image:
-    src: /logo.png
-    alt: HolyBearTW
-  actions:
-    - theme: brand
-      text: Read Blog
-      link: /en/blog/
-    - theme: alt
-      text: View Work
-      link: /en/mod
-    - theme: alt
-      text: MapleStory
-      link: /maplestory
-
-features:
-  - title: HyperOS Mods
-    details: A focused archive for module work, release context, and practical notes around Android customization.
-    link: /en/mod
-  - title: Technical Notes
-    details: Debugging records, implementation details, and reusable decisions kept close to the work that produced them.
-    link: /docs/
-  - title: Build Logs
-    details: Project updates and creative notes that explain not only what changed, but why those choices mattered.
-    link: /en/blog/
-  - title: Connect
-    details: Telegram, GitHub, and site tools bring feedback, discussion, and collaboration into one clear path.
-    link: https://t.me/HolyBearTW
+layout: page
+title: HolyBear's Secret Base
+description: Experiments, debugging notes, everyday thoughts and projects, all in one place.
+image: /home.jpg
+imageWidth: 1200
+imageHeight: 630
+twitterCard: summary_large_image
+aside: false
+sidebar: false
+outline: false
+editLink: false
+lastUpdated: false
 ---
+
+<script setup>
+import PreviewAstra from '../.vitepress/components/PreviewAstra.vue'
+</script>
+
+<PreviewAstra />

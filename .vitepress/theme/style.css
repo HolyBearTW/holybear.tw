@@ -1872,24 +1872,6 @@ body.theme-christmas h6 {
   text-shadow: 0 0 2px #ffffff, 0 0 8px #f0c44c, 0 0 14px #d93025 !important;
 }
 
-/* 3. 導航欄背景 (關鍵修復) */
-body.theme-christmas .VPNav,
-body.theme-christmas .VPNavBar,
-body.theme-christmas header,
-body.theme-christmas .VPPage .VPNav,
-body.theme-christmas .VPPage .VPNavBar {
-  background: linear-gradient(rgba(18, 18, 18, 0.75), rgba(18, 18, 18, 0.75)), url('./background/assets/christmas/christmas2.png') repeat-x 0% 0% !important;
-  background-size: auto 60px !important;
-  border-bottom: 2px solid rgb(240, 196, 76) !important;
-}
-
-/* 4. 部落格頁面特殊處理 */
-body.theme-christmas.is-blog-page .VPNav,
-body.theme-christmas.is-blog-page .VPNavBar,
-body.theme-christmas.is-blog-page header {
-  border-bottom: none !important;
-}
-
 /* 6. 強制背景透明 (關鍵修復) */
 /* 確保 VitePress 的主要容器背景透明，讓底層的聖誕背景顯示出來 */
 body.theme-christmas .VPContent,

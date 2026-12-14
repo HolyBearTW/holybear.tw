@@ -76,6 +76,17 @@ test('the Christmas default resets preferences at launch and after December 25 i
   assert.equal(storage.removals, 3)
 })
 
+test('returning Christmas visitors see the refreshed scene once and can switch themes again', () => {
+  const storage = new ThemeStorage()
+  storage.setItem(THEME_RESET_VERSION_KEY, 'christmas-2026-start-v1')
+  const now = Date.parse('2026-12-14T12:00:00+08:00')
+  assert.equal(select(storage, now).theme, 'christmas')
+  storage.setItem(THEME_STORAGE_KEY, 'gaming')
+  assert.equal(select(storage, now + 1000).theme, 'gaming')
+  assert.equal(storage.removals, 1)
+  assert.equal(select(storage, christmasEndsAt).theme, 'sunsetskycity')
+})
+
 test('a returning visitor who skips the campaign still receives the expiry reset', () => {
   const storage = new ThemeStorage()
   assert.equal(select(storage, endsAt + 86400000).theme, 'sunsetskycity')

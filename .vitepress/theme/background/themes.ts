@@ -45,7 +45,7 @@ export const BACKGROUND_THEME_BOOTSTRAP = {
     {
       startsAt: Date.parse('2026-12-04T00:00:00+08:00'),
       theme: 'christmas',
-      resetVersion: 'christmas-2026-start-v1'
+      resetVersion: 'christmas-2026-start-v2'
     },
     {
       startsAt: Date.parse('2026-12-26T00:00:00+08:00'),

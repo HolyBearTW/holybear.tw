@@ -151,7 +151,7 @@ onBeforeUnmount(() => {
     </div>
   </div>
   <div class="about-contact__qr">
-    <img class="no-zoom" src="/image/about/holybear_tg.png" alt="HolyBear Telegram QR code" />
+    <img src="/image/about/holybear_tg.png" alt="HolyBear Telegram QR code" />
     <p><strong>HolyBearTW</strong><span>Scan the QR code to add me, and please tell me where you found my work.</span></p>
   </div>
 </section>
@@ -218,6 +218,9 @@ onBeforeUnmount(() => {
 .about-contact__qr strong, .about-contact__qr span { display: block; }
 .about-contact__qr strong { margin-bottom: .35rem; color: #fff; }
 .about-contact__qr span { color: #c5b8d0; font-size: .8rem; line-height: 1.6; }
+/* 只有 QR Code 開燈箱：放大的是複製到 body 的圖片，補回白底，並暗化背後頁面方便掃描 */
+.medium-zoom-image--opened[src$="/holybear_tg.png"] { border-radius: 16px; background: #fff !important; }
+body:has(.medium-zoom-image--opened[src$="/holybear_tg.png"]) .medium-zoom-overlay { background: rgba(8, 4, 16, .72) !important; }
 html:not(.dark) .about-page .about-signals article { border-color: rgba(83, 56, 113, .14); background: rgba(253, 251, 255, .94); box-shadow: 0 8px 24px rgba(56, 26, 86, .05); }
 html:not(.dark) .about-page .about-work-card { background: linear-gradient(145deg, color-mix(in srgb, var(--about-accent) 9%, #fff), rgba(253, 251, 255, .96)); }
 html:not(.dark) .about-page .about-process { background: linear-gradient(135deg, #fbf7ff, #fff); box-shadow: 0 12px 34px rgba(75, 37, 108, .06); }

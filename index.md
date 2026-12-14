@@ -14,7 +14,7 @@ lastUpdated: false
 ---
 
 <script setup>
-import HomeLobby from './.vitepress/components/HomeLobby.vue'
+import PreviewAstra from './.vitepress/components/PreviewAstra.vue'
 </script>
 
-<HomeLobby />
+<PreviewAstra />

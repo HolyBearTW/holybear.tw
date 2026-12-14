@@ -6,15 +6,19 @@ const dist = resolve(import.meta.dirname, '..', '.vitepress', 'dist')
 const sitemapFile = resolve(dist, 'sitemap.xml')
 const xml = new JSDOM(await readFile(sitemapFile, 'utf8'), { contentType: 'application/xml' })
 
-// Survey pages carry noindex metadata and should stay out of both sitemaps.
-const privateSurveyUrls = new Set([
+// Survey pages, homepage previews and the classic-home backup carry noindex metadata and should stay out of both sitemaps.
+const noindexUrls = new Set([
   'https://holybear.tw/survey',
   'https://holybear.tw/admin/survey',
+  'https://holybear.tw/preview-astra',
+  'https://holybear.tw/en/preview-astra',
+  'https://holybear.tw/home-classic',
+  'https://holybear.tw/en/home-classic',
 ])
 const pages = []
 for (const entry of Array.from(xml.window.document.documentElement.children)) {
   const url = entry.querySelector('loc').textContent
-  if (privateSurveyUrls.has(url)) {
+  if (noindexUrls.has(url)) {
     entry.remove()
     continue
   }
