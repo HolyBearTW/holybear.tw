@@ -350,7 +350,7 @@ globalThis.localStorage = {
   removeItem: (key) => bossStorage.delete(key),
 };
 const aiStorageKey = `${bossCalculator.bossDamageStorageRoot('公式測試角色')}_auto`;
-bossStorage.set(aiStorageKey, JSON.stringify({
+const oldMeasurement = {
   bossName: '最初的敵對者',
   difficulty: '普通',
   total: { min: '30', sec: '00' },
@@ -362,28 +362,35 @@ bossStorage.set(aiStorageKey, JSON.stringify({
   teammates: ['100'],
   measurementConfirmed: true,
   savedAt: 1,
-}));
-const aiSnapshot = bossCalculator.readBossDamageAiSnapshot('公式測試角色', apiCombat);
-if (!aiSnapshot || Math.abs(aiSnapshot.personal.dpsTrillion - 1650 / 536) > 1e-12) {
-  throw new Error(`AI 未讀取 BOSS 實測 DPS：${aiSnapshot?.personal.dpsTrillion}`);
+};
+const restoredOld = bossCalculator.restoreBossMeasurement(oldMeasurement);
+if (!restoredOld || restoredOld.isCurrent || restoredOld.hpTrillion !== 1650) {
+  throw new Error('舊存檔應保留原實測血量，但不可用於新版通關判定');
 }
-if (aiSnapshot.team?.memberCount !== 2 || aiSnapshot.team.damageTrillion <= aiSnapshot.personal.damageTrillion) {
-  throw new Error('AI BOSS 快照未正確分離個人與隊伍輸出');
+for (const invalid of [
+  { ...oldMeasurement, savedAt: Date.now() },
+  { ...oldMeasurement, measurementVersion: 'V283' },
+  { ...oldMeasurement, measurementVersion: 'V999' },
+  { ...oldMeasurement, measurementVersion: bossCalculator.BOSS_DATA_META.version, measuredHpTrillion: 1650 },
+  { ...oldMeasurement, measurementVersion: bossCalculator.BOSS_DATA_META.version, bossName: '西格諾斯', difficulty: '簡單', measuredHpTrillion: 0.0105 },
+]) {
+  bossStorage.set(aiStorageKey, JSON.stringify(invalid));
+  if (bossCalculator.readBossDamageAiSnapshot('公式測試角色', apiCombat) !== null) {
+    throw new Error('AI 不應讀取舊版、版本不明、資料不符或移除難度的實測紀錄');
+  }
 }
-if (aiSnapshot.measuredBoss.hpTrillion !== 1650
-  || aiSnapshot.soloHighestByBoss['黑魔法師']?.timeLimitSeconds !== 1200) {
-  throw new Error('舊存檔應保留實測血量，並以現行時限預估目標 BOSS');
-}
-
 const currentMeasurement = {
-  ...JSON.parse(bossStorage.get(aiStorageKey)),
+  ...oldMeasurement,
+  measurementVersion: bossCalculator.BOSS_DATA_META.version,
   total: { min: '20', sec: '00' },
   remaining: { min: '11', sec: '04' },
   measuredHpTrillion: 1115.2,
 };
 bossStorage.set(aiStorageKey, JSON.stringify(currentMeasurement));
 const currentSnapshot = bossCalculator.readBossDamageAiSnapshot('公式測試角色', apiCombat);
-if (!currentSnapshot || Math.abs(currentSnapshot.personal.dpsTrillion - expectedDps) > 1e-12) {
+if (!currentSnapshot || Math.abs(currentSnapshot.personal.dpsTrillion - expectedDps) > 1e-12
+  || currentSnapshot.team?.memberCount !== 2 || currentSnapshot.team.damageTrillion <= currentSnapshot.personal.damageTrillion
+  || currentSnapshot.soloHighestByBoss['黑魔法師']?.timeLimitSeconds !== 1200) {
   throw new Error('AI 未採用新存檔的實測血量');
 }
 bossStorage.set(aiStorageKey, JSON.stringify({ ...currentMeasurement, remaining: { min: '11', sec: '' } }));
