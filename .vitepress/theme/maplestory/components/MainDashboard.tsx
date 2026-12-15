@@ -310,7 +310,7 @@ const MainDashboard: React.FC<MainDashboardProps> = ({
               </div>
               <div className="maple-force-stats">
                 <StatCard label="星力" value={getStatVal('Star Force')} icon={<Star size={14} />} highlight />
-                <StatCard label="神秘力量" subValue="ARC" value={getStatVal('Arcane Power')} />
+                <StatCard label="神祕力量" subValue="ARC" value={getStatVal('Arcane Power')} />
                 <StatCard label="真實之力" subValue="AUT" value={getStatVal('Authentic Force')} />
               </div>
             </section>

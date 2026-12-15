@@ -95,7 +95,7 @@ export const useCharacterStats = (data: DashboardData | null) => {
       'Ignore Defense Rate': '無視防禦率',
       'Critical Damage': '爆擊傷害',
       'Star Force': '星力',
-      'Arcane Power': '神秘力量',
+      'Arcane Power': '神祕力量',
       'Authentic Force': '真實之力',
       'Attack Power': '攻擊力',
       'Magic Power': '魔法攻擊力',
@@ -103,8 +103,12 @@ export const useCharacterStats = (data: DashboardData | null) => {
       'Meso Drop Rate': '楓幣獲得量'
     };
     
-    const found = data?.stat.final_stat.find(s => 
-       s.stat_name === name || s.stat_name === map[name]
+    // 官方 API 回傳「神祕力量」（祕 U+7955），與常見寫法「神秘力量」（秘 U+79D8）不同字，
+    // 比對前先正規化異體字，避免 ARC 讀不到而顯示 0。
+    const normalizeStatName = (value: string) => value.replace(/祕/g, '秘');
+    const targetNames = [name, map[name]].filter((value): value is string => Boolean(value)).map(normalizeStatName);
+    const found = data?.stat.final_stat.find(s =>
+       targetNames.includes(normalizeStatName(s.stat_name))
     );
     return found ? found.stat_value : '0';
   }, [data]);

@@ -313,7 +313,7 @@ if (bossCalculator.BOSS_HEALTH_DATA.some((row) => row.name === '西格諾斯' &&
 const apiCombat = bossCalculator.createBossPlayerContext({
   basic: { character_level: 280 },
   stat: { final_stat: [
-    { stat_name: '神秘力量', stat_value: '1,320' },
+    { stat_name: '神祕力量', stat_value: '1,320' },
     { stat_name: '真實之力', stat_value: '350' },
   ] },
   symbolEquipment: { symbol: [] },

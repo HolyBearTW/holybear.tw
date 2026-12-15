@@ -207,7 +207,7 @@ export function createBossPlayerContext(data: any): BossPlayerContext {
   ), 0);
   return {
     level: Math.max(0, Math.floor(apiNumber(data?.basic?.character_level))),
-    arc: finalValue(['神秘力量', 'Arcane Power']) || symbolValue([/神秘/, /祕法/i, /Arcane/i]),
+    arc: finalValue(['神祕力量', '神秘力量', 'Arcane Power']) || symbolValue([/神秘/, /祕法/i, /Arcane/i]),
     aut: finalValue(['真實之力', '真實力量', 'Authentic Force']) || symbolValue([/真實/, /異常/i, /Authentic/i]),
   };
 }

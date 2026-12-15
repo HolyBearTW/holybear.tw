@@ -119,7 +119,7 @@ describe('public MapleStory client requests', () => {
       if (url.includes('/character/stat?')) return Response.json({
         final_stat: [
           { stat_name: '戰鬥力', stat_value: '123,456,789' },
-          { stat_name: '神秘力量', stat_value: '1320' },
+          { stat_name: '神祕力量', stat_value: '1320' },
           { stat_name: '真實之力', stat_value: '660' },
         ],
       });

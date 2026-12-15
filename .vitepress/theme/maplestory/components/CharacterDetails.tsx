@@ -668,7 +668,7 @@ const CharacterDetails: React.FC<CharacterDetailsProps> = ({ data, apiKey }) => 
               autData.stat += currentStatTotal;
             }
           });
-          const finalArcStat = data?.stat?.final_stat?.find((s: any) => s.stat_name === '神秘力量' || s.stat_name === 'Arcane Power');
+          const finalArcStat = data?.stat?.final_stat?.find((s: any) => s.stat_name === '神祕力量' || s.stat_name === '神秘力量' || s.stat_name === 'Arcane Power');
           const finalAutStat = data?.stat?.final_stat?.find((s: any) => s.stat_name === '真實之力' || s.stat_name === 'Authentic Force');
           const finalArcValue = parseApiNumber(finalArcStat?.stat_value);
           const finalAutValue = parseApiNumber(finalAutStat?.stat_value);

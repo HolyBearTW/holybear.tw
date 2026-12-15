@@ -213,7 +213,7 @@ export const fetchBossTeammateProfile = async (characterName: string, apiKey: st
     characterClass: String(basic?.character_class || ''),
     level: Math.max(0, Number(basic?.character_level) || 0),
     combatPower,
-    arc: statNumber(['神秘力量', 'Arcane Power']) || symbolNumber([/神秘/, /祕法/i, /Arcane/i]),
+    arc: statNumber(['神祕力量', '神秘力量', 'Arcane Power']) || symbolNumber([/神秘/, /祕法/i, /Arcane/i]),
     aut: statNumber(['真實之力', '真實力量', 'Authentic Force']) || symbolNumber([/真實/, /異常/i, /Authentic/i]),
   };
 };
