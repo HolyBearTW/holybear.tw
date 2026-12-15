@@ -19,6 +19,8 @@ export interface StoredBossMeasurement {
   bossName: string;
   difficulty: BossDifficulty;
   measuredHpTrillion?: number;
+  // Written only by a new measurement. savedAt is an autosave timestamp, not provenance.
+  measurementVersion?: string;
 }
 
 export interface BossDamageResult {
@@ -380,6 +382,9 @@ export function restoreBossMeasurement(saved: Partial<StoredBossMeasurement>) {
   if (!row) return null;
   return {
     row,
+    isCurrent: saved.measurementVersion === BOSS_DATA_META.version
+      && BOSS_HEALTH_DATA.includes(row)
+      && saved.measuredHpTrillion === row.hpTrillion,
     hpTrillion: typeof saved.measuredHpTrillion === 'number' && saved.measuredHpTrillion > 0
       ? saved.measuredHpTrillion
       : (row.previousHpTrillion ?? row.hpTrillion),
@@ -464,7 +469,7 @@ export function readBossDamageAiSnapshot(characterName: string, player: BossPlay
     const totalSeconds = Math.max(0, Number(saved.total?.min || 0) * 60 + Math.min(59, Number(saved.total?.sec || 0)));
     const remainingSeconds = Math.max(0, Number(saved.remaining?.min || 0) * 60 + Math.min(59, Number(saved.remaining?.sec || 0)));
     const measurement = restoreBossMeasurement(saved);
-    if (!measurement) return null;
+    if (!measurement?.isCurrent) return null;
     const { row, hpTrillion } = measurement;
     const measured = calculateBossDamage(measurement, totalSeconds, remainingSeconds);
     if (!measured) return null;

@@ -167,7 +167,7 @@ export const useAiAnalysis = (
     try {
       const bossDamageSnapshot = readBossDamageAiSnapshot(data.basic.character_name, createBossPlayerContext(data));
       if (!bossDamageSnapshot) {
-        setError('⚠️ **AI 健檢缺少 BOSS 實測資料**\n\n請先開啟角色卡片下方的 **「BOSS 傷害計算機」**，選擇實際擊破的 BOSS 並輸入一場總時間與結束時剩餘時間。AI 健檢將直接使用該計算結果，不再用面板戰力猜測可攻略難度。');
+        setError('⚠️ **AI 健檢需要目前版本的 BOSS 實測資料**\n\n舊版或版本不明的紀錄不能用於新版健檢。請在角色卡片下方的 **「BOSS 傷害計算機」** 選擇目前版本實際擊破的 BOSS，輸入一場總時間與結束時剩餘時間。');
         return;
       }
 

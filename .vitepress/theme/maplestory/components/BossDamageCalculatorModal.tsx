@@ -170,14 +170,15 @@ function cleanDigits(value: string, maxLength: number): string {
   return value.replace(/\D/g, '').slice(0, maxLength);
 }
 
-function TimeInput({ value, onChange, label }: { value: TimeValue; onChange: (value: TimeValue) => void; label: string }) {
+function TimeInput({ value, onChange, label, readOnly }: { value: TimeValue; onChange: (value: TimeValue) => void; label: string; readOnly: boolean }) {
   return (
     <div className="flex items-center gap-2" aria-label={label}>
       <input
         className={`${FIELD_CLASS} min-w-0 flex-1 px-2 text-center font-mono`}
         value={value.min}
         onChange={(event) => onChange({ ...value, min: cleanDigits(event.target.value, 3) })}
-        onBlur={() => onChange(normalizeTime(value))}
+        readOnly={readOnly}
+        onBlur={() => { if (!readOnly) onChange(normalizeTime(value)); }}
         inputMode="numeric"
         placeholder="分"
         aria-label={`${label}分鐘`}
@@ -190,7 +191,8 @@ function TimeInput({ value, onChange, label }: { value: TimeValue; onChange: (va
           const cleaned = cleanDigits(event.target.value, 2);
           onChange({ ...value, sec: cleaned === '' ? '' : String(Math.min(59, Number(cleaned))) });
         }}
-        onBlur={() => onChange(normalizeTime(value))}
+        readOnly={readOnly}
+        onBlur={() => { if (!readOnly) onChange(normalizeTime(value)); }}
         inputMode="numeric"
         placeholder="秒"
         aria-label={`${label}秒數`}
@@ -344,6 +346,7 @@ const BossDamageCalculatorModal: React.FC<BossDamageCalculatorModalProps> = ({ d
   const [teammates, setTeammates] = React.useState<TeammateEntry[]>([]);
   const [teammateLookup, setTeammateLookup] = React.useState<Record<string, { loading: boolean; message: string; error?: boolean }>>({});
   const [measurementConfirmed, setMeasurementConfirmed] = React.useState(false);
+  const [historicalRecord, setHistoricalRecord] = React.useState<Partial<StoredBossCalculator> | null>(null);
   const [slot, setSlot] = React.useState(1);
   const [saveNotice, setSaveNotice] = React.useState('');
   const [hydrated, setHydrated] = React.useState(false);
@@ -382,10 +385,10 @@ const BossDamageCalculatorModal: React.FC<BossDamageCalculatorModalProps> = ({ d
     );
   }, [personalDamage, row, selfCombatPower, sourceCombat.combinedMultiplier]);
   const teamDamage = personalDamage + teammates.reduce((sum, entry) => sum + teammateDamage(entry), 0);
-  const eligibleBosses = getEligibleBosses(teamDamage, totalSeconds, row, player);
+  const eligibleBosses = historicalRecord || !result ? [] : getEligibleBosses(teamDamage, totalSeconds, row, player);
 
   const payload = React.useCallback((): StoredBossCalculator => ({
-    bossName, difficulty, measuredHpTrillion, total, remaining,
+    bossName, difficulty, measuredHpTrillion, measurementVersion: BOSS_DATA_META.version, total, remaining,
     selfAuto, selfDamage, selfCombatPower, teammates, measurementConfirmed, savedAt: Date.now(),
   }), [bossName, difficulty, measuredHpTrillion, total, remaining, selfAuto, selfDamage, selfCombatPower, teammates, measurementConfirmed]);
 
@@ -403,6 +406,7 @@ const BossDamageCalculatorModal: React.FC<BossDamageCalculatorModalProps> = ({ d
     )) : []);
     setTeammateLookup({});
     setMeasurementConfirmed(Boolean(savedMeasurement));
+    setHistoricalRecord(savedMeasurement && !savedMeasurement.isCurrent ? stored : null);
   }, []);
 
   React.useEffect(() => {
@@ -423,10 +427,18 @@ const BossDamageCalculatorModal: React.FC<BossDamageCalculatorModalProps> = ({ d
 
   React.useEffect(() => {
     if (!hydrated) return;
-    try { localStorage.setItem(`${storageRoot}_auto`, JSON.stringify(payload())); } catch { /* 儲存空間不可用時仍可計算 */ }
-  }, [hydrated, payload, storageRoot]);
+    try { localStorage.setItem(`${storageRoot}_auto`, JSON.stringify(historicalRecord ?? payload())); } catch { /* 儲存空間不可用時仍可計算 */ }
+  }, [hydrated, historicalRecord, payload, storageRoot]);
 
   const selectBoss = (nextRow: BossHealthRow) => {
+    if (historicalRecord) {
+      setSelfAuto(true);
+      setSelfDamage('');
+      setTeammates([]);
+      setTeammateLookup({});
+      setSaveNotice('');
+    }
+    setHistoricalRecord(null);
     setMeasurement({ row: nextRow, hpTrillion: nextRow.hpTrillion });
     setTotal(bossTimeValue(nextRow));
     setRemaining(DEFAULT_REMAINING);
@@ -439,6 +451,7 @@ const BossDamageCalculatorModal: React.FC<BossDamageCalculatorModalProps> = ({ d
   };
 
   const saveSlot = () => {
+    if (historicalRecord) return;
     if (!result) {
       setSaveNotice('請先填完有效的一場總時間與結束時剩餘時間');
       return;
@@ -543,11 +556,17 @@ const BossDamageCalculatorModal: React.FC<BossDamageCalculatorModalProps> = ({ d
             <label className="block"><span className="mb-1.5 block text-xs font-bold text-slate-500">難度</span><select style={DIFFICULTY_TEXT_STYLE} className={`${FIELD_CLASS} maple-boss-difficulty-select ${difficultyTextTone(difficulty)} ${DIFFICULTY_STYLE[difficulty]}`} value={difficulty} onChange={(event) => selectBoss(availableRows.find((item) => item.difficulty === event.target.value)!)}>
               {retiredDifficulty && <option value={difficulty} disabled>{difficulty}（舊存檔）</option>}
               {availableRows.map((item) => <option key={item.difficulty}>{item.difficulty}</option>)}</select></label>
-            <label className="block"><span className="mb-1.5 block text-xs font-bold text-slate-500">一場總時間</span><TimeInput value={total} onChange={(value) => { setTotal(value); setMeasurementConfirmed(true); }} label="一場總時間" /></label>
-            <label className="block"><span className="mb-1.5 block text-xs font-bold text-slate-500">結束時剩餘時間</span><TimeInput value={remaining} onChange={(value) => { setRemaining(value); setMeasurementConfirmed(true); }} label="結束時剩餘時間" /></label>
+            <label className="block"><span className="mb-1.5 block text-xs font-bold text-slate-500">一場總時間</span><TimeInput readOnly={Boolean(historicalRecord)} value={total} onChange={(value) => { setTotal(value); setMeasurementConfirmed(true); }} label="一場總時間" /></label>
+            <label className="block"><span className="mb-1.5 block text-xs font-bold text-slate-500">結束時剩餘時間</span><TimeInput readOnly={Boolean(historicalRecord)} value={remaining} onChange={(value) => { setRemaining(value); setMeasurementConfirmed(true); }} label="結束時剩餘時間" /></label>
           </section>
 
-          {!hasCompleteMeasuredTime ? (
+          {historicalRecord ? (
+            <div role="status" className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-amber-400/30 bg-amber-950/20 px-3 py-2 text-xs font-bold text-amber-200">
+              <span>這筆紀錄不適用目前版本的試算，請重新實測並輸入。</span>
+              {!retiredDifficulty && <button type="button" onClick={() => selectBoss(row)} className="rounded-md border border-amber-400/35 px-2 py-1">開始新版實測</button>}
+              {retiredDifficulty && <span>這個難度已移除，請選擇現行的 BOSS 難度。</span>}
+            </div>
+          ) : !hasCompleteMeasuredTime ? (
             <div className="mt-3 rounded-lg border border-cyan-400/20 bg-cyan-950/15 px-3 py-2 text-xs font-bold text-cyan-200">請填寫實際通關後顯示的剩餘分鐘與秒數，完成後才會開始計算。</div>
           ) : !result ? (
             <div role="alert" className="mt-3 rounded-lg border border-rose-400/25 bg-rose-950/20 px-3 py-2 text-xs font-bold text-rose-200">剩餘時間必須小於一場總時間，且時間不可為負數。</div>
@@ -557,28 +576,24 @@ const BossDamageCalculatorModal: React.FC<BossDamageCalculatorModalProps> = ({ d
             <BossIcon name={row.name} />
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2 text-sm font-black text-white">
-                <span>{row.name}</span><DifficultyBadge difficulty={row.difficulty} /><span className="text-slate-300">總血量 {formatBossHp(row.hpTrillion)}</span>
+                <span>{row.name}</span><DifficultyBadge difficulty={row.difficulty} /><span className="text-slate-300">{historicalRecord ? '紀錄回算血量' : '總血量'} {formatBossHp(measuredHpTrillion)}</span>
                 {BOSS_NOTES[row.name] && <span className="text-xs text-slate-400">{BOSS_NOTES[row.name]}</span>}
-                {!retiredDifficulty && <span className="text-slate-400">時限 {formatBossTime(row.timeLimitMinutes * 60)}</span>}
+                {!historicalRecord && !retiredDifficulty && <span className="text-slate-400">時限 {formatBossTime(row.timeLimitMinutes * 60)}</span>}
               </div>
-              <div className="mt-1.5 text-xs text-slate-500">血量計算 {row.formula}</div>
-              {measuredHpTrillion !== row.hpTrillion && (
-                <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-amber-200">
-                  <span>這筆存檔使用當時的血量 {formatBossHp(measuredHpTrillion)} 回算。</span>
-                  <button type="button" onClick={() => selectBoss(row)} className="rounded-md border border-amber-400/35 px-2 py-1">改用現行數值</button>
+              {!historicalRecord && <>
+                <div className="mt-1.5 text-xs text-slate-500">血量計算 {row.formula}</div>
+                <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] font-bold text-cyan-300">
+                  <span>角色能力：Lv.{player.level}・ARC {formatBossNumber(player.arc)}・AUT {formatBossNumber(player.aut)}</span>
+                  <span>這次通關紀錄的傷害環境：{combatMultiplierText(sourceCombat)}</span>
                 </div>
-              )}
-              <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] font-bold text-cyan-300">
-                <span>角色能力：Lv.{player.level}・ARC {formatBossNumber(player.arc)}・AUT {formatBossNumber(player.aut)}</span>
-                <span>這次通關紀錄的傷害環境：{combatMultiplierText(sourceCombat)}</span>
-              </div>
+              </>}
             </div>
           </section>
 
           <section className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-slate-800 bg-[#0d1117]/65 p-3 text-xs">
             <span className="font-black text-slate-300">數據存檔</span>
             <select className="h-9 min-w-36 flex-1 rounded-lg border border-slate-700 bg-[#0a0e17] px-3 font-bold text-slate-200 sm:flex-none" value={slot} onChange={(event) => { setSlot(Number(event.target.value)); setSaveNotice(''); }}>{Array.from({ length: 10 }, (_, index) => <option key={index + 1} value={index + 1}>存檔 {index + 1}</option>)}</select>
-            <button type="button" onClick={saveSlot} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-emerald-400/30 bg-emerald-500/10 px-3 font-bold text-emerald-200"><Save className="h-3.5 w-3.5" />儲存</button>
+            <button type="button" onClick={saveSlot} disabled={Boolean(historicalRecord)} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-emerald-400/30 bg-emerald-500/10 px-3 font-bold text-emerald-200 disabled:opacity-50"><Save className="h-3.5 w-3.5" />儲存</button>
             <button type="button" onClick={loadSlot} className="h-9 rounded-lg border border-cyan-400/30 bg-cyan-500/10 px-3 font-bold text-cyan-200">載入</button>
             <button type="button" onClick={reset} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-amber-400/30 bg-amber-500/10 px-3 font-bold text-amber-200"><RefreshCcw className="h-3.5 w-3.5" />重置</button>
             {saveNotice && <span role="status" className="basis-full text-[11px] font-bold text-slate-400">{saveNotice}</span>}
@@ -586,14 +601,16 @@ const BossDamageCalculatorModal: React.FC<BossDamageCalculatorModalProps> = ({ d
 
           <section className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <StatCard label="實際戰鬥時間" value={result ? formatBossTime(result.elapsedSeconds) : '—'} unit="總時間 − 剩餘時間" />
-            <StatCard label="每秒平均傷害" value={result ? formatBossNumber(result.dpsTrillion) : '—'} unit="兆 / 秒" tone="text-emerald-300" />
-            <StatCard label="每分鐘平均傷害" value={result ? formatBossNumber(result.dpmTrillion) : '—'} unit="兆 / 分鐘" tone="text-emerald-300" />
-            <StatCard label={`${totalSeconds % 60 === 0 ? `${totalSeconds / 60} 分鐘` : formatBossTime(totalSeconds)}傷害量`} value={result ? formatBossNumber(teamDamage) : '—'} unit={teammates.length ? `兆（隊伍 ${teammates.length + 1} 人合計）` : '兆（個人）'} tone="text-amber-300">
-              <button type="button" disabled={teammates.length >= 5} onClick={() => setTeammates((current) => [...current, createTeammate()])} className="mt-2.5 inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-amber-400/30 bg-amber-500/10 px-2 py-2 text-[11px] font-black text-amber-200 disabled:cursor-not-allowed disabled:opacity-50"><Plus className="h-3.5 w-3.5" />{teammates.length >= 5 ? '隊伍已滿（6人）' : '增加隊友傷害量'}</button>
-            </StatCard>
+            {!historicalRecord && <>
+              <StatCard label="每秒平均傷害" value={result ? formatBossNumber(result.dpsTrillion) : '—'} unit="兆 / 秒" tone="text-emerald-300" />
+              <StatCard label="每分鐘平均傷害" value={result ? formatBossNumber(result.dpmTrillion) : '—'} unit="兆 / 分鐘" tone="text-emerald-300" />
+              <StatCard label={`${totalSeconds % 60 === 0 ? `${totalSeconds / 60} 分鐘` : formatBossTime(totalSeconds)}傷害量`} value={result ? formatBossNumber(teamDamage) : '—'} unit={teammates.length ? `兆（隊伍 ${teammates.length + 1} 人合計）` : '兆（個人）'} tone="text-amber-300">
+                <button type="button" disabled={teammates.length >= 5} onClick={() => setTeammates((current) => [...current, createTeammate()])} className="mt-2.5 inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-amber-400/30 bg-amber-500/10 px-2 py-2 text-[11px] font-black text-amber-200 disabled:cursor-not-allowed disabled:opacity-50"><Plus className="h-3.5 w-3.5" />{teammates.length >= 5 ? '隊伍已滿（6人）' : '增加隊友傷害量'}</button>
+              </StatCard>
+            </>}
           </section>
 
-          {teammates.length > 0 && (
+          {!historicalRecord && teammates.length > 0 && (
             <section className="mt-3 rounded-xl border border-amber-400/20 bg-amber-950/10 p-3.5">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-2 font-black text-white"><Users className="h-4 w-4 text-amber-300" />隊伍傷害量 <span className="text-[11px] font-bold text-slate-500">自己＋最多 5 位隊友</span></div><span className="rounded-full border border-amber-400/25 bg-amber-500/10 px-3 py-1 text-xs font-black text-amber-200">總計 {formatBossNumber(teamDamage)} 兆</span></div>
               <div className="space-y-2">
@@ -633,7 +650,7 @@ const BossDamageCalculatorModal: React.FC<BossDamageCalculatorModalProps> = ({ d
             </section>
           )}
 
-          <section className="mt-5">
+          {!historicalRecord && <section className="mt-5">
             <div className="mb-2 flex flex-wrap items-end justify-between gap-3">
               <div><div className="font-black text-white">依目前輸出可擊破的 BOSS <span className="ml-1 rounded-full border border-emerald-400/25 bg-emerald-500/10 px-2 py-1 text-[11px] text-emerald-300">{eligibleBosses.length} 個</span></div><div className="mt-1 max-w-3xl text-[11px] text-slate-500">依各 BOSS 難度的時限、等級及 ARC／AUT 需求換算。</div></div>
             </div>
@@ -664,7 +681,7 @@ const BossDamageCalculatorModal: React.FC<BossDamageCalculatorModalProps> = ({ d
               </table>
               {eligibleBosses.length === 0 && <div className="px-4 py-10 text-center text-sm text-slate-500">輸入有效擊殺時間後，這裡會列出可擊破的 BOSS。</div>}
             </div>
-          </section>
+          </section>}
 
           <div className="mt-4 rounded-xl border border-indigo-400/20 bg-indigo-950/20 p-3 text-xs leading-relaxed text-slate-400">
             血量會把同一難度列出的所有階段全部相加；需要 ARC／AUT 的 BOSS 會依目前角色 API 自動修正，多階段採最高力量需求。沒有 ARC／AUT 場地需求的 BOSS 不額外套用力量倍率。隊伍模式只能以目前查詢角色的倍率近似全隊；實際通關仍會受到防禦率、機制、無敵時間、死亡與輸出空窗影響。
