@@ -9,6 +9,7 @@ import {
   fetchHolyBearCharacterRank,
   fetchHolyBearRankingSnapshot,
 } from '../services/holyBearService';
+import './resultSections.css';
 
 interface RelatedCharactersProps {
   data: DashboardData;
@@ -161,58 +162,61 @@ const RelatedCharacters: React.FC<RelatedCharactersProps> = ({
   const pageCharacters = members.slice((page - 1) * pageSize, page * pageSize);
 
   return (
-    <section className="maple-result-surface maple-related-characters space-y-5 rounded-xl border border-slate-800 bg-[#161b22] p-4 shadow-xl sm:p-5">
+    <section className="maple-result-surface maple-rs-card maple-related-characters">
       <header>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex shrink-0 items-center gap-2">
-            <Users className="h-5 w-5 shrink-0 text-cyan-400" aria-hidden="true" />
-            <h2 className="text-base font-bold text-slate-100">分身</h2>
+        <div className="maple-rs-head">
+          <div className="maple-rs-head-main">
+            <span className="maple-rs-head-icon" aria-hidden="true"><Users /></span>
+            <h2 className="maple-rs-title">分身</h2>
+            <span className="maple-rs-head-rule" aria-hidden="true" />
           </div>
           {status === 'ready' && (
-            <span className="maple-related-count shrink-0 whitespace-nowrap text-xs text-cyan-300">共發現 {members.length} 個分身</span>
+            <div className="maple-rs-head-actions">
+              <span className="maple-related-count maple-rs-meta-count">共發現 {members.length} 個分身</span>
+            </div>
           )}
         </div>
-        <p className="mt-1 text-xs text-slate-500">依公開聯盟資料推定，並非 NEXON 官方 Account ID。</p>
+        <p className="maple-rs-subtitle">依公開聯盟資料推定，並非 NEXON 官方 Account ID。</p>
         {resolutionPartial && (
-          <p className="mt-1 text-xs text-amber-300">部分官方資料暫時無法取得，以下為目前已儲存的分身資料。</p>
+          <p className="mb-3 text-xs" style={{ color: 'var(--rs-amber)' }}>部分官方資料暫時無法取得，以下為目前已儲存的分身資料。</p>
         )}
       </header>
 
       {status === 'loading' && (
-        <div className="py-6 text-center text-sm text-slate-500">正在查詢分身...</div>
+        <div className="maple-rs-empty">正在查詢分身...</div>
       )}
 
       {status === 'error' && (
-        <div className="py-4 text-center text-sm text-slate-500">分身資料目前無法取得</div>
+        <div className="maple-rs-empty">分身資料目前無法取得</div>
       )}
 
-      {status === 'ready' && <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
+      {status === 'ready' && <div className="maple-rs-alt-grid">
         {pageCharacters.map((character) => (
           <button
             key={character.ocid || `${character.worldName}:${character.characterName}`}
             type="button"
             onClick={() => onSelectCharacter(character.characterName)}
-            className="maple-related-character group flex min-w-0 items-center gap-3 rounded-lg border border-slate-700/80 bg-[#0e141e] p-3 text-left transition hover:-translate-y-0.5 hover:border-cyan-500/60 hover:bg-slate-800/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+            className="maple-related-character group"
             aria-label={`查詢分身 ${character.characterName}`}
           >
-            <span className="relative flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-900/80">
+            <span className="maple-rs-alt-avatar">
               {character.characterImage ? (
                 <CharacterAvatar characterName={character.characterName} characterClass={character.characterClass} characterImage={character.characterImage} alt="" className="relative z-10 h-full w-full object-contain" loading="lazy" />
               ) : (
-                <User className="h-5 w-5 text-cyan-300" aria-hidden="true" />
+                <User className="h-5 w-5" style={{ color: 'var(--rs-cyan)' }} aria-hidden="true" />
               )}
             </span>
             <span className="min-w-0 flex-1">
-              <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+              <span className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
                 <span
-                  className="min-w-0 break-all text-sm font-bold leading-tight text-slate-100"
+                  className="maple-rs-alt-name"
                   title={character.characterName}
                 >
                   {character.characterName}
                 </span>
                 {character.combatPowerRank && (
                   <span
-                    className="maple-related-rank shrink-0 text-[10px] font-bold text-amber-300"
+                    className="maple-related-rank shrink-0"
                     title="近期戰力排行"
                     aria-label={`近期戰力排行第 ${character.combatPowerRank} 名`}
                   >
@@ -220,42 +224,43 @@ const RelatedCharacters: React.FC<RelatedCharactersProps> = ({
                   </span>
                 )}
               </span>
-              <span className="mt-0.5 block truncate text-xs text-slate-300">
+              <span className="mt-0.5 block">
+                <span className="maple-rs-alt-power">
+                  {character.metadataAvailable === false && character.maxCharacterPower == null
+                    ? '資料待補'
+                    : formatPower(character.maxCharacterPower)}
+                </span>
+              </span>
+              <span className="maple-rs-alt-meta mt-0.5 block truncate">
                 {character.metadataAvailable === false && character.characterLevel == null
                   ? `資料待補 · ${character.characterClass}`
                   : `Lv.${character.characterLevel} · ${character.characterClass}`}
               </span>
-              <span className="maple-related-guild mt-0.5 block truncate text-[11px] text-cyan-300/80">
-                {character.metadataAvailable === false && character.characterGuildName == null
-                  ? '角色資料待補'
-                  : character.characterGuildName || '無公會'}
-              </span>
-              <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] leading-tight text-slate-400">
-                <span className="whitespace-nowrap">
-                  {character.metadataAvailable === false && character.maxCharacterPower == null
-                    ? '資料待補'
-                    : formatPower(character.maxCharacterPower)}
+              <span className="maple-rs-alt-meta mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                <span className="truncate">
+                  {character.metadataAvailable === false && character.characterGuildName == null
+                    ? '角色資料待補'
+                    : character.characterGuildName || '無公會'}
                 </span>
                 {character.characterDateCreate && (
                   <span className="whitespace-nowrap">{formatCreateDate(character.characterDateCreate)}</span>
                 )}
               </span>
             </span>
-            <Search className="h-4 w-4 shrink-0 text-slate-500 transition group-hover:text-cyan-300" aria-hidden="true" />
+            <Search className="maple-rs-alt-search-icon" aria-hidden="true" />
           </button>
         ))}
       </div>}
 
       {status === 'ready' && unverifiedMembers.length > 0 && (
-        <details className="rounded-lg border border-amber-500/20 bg-amber-500/5 p-3">
-          <summary className="cursor-pointer text-sm text-amber-200">舊名稱已無法查詢 · {unverifiedMembers.length} 筆</summary>
-          <p className="mt-2 text-xs leading-relaxed text-slate-400">以下紀錄已由 NEXON 確認舊名稱無法查詢，或該名字已不再對應原本角色。不計入上方數量，亦不提供舊名查詢。</p>
-          <ul className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
+        <details className="maple-rs-unverified">
+          <summary>舊名稱已無法查詢 · {unverifiedMembers.length} 筆</summary>
+          <p className="maple-rs-muted mt-2">以下紀錄已由 NEXON 確認舊名稱無法查詢，或該名字已不再對應原本角色。不計入上方數量，亦不提供舊名查詢。</p>
+          <ul className="maple-rs-unverified-list">
             {unverifiedMembers.map((character) => (
-              <li key={character.ocid || `${character.worldName}:${character.characterName}`} className="min-w-0 rounded border border-slate-700/60 p-2 text-xs text-slate-400">
-                <span className="block break-all text-slate-300">{character.characterName}</span>
-                <span className="mt-1 block">已停止收錄</span>
-                <span className="mt-1 block">{formatCheckedDate(character.lastCheckedAt)}</span>
+              <li key={character.ocid || `${character.worldName}:${character.characterName}`} className="maple-rs-unverified-item">
+                <span className="block break-all font-semibold" style={{ color: 'var(--rs-ink)' }}>{character.characterName}</span>
+                <span className="mt-0.5 block">已停止收錄 · {formatCheckedDate(character.lastCheckedAt)}</span>
               </li>
             ))}
           </ul>
@@ -263,14 +268,14 @@ const RelatedCharacters: React.FC<RelatedCharactersProps> = ({
       )}
 
       {status === 'ready' && pageCount > 1 && (
-        <nav className="maple-related-pagination flex flex-wrap items-center justify-between gap-3 border-t border-slate-800 pt-4 text-sm text-slate-300" aria-label="分身頁數">
+        <nav className="maple-related-pagination maple-rs-pagination" aria-label="分身頁數">
           <span>第 {page} / {pageCount} 頁</span>
-          <form onSubmit={goToPage} className="flex flex-wrap items-center gap-2">
+          <form onSubmit={goToPage} className="maple-rs-pagination-controls">
             <button
               type="button"
               disabled={page <= 1}
               onClick={() => setPage((current) => current - 1)}
-              className="rounded border border-slate-700 px-2 py-1 transition-colors hover:border-indigo-400 hover:text-indigo-300 disabled:cursor-not-allowed disabled:opacity-40"
+              className="maple-rs-pagination-btn"
             >
               上一頁
             </button>
@@ -282,11 +287,11 @@ const RelatedCharacters: React.FC<RelatedCharactersProps> = ({
               max={pageCount}
               value={pageInput}
               onChange={(event) => setPageInput(event.target.value)}
-              className="maple-ranking-page-input w-16 rounded border px-2 py-1 text-center outline-none"
+              className="maple-ranking-page-input maple-rs-pagination-input"
             />
             <button
               type="submit"
-              className="maple-ranking-go-button rounded bg-indigo-600 px-2 py-1 font-semibold text-white transition-colors hover:bg-indigo-500"
+              className="maple-ranking-go-button maple-rs-pagination-go"
             >
               前往
             </button>
@@ -294,7 +299,7 @@ const RelatedCharacters: React.FC<RelatedCharactersProps> = ({
               type="button"
               disabled={page >= pageCount}
               onClick={() => setPage((current) => current + 1)}
-              className="rounded border border-slate-700 px-2 py-1 transition-colors hover:border-indigo-400 hover:text-indigo-300 disabled:cursor-not-allowed disabled:opacity-40"
+              className="maple-rs-pagination-btn"
             >
               下一頁
             </button>

@@ -2,7 +2,8 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useData, withBase } from 'vitepress'
 import { ArrowUpRight, BookOpen, CodeXml, Gamepad2, Layers, Languages, PenLine, Pause, Play } from 'lucide-vue-next'
-import avatar from '../theme/assets/images/holybear-800.webp?url'
+import './portraitLight.css'
+import avatar from '../theme/assets/images/holybear-ice.webp?url'
 import siteLogo from '../theme/assets/animations/logo.webp?url'
 import christmasLogo from '../theme/background/assets/christmas/christmas-logo.webp?url'
 import { THEME_CHANGE_EVENT } from '../theme/background/themes'
@@ -34,7 +35,7 @@ let stopHeader: () => void
 let dispose: (() => void) | undefined
 let refreshScene: (() => void) | undefined
 
-onMounted(async () => {
+onMounted(() => {
   const page = root.value!
   const surface = canvas.value!
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -66,82 +67,58 @@ onMounted(async () => {
     window.clearInterval(timer)
     window.removeEventListener(THEME_CHANGE_EVENT, updateLogo)
   }
-  const THREE = await import('three')
-  if (!surface.isConnected) return
-  const context = surface.getContext('webgl2', { alpha: true, antialias: true })
-  if (!context) return
-  const renderer = new THREE.WebGLRenderer({ canvas: surface, context, alpha: true })
-  const scene = new THREE.Scene()
-  const camera = new THREE.OrthographicCamera(-3, 3, 3, -3, 0.1, 30)
-  camera.position.z = 10
-
-  // Each vertex stores its angle and orbit. Animate the field entirely on the GPU.
-  const positions = []
-  for (let band = 0; band < 36; band++) {
-    for (let i = 0; i < 480; i++) positions.push(i * Math.PI / 240, band / 35, 0)
+  let portal: ReturnType<typeof import('./crystalPortal').createPortal> | undefined
+  let loading = false
+  function palette() {
+    const style = getComputedStyle(page)
+    const html = document.documentElement
+    fps = surface.clientWidth < 480 || ['gravityfield', 'coretower', 'sunsetskycity', 'mapleforest'].includes(html.dataset.backgroundTheme!) ? 24 : 30
+    portal?.palette(style.getPropertyValue('--a').trim(), style.getPropertyValue('--b').trim(),
+      html.classList.contains('dark'))
+    refresh()
   }
-  const geometry = new THREE.BufferGeometry()
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
-  const material = new THREE.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    uniforms: { time: { value: 0 }, scale: { value: 1 }, focus: { value: -1 } },
-    vertexShader: `
-      uniform float time, scale, focus;
-      varying vec4 tint;
-      void main() {
-        float f = position.y;
-        float a = position.x + time*.16;
-        float wave = sin(3.*a + time + f*4.);
-        float r = 2.1 + .55*f + wave*.17;
-        vec3 pos = vec3(r*cos(a), r*sin(a)*.91, .68*cos(2.*a + f*3. + time));
-        float flare = pow(max(cos(2.*a-time*1.6+f),0.),12.);
-        flare += pow(max(cos(a-focus),0.),16.);
-        tint = vec4(mix(vec3(.47,.38,1.), vec3(.98,.39,.95), .5+.5*wave), .18+.16*f+.46*flare);
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(pos,1.);
-        gl_PointSize = (1.4+flare*2.2)*scale;
-      }`,
-    fragmentShader: `
-      varying vec4 tint;
-      void main() {
-        gl_FragColor = vec4(tint.rgb, tint.a*(1.-smoothstep(.2,.5,length(gl_PointCoord-.5))));
-      }`
-  })
-  const field = new THREE.Points(geometry, material)
-  field.frustumCulled = false
-  scene.add(field)
-  let fps = 55, x = 0, y = 0, time = 0, last = 0, frame = 0, visible = false
+  const themeObserver = new MutationObserver(palette)
+  themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-background-theme'] })
+  async function start() {
+    if (loading) return
+    loading = true
+    const context = surface.getContext('webgl2', { alpha: true, antialias: true })
+    if (!context) return
+    const { createPortal } = await import('./crystalPortal')
+    if (!surface.isConnected) return
+    portal = createPortal(surface, context)
+    resize()
+  }
+  let fps = 30, x = 0, y = 0, time = 0, last = 0, frame = 0, visible = false
   function draw(now: number) {
     frame = 0
     const elapsed = now - last
-    if (elapsed > 1000 / fps || !last) {
+    if (elapsed >= 1000 / fps - 1 || !last) {
       time += Math.min(elapsed, 60) / 1000
       last = now
-      field.rotation.y += (x*.38 - field.rotation.y)*.11
-      field.rotation.x += (y*.35 - field.rotation.x)*.11
-      material.uniforms.time.value = time
-      material.uniforms.focus.value = [2.13,1.01,3.14,0,4.15,5.27][active.value]
-      renderer.render(scene, camera)
+      portal!.draw(time, x, y, active.value)
     }
     if (visible && !paused.value && !document.hidden) frame = requestAnimationFrame(draw)
   }
   function refresh() {
     cancelAnimationFrame(frame)
     last = 0
-    if (visible && !document.hidden) draw(performance.now())
+    if (!visible || document.hidden) return
+    if (portal) draw(performance.now())
+    else if (!paused.value) void start()
   }
-  const size = new ResizeObserver(() => {
-    fps = surface.clientWidth < 480 ? 30 : 55
-    const pixels = Math.min(1120, Math.round(surface.clientWidth * Math.min(window.devicePixelRatio, 2)))
-    material.uniforms.scale.value = pixels / 630
-    renderer.setSize(pixels, pixels, false)
-    refresh()
-  })
+  function resize() {
+    const pixels = Math.min(960, Math.round(surface.clientWidth * Math.min(window.devicePixelRatio, 2)))
+    portal?.resize(pixels)
+    palette()
+  }
+  const size = new ResizeObserver(resize)
   const view = new IntersectionObserver(([entry]) => {
     visible = entry.isIntersecting
     refresh()
   })
   function move(event: PointerEvent) {
+    if (paused.value || event.pointerType === 'touch') return
     const box = surface.getBoundingClientRect()
     x = Math.max(-1, Math.min(1, (event.clientX-box.left)/box.width*2-1))
     y = Math.max(-1, Math.min(1, (event.clientY-box.top)/box.height*2-1))
@@ -153,6 +130,12 @@ onMounted(async () => {
     }
   }
   function reset() { x = y = 0 }
+  function motionChanged() {
+    paused.value = reduce.matches
+    restartGuide()
+    refresh()
+  }
+  reduce.addEventListener('change', motionChanged)
   refreshScene = refresh
   size.observe(surface)
   view.observe(surface)
@@ -166,7 +149,9 @@ onMounted(async () => {
     page.removeEventListener('pointermove', move)
     page.removeEventListener('pointerleave', reset)
     document.removeEventListener('visibilitychange', refresh)
-    for (const resource of [geometry, material, renderer]) resource.dispose()
+    reduce.removeEventListener('change', motionChanged)
+    themeObserver.disconnect()
+    portal?.dispose()
   }
 })
 onUnmounted(() => {
@@ -184,7 +169,7 @@ onUnmounted(() => {
           HOLYBEAR.TW
         </div>
         <h1>
-          <span>{{ en ? 'HolyBear’s ' : '聖小熊的' }}</span><span>{{ en ? 'Secret Base' : '秘密基地' }}</span>
+          <span>{{ en ? "HolyBear's " : '聖小熊的' }}</span><span>{{ en ? 'Secret Base' : '秘密基地' }}</span>
         </h1>
         <a class="guide" :href="links[active]" @pointerleave="restartGuide()" @blur="restartGuide()">
           <span class="step">0{{ active + 1 }} / 06</span>
@@ -217,22 +202,10 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-/* Follow the layout's theme attribute, including on devices without body theme classes. */
-[data-background-theme="sunsetskycity"] .astra { --a: #ff7947; --b: #bb42bf }
-[data-background-theme="uponthesky"] .astra { --a: #00a2c7; --b: #416af6 }
-[data-background-theme="coretower"] .astra { --a: #368aff; --b: #7849ef }
-[data-background-theme="tech"] .astra { --a: #00baa5; --b: #0081f7 }
-[data-background-theme="gravityfield"] .astra { --a: #7955fa; --b: #de3da2 }
-[data-background-theme="animated"] .astra { --a: #4386f4; --b: #b65af6 }
-[data-background-theme="gaming"] .astra { --a: #00bcbc; --b: #f521ac }
-[data-background-theme="slow3dfly"] .astra { --a: #00a97a; --b: #aab831 }
-[data-background-theme="halo"] .astra { --a: #5169fc; --b: #de5197 }
-[data-background-theme="hyperos"] .astra { --a: #007aff; --b: #43bbdf }
-[data-background-theme="hyperos2"] .astra { --a: #7246ed; --b: #fa746b }
-[data-background-theme="halloween"] .astra { --a: #ff8b16; --b: #af50f8 }
-[data-background-theme="christmas"] .astra { --a: #09bca2; --b: #4192ff }
-[data-background-theme="none"] .astra { --a: #127efe; --b: #b642ea }
+
 .astra {
+  --a: var(--hb-a);
+  --b: var(--hb-b);
   --shine: color-mix(in srgb, var(--a) 72%, white);
   --title-start: color-mix(in srgb, var(--a) 66%, #110f36);
   --title-end: color-mix(in srgb, var(--b) 72%, #110f36);
@@ -402,10 +375,10 @@ html:not(.dark)[data-background-theme="hyperos"] .astra {
 .space canvas { position: absolute; width: 100%; height: 118%; top: -9%; left: 0; pointer-events: none }
 .art {
   position: absolute;
-  inset: 9% 15%;
+  inset: 10% 16%;
   border-radius: 50%;
-  background: radial-gradient(circle,#090012 48%,#30104d 64%,#b277ff 71%);
-  box-shadow: 0 0 0 1px #c6a8ff, 0 0 45px #a548ff80, 0 0 95px #602aff50;
+  background: radial-gradient(circle,#090012 48%,#30104d 64%,var(--b) 74%);
+  box-shadow: 0 0 0 1px #c6a8ff, 0 0 45px color-mix(in srgb,var(--b) 54%,transparent), 0 0 95px color-mix(in srgb,var(--a) 30%,transparent);
   overflow: hidden;
 }
 .art img { width: 100%; height: 100%; object-fit: cover; object-position: 57% center; mix-blend-mode: screen; pointer-events: none }
@@ -456,6 +429,14 @@ html:not(.dark)[data-background-theme="hyperos"] .astra {
   .english h1 { font-size: min(5.5vw, 80px) }
   .space { justify-self: center }
 }
+@media (min-width: 851px) and (max-width: 1199px) {
+  .portal { min-width: 0; padding: 12px; gap: 7px; font-size: 14px }
+  .portal svg:last-child { display: none }
+  .space { translate: 2% 0 }
+  .guide { width: 90% }
+  .p2 { --x: 12% }
+  .p3 { --x: 88% }
+}
 @media(max-width: 850px) {
   .stage { display: flex; flex-direction: column; justify-content: center; width: 94%; padding: 18px 0; gap: 20px }
   .copy { text-align: center; width: 100% }
@@ -471,7 +452,7 @@ html:not(.dark)[data-background-theme="hyperos"] .astra {
   .english h1 span + span { margin-left: .2em }
   .space { width: min(95%, clamp(290px, 100svh - 546px, 485px)); aspect-ratio: 1 }
   .space canvas { height: 100%; top: 0 }
-  .art { inset: 15% }
+  .art { inset: 16% }
   .actions { margin-top: 13px }
   .actions a, .actions button { height: 36px; font-size: 13px }
   .actions button { width: 36px }
@@ -497,13 +478,14 @@ html:not(.dark)[data-background-theme="hyperos"] .astra {
   .guide { grid-column: 1 / -1; display: flex; justify-content: center; padding: 5px; font-size: 12px; min-height: 32px; width: 100% }
   .guide .step, .guide svg { display: none }
   .description { font-size: 11px }
-  .stage { padding-top: 8px; gap: 4px }
+  .stage { padding-top: 8px; gap: 12px }
   .copy { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px; width: 94% }
   .site-mark { gap: 6px; font-size: 9px }
 
   .actions { grid-area: 1 / 2; margin: 0; gap: 6px }
   .actions a { gap: 5px; padding: 0 10px }
   .astra h1 { grid-column: 1 / -1; margin: 6px 0 }
+  .english h1 { font-size: 6.6vw }
   .space { width: min(94%, clamp(245px, 100svh - 419px, 350px)) }
 }
 @media(prefers-reduced-motion: reduce) {

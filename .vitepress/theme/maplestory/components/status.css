@@ -1,0 +1,92 @@
+.maple-stage {
+  --stage-text: #c7ceef;
+  --stage-accent: #7de3f4;
+  --stage-gold: #fbbf24;
+  --stage-bg: rgb(19 21 50 / 82%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: min(100%, 640px);
+  margin: 24px auto;
+  padding: 20px;
+  border: 1px solid color-mix(in srgb, var(--stage-accent) 24%, transparent);
+  border-radius: 16px;
+  background: var(--stage-bg);
+  color: var(--stage-text);
+  font-size: 0.9rem;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+html:not(.dark) .maple-stage {
+  --stage-text: #424b75;
+  --stage-accent: #08697d;
+  --stage-gold: #975900;
+  --stage-bg: rgb(250 252 255 / 92%);
+}
+
+.maple-stage.is-boot {
+  width: min(640px, 90%);
+  margin-block: 22vh;
+}
+
+.maple-stage.is-prompt {
+  margin-block: 16px;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.maple-stage.is-prompt::before,
+.maple-stage.is-prompt::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--stage-gold));
+  opacity: 0.5;
+}
+
+.maple-stage.is-prompt::after { transform: scaleX(-1); }
+
+.maple-stage-spinner {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--stage-accent);
+  border-right-color: transparent;
+  border-radius: 50%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .maple-stage-spinner { animation: maple-stage-spin 0.9s linear infinite; }
+}
+
+@keyframes maple-stage-spin {
+  to { transform: rotate(360deg); }
+}
+
+.maple-stage.is-error { --stage-accent: var(--stage-gold); }
+.maple-stage.is-error :is(svg, strong) { color: var(--stage-gold); }
+.maple-stage.is-error svg { flex: none; }
+
+#maplestory-root .maple-stage button {
+  flex: none;
+  padding: 10px 18px;
+  border-radius: 10px;
+  background: var(--stage-gold);
+  color: var(--stage-bg);
+  font-weight: 700;
+}
+
+#maplestory-root .maple-stage button:is(:hover, :focus-visible) {
+  outline: 2px solid var(--stage-gold);
+  outline-offset: 3px;
+}
+
+@media (max-width: 480px) {
+  .maple-stage.is-error { flex-direction: column; text-align: center; }
+  .maple-stage.is-prompt { font-size: 0.85rem; }
+}

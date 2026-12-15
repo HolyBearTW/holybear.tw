@@ -51,24 +51,28 @@ export default function UpdateLogBoard() {
         <div className="maple-update-log-heading font-bold mb-1 text-indigo-700 dark:text-indigo-300 flex justify-between items-center">
           <span className="font-bold">更新日誌</span>
         </div>
-        <ul className="list-disc pl-5 text-sm space-y-1 mt-3 animate-in fade-in slide-in-from-top-1">
-          {visibleLogs.map((item, idx) => (
-            <li
-              key={`${item.date}-${(page - 1) * UPDATE_LOGS_PER_PAGE + idx}`}
-              className={`update-log-item${item.featured ? ' update-log-item--featured' : ''}`}
-            >
-              <span className="maple-update-log-date font-mono text-xs text-indigo-700 dark:text-indigo-300">{item.date}</span>
-              {item.featured ? (
-                <>
-                  <span className="update-log-featured-label">{item.featuredLabel || '重大更新'}</span>
-                  {item.featuredTitle && <strong className="update-log-featured-title">｜{item.featuredTitle}</strong>}
-                  {item.featuredTitle ? '：' : ' '}{item.content}
-                </>
-              ) : (
-                <span className="whitespace-pre-line">{' '}{item.content}</span>
-              )}
-            </li>
-          ))}
+        <ul className="maple-update-log-list">
+          {visibleLogs.map((item, idx) => {
+            const [first, ...rest] = item.content.split('\n');
+            return (
+              <li
+                key={`${item.date}-${(page - 1) * UPDATE_LOGS_PER_PAGE + idx}`}
+                className={`update-log-item${item.featured ? ' update-log-item--featured' : ''}`}
+              >
+                <details>
+                  <summary>
+                    <span className="maple-update-log-date font-mono text-xs">{item.date}</span>
+                    <span className="maple-update-log-lead">
+                      {item.featured && <span className="update-log-featured-label">{item.featuredLabel || '重大更新'}</span>}
+                      {item.featuredTitle && <strong className="update-log-featured-title">｜{item.featuredTitle}：</strong>}
+                      {first}
+                    </span>
+                  </summary>
+                  {rest.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
+                </details>
+              </li>
+            );
+          })}
         </ul>
         <div className="maple-pagination maple-update-log-pagination mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-indigo-300/30 pt-3 text-xs">
           <span>第 {page} / {totalPages} 頁</span>

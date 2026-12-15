@@ -1,6 +1,8 @@
-import type { AppPagesFunction } from '../../../_shared/env';
+import type { AppPagesFunction, Env } from '../../../_shared/env';
 import { requireSurveyAdmin } from '../../../_shared/admin-auth';
 import { errorResponse, HttpError, json, methodNotAllowed } from '../../../_shared/http';
+import { fetchNexonJson, runWithConcurrency } from '../../../_shared/nexon-client';
+import { getRuntimeConfig } from '../../../_shared/runtime-config';
 
 type ReportFilter = 'all' | 'generated' | 'waiting';
 type HistoryFilter = 'all' | 'permanent';
@@ -23,7 +25,6 @@ interface GrowthAdminRow {
   scan_start_date: string;
   paused_at: string | null;
   last_queried_at: string | null;
-  recent_login: number | null;
   latest_snapshot_date: string | null;
   report_updated_at: string | null;
   snapshot_count: number;
@@ -69,6 +70,31 @@ const syncStatus = `CASE
   WHEN p.status = 'pending' OR ${equipmentPending} THEN 'pending'
   ELSE p.status END`;
 
+const recentLoginFromAccessFlag = (value: unknown) => {
+  if (typeof value !== 'string') return null;
+  const normalized = value.trim().toLowerCase();
+  if (normalized === 'true') return true;
+  if (normalized === 'false') return false;
+  return null;
+};
+
+const recentLoginsForPage = async (env: Env, ocids: string[]) => {
+  const flags = new Map<string, boolean | null>();
+  const config = getRuntimeConfig(env);
+  await runWithConcurrency(ocids, config.nexonConcurrency, 0, async (ocid) => {
+    try {
+      const basic = await fetchNexonJson<{ access_flag?: unknown }>(
+        env,
+        `/character/basic?ocid=${encodeURIComponent(ocid)}`,
+      );
+      flags.set(ocid, recentLoginFromAccessFlag(basic.access_flag));
+    } catch {
+      flags.set(ocid, null);
+    }
+  });
+  return flags;
+};
+
 const integerParam = (value: string | null, fallback: number, min: number, max: number) => {
   if (value === null) return fallback;
   const parsed = Number(value);
@@ -80,8 +106,9 @@ const integerParam = (value: string | null, fallback: number, min: number, max: 
 
 export const onRequestGet: AppPagesFunction = async ({ env, request }) => {
   try {
-    // Authenticate before accessing either database. This endpoint never writes
-    // tracking data or invokes the NEXON client/scheduler.
+    // Authenticate before reading the database. Login rings use the same live
+    // official basic response as the character page, and this endpoint never
+    // writes tracking data.
     requireSurveyAdmin(request, env);
     const params = new URL(request.url).searchParams;
     const query = (params.get('query') || '').trim();
@@ -143,7 +170,7 @@ export const onRequestGet: AppPagesFunction = async ({ env, request }) => {
           COALESCE(s.character_level, c.level) AS character_level,
           NULLIF(c.character_image, '') AS character_image,
           p.created_at, p.history_start_date, p.last_synced_date, p.sync_target_date,
-          p.full_history, p.scan_start_date, p.paused_at, p.last_queried_at, p.recent_login,
+          p.full_history, p.scan_start_date, p.paused_at, p.last_queried_at,
           ${syncStatus} AS sync_status, p.next_retry_at,
           CASE
             WHEN p.paused_at IS NOT NULL THEN '超過一個月沒有查詢，已暫停追蹤。已保存的紀錄仍在；玩家按下「繼續追蹤成長報告」後，會從上次停下的日期繼續，且仍只補近一年。永久回補角色不受此限制。'
@@ -162,6 +189,7 @@ export const onRequestGet: AppPagesFunction = async ({ env, request }) => {
       `).bind(...values, limit, offset).all<GrowthAdminRow>(),
     ]);
     const total = Number(matched?.total) || 0;
+    const recentLogins = await recentLoginsForPage(env, page.results.map((row) => row.ocid));
     return json({
       summary: summary || { totalProfiles: 0, generatedReports: 0, syncingProfiles: 0, failedProfiles: 0, pausedProfiles: 0 },
       query, report, status, history, total, limit, offset,
@@ -182,7 +210,7 @@ export const onRequestGet: AppPagesFunction = async ({ env, request }) => {
         scanStartDate: row.scan_start_date,
         pausedAt: row.paused_at,
         lastQueriedAt: row.last_queried_at,
-        recentLogin: row.recent_login == null ? null : row.recent_login === 1,
+        recentLogin: recentLogins.get(row.ocid) ?? null,
         status: row.sync_status,
         stopReason: row.stop_reason,
         nextRetryAt: row.next_retry_at,

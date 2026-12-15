@@ -1,0 +1,378 @@
+/* 共用規則在 MapleStoryWrapper.vue 使用 !important，覆寫時以雙 class 提高權重；節慶主題權重更高，仍會生效。 */
+.maple-query-card {
+  --query-surface: rgba(19, 21, 50, 0.78);
+  --query-field: rgba(8, 10, 29, 0.66);
+  --query-popover: #15183a;
+  --query-border: rgba(165, 180, 252, 0.24);
+  --query-text: #f5f6ff;
+  --query-muted: #b4bbdc;
+  --query-cyan: #7de3f4;
+  --query-cyan-soft: rgba(103, 232, 249, 0.1);
+  --query-focus: rgba(103, 232, 249, 0.26);
+  --query-danger: #fda4af;
+  --query-star: #fbbf24;
+  --query-shadow: 0 18px 44px rgba(4, 5, 22, 0.34);
+}
+
+html:not(.dark) .maple-query-card {
+  --query-surface: rgba(250, 252, 255, 0.86);
+  --query-field: #ffffff;
+  --query-popover: #fbfdff;
+  --query-border: rgba(55, 65, 130, 0.24);
+  --query-text: #1c2148;
+  --query-muted: #50587c;
+  --query-cyan: #08697d;
+  --query-cyan-soft: rgba(8, 127, 148, 0.09);
+  --query-focus: rgba(8, 127, 148, 0.22);
+  --query-danger: #b4233c;
+  --query-star: #a86500;
+  --query-shadow: 0 16px 38px rgba(38, 44, 96, 0.16);
+}
+
+html.dark body.theme-halloween .maple-query-card {
+  --query-surface: rgba(37, 19, 26, 0.82);
+  --query-field: rgba(43, 22, 28, 0.82);
+  --query-popover: #25131a;
+  --query-border: rgba(255, 173, 66, 0.4);
+  --query-text: #fff0df;
+  --query-muted: #e8c9a8;
+  --query-cyan: #ffb74d;
+  --query-cyan-soft: rgba(255, 152, 0, 0.12);
+  --query-focus: rgba(255, 152, 0, 0.28);
+}
+
+#maplestory-root .maple-search-form.maple-query-card {
+  position: relative;
+  z-index: 30;
+  box-sizing: border-box;
+  width: min(100%, 672px);
+  padding: 20px;
+  color: var(--query-text);
+  background: var(--query-surface);
+  border: 1px solid var(--query-border);
+  border-radius: 20px;
+  box-shadow: var(--query-shadow);
+  -webkit-backdrop-filter: blur(22px) saturate(140%);
+  backdrop-filter: blur(22px) saturate(140%);
+}
+
+.maple-query-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.maple-query-heading label {
+  color: var(--query-text);
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.maple-query-data-date {
+  color: var(--query-muted);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.maple-query-data-date strong {
+  margin-left: 4px;
+  color: var(--query-cyan);
+}
+
+.maple-query-row {
+  display: flex;
+  gap: 10px;
+}
+
+.maple-query-field {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.maple-query-field .maple-search-leading-icon {
+  position: absolute;
+  top: 50%;
+  left: 16px;
+  width: 20px;
+  height: 20px;
+  transform: translateY(-50%);
+}
+
+#maplestory-root .maple-search-form.maple-query-card .maple-character-search-input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 54px;
+  padding: 0 16px 0 46px;
+  color: var(--query-text) !important;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  background: var(--query-field) !important;
+  border: 1px solid var(--query-border) !important;
+  border-radius: 13px;
+  outline: none;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+#maplestory-root .maple-search-form.maple-query-card .maple-character-search-input::placeholder {
+  color: var(--query-muted) !important;
+  font-weight: 400;
+  opacity: 1;
+}
+
+#maplestory-root .maple-search-form.maple-query-card .maple-character-search-input:focus,
+#maplestory-root .maple-search-form.maple-query-card .maple-date-control input:focus {
+  border-color: var(--query-cyan) !important;
+  box-shadow: 0 0 0 3px var(--query-focus) !important;
+}
+
+.maple-query-submit,
+.maple-query-card .maple-search-best {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 160ms ease, border-color 160ms ease, filter 160ms ease, transform 100ms ease;
+}
+
+.maple-query-submit {
+  flex: none;
+  min-width: 116px;
+  height: 54px;
+  padding: 0 22px;
+  color: #052938;
+  font-size: 1rem;
+  background: linear-gradient(125deg, var(--vp-c-brand), var(--vp-c-brand-dark));
+  border: 1px solid var(--vp-c-brand-darker);
+  border-radius: 13px;
+}
+
+.maple-query-submit:hover:not(:disabled) {
+  filter: brightness(1.07);
+}
+
+.maple-query-submit:active:not(:disabled),
+.maple-query-card .maple-search-best:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.maple-query-card button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.maple-query-card button:focus-visible {
+  outline: 2px solid var(--query-cyan);
+  outline-offset: 2px;
+}
+
+.maple-query-options {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+#maplestory-root .maple-query-card .maple-query-options .maple-date-control {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0;
+  color: var(--query-muted);
+  font-size: 0.875rem;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+#maplestory-root .maple-search-form.maple-query-card .maple-date-control input {
+  box-sizing: border-box;
+  height: 44px;
+  padding: 0 12px;
+  color: var(--query-text) !important;
+  background: var(--query-field) !important;
+  border: 1px solid var(--query-border) !important;
+  border-radius: 11px;
+  outline: none;
+  color-scheme: dark;
+}
+
+html:not(.dark) #maplestory-root .maple-search-form.maple-query-card .maple-date-control input {
+  color-scheme: light;
+}
+
+.maple-query-card .maple-search-best {
+  height: 44px;
+  padding: 0 16px;
+  color: var(--query-cyan);
+  font-size: 0.875rem;
+  background: var(--query-cyan-soft);
+  border: 1px solid var(--query-border);
+  border-radius: 11px;
+}
+
+.maple-query-card .maple-search-best:hover:not(:disabled) {
+  border-color: var(--query-cyan);
+}
+
+#maplestory-root .maple-search-form.maple-query-card .maple-search-history-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  left: 0;
+  max-height: min(60vh, 440px);
+  padding: 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  color: var(--query-text) !important;
+  background: var(--query-popover) !important;
+  border: 1px solid var(--query-border) !important;
+  border-radius: 16px;
+  box-shadow: var(--query-shadow) !important;
+}
+
+.maple-query-group + .maple-query-group {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--query-border);
+}
+
+.maple-query-group-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 36px;
+  padding: 0 4px 0 10px;
+  color: var(--query-muted);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.maple-query-group-title > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.maple-query-star {
+  color: var(--query-star);
+  fill: currentColor;
+}
+
+.maple-query-clear {
+  min-height: 36px;
+  padding: 0 8px;
+  color: var(--query-muted);
+  font-size: 0.75rem;
+  border-radius: 8px;
+}
+
+.maple-query-item {
+  display: flex;
+  align-items: center;
+  border-radius: 11px;
+  transition: background-color 120ms ease;
+}
+
+.maple-query-item:hover,
+.maple-query-item:focus-within {
+  background: var(--query-cyan-soft);
+}
+
+.maple-query-item-main {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 54px;
+  padding: 6px 10px;
+  color: var(--query-text);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-align: left;
+  border-radius: 11px;
+  cursor: pointer;
+}
+
+.maple-query-item-meta {
+  color: var(--query-muted);
+  font-weight: 400;
+}
+
+.maple-query-item-action {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: var(--query-muted);
+  border-radius: 10px;
+}
+
+.maple-query-clear:hover,
+.maple-query-item-action:hover {
+  color: var(--query-danger);
+}
+
+@media (max-width: 560px) {
+  #maplestory-root .maple-search-form.maple-query-card {
+    padding: 16px;
+    border-radius: 18px;
+  }
+
+  .maple-query-row {
+    gap: 8px;
+  }
+
+  .maple-query-submit {
+    min-width: 0;
+    padding: 0 16px;
+  }
+
+  .maple-query-options {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  #maplestory-root .maple-query-card .maple-query-options .maple-date-control {
+    justify-content: space-between;
+  }
+
+  #maplestory-root .maple-search-form.maple-query-card .maple-date-control input {
+    flex: 1;
+    min-width: 0;
+    max-width: 190px;
+    font-size: 1rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .maple-query-card :is(input, button, .maple-query-item) {
+    transition: none !important;
+  }
+}
+
+@media (max-width: 370px) {
+  #maplestory-root .maple-query-card .maple-query-options .maple-date-control {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+  #maplestory-root .maple-search-form.maple-query-card .maple-date-control input {
+    flex: none;
+    width: 100%;
+    max-width: none;
+  }
+}

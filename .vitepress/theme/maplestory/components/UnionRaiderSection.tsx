@@ -42,14 +42,14 @@ const UnionRaiderSection = ({ union, unionRaider }: UnionRaiderSectionProps) => 
 
   useEffect(() => setSelectedPreset(initialPreset), [initialPreset, unionRaider]);
 
-  if (!union && !unionRaider) return null;
 
   const stats = presets.find(preset => preset.number === selectedPreset)?.stats
     ?? (selectedPreset === null ? activeStats : null);
   const memberEffects = legacy && unionRaider && selectedPreset !== null
     ? getLegacyUnionPreset(unionRaider, selectedPreset)?.union_raider_stat ?? []
     : unionRaider?.union_raider_stat ?? [];
-  const hasModernStats = activeStats !== null || unionRaider?.union_state_stat_preset != null;
+  // V284 後官方只剩改版前的隊員紀錄；等聯盟數值欄位開放才顯示。查詢改版前日期仍顯示舊版資料。
+  if (activeStats === null && unionRaider?.union_state_stat_preset == null) return null;
 
   return (
     <section className="maple-result-surface maple-union-raider w-full rounded-xl border border-slate-800 bg-[#161b22] p-5 shadow-inner sm:p-6">
@@ -101,11 +101,10 @@ const UnionRaiderSection = ({ union, unionRaider }: UnionRaiderSectionProps) => 
         </div>
 
         <div className="maple-union-panel rounded-xl border border-slate-800 bg-slate-900/35 p-4">
-          <h4 className="mb-2 text-sm font-bold text-slate-200">{legacy ? '舊版攻擊隊員效果' : '攻擊隊員效果'}</h4>
+          <h4 className="mb-2 text-sm font-bold text-slate-200">{legacy ? '舊版聯盟戰地攻擊隊員效果' : '聯盟戰地攻擊隊員效果'}</h4>
           {!legacy && (
             <p className="mb-3 text-xs leading-5 text-slate-500">
               B 級以上的角色會自動套用攻擊隊員效果，切換聯盟數值預設時，這些效果也會保留。
-              {!hasModernStats && memberEffects.length > 0 && ' 目前顯示台版官方仍可查到的舊版效果紀錄。'}
             </p>
           )}
           <EffectList effects={memberEffects} emptyText="官方目前沒有可顯示的攻擊隊員效果。" />

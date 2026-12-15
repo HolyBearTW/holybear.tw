@@ -1,28 +1,26 @@
 <script setup lang="ts">
 import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import loadingOrbUrl from './assets/animations/holy-bear-orb-navbar.webp?inline'
+
+// 與 config.mts 的首屏 boot frame 使用同一個網址，直接沿用已載入的圖片。
+const loadingOrbUrl = '/animations/holy-bear-orb-navbar.webp'
 
 const isVisible = ref(true)
 const props = defineProps<{ disabled?: boolean }>()
-const isPopping = ref(false)
+const frameElement = ref<HTMLElement>()
+const isRouteLoading = ref(false)
 const isLeaving = ref(false)
 const areInitialVisualsReady = ref(false)
 let previousBodyOverflow = ''
 let previousDocumentOverflow = ''
 let routeShowTimer: number | undefined
-let routePopTimer: number | undefined
-let routeLeaveTimer: number | undefined
+let routeSafetyTimer: number | undefined
 let routeHideTimer: number | undefined
 let pageEnterTimer: number | undefined
 let routeLoadingPending = false
-let initialMinimumTimer: number | undefined
 let initialSafetyTimer: number | undefined
 let initialLoadHandler: (() => void) | undefined
-let initialPopFrame: number | undefined
-let initialMinimumElapsed = false
-let initialFinishRequested = false
+let dismissFrame: number | undefined
 let initialLoadingFinished = false
-let loadingStartedAt = 0
 let pageScrollLocked = false
 
 function restorePageScroll() {
@@ -49,12 +47,10 @@ function lockPageScroll() {
 
 function clearRouteTimers() {
   if (routeShowTimer) window.clearTimeout(routeShowTimer)
-  if (routePopTimer) window.clearTimeout(routePopTimer)
-  if (routeLeaveTimer) window.clearTimeout(routeLeaveTimer)
+  if (routeSafetyTimer) window.clearTimeout(routeSafetyTimer)
   if (routeHideTimer) window.clearTimeout(routeHideTimer)
   routeShowTimer = undefined
-  routePopTimer = undefined
-  routeLeaveTimer = undefined
+  routeSafetyTimer = undefined
   routeHideTimer = undefined
 }
 
@@ -81,23 +77,19 @@ function startRouteLoading() {
   pageEnterTimer = undefined
   document.body.classList.remove('holy-bear-page-enter', 'holy-bear-route-enter')
   routeLoadingPending = true
-  loadingStartedAt = performance.now()
   isLeaving.value = false
-  isPopping.value = false
 
   // 站內頁面若能在一秒內完成，不打斷使用者，也不顯示載入動畫。
   routeShowTimer = window.setTimeout(() => {
     if (!routeLoadingPending) return
 
     if (!isVisible.value) {
+      isRouteLoading.value = true
       isVisible.value = true
       lockPageScroll()
     }
-    window.requestAnimationFrame(() => {
-      if (routeLoadingPending) isPopping.value = true
-    })
   }, 1000)
-  routePopTimer = window.setTimeout(finishRouteLoading, 12000)
+  routeSafetyTimer = window.setTimeout(finishRouteLoading, 12000)
 }
 
 function handleInternalNavigation(event: MouseEvent) {
@@ -123,11 +115,6 @@ function finishRouteLoading() {
   }
   if (!routeLoadingPending) return
 
-  if (!initialLoadingFinished && !initialMinimumElapsed) {
-    initialFinishRequested = true
-    return
-  }
-
   routeLoadingPending = false
   clearRouteTimers()
   if (!isVisible.value) {
@@ -135,50 +122,30 @@ function finishRouteLoading() {
     return
   }
 
-  isPopping.value = true
-  const minimumVisibleTime = initialLoadingFinished ? 240 : 0
-  const elapsed = performance.now() - loadingStartedAt
-  routeLeaveTimer = window.setTimeout(() => {
-    isLeaving.value = true
-    triggerPageEnter(initialLoadingFinished)
-
-    routeHideTimer = window.setTimeout(() => {
-      isVisible.value = false
-      initialLoadingFinished = true
-      restorePageScroll()
-    }, 760)
-  }, Math.max(0, minimumVisibleTime - elapsed))
-}
-
-function finishInitialPop(event?: TransitionEvent) {
-  if (initialMinimumElapsed || initialLoadingFinished) return
-  if (event && (
-    event.target !== event.currentTarget || event.propertyName !== 'transform' || !isPopping.value || isLeaving.value
-  )) return
-
-  if (initialMinimumTimer) window.clearTimeout(initialMinimumTimer)
-  initialMinimumTimer = undefined
-  initialMinimumElapsed = true
-  if (initialFinishRequested) finishRouteLoading()
+  isLeaving.value = true
+  triggerPageEnter(initialLoadingFinished)
+  routeHideTimer = window.setTimeout(() => {
+    isVisible.value = false
+    initialLoadingFinished = true
+    restorePageScroll()
+  }, 360)
 }
 
 function dismissLoadingFrame() {
   clearRouteTimers()
-  if (initialMinimumTimer) window.clearTimeout(initialMinimumTimer)
   if (initialSafetyTimer) window.clearTimeout(initialSafetyTimer)
   if (initialLoadHandler) window.removeEventListener('load', initialLoadHandler)
-  if (initialPopFrame) window.cancelAnimationFrame(initialPopFrame)
+  if (dismissFrame) window.cancelAnimationFrame(dismissFrame)
   if (pageEnterTimer) window.clearTimeout(pageEnterTimer)
   routeLoadingPending = false
   initialLoadingFinished = true
-  initialMinimumElapsed = true
   isVisible.value = false
   document.getElementById('holy-bear-boot-frame')?.remove()
   document.documentElement.classList.remove('holy-bear-booting')
   document.body.classList.remove('holy-bear-page-enter', 'holy-bear-route-enter')
   restorePageScroll()
-  initialPopFrame = window.requestAnimationFrame(() => {
-    initialPopFrame = undefined
+  dismissFrame = window.requestAnimationFrame(() => {
+    dismissFrame = undefined
     window.dispatchEvent(new CustomEvent('holybear-loading-complete'))
   })
 }
@@ -194,24 +161,17 @@ onMounted(() => {
 
   // 首次進站不再使用固定時間關閉；內容完成後才退場，慢速裝置不會露出空白頁。
   routeLoadingPending = true
-  loadingStartedAt = performance.now()
-  // Keep the server-rendered frame visible until Vue has painted the same visuals.
-  // Removing it only after nextTick prevents a background-only handoff frame.
+  // Keep the server-rendered frame visible until Vue has rendered the same visuals.
   areInitialVisualsReady.value = true
   void nextTick(() => {
-    document.getElementById('holy-bear-boot-frame')?.remove()
-    document.documentElement.classList.remove('holy-bear-booting')
-    initialPopFrame = window.requestAnimationFrame(() => {
-      // Paint the small logo before starting its spring transition.
-      initialPopFrame = window.requestAnimationFrame(() => {
-        initialPopFrame = undefined
-        if (!routeLoadingPending) return
-        isPopping.value = true
-        // Normally transitionend releases the exit after the spring settles.
-        // Keep a fallback for browsers that do not emit that event.
-        initialMinimumTimer = window.setTimeout(finishInitialPop, 1000)
-      })
+    const bootFrame = document.getElementById('holy-bear-boot-frame')
+    // 延續首屏動畫進度，交接時光點不會跳回起點。
+    const bootAnimations = bootFrame?.getAnimations({ subtree: true }) ?? []
+    frameElement.value?.getAnimations({ subtree: true }).forEach((animation, index) => {
+      animation.currentTime = bootAnimations[index]?.currentTime ?? 0
     })
+    bootFrame?.remove()
+    document.documentElement.classList.remove('holy-bear-booting')
   })
 
   const requestInitialFinish = () => {
@@ -233,10 +193,9 @@ onMounted(() => {
 
 onUnmounted(() => {
   clearRouteTimers()
-  if (initialMinimumTimer) window.clearTimeout(initialMinimumTimer)
   if (initialSafetyTimer) window.clearTimeout(initialSafetyTimer)
   if (initialLoadHandler) window.removeEventListener('load', initialLoadHandler)
-  if (initialPopFrame) window.cancelAnimationFrame(initialPopFrame)
+  if (dismissFrame) window.cancelAnimationFrame(dismissFrame)
   if (pageEnterTimer) window.clearTimeout(pageEnterTimer)
   document.body.classList.remove('holy-bear-page-enter', 'holy-bear-route-enter')
   document.documentElement.classList.remove('holy-bear-booting')
@@ -247,296 +206,21 @@ onUnmounted(() => {
 })
 </script>
 
+<!-- 樣式內嵌於 config.mts 的 earlyLoadingStyle，與首屏 boot frame 共用。 -->
 <template>
-  <div v-show="isVisible && areInitialVisualsReady" class="brand-loading-frame" :class="{ 'is-popping': isPopping, 'is-leaving': isLeaving }" aria-hidden="true">
-    <div v-if="areInitialVisualsReady" class="brand-loading-ball" @transitionend="finishInitialPop">
-      <img
-        class="brand-loading-orb"
-        :src="loadingOrbUrl"
-        decoding="sync"
-        fetchpriority="high"
-        alt=""
-      />
-    </div>
-
-    <div v-if="areInitialVisualsReady" class="brand-loading-marquee">
-      <div class="brand-loading-marquee-track" :class="{ 'is-paused': isLeaving }">
-        <span v-for="i in 5" :key="i">Loading...&nbsp;</span>
+  <div
+    ref="frameElement"
+    v-show="isVisible && areInitialVisualsReady"
+    class="brand-loading-frame"
+    :class="{ 'is-route-loading': isRouteLoading, 'is-leaving': isLeaving }"
+    aria-hidden="true"
+  >
+    <div v-if="areInitialVisualsReady" class="brand-loading-stage">
+      <div class="brand-loading-emblem">
+        <span class="brand-loading-orbit"></span>
+        <img class="brand-loading-orb" :src="loadingOrbUrl" width="112" height="112" decoding="sync" fetchpriority="high" alt="" />
       </div>
+      <div class="brand-loading-wordmark">HOLYBEAR<span>.TW</span></div>
     </div>
-
-    <div class="brand-loading-curtain"></div>
   </div>
 </template>
-
-<style scoped>
-.brand-loading-frame {
-  position: fixed;
-  inset: 0;
-  z-index: 2147483000;
-  overflow: hidden;
-  background:
-    radial-gradient(circle at 50% 50%, rgba(0, 184, 212, 0.16), transparent 31%),
-    radial-gradient(circle at 18% 16%, rgba(143, 112, 255, 0.12), transparent 34%),
-    radial-gradient(circle at 88% 82%, rgba(0, 255, 238, 0.1), transparent 30%),
-    linear-gradient(135deg, #f8fcfd 0%, #eef9fb 52%, #f7f3ff 100%);
-  color: rgba(16, 91, 108, 0.42);
-  transition: transform 0.7s cubic-bezier(0.76, 0, 0.24, 1) 0.8s;
-}
-
-:global(html.dark .brand-loading-frame) {
-  background:
-    radial-gradient(circle at 50% 50%, rgba(0, 255, 238, 0.1), transparent 30%),
-    radial-gradient(circle at 18% 16%, rgba(143, 112, 255, 0.12), transparent 34%),
-    #061018;
-  color: #c2ccd2;
-}
-
-.brand-loading-frame.is-leaving {
-  transform: translateY(-100%);
-}
-
-.brand-loading-ball {
-  position: absolute;
-  z-index: 5;
-  top: 50%;
-  left: 50%;
-  width: clamp(180px, 28vw, 320px);
-  height: clamp(180px, 28vw, 320px);
-  opacity: 1;
-  transform: translate(-50%, -50%) scale(0.45);
-  isolation: isolate;
-  transition: transform 0.85s cubic-bezier(0.68, -0.6, 0.32, 1.6), opacity 0.35s ease;
-}
-
-.brand-loading-frame.is-popping .brand-loading-ball {
-  opacity: 1;
-  transform: translate(-50%, -50%) scale(1);
-}
-
-.brand-loading-frame.is-leaving .brand-loading-ball {
-  opacity: 0;
-  transform: translate(-50%, -50%) scale(3.5);
-  transition: transform 0.9s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.7s ease;
-}
-
-.brand-loading-frame.is-leaving {
-  background: transparent;
-  transition-delay: 0s;
-}
-
-.brand-loading-orb {
-  position: relative;
-  z-index: 1;
-  display: block;
-  width: 100%;
-  height: 100%;
-  border-radius: 50%;
-  object-fit: cover;
-  animation: brand-orb-float 4s ease-in-out infinite;
-  transform: scale(1.12);
-}
-
-:global(html:not(.dark) .brand-loading-frame .brand-loading-orb) {
-  filter:
-    drop-shadow(0 18px 30px rgba(7, 108, 133, 0.2))
-    drop-shadow(0 0 26px rgba(143, 112, 255, 0.2));
-}
-
-:global(html:not(.dark) .brand-loading-frame .brand-loading-ball::after) {
-  position: absolute;
-  z-index: 0;
-  inset: 5%;
-  border: 1px solid rgba(7, 108, 133, 0.2);
-  border-radius: 50%;
-  background:
-    radial-gradient(circle at 34% 28%, rgba(247, 253, 255, 0.94), rgba(201, 241, 247, 0.84) 48%, rgba(224, 215, 255, 0.76));
-  box-shadow:
-    0 18px 46px rgba(7, 108, 133, 0.18),
-    0 0 36px rgba(143, 112, 255, 0.18);
-  content: '';
-  pointer-events: none;
-}
-
-:global(html:not(.dark) .brand-loading-frame .brand-loading-ball::before) {
-  background: conic-gradient(
-    from 0deg,
-    transparent 0deg 35deg,
-    #00b8d4 62deg 92deg,
-    transparent 120deg 205deg,
-    #7c4dff 235deg 280deg,
-    transparent 310deg 360deg
-  );
-  filter:
-    drop-shadow(0 0 8px rgba(0, 184, 212, 0.82))
-    drop-shadow(0 0 10px rgba(124, 77, 255, 0.66));
-}
-
-/* 讓品牌球體有真正可見的旋轉層，小熊本身維持正面 */
-.brand-loading-ball::before {
-  position: absolute;
-  z-index: 2;
-  inset: -6%;
-  border-radius: 50%;
-  background: conic-gradient(
-    from 0deg,
-    transparent 0deg 35deg,
-    #00FFEE 62deg 92deg,
-    transparent 120deg 205deg,
-    #8F70FF 235deg 280deg,
-    transparent 310deg 360deg
-  );
-  content: '';
-  pointer-events: none;
-  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
-  mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
-  animation: brand-orbit-spin 2.8s linear infinite;
-  filter: drop-shadow(0 0 7px rgba(0, 255, 238, 0.75));
-}
-
-.brand-loading-marquee {
-  position: absolute;
-  right: 0;
-  bottom: clamp(16px, 8.14vw, 48px);
-  left: 0;
-  overflow: hidden;
-  padding-bottom: 0.12em;
-  color: inherit;
-  font-size: 22.39vw;
-  letter-spacing: -5.28px;
-  font-weight: 700;
-  line-height: 1;
-  white-space: nowrap;
-}
-
-@media (min-width: 640px) {
-  .brand-loading-marquee {
-    font-size: 16.15vw;
-    letter-spacing: -7.44px;
-  }
-}
-
-@media (min-width: 1024px) {
-  .brand-loading-marquee {
-    font-size: 11.24vw;
-    letter-spacing: -0.67vw;
-    line-height: 1.2;
-  }
-}
-
-.brand-loading-marquee-track {
-  display: flex;
-  width: max-content;
-  animation: brand-loading-marquee 8s linear infinite;
-}
-
-.brand-loading-marquee-track.is-paused {
-  animation-play-state: paused;
-  transform: translateY(25vh);
-  transition: transform 1s cubic-bezier(0.68, -0.6, 0.32, 1.6);
-}
-
-.brand-loading-curtain {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(135deg, #00FFEE 0%, #8F70FF 100%);
-  transform: translateY(100%);
-  transition: transform 0s;
-}
-
-.brand-loading-frame.is-leaving .brand-loading-curtain {
-  opacity: 0;
-  transform: translateY(100%);
-  transition: opacity 0.2s ease;
-}
-
-@keyframes brand-loading-marquee {
-  from { transform: translateX(0); }
-  to { transform: translateX(-20%); }
-}
-
-@keyframes brand-orb-float {
-  0%, 100% { transform: translateY(0) scale(1.12); }
-  50% { transform: translateY(-7px) scale(1.14); }
-}
-
-@keyframes brand-orbit-spin {
-  to { transform: rotate(360deg); }
-}
-
-@media (max-width: 392px) {
-  .brand-loading-ball {
-    width: 190px;
-    height: 190px;
-  }
-
-  .brand-loading-marquee {
-    bottom: 24px;
-    font-size: 23vw;
-    letter-spacing: -3px;
-  }
-}
-
-:global(html.holy-bear-constrained-device .brand-loading-frame) {
-  background: linear-gradient(135deg, #f8fcfd, #eef9fb 58%, #f7f3ff);
-  font-family: "Segoe UI", system-ui, sans-serif;
-}
-
-:global(html.dark.holy-bear-constrained-device .brand-loading-frame) {
-  background: #061018;
-}
-
-:global(html.holy-bear-constrained-device .brand-loading-orb) {
-  filter: none !important;
-}
-
-:global(html.holy-bear-constrained-device .brand-loading-ball::after) {
-  box-shadow: none;
-}
-
-:global(html.holy-bear-constrained-device .brand-loading-ball::before) {
-  inset: -4%;
-  border: 4px solid rgba(0, 184, 212, 0.34);
-  border-top-color: #00b8d4;
-  border-right-color: #7c4dff;
-  background: none !important;
-  -webkit-mask: none;
-  mask: none;
-  filter: none !important;
-}
-
-:global(html.dark.holy-bear-constrained-device .brand-loading-ball::before) {
-  border-color: rgba(0, 255, 238, 0.26);
-  border-top-color: #00ffee;
-  border-right-color: #8f70ff;
-}
-
-:global(html.holy-bear-constrained-device .brand-loading-frame.is-leaving .brand-loading-ball) {
-  transform: translate(-50%, -50%) scale(1.65);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .brand-loading-frame,
-  .brand-loading-ball,
-  .brand-loading-curtain,
-  .brand-loading-marquee-track,
-  .brand-loading-orb,
-  .brand-loading-ball::before {
-    transition-duration: 0.01ms !important;
-    animation-duration: 0.01ms !important;
-  }
-}
-
-:global(html.holy-bear-loading-active),
-:global(body.holy-bear-loading-active) {
-  scrollbar-width: none !important;
-  -ms-overflow-style: none !important;
-}
-
-:global(html.holy-bear-loading-active::-webkit-scrollbar),
-:global(body.holy-bear-loading-active::-webkit-scrollbar) {
-  display: none !important;
-  width: 0 !important;
-  height: 0 !important;
-}
-</style>

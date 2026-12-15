@@ -923,6 +923,7 @@ export const getStatBreakdown = (data: DashboardData | null, statKey: string): S
      // 計算已知總和與差距 (HP/MP)
      // 注意: HP/MP 的 officialTotal 是最終值 (含 %), 而 knownSum 僅是固定值總和
      // 故這裡僅顯示 Official Total 供參考, 不計算差距以免誤導 (除非實作完整 HP 公式)
+     const knownSum = symbolVal + equipBase + equipSet + potFlat + hyper + abi + unionVal + artifactVal + championVal + linkVal + selfSkillVal;
      const officialTotal = getOfficialTotal(data, statKey);
      
      return {

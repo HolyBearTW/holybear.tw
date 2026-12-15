@@ -29,6 +29,7 @@ import {
   EMPTY_ADJUSTMENT,
   type CalculatorAdjustment,
 } from '../calculator/mapleCombatCalculator';
+import './modals.css';
 
 interface CharacterCalculatorModalProps {
   data: DashboardData;
@@ -70,18 +71,18 @@ const NumberInput = ({
   onChange: (value: number) => void;
   suffix?: string;
 }) => (
-  <label className="maple-calculator-input flex min-w-0 flex-col gap-2 rounded-lg border border-slate-700/70 bg-[#0d1117]/75 p-3 transition">
-    <span className="text-xs font-semibold text-slate-400">{label}</span>
-    <span className="maple-calculator-input-control flex min-w-0 items-center gap-2 rounded-md border border-slate-600/80 bg-[#080d14] px-2.5 py-2 transition">
+  <label className="maple-calculator-input flex min-w-0 flex-col gap-2 p-3 transition">
+    <span className="maple-ui-label text-xs font-semibold">{label}</span>
+    <span className="maple-calculator-input-control flex min-w-0 items-center gap-2 px-2.5 py-2 transition">
       <input
         type="number"
         inputMode="decimal"
         aria-label={`${label}差值`}
         value={Number.isFinite(value) ? value : 0}
         onChange={(event) => onChange(Number(event.target.value) || 0)}
-        className="min-w-0 flex-1 border-0 bg-transparent p-0 font-mono text-sm font-bold text-white outline-none"
+        className="min-w-0 flex-1 border-0 bg-transparent p-0 font-mono text-sm font-bold outline-none"
       />
-      {suffix && <span className="text-xs font-bold text-emerald-400">{suffix}</span>}
+      {suffix && <span className="maple-ui-accent text-xs font-bold">{suffix}</span>}
     </span>
   </label>
 );
@@ -106,32 +107,32 @@ const ResultSummary = ({
   const formulaErrorPercent = officialPower > 0 ? (formulaError / officialPower) * 100 : 0;
   const formulaMatched = officialPower > 0 && Math.abs(formulaErrorPercent) < 0.001;
   return (
-    <div className={`maple-calculator-result grid grid-cols-2 gap-2 rounded-xl border border-emerald-400/25 bg-emerald-950/20 p-2.5 sm:gap-3 sm:p-3 ${showProjection ? 'sm:grid-cols-5' : 'sm:grid-cols-3'}`}>
+    <div className={`maple-ui-subcard maple-calculator-result grid grid-cols-2 gap-2 p-2.5 sm:gap-3 sm:p-3 ${showProjection ? 'sm:grid-cols-5' : 'sm:grid-cols-3'}`}>
       <div className="min-w-0">
-        <div className="text-[11px] font-semibold text-slate-500">官方面板戰力</div>
-        <div className="mt-1 truncate font-mono text-xs font-bold text-slate-200 min-[420px]:text-sm sm:text-lg">{formatPower(officialPower)}</div>
+        <div className="maple-ui-label text-[11px] font-semibold">官方面板戰力</div>
+        <div className="maple-ui-title mt-1 truncate font-mono text-xs font-bold min-[420px]:text-sm sm:text-lg">{formatPower(officialPower)}</div>
       </div>
       <div className="min-w-0">
-        <div className="text-[11px] font-semibold text-slate-500">公式估算戰力</div>
-        <div className="mt-1 truncate font-mono text-xs font-bold text-emerald-300 min-[420px]:text-sm sm:text-lg">{formatPower(currentPower)}</div>
+        <div className="maple-ui-label text-[11px] font-semibold">公式估算戰力</div>
+        <div className="maple-ui-accent mt-1 truncate font-mono text-xs font-bold min-[420px]:text-sm sm:text-lg">{formatPower(currentPower)}</div>
       </div>
       <div className="min-w-0">
-        <div className="text-[11px] font-semibold text-slate-500">與官方誤差</div>
-        <div className={`mt-1 truncate font-mono text-xs font-bold min-[420px]:text-sm sm:text-lg ${formulaMatched ? 'text-emerald-300' : 'text-amber-300'}`}>
+        <div className="maple-ui-label text-[11px] font-semibold">與官方誤差</div>
+        <div className={`mt-1 truncate font-mono text-xs font-bold min-[420px]:text-sm sm:text-lg ${formulaMatched ? 'maple-ui-ok' : 'maple-ui-warn'}`}>
           {formatSigned(formulaError)} <span className="text-[10px] sm:text-sm">({formulaErrorPercent >= 0 ? '+' : ''}{formulaErrorPercent.toFixed(3)}%)</span>
         </div>
       </div>
       {showProjection && <>
         <div className="min-w-0">
-          <div className="text-[11px] font-semibold text-slate-500">{projectedLabel}</div>
-          <div className="mt-1 truncate font-mono text-xs font-bold text-cyan-300 min-[420px]:text-sm sm:text-lg">{formatPower(projectedPower)}</div>
-          <div className={`mt-0.5 truncate font-mono text-[10px] font-bold ${positive ? 'text-cyan-300' : 'text-rose-300'}`}>
+          <div className="maple-ui-label text-[11px] font-semibold">{projectedLabel}</div>
+          <div className="maple-ui-accent mt-1 truncate font-mono text-xs font-bold min-[420px]:text-sm sm:text-lg">{formatPower(projectedPower)}</div>
+          <div className={`mt-0.5 truncate font-mono text-[10px] font-bold ${positive ? 'maple-ui-accent' : 'maple-ui-danger'}`}>
             {formatSigned(difference)} ({percentChange >= 0 ? '+' : ''}{percentChange.toFixed(3)}%)
           </div>
         </div>
         <div className="min-w-0">
-          <div className="text-[11px] font-semibold text-slate-500">實際增幅</div>
-          <div className="mt-1 truncate font-mono text-xs font-bold text-emerald-300 min-[420px]:text-sm sm:text-lg">
+          <div className="maple-ui-label text-[11px] font-semibold">實際增幅</div>
+          <div className="maple-ui-ok mt-1 truncate font-mono text-xs font-bold min-[420px]:text-sm sm:text-lg">
             {actualPercentChange === null || actualPercentChange === undefined
               ? '—'
               : `${actualPercentChange >= 0 ? '+' : ''}${actualPercentChange.toFixed(3)}%`}
@@ -150,18 +151,18 @@ const QuickSimulationSummary = ({
 }: ReturnType<typeof calculateProjection>) => {
   const positive = difference >= 0;
   return (
-    <div className="maple-calculator-result grid grid-cols-2 gap-2 rounded-xl border border-cyan-400/25 bg-cyan-950/15 p-2.5 sm:grid-cols-3 sm:gap-3 sm:p-3">
+    <div className="maple-ui-subcard maple-calculator-result grid grid-cols-2 gap-2 p-2.5 sm:grid-cols-3 sm:gap-3 sm:p-3">
       <div className="min-w-0">
-        <div className="text-[11px] font-semibold text-slate-500">目前面板戰力</div>
-        <div className="mt-1 truncate font-mono text-xs font-bold text-slate-200 min-[420px]:text-sm sm:text-lg">{formatPower(currentPower)}</div>
+        <div className="maple-ui-label text-[11px] font-semibold">目前面板戰力</div>
+        <div className="maple-ui-title mt-1 truncate font-mono text-xs font-bold min-[420px]:text-sm sm:text-lg">{formatPower(currentPower)}</div>
       </div>
       <div className="min-w-0">
-        <div className="text-[11px] font-semibold text-slate-500">模擬後戰力</div>
-        <div className="mt-1 truncate font-mono text-xs font-bold text-cyan-300 min-[420px]:text-sm sm:text-lg">{formatPower(projectedPower)}</div>
+        <div className="maple-ui-label text-[11px] font-semibold">模擬後戰力</div>
+        <div className="maple-ui-accent mt-1 truncate font-mono text-xs font-bold min-[420px]:text-sm sm:text-lg">{formatPower(projectedPower)}</div>
       </div>
       <div className="min-w-0">
-        <div className="text-[11px] font-semibold text-slate-500">本次模擬變化</div>
-        <div className={`mt-1 truncate font-mono text-xs font-bold min-[420px]:text-sm sm:text-lg ${positive ? 'text-cyan-300' : 'text-rose-300'}`}>
+        <div className="maple-ui-label text-[11px] font-semibold">本次模擬變化</div>
+        <div className={`mt-1 truncate font-mono text-xs font-bold min-[420px]:text-sm sm:text-lg ${positive ? 'maple-ui-accent' : 'maple-ui-danger'}`}>
           {formatSigned(difference)} <span className="text-[10px] sm:text-sm">({percentChange >= 0 ? '+' : ''}{percentChange.toFixed(3)}%)</span>
         </div>
       </div>
@@ -385,7 +386,7 @@ const CharacterCalculatorModal: React.FC<CharacterCalculatorModalProps> = ({ dat
 
   return createPortal((
     <div
-      className="maple-calculator-backdrop fixed inset-0 z-[10000] flex items-center justify-center bg-black/75 p-3 backdrop-blur-sm sm:p-6"
+      className="maple-ui-backdrop maple-calculator-backdrop fixed inset-0 z-[10020] flex items-center justify-center p-3 sm:p-6"
       role="dialog"
       aria-modal="true"
       aria-labelledby="maple-calculator-title"
@@ -393,17 +394,17 @@ const CharacterCalculatorModal: React.FC<CharacterCalculatorModalProps> = ({ dat
         if (event.target === event.currentTarget) requestClose();
       }}
     >
-      <div className="maple-calculator-panel flex max-h-[94vh] w-full max-w-[1240px] flex-col overflow-hidden rounded-2xl border border-slate-700 bg-[#111722] shadow-2xl shadow-black/70">
-        <div className="maple-calculator-sticky-head shrink-0 border-b border-slate-800 bg-[#111722]">
+      <div className="maple-ui-modal maple-calculator-panel flex max-h-[94vh] w-full max-w-[1240px] flex-col overflow-hidden">
+        <div className="maple-ui-header maple-calculator-sticky-head shrink-0 border-b">
           <header className="maple-calculator-titlebar flex items-start justify-between gap-3 px-4 pb-2 pt-3 sm:gap-4 sm:px-6 sm:pt-4">
             <div className="flex min-w-0 items-start gap-3">
-              <span className="mt-0.5 rounded-xl bg-emerald-500/15 p-2.5 text-emerald-300"><Calculator className="h-5 w-5" /></span>
+              <span className="maple-ui-icon-badge mt-0.5 p-2.5"><Calculator className="h-5 w-5" /></span>
               <div className="min-w-0">
-                <h2 id="maple-calculator-title" className="truncate text-lg font-black text-white">角色戰力計算機</h2>
-                <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-slate-400">
+                <h2 id="maple-calculator-title" className="maple-ui-title truncate text-lg font-black">角色戰力計算機</h2>
+                <div className="maple-ui-subtitle mt-0.5 flex flex-wrap items-center gap-2 text-xs">
                   <span>{profile.characterName}・{profile.jobName}・已讀取 API 可確認資料；來源顯示欄位請依遊戲核對</span>
                   <span
-                    className="maple-calculator-version rounded-full border border-emerald-400/25 bg-emerald-500/10 px-2 py-0.5 font-semibold text-emerald-300"
+                    className="maple-calculator-version rounded-full px-2.5 py-0.5 font-semibold"
                     title={`已對照 ${CALCULATOR_FORMULA_META.source} ${CALCULATOR_FORMULA_META.sourceVersion}（上游更新 ${CALCULATOR_FORMULA_META.sourceUpdatedAt}，commit ${CALCULATOR_FORMULA_META.sourceCommit.slice(0, 7)}）`}
                   >
                     <span className="hidden sm:inline">公式核對 {CALCULATOR_FORMULA_META.verifiedAt.replace(/-/g, '/')}・v{CALCULATOR_FORMULA_META.sourceVersion}</span>
@@ -419,7 +420,7 @@ const CharacterCalculatorModal: React.FC<CharacterCalculatorModalProps> = ({ dat
                 disabled={!fullCalculatorReady}
                 aria-label="清空計算機輸入"
                 title="清空計算機輸入"
-                className="maple-calculator-clear-input inline-flex items-center gap-1.5 rounded-lg border border-rose-400/30 bg-rose-500/10 px-3 py-2 text-xs font-bold text-rose-200 transition hover:border-rose-300/60 hover:bg-rose-500/20 disabled:cursor-not-allowed disabled:opacity-50"
+                className="maple-ui-btn-danger maple-calculator-clear-input inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Trash2 className="h-3.5 w-3.5" /> <span className="hidden sm:inline">{actionNotice?.type === 'clear' ? '已清空' : '清空輸入'}</span>
               </button>
@@ -431,16 +432,16 @@ const CharacterCalculatorModal: React.FC<CharacterCalculatorModalProps> = ({ dat
                   aria-expanded={dataMenuOpen}
                   aria-haspopup="menu"
                   title="匯入或匯出計算機備份"
-                  className="maple-calculator-data-menu-trigger inline-flex items-center gap-1.5 rounded-lg border border-slate-600/70 bg-slate-800/60 px-3 py-2 text-xs font-bold text-slate-200 transition hover:border-emerald-400/50 hover:bg-emerald-500/10 hover:text-emerald-200 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="maple-ui-btn maple-calculator-data-menu-trigger inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <Save className="h-3.5 w-3.5" /> <span className="hidden sm:inline">資料管理</span><ChevronDown className={`h-3.5 w-3.5 transition-transform ${dataMenuOpen ? 'rotate-180' : ''}`} />
                 </button>
                 {dataMenuOpen && (
-                  <div role="menu" className="maple-calculator-data-menu absolute right-0 top-full z-50 mt-2 w-44 overflow-hidden rounded-xl border border-slate-700 bg-[#111722] p-1.5 shadow-2xl shadow-black/50">
-                    <button type="button" role="menuitem" onClick={handleExportBackup} className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-xs font-bold text-slate-200 transition hover:bg-emerald-500/15 hover:text-emerald-200">
+                  <div role="menu" className="maple-calculator-data-menu absolute right-0 top-full z-50 mt-2 w-44 overflow-hidden p-1.5">
+                    <button type="button" role="menuitem" onClick={handleExportBackup} className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-xs font-bold transition">
                       <Download className="h-4 w-4" /> 匯出備份
                     </button>
-                    <button type="button" role="menuitem" onClick={() => { setDataMenuOpen(false); importInputRef.current?.click(); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-xs font-bold text-slate-200 transition hover:bg-emerald-500/15 hover:text-emerald-200">
+                    <button type="button" role="menuitem" onClick={() => { setDataMenuOpen(false); importInputRef.current?.click(); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-xs font-bold transition">
                       <Upload className="h-4 w-4" /> 匯入備份
                     </button>
                   </div>
@@ -453,11 +454,11 @@ const CharacterCalculatorModal: React.FC<CharacterCalculatorModalProps> = ({ dat
                 disabled={!fullCalculatorReady}
                 aria-label="重新帶入 API 可確認的角色資料"
                 title="重新帶入 API 可確認資料；不覆蓋需依遊戲來源顯示填寫的欄位"
-                className="maple-calculator-reset-autofill inline-flex items-center gap-1.5 rounded-lg border border-cyan-400/30 bg-cyan-500/10 px-3 py-2 text-xs font-bold text-cyan-200 transition hover:border-cyan-300/60 hover:bg-cyan-500/20 disabled:cursor-not-allowed disabled:opacity-50"
+                className="maple-ui-btn-cyan maple-calculator-reset-autofill inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <RefreshCcw className="h-3.5 w-3.5" /> <span className="hidden sm:inline">{actionNotice?.type === 'reset' ? '已重新帶入' : '重新帶入角色資料'}</span>
               </button>
-              <button type="button" onClick={requestClose} className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-800 hover:text-white" aria-label="關閉計算機">
+              <button type="button" onClick={requestClose} className="maple-ui-btn-close p-2" aria-label="關閉計算機">
                 <X className="h-5 w-5" />
               </button>
             </div>
@@ -468,57 +469,58 @@ const CharacterCalculatorModal: React.FC<CharacterCalculatorModalProps> = ({ dat
               <div
                 role="status"
                 aria-live="polite"
-                className={`maple-calculator-action-notice mb-2 flex items-start gap-2 rounded-lg border px-3 py-2 text-xs font-semibold leading-relaxed ${actionNotice.type === 'clear' ? 'border-rose-400/25 bg-rose-950/20 text-rose-200' : 'border-cyan-400/25 bg-cyan-950/20 text-cyan-200'}`}
+                className={`maple-ui-callout maple-calculator-action-notice mb-2 flex items-start gap-2 px-3 py-2 text-xs font-semibold leading-relaxed ${actionNotice.type === 'clear' ? 'maple-ui-callout-danger' : 'maple-ui-callout-cyan'}`}
               >
                 {actionNotice.type === 'clear' ? <Trash2 className="mt-0.5 h-3.5 w-3.5 shrink-0" /> : <RefreshCcw className="mt-0.5 h-3.5 w-3.5 shrink-0" />}
                 <span>{actionNotice.message}</span>
               </div>
             )}
-          {tab === 'adjust' && hasQuickAdjustment && (
-            <QuickSimulationSummary {...result} />
-          )}
-          {tab !== 'guide' && tab !== 'adjust' && (
-            <ResultSummary
-              {...displayedResult}
-              officialPower={profile.currentCombatPower}
-              projectedLabel={sectionLabels[tab] || '模擬後戰力'}
-              showProjection={tab !== 'character'}
-            />
-          )}
-          <div className="mt-2 flex gap-1 overflow-x-auto rounded-xl bg-[#0d1117] p-1">
-            {([
-              ['character', PanelsTopLeft, '角色資料'],
-              ['buffs', Sparkles, 'Buff 與情境'],
-              ['weighted', Layers3, '加權比較'],
-              ['adjust', SlidersHorizontal, '數值模擬'],
-              ['equipment', Sword, '裝備替換'],
-              ['efficiency', Gauge, '效率與戒指'],
-              ['guide', BookOpen, '使用教學'],
-            ] as const).map(([key, Icon, label]) => (
-              <button
-                key={key}
-                type="button"
-                onClick={() => setTab(key)}
-                className={`maple-calculator-tab flex min-w-max flex-1 items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-bold transition ${tab === key ? 'is-active bg-emerald-500 text-slate-950 shadow-lg shadow-emerald-950/30' : 'text-slate-400 hover:bg-slate-800 hover:text-white'}`}
-              >
-                <Icon className="h-4 w-4" /> {label}
-              </button>
-            ))}
-          </div>
+            {tab === 'adjust' && hasQuickAdjustment && (
+              <QuickSimulationSummary {...result} />
+            )}
+            {tab !== 'guide' && tab !== 'adjust' && (
+              <ResultSummary
+                {...displayedResult}
+                officialPower={profile.currentCombatPower}
+                projectedLabel={sectionLabels[tab] || '模擬後戰力'}
+                showProjection={tab !== 'character'}
+              />
+            )}
+            <div className="maple-ui-tabs mt-2 flex gap-1 overflow-x-auto">
+              {([
+                ['character', PanelsTopLeft, '角色資料'],
+                ['buffs', Sparkles, 'Buff 與情境'],
+                ['weighted', Layers3, '加權比較'],
+                ['adjust', SlidersHorizontal, '數值模擬'],
+                ['equipment', Sword, '裝備替換'],
+                ['efficiency', Gauge, '效率與戒指'],
+                ['guide', BookOpen, '使用教學'],
+              ] as const).map(([key, Icon, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setTab(key)}
+                  className={`maple-calculator-tab flex min-w-max flex-1 items-center justify-center gap-2 px-4 py-2.5 text-sm font-bold transition ${tab === key ? 'is-active' : ''}`}
+                >
+                  <Icon className="h-4 w-4" /> {label}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 
         <div className="maple-calculator-scroll min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
-
-          {!embeddedSection && <div className="maple-calculator-autofill mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-slate-800 bg-[#0d1117]/65 px-4 py-3 text-xs">
-            <span className="flex items-center gap-1.5 font-bold text-emerald-300"><Sparkles className="h-3.5 w-3.5" /> 已自動帶入</span>
-            <span className="text-slate-400">職業、裝備、武器、新版靈魂與使用中萌獸等 API 可確認資料；來源顯示三欄保留手動輸入</span>
-            <span className="text-slate-400">
-              召喚中／啟用羈絆萌獸終傷：{profile.familiarFinalDamageSources.length > 0
-                ? `${profile.familiarFinalDamageSources.map((value) => `${value}%`).join(' + ')}（加總 ${profile.familiarFinalDamageEquivalent.toFixed(2)}%）`
-                : '無終傷詞條'}
-            </span>
-          </div>}
+          {!embeddedSection && (
+            <div className="maple-ui-subcard maple-calculator-autofill mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 text-xs">
+              <span className="maple-ui-accent flex items-center gap-1.5 font-bold"><Sparkles className="h-3.5 w-3.5" /> 已自動帶入</span>
+              <span className="maple-ui-muted">職業、裝備、武器、新版靈魂與使用中萌獸等 API 可確認資料；來源顯示三欄保留手動輸入</span>
+              <span className="maple-ui-muted">
+                召喚中／啟用羈絆萌獸終傷：{profile.familiarFinalDamageSources.length > 0
+                  ? `${profile.familiarFinalDamageSources.map((value) => `${value}%`).join(' + ')}（加總 ${profile.familiarFinalDamageEquivalent.toFixed(2)}%）`
+                  : '無終傷詞條'}
+              </span>
+            </div>
+          )}
 
           <div className={embeddedSection ? 'block' : 'hidden'}>
             <FullMapleCombatEmbed
@@ -533,14 +535,14 @@ const CharacterCalculatorModal: React.FC<CharacterCalculatorModalProps> = ({ dat
 
           {tab === 'guide' && (
             <section className="mt-5 space-y-4">
-              <div className="maple-calculator-guide-hero rounded-xl border border-emerald-400/20 bg-emerald-950/20 p-4">
-                <h3 className="flex items-center gap-2 font-black text-white"><BookOpen className="h-4 w-4 text-emerald-300" /> 先確認資料，再挑你要比較的功能</h3>
-                <p className="mt-2 text-sm leading-relaxed text-slate-400">
+              <div className="maple-ui-subcard maple-calculator-guide-hero p-4">
+                <h3 className="maple-ui-title flex items-center gap-2 font-black"><BookOpen className="maple-ui-accent h-4 w-4" /> 先確認資料，再挑你要比較的功能</h3>
+                <p className="maple-ui-muted mt-2 text-sm leading-relaxed">
                   計算機會從公式欄位獨立算出戰力，官方面板只拿來顯示誤差，不會反向縮放結果。裝備、新版靈魂武器與使用中萌獸等 API 能精確確認的內容會自動帶入；主要能力值必須依遊戲「詳細屬性 → 來源顯示」最上方三欄填寫，來源中的「技能」則另填到「技能・消耗」。所有手動輸入都會保存在這隻角色名下。
                 </p>
-                <p className="mt-2 text-xs leading-relaxed text-slate-500">
+                <p className="maple-ui-muted mt-2 text-xs leading-relaxed">
                   本教學依 MapleCombat 作者的使用說明整理，並調整為本站「查詢後自動帶入」的操作流程。
-                  <a className="ml-1 font-bold text-emerald-300 transition hover:text-emerald-200 hover:underline" href="https://forum.gamer.com.tw/C.php?bsn=7650&snA=1037207" target="_blank" rel="noreferrer">查看巴哈完整原文</a>
+                  <a className="maple-ui-link ml-1 font-bold" href="https://forum.gamer.com.tw/C.php?bsn=7650&snA=1037207" target="_blank" rel="noreferrer">查看巴哈完整原文</a>
                 </p>
               </div>
 
@@ -577,32 +579,32 @@ const CharacterCalculatorModal: React.FC<CharacterCalculatorModalProps> = ({ dat
                     body: '查看屬性換算、規範與永續戒指效益。攻擊力%會被武公、規範大幅稀釋，最好依實際情境做加權；規範平均效益要填測試週期內未開戒指的爆發占比。',
                   },
                 ].map((item) => (
-                  <div key={item.step} className="maple-calculator-guide-card rounded-xl border border-slate-800 bg-[#0d1117]/70 p-4">
-                    <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-500/15 text-xs font-black text-emerald-300">{item.step}</span>
-                    <h4 className="mt-3 text-sm font-black text-slate-200">{item.title}</h4>
-                    <p className="mt-1.5 text-sm leading-relaxed text-slate-400">{item.body}</p>
+                  <div key={item.step} className="maple-ui-subcard maple-calculator-guide-card p-4">
+                    <span className="maple-ui-badge flex h-7 w-7 items-center justify-center rounded-lg text-xs font-black">{item.step}</span>
+                    <h4 className="maple-ui-title mt-3 text-sm font-black">{item.title}</h4>
+                    <p className="maple-ui-muted mt-1.5 text-sm leading-relaxed">{item.body}</p>
                   </div>
                 ))}
               </div>
 
-              <details className="maple-calculator-guide-details rounded-xl border border-cyan-400/20 bg-cyan-950/10 p-4">
-                <summary className="cursor-pointer select-none text-base font-black text-white">作者特別提醒：戰力增幅不等於實際增傷</summary>
+              <details className="maple-ui-subcard maple-calculator-guide-details p-4">
+                <summary className="maple-ui-title cursor-pointer select-none text-base font-black">作者特別提醒：戰力增幅不等於實際增傷</summary>
                 <div className="mt-3 grid gap-3 md:grid-cols-3">
                   {[
                     ['含 Buff 戰力怎麼看', '共通 Buff 納入公式後，倍率常會明顯高於原始戰力，但那不是傷害直接乘上同樣倍率。倍率較低通常代表角色原有能力受到共通 Buff 的稀釋較大。'],
                     ['為什麼要做情境加權', '武公、規範與爆發 Buff 會改變攻擊力%等屬性的價值；只看單一常駐或全開狀態容易高估，因此應按實際輸出時間分配占比。原文以 5 分 40 秒、3 次爆發中未開規範的 20 秒輸出占比作為填寫範例。'],
                     ['換裝結果方向不同', '例如攻擊力%換成 BOSS 傷害時，可能出現官方戰力上升、實際效益反而下降。這不是計算錯誤，而是原始戰力對不同屬性的權重與實戰不同。'],
                   ].map(([title, body]) => (
-                    <div key={title} className="rounded-lg border border-slate-800/80 bg-[#0d1117]/55 p-3">
-                      <div className="text-sm font-bold text-cyan-300">{title}</div>
-                      <p className="mt-1.5 text-sm leading-relaxed text-slate-400">{body}</p>
+                    <div key={title} className="maple-ui-callout p-3">
+                      <div className="maple-ui-accent text-sm font-bold">{title}</div>
+                      <p className="maple-ui-muted mt-1.5 text-sm leading-relaxed">{body}</p>
                     </div>
                   ))}
                 </div>
               </details>
 
-              <details className="maple-calculator-guide-details rounded-xl border border-indigo-400/20 bg-indigo-950/10 p-4">
-                <summary className="cursor-pointer select-none text-base font-black text-white">進階觀念：為什麼同戰力不一定同輸出？</summary>
+              <details className="maple-ui-subcard maple-calculator-guide-details p-4">
+                <summary className="maple-ui-title cursor-pointer select-none text-base font-black">進階觀念：為什麼同戰力不一定同輸出？</summary>
                 <div className="mt-3 grid gap-3 md:grid-cols-2">
                   {[
                     ['原始戰力的用途', '公式會排除部分技能與消耗來源，主要反映裝備與後天培養；它適合比較養成方案，但沒有完整涵蓋傳授、會技、無視、塔戒、六轉進度與玩家操作。'],
@@ -610,17 +612,17 @@ const CharacterCalculatorModal: React.FC<CharacterCalculatorModalProps> = ({ dat
                     ['作者觀察到的傾向', '原文整理的常見虛高傾向大致由 B／總傷、攻擊力%與爆傷開始，但排序會隨機體改變。最可靠的方式仍是在裝備替換中換成實際效益相近的數值測試。'],
                     ['跨職業比較要更保守', '惡復與傑諾的係數可能隨戰力區間變化；不同職業還有武器校正與海外職業例外。本站保留公式校正資訊，結果應視為方案估算，不是跨職業排行榜。'],
                   ].map(([title, body]) => (
-                    <div key={title} className="rounded-lg border border-slate-800/80 bg-[#0d1117]/55 p-3">
-                      <div className="text-sm font-bold text-indigo-300">{title}</div>
-                      <p className="mt-1.5 text-sm leading-relaxed text-slate-400">{body}</p>
+                    <div key={title} className="maple-ui-callout p-3">
+                      <div className="maple-ui-accent text-sm font-bold">{title}</div>
+                      <p className="maple-ui-muted mt-1.5 text-sm leading-relaxed">{body}</p>
                     </div>
                   ))}
                 </div>
               </details>
 
-              <div className="maple-calculator-guide-api rounded-xl border border-amber-400/20 bg-amber-950/10 p-4">
-                <h4 className="text-base font-black text-white">哪些資料仍需要你手動確認？</h4>
-                <p className="mt-1.5 text-sm leading-relaxed text-slate-400">
+              <div className="maple-ui-subcard maple-calculator-guide-api p-4">
+                <h4 className="maple-ui-title text-base font-black">哪些資料仍需要你手動確認？</h4>
+                <p className="maple-ui-muted mt-1.5 text-sm leading-relaxed">
                   Nexon API 只提供結算後面板總值，沒有提供上游公式要求的完整來源拆分。下面項目請以遊戲「來源顯示」與角色當下狀態為準。
                 </p>
                 <div className="mt-3 grid gap-2 sm:grid-cols-2">
@@ -630,20 +632,20 @@ const CharacterCalculatorModal: React.FC<CharacterCalculatorModalProps> = ({ dat
                     ['活動與挑戰 Buff', '活動 Buff、挑戰者 Buff、結界與師徒數值會隨狀態改變，需要自行確認。'],
                     ['實戰資料', '先在遊戲內切到要比較的常駐或爆發狀態，再依面板填入對應情境。'],
                   ].map(([title, body], index) => (
-                    <div key={title} className="flex gap-3 rounded-lg border border-slate-800/80 bg-[#0d1117]/55 p-3">
-                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-amber-400/10 text-xs font-black text-amber-300">{index + 1}</span>
+                    <div key={title} className="maple-ui-callout flex gap-3 p-3">
+                      <span className="maple-ui-badge-warn flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-xs font-black">{index + 1}</span>
                       <div>
-                        <div className="text-sm font-bold text-slate-200">{title}</div>
-                        <p className="mt-1 text-sm leading-relaxed text-slate-400">{body}</p>
+                        <div className="maple-ui-title text-sm font-bold">{title}</div>
+                        <p className="maple-ui-muted mt-1 text-sm leading-relaxed">{body}</p>
                       </div>
                     </div>
                   ))}
                 </div>
               </div>
 
-              <details className="maple-calculator-guide-details rounded-xl border border-amber-400/20 bg-amber-950/10 p-4">
-                <summary className="cursor-pointer select-none text-base font-black text-white">容易漏掉的面板與職業例外</summary>
-                <p className="mt-2 text-sm leading-relaxed text-slate-400">
+              <details className="maple-ui-subcard maple-calculator-guide-details p-4">
+                <summary className="maple-ui-title cursor-pointer select-none text-base font-black">容易漏掉的面板與職業例外</summary>
+                <p className="maple-ui-muted mt-2 text-sm leading-relaxed">
                   下列是作者文章列出的常見誤差來源。本站能從 API 明確判斷時會自動處理；公式仍對不上官方戰力時，再依遊戲面板逐項核對。
                 </p>
                 <div className="mt-3 grid gap-2 md:grid-cols-2">
@@ -657,44 +659,44 @@ const CharacterCalculatorModal: React.FC<CharacterCalculatorModalProps> = ({ dat
                     ['惡復內襯 HP', '若內襯 HP 沒被面板裝備明細納入，需將每件內襯 HP 除以 2 後無條件捨去，再逐件補回。'],
                     ['萌獸終傷微小誤差', '多條終傷會按來源逐條累加；總和輸入仍有極小差距時，打開齒輪改成逐條輸入來源。'],
                   ].map(([title, body]) => (
-                    <div key={title} className="rounded-lg border border-slate-800/80 bg-[#0d1117]/55 p-3">
-                      <div className="text-sm font-bold text-amber-300">{title}</div>
-                      <p className="mt-1 text-sm leading-relaxed text-slate-400">{body}</p>
+                    <div key={title} className="maple-ui-callout p-3">
+                      <div className="maple-ui-warn text-sm font-bold">{title}</div>
+                      <p className="maple-ui-muted mt-1 text-sm leading-relaxed">{body}</p>
                     </div>
                   ))}
                 </div>
               </details>
 
-              <div className="maple-calculator-guide-examples rounded-xl border border-slate-800 bg-[#0d1117]/65 p-4">
-                <h4 className="text-sm font-black text-white">填寫與保存規則</h4>
+              <div className="maple-ui-subcard maple-calculator-guide-examples p-4">
+                <h4 className="maple-ui-title text-sm font-black">填寫與保存規則</h4>
                 <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                  <div className="rounded-lg border border-slate-800/80 p-3">
-                    <div className="text-xs font-bold text-cyan-300">只補 API 無法判斷的狀態</div>
-                    <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
+                  <div className="maple-ui-callout p-3">
+                    <div className="maple-ui-accent text-xs font-bold">只補 API 無法判斷的狀態</div>
+                    <p className="maple-ui-muted mt-1.5 text-xs leading-relaxed">
                       API 可精確確認的裝備與系統資料會帶入；來源顯示三欄、技能・消耗、活動 Buff 與實戰情境仍需依遊戲核對。若數值明顯超出合理範圍，計算機會顯示防呆提醒。
                     </p>
                   </div>
-                  <div className="rounded-lg border border-slate-800/80 p-3">
-                    <div className="text-xs font-bold text-cyan-300">差值與總值不要混用</div>
-                    <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
+                  <div className="maple-ui-callout p-3">
+                    <div className="maple-ui-accent text-xs font-bold">差值與總值不要混用</div>
+                    <p className="maple-ui-muted mt-1.5 text-xs leading-relaxed">
                       「數值模擬」填增加或減少的差值；「裝備替換」則填新裝備完整總值，系統會自行計算新舊差異。
                     </p>
                   </div>
-                  <div className="rounded-lg border border-slate-800/80 p-3">
-                    <div className="text-xs font-bold text-cyan-300">萌獸與獨立終傷分開</div>
-                    <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
+                  <div className="maple-ui-callout p-3">
+                    <div className="maple-ui-accent text-xs font-bold">萌獸與獨立終傷分開</div>
+                    <p className="maple-ui-muted mt-1.5 text-xs leading-relaxed">
                       萌獸各條終傷依 MapleCombat 的加算規則處理；技能或裝備提供的獨立終傷則依乘算處理，請填在對應欄位。
                     </p>
                   </div>
-                  <div className="rounded-lg border border-slate-800/80 p-3">
-                    <div className="text-xs font-bold text-cyan-300">自動保存與匯入</div>
-                    <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
+                  <div className="maple-ui-callout p-3">
+                    <div className="maple-ui-accent text-xs font-bold">自動保存與匯入</div>
+                    <p className="maple-ui-muted mt-1.5 text-xs leading-relaxed">
                       關閉前會提醒，但輸入內容早已自動保存在瀏覽器。再次開啟同一角色會接續上次進度，也能從右上角「資料管理」匯出或匯入備份。
                     </p>
                   </div>
-                  <div className="rounded-lg border border-slate-800/80 p-3 sm:col-span-2">
-                    <div className="text-xs font-bold text-cyan-300">巴哈原文與目前版本的差異</div>
-                    <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
+                  <div className="maple-ui-callout p-3 sm:col-span-2">
+                    <div className="maple-ui-accent text-xs font-bold">巴哈原文與目前版本的差異</div>
+                    <p className="maple-ui-muted mt-1.5 text-xs leading-relaxed">
                       原文的無魂／滿魂操作屬於先前靈魂寶珠流程；官方系統改版後，本站會讀取新版靈魂武器屬性，不再要求為了使用計算機硬性切成舊制滿魂狀態。
                     </p>
                   </div>
@@ -702,7 +704,7 @@ const CharacterCalculatorModal: React.FC<CharacterCalculatorModalProps> = ({ dat
               </div>
 
               <div className="flex justify-end">
-                <button type="button" onClick={() => setTab('character')} className="rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-emerald-500">
+                <button type="button" onClick={() => setTab('character')} className="maple-ui-btn-primary px-4 py-2.5 text-sm font-bold">
                   先檢查角色資料
                 </button>
               </div>
@@ -713,14 +715,14 @@ const CharacterCalculatorModal: React.FC<CharacterCalculatorModalProps> = ({ dat
             <section className="mt-5">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h3 className="font-bold text-white">想增加或減少什麼？</h3>
-                  <p className="mt-1 text-xs text-slate-500">輸入相對目前角色的差值；基準數值都已由查詢結果帶入。</p>
+                  <h3 className="maple-ui-title font-bold">想增加或減少什麼？</h3>
+                  <p className="maple-ui-muted mt-1 text-xs">輸入相對目前角色的差值；基準數值都已由查詢結果帶入。</p>
                 </div>
                 <div className="flex gap-2">
-                  <button type="button" onClick={() => setAdjustment({ ...EMPTY_ADJUSTMENT })} className="flex items-center gap-1.5 rounded-lg border border-slate-700 px-3 py-2 text-xs font-bold text-slate-300 transition hover:border-slate-500 hover:text-white">
+                  <button type="button" onClick={() => setAdjustment({ ...EMPTY_ADJUSTMENT })} className="maple-ui-btn flex items-center gap-1.5 px-3 py-2 text-xs font-bold">
                     <RotateCcw className="h-3.5 w-3.5" /> 清除
                   </button>
-                  <button type="button" onClick={saveScenario} className="flex items-center gap-1.5 rounded-lg bg-indigo-500 px-3 py-2 text-xs font-bold text-white transition hover:bg-indigo-400">
+                  <button type="button" onClick={saveScenario} className="maple-ui-btn-primary flex items-center gap-1.5 px-3 py-2 text-xs font-bold">
                     <Save className="h-3.5 w-3.5" /> 儲存方案
                   </button>
                 </div>
@@ -742,15 +744,15 @@ const CharacterCalculatorModal: React.FC<CharacterCalculatorModalProps> = ({ dat
 
               {savedScenarios.length > 0 && (
                 <div className="mt-5">
-                  <h4 className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500">已儲存的比較方案</h4>
+                  <h4 className="maple-ui-label mb-2 text-xs font-bold uppercase tracking-wider">已儲存的比較方案</h4>
                   <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                     {savedScenarios.map((scenario) => (
-                      <div key={scenario.id} className="flex items-center justify-between gap-3 rounded-lg border border-slate-800 bg-[#0d1117]/65 p-3">
+                      <div key={scenario.id} className="maple-ui-subcard flex items-center justify-between gap-3 p-3">
                         <button type="button" onClick={() => setAdjustment({ ...scenario.adjustment })} className="min-w-0 flex-1 text-left">
-                          <div className="truncate text-xs font-bold text-slate-300">{scenario.name}</div>
-                          <div className="mt-1 font-mono text-sm font-bold text-emerald-300">{formatPower(scenario.projectedPower)}</div>
+                          <div className="maple-ui-title truncate text-xs font-bold">{scenario.name}</div>
+                          <div className="maple-ui-accent mt-1 font-mono text-sm font-bold">{formatPower(scenario.projectedPower)}</div>
                         </button>
-                        <button type="button" onClick={() => removeScenario(scenario.id)} className="rounded p-1.5 text-slate-600 hover:bg-rose-950/40 hover:text-rose-300" aria-label={`刪除${scenario.name}`}>
+                        <button type="button" onClick={() => removeScenario(scenario.id)} className="maple-ui-btn-danger p-1.5" aria-label={`刪除${scenario.name}`}>
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
                       </div>
@@ -761,11 +763,11 @@ const CharacterCalculatorModal: React.FC<CharacterCalculatorModalProps> = ({ dat
             </section>
           )}
 
-          <div className="maple-calculator-note mt-5 flex gap-2 rounded-xl border border-indigo-400/20 bg-indigo-950/20 p-3 text-xs leading-relaxed text-slate-400">
-            <Info className="mt-0.5 h-4 w-4 shrink-0 text-indigo-300" />
-            <p>
+          <div className="maple-ui-callout maple-calculator-note mt-5 flex gap-2 p-3 text-xs leading-relaxed">
+            <Info className="maple-ui-accent mt-0.5 h-4 w-4 shrink-0" />
+            <p className="maple-ui-muted">
               戰力由 MapleCombat 公式獨立計算，Nexon Open API 的官方面板值只用於顯示誤差，不參與校準或比例縮放。API 能精確確認的裝備、新版靈魂武器及使用中萌獸會自動讀取；上游要求的「來源顯示」三欄、技能・消耗、公會技能、活動 Buff 與部分職業特殊值需依遊戲補齊。重新帶入不會覆蓋這些手動欄位。結果適合比較方案，不代表實際打王秒數。
-              <a className="ml-1 font-semibold text-indigo-300 hover:text-indigo-200 hover:underline" href="https://github.com/centre173/MapleCombat" target="_blank" rel="noreferrer">公式參考 MapleCombat</a>
+              <a className="maple-ui-link ml-1 font-semibold" href="https://github.com/centre173/MapleCombat" target="_blank" rel="noreferrer">公式參考 MapleCombat</a>
             </p>
           </div>
         </div>

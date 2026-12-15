@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   BACKGROUND_THEME_BOOTSTRAP,
+  generateNavThemes,
   resolveBackgroundThemeSelection,
   THEME_RESET_VERSION,
   THEME_RESET_VERSION_KEY,
@@ -68,7 +69,7 @@ test('the Christmas default resets preferences at launch and after December 25 i
   storage.setItem(THEME_STORAGE_KEY, 'none')
   assert.equal(select(storage, christmasEndsAt - 1).theme, 'none')
   const expired = select(storage, christmasEndsAt)
-  assert.equal(expired.theme, 'sunsetskycity')
+  assert.equal(expired.theme, 'mapleforest')
   assert.equal(expired.nextChangeAt, null)
   assert.equal(storage.removals, 3)
   storage.setItem(THEME_STORAGE_KEY, 'tech')
@@ -84,7 +85,7 @@ test('returning Christmas visitors see the refreshed scene once and can switch t
   storage.setItem(THEME_STORAGE_KEY, 'gaming')
   assert.equal(select(storage, now + 1000).theme, 'gaming')
   assert.equal(storage.removals, 1)
-  assert.equal(select(storage, christmasEndsAt).theme, 'sunsetskycity')
+  assert.equal(select(storage, christmasEndsAt).theme, 'mapleforest')
 })
 
 test('a returning visitor who skips the campaign still receives the expiry reset', () => {
@@ -112,6 +113,32 @@ test('scheduled defaults remain available when browser storage is blocked', () =
   const unavailable = { getItem() { throw new Error('blocked') } }
   assert.equal(select(unavailable, startsAt).theme, 'halloween')
   assert.equal(select(unavailable, endsAt).theme, 'sunsetskycity')
+})
+
+test('mapleforest is selectable in zh-TW and en and survives the same campaign in the serialized resolver', () => {
+  assert.deepEqual(
+    generateNavThemes('zh-TW').find((item) => item.link === '#theme-mapleforest'),
+    { text: '🌳 魔法森林世界', link: '#theme-mapleforest' },
+  )
+  assert.deepEqual(
+    generateNavThemes('en').find((item) => item.link === '#theme-mapleforest'),
+    { text: '🌳 Ellinia Forest', link: '#theme-mapleforest' },
+  )
+
+  const bootConfig = JSON.parse(JSON.stringify(BACKGROUND_THEME_BOOTSTRAP))
+  assert.equal(bootConfig.ids.includes('mapleforest'), true)
+  const boot = new Function('config', 'storage', 'now', `return (${resolveBackgroundThemeSelection.toString()})(config, storage, now)`)
+  const storage = new ThemeStorage()
+  const now = Date.parse('2026-12-14T12:00:00+08:00')
+  boot(bootConfig, storage, now)
+  assert.equal(storage.removals, 1)
+  storage.setItem(THEME_STORAGE_KEY, 'mapleforest')
+  const kept = boot(bootConfig, storage, now + 1000)
+  assert.equal(kept.theme, 'mapleforest')
+  assert.equal(kept.resetVersion, 'christmas-2026-start-v2')
+  assert.equal(boot(bootConfig, storage, christmasEndsAt - 1).theme, 'mapleforest')
+  assert.equal(storage.getItem(THEME_STORAGE_KEY), 'mapleforest')
+  assert.equal(storage.removals, 1)
 })
 
 test('the serialized head resolver chooses phases at visitor runtime, not build time', () => {

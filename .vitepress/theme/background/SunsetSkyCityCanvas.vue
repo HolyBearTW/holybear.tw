@@ -52,9 +52,10 @@ function loadImage(file: string) {
 }
 
 function draw() {
-  if (!context || !assetsReady || contextLost || disposed || !scene) return
+  if (!context || !assetsReady || contextLost || disposed || !scene) return false
   scene.draw(context, width, height, pixelRatio, elapsed, props.reducedMotion, heroBottom)
   setReady(true)
+  return true
 }
 
 function resize() {
@@ -69,14 +70,19 @@ function resize() {
     observedHero = hero
     if (hero) resizeObserver?.observe(hero)
   }
-  heroBottom = hero ? hero.getBoundingClientRect().bottom + window.scrollY : 0
+  const nextHero = hero ? hero.getBoundingClientRect().bottom + window.scrollY : 0
   const maxRatio = !gpu || props.limited || props.reducedMotion ? 1 : props.touchViewport ? 1.25 : 2
-  pixelRatio = Math.min(window.devicePixelRatio || 1, maxRatio)
-  const backingWidth = Math.round(width * pixelRatio)
-  const backingHeight = Math.round(height * pixelRatio)
-  if (canvas.width !== backingWidth) canvas.width = backingWidth
-  if (canvas.height !== backingHeight) canvas.height = backingHeight
-  draw()
+  const nextRatio = Math.min(window.devicePixelRatio || 1, maxRatio)
+  const backingWidth = Math.round(width * nextRatio)
+  const backingHeight = Math.round(height * nextRatio)
+  const bufferChanged = canvas.width !== backingWidth || canvas.height !== backingHeight
+  pixelRatio = nextRatio
+  heroBottom = nextHero
+  if (bufferChanged) {
+    canvas.width = backingWidth
+    canvas.height = backingHeight
+  } else if (animationFrame || (document.hidden && ready.value)) return
+  if (draw()) previousDraw = performance.now()
 }
 
 function preferredShipFile() {
@@ -108,8 +114,8 @@ function ensureShip() {
 
 function render(time: number) {
   animationFrame = 0
-  if (disposed || contextLost || document.hidden || !assetsReady) return
-  if (previousTick && entranceStarted) elapsed += Math.min(time - previousTick, 100)
+  if (disposed || contextLost || document.hidden || !assetsReady || !entranceStarted) return
+  if (previousTick) elapsed += Math.min(time - previousTick, 100)
   previousTick = time
   const interval = 1000 / (props.reducedMotion ? 15 : !gpu || props.touchViewport || props.limited ? 30 : 60)
   if (!previousDraw || time - previousDraw >= interval - 1) {
@@ -121,7 +127,8 @@ function render(time: number) {
 
 function resume() {
   previousTick = 0
-  if (!animationFrame && assetsReady && !contextLost && !document.hidden && !disposed) animationFrame = requestAnimationFrame(render)
+  if (!entranceStarted || animationFrame || !assetsReady || contextLost || document.hidden || disposed) return
+  animationFrame = requestAnimationFrame(render)
 }
 
 function handleVisibilityChange() {
@@ -134,6 +141,7 @@ function startEntrance() {
   if (entranceStarted) return
   entranceStarted = true
   previousTick = 0
+  resume()
 }
 
 function handleContextLost(event: Event) {

@@ -7,6 +7,7 @@ import {
   resumeGrowthTracking,
   GrowthHistoryStatus,
 } from '../services/growthService';
+import './resultSections.css';
 
 type TurnstileWidget = {
   render: (container: HTMLElement, options: {
@@ -431,26 +432,26 @@ const GrowthTracker: React.FC<GrowthTrackerProps> = ({
 
   if (loading) return null;
   if (status?.trackingPaused) return (
-    <div className="mb-2.5 w-full">
+    <div className="maple-rs-tracker">
       <div className="relative w-full">
         <button
           type="button"
           disabled={submitting || !ocid}
           onClick={() => { void handleResume(); }}
-          className="maple-growth-create-button flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-amber-500 px-10 py-2 text-sm font-bold text-white shadow-lg shadow-amber-900/25 transition-all hover:translate-y-[-1px] hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 dark:bg-amber-600 dark:hover:bg-amber-500"
+          className="maple-growth-create-button"
         >
           {submitting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Database className="h-3.5 w-3.5" />}
           {submitting ? '正在繼續追蹤...' : '繼續追蹤成長報告'}
         </button>
       </div>
-      <p className="maple-growth-resume-hint mt-1.5 text-center text-[10px] leading-4">
+      <p className="maple-growth-resume-hint mt-1.5 text-center text-[11px] leading-4">
         超過一個月沒有查詢，追蹤已暫停。已保存的紀錄還在。按下後會從上次停下的日期繼續，近一年以外不會補。
       </p>
-      {error && <p role="alert" className="mt-1.5 text-[10px] text-rose-400">{error}</p>}
+      {error && <p role="alert" className="mt-1.5 text-[11px] text-rose-600 dark:text-rose-400">{error}</p>}
     </div>
   );
   if (status?.tracked && status.job?.status === 'failed' && !isEquipmentHistoryUpdating(status)) return (
-    <p role="status" className="mb-2 text-xs leading-relaxed text-amber-500">自動更新已停止：{status.job.error || '角色資料目前無法確認'}。已儲存的成長報告仍保留。</p>
+    <p role="status" className="mb-2.5 text-xs leading-relaxed" style={{ color: 'var(--rs-amber)' }}>自動更新已停止：{status.job.error || '角色資料目前無法確認'}。已儲存的成長報告仍保留。</p>
   );
   if (status?.tracked && !submitted && !isSyncing(status)) return null;
 
@@ -478,27 +479,20 @@ const GrowthTracker: React.FC<GrowthTrackerProps> = ({
         onFocus={() => setShowNote(true)}
         onBlur={() => setShowNote(false)}
         onClick={() => setShowNote(true)}
-        className={`maple-growth-note-button flex h-7 w-7 items-center justify-center rounded-full transition-colors focus-visible:outline-none ${creating ? 'maple-growth-note-button-progress' : ''} ${showNote
-          ? creating
-            ? 'bg-emerald-700/75 text-white'
-            : 'bg-amber-700/75 text-white'
-          : creating
-            ? 'text-emerald-700 hover:bg-emerald-100 hover:text-emerald-700 focus-visible:bg-emerald-100 focus-visible:text-emerald-700 dark:text-emerald-300 dark:hover:bg-emerald-800/40 dark:hover:text-emerald-300'
-            : 'text-amber-100/85 hover:bg-amber-700/70 hover:text-white focus-visible:bg-amber-700/70 focus-visible:text-white'
-        }`}
+        className={`maple-growth-note-button ${creating ? 'maple-growth-note-button-progress' : ''}`}
       >
         <Info className="h-4 w-4" />
       </button>
       {showNote && (
         <div
           role="note"
-          className="maple-growth-create-tooltip absolute bottom-full right-0 z-50 mb-2 w-[min(18rem,calc(100vw-3rem))] rounded-lg border border-slate-200 bg-white/95 px-3 py-2 text-left text-xs leading-5 text-slate-700 shadow-xl shadow-slate-900/15 backdrop-blur-sm dark:border-slate-700 dark:bg-black/95 dark:text-slate-300 dark:shadow-black/50"
+          className="maple-growth-create-tooltip absolute bottom-full right-0 z-50 mb-2 w-[min(18rem,calc(100vw-3rem))] px-3 py-2.5 text-left text-xs leading-5"
         >
           <p>{`由本站使用 NEXON 官方歷史資料為 ${characterName} 建立成長檔案；角色仍有效時會由伺服器每日自動更新。改名或識別碼失效時會停止舊資料的更新。`}</p>
           {creating && isInitialBackfill && (
-            <p className="mt-1 text-slate-500">生成會在背景自動進行，可以關閉此頁面，稍後再回來查看。</p>
+            <p className="maple-growth-create-tooltip-meta mt-1">生成會在背景自動進行，可以關閉此頁面，稍後再回來查看。</p>
           )}
-          {dailyProgress && <p className="maple-growth-create-tooltip-meta mt-1 text-slate-500">{dailyProgress}</p>}
+          {dailyProgress && <p className="maple-growth-create-tooltip-meta mt-1">{dailyProgress}</p>}
         </div>
       )}
     </div>
@@ -506,43 +500,43 @@ const GrowthTracker: React.FC<GrowthTrackerProps> = ({
 
   if (creating || submitted || status?.tracked) {
     return (
-      <div className="relative mb-2.5 w-full">
+      <div className="maple-rs-tracker relative">
         {status?.tracked && status.job?.status === 'failed' && (
-          <p role="status" className="mb-2 text-xs leading-relaxed text-amber-500">自動更新已停止：{status.job.error || '角色資料目前無法確認'}。已儲存的成長報告仍保留。</p>
+          <p role="status" className="mb-2 text-xs leading-relaxed" style={{ color: 'var(--rs-amber)' }}>自動更新已停止：{status.job.error || '角色資料目前無法確認'}。已儲存的成長報告仍保留。</p>
         )}
-        <div className="maple-growth-progress-card flex min-h-10 w-full items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800 dark:border-emerald-500/20 dark:bg-emerald-950/20 dark:text-emerald-300">
+        <div className="maple-growth-progress-card flex min-h-10 w-full items-center justify-center text-xs">
           {creating ? (
             <div className="flex w-full flex-col items-center gap-1.5">
-              <div className="maple-growth-progress-header flex w-full items-center justify-between gap-2 text-[11px]">
+              <div className="maple-growth-progress-header flex w-full items-center justify-between gap-2 text-xs">
                 <span>{updatingEquipmentHistory && !creatingProfile ? '大事記資料同步中' : isInitialBackfill ? '正在生成成長檔案' : '資料更新中'}</span>
-                {creationProgress !== null && <span className="maple-growth-progress-percent">{Math.round(creationProgress)}%</span>}
+                {creationProgress !== null && <span className="maple-growth-progress-percent font-mono">{Math.round(creationProgress)}%</span>}
               </div>
-              <div className="maple-growth-progress-track h-1.5 w-full overflow-hidden rounded-full bg-emerald-100 dark:bg-emerald-950">
+              <div className="maple-growth-progress-track h-1.5 w-full overflow-hidden rounded-full">
                 {creationProgress !== null ? (
                   <div
-                    className="maple-growth-progress-fill h-full rounded-full bg-emerald-400 transition-[width] duration-500"
+                    className="maple-growth-progress-fill h-full rounded-full transition-[width] duration-500"
                     style={{ width: `${creationProgress}%` }}
                   />
                 ) : (
-                  <div className="maple-growth-progress-fill h-full w-1/2 animate-pulse rounded-full bg-emerald-400" />
+                  <div className="maple-growth-progress-fill h-full w-1/2 animate-pulse rounded-full" />
                 )}
               </div>
               {status?.currentProcessingDate && status.job?.phase ? (
-                <span className="maple-growth-progress-meta text-[10px] text-emerald-600/80 dark:text-emerald-400/70">
+                <span className="maple-growth-progress-meta text-[11px]">
                   {status.job.phase === 'basic' ? '基本資料' : '武陵資料'} · 正在處理 {status.currentProcessingDate.replace(/-/g, '/')}
                 </span>
               ) : status?.job?.lastProcessedDate ? (
-                <span className="maple-growth-progress-date text-[10px] text-emerald-600/80 dark:text-emerald-400/70">
+                <span className="maple-growth-progress-date text-[11px]">
                   {isInitialBackfill ? '已處理至' : '目前已同步至'} {status.job.lastProcessedDate.replace(/-/g, '/')}
                 </span>
               ) : null}
               {updatingEquipmentHistory && !creatingProfile && (
-                <span className="maple-growth-progress-meta text-[10px] text-emerald-600/80 dark:text-emerald-400/70">
+                <span className="maple-growth-progress-meta text-[11px]">
                   正在同步靈魂武器、阿斯特拉與命運武器紀錄
                 </span>
               )}
               {isInitialBackfill && (
-                <span className="maple-growth-progress-hint w-full text-center text-[10px] leading-4 text-emerald-700/80 dark:text-emerald-300/70">
+                <span className="maple-growth-progress-hint w-full text-center text-[11px] leading-4">
                   可以關閉此頁面；歷史資料會在背景自動分批整理，實際完成時間會依待處理資料量而定，完成後即可查看成長報告。
                 </span>
               )}
@@ -555,14 +549,14 @@ const GrowthTracker: React.FC<GrowthTrackerProps> = ({
   }
 
   return (
-    <div className="mb-2.5 w-full">
+    <div className="maple-rs-tracker">
       <div className="relative w-full">
         <button
           ref={createButtonRef}
           type="button"
           disabled={creating || submitting || !ocid}
           onClick={() => setNoticeOpen(true)}
-          className="maple-growth-create-button flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-amber-500 px-10 py-2 text-sm font-bold text-white shadow-lg shadow-amber-900/25 transition-all hover:translate-y-[-1px] hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 dark:bg-amber-600 dark:hover:bg-amber-500"
+          className="maple-growth-create-button"
         >
           {submitting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Database className="h-3.5 w-3.5" />}
           {submitting ? '正在驗證並生成...' : '生成成長檔案'}
@@ -570,9 +564,9 @@ const GrowthTracker: React.FC<GrowthTrackerProps> = ({
         {note}
       </div>
       {captchaActive && <div ref={captchaRef} className="mt-1 flex min-h-0 justify-center" aria-live="polite" />}
-      {captchaActive && captchaState === 'loading' && <p className="mt-1 text-center text-[10px] text-slate-400">正在準備安全驗證…</p>}
-      {captchaActive && captchaState === 'unavailable' && <p className="mt-1 text-center text-[10px] text-rose-400">目前無法準備安全驗證，請稍後再試。</p>}
-      {error && <p role="alert" className="mt-1.5 text-[10px] text-rose-400">{error}</p>}
+      {captchaActive && captchaState === 'loading' && <p className="maple-rs-note mt-1 text-center">正在準備安全驗證…</p>}
+      {captchaActive && captchaState === 'unavailable' && <p className="mt-1 text-center text-[11px] text-rose-600 dark:text-rose-400">目前無法準備安全驗證，請稍後再試。</p>}
+      {error && <p role="alert" className="mt-1.5 text-[11px] text-rose-600 dark:text-rose-400">{error}</p>}
       {noticeOpen && (
         <GrowthBackfillNotice
           characterName={characterName}

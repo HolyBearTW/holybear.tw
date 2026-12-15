@@ -1,12 +1,14 @@
 import React, { useState, useEffect, useRef, useLayoutEffect } from 'react';
-import { BorderBeam } from 'border-beam';
+
 import { CharacterCashItemEquipment, CashItemEquipmentPreset, CharacterBeautyEquipment } from '../types';
 import PresetSwitcher from './PresetSwitcher';
 import DyePreview from './DyePreview';
 import ReliableEquipmentIcon from './ReliableEquipmentIcon';
 import { mapleAsset } from '../assets';
+import { placeCharacterFigure, useFullCharacterImage } from '../hooks/useFullCharacterImage';
 import { useEquipmentLayoutScale } from './useEquipmentLayoutScale';
 import { TooltipWindowFrame, windowAsset, windowBg } from './TooltipWindowFrame';
+import './equipment.css';
 
 const CUSTOM_CASH_ITEM_ICON_MAPPING = [
   { name: '神諭者的戒指', path: mapleAsset('maplestory_character/raw1.png') },
@@ -253,8 +255,8 @@ const BeautySlot: React.FC<BeautySlotProps> = ({ label, name, baseColor, mixColo
     typeof saturation === 'number' && 
     typeof brightness === 'number' && 
     (hue !== 0 || saturation !== 0 || brightness !== 0);
-  const borderColor = name ? 'border-slate-600' : 'border-slate-800';
-  const glow = name ? 'shadow-[0_0_10px_-2px_rgba(148,163,184,0.18)]' : '';
+
+
   
   let iconSrc = '';
   if (label.includes('髮型')) iconSrc = mapleAsset('hair.png');
@@ -273,7 +275,7 @@ const BeautySlot: React.FC<BeautySlotProps> = ({ label, name, baseColor, mixColo
       className={`relative group ${showTooltip ? 'z-[300] isolate' : 'z-0'} !transform-none !transition-none !translate-y-0 !m-0`}
     >
       <div 
-        className={`h-12 w-12 flex-shrink-0 bg-[#1a1d24] border-2 ${borderColor} rounded-md flex flex-col items-center justify-center relative overflow-hidden ${glow} cursor-pointer p-1`}
+        className={`maple-equip-slot ${name ? 'is-equipped' : ''} h-12 w-12 flex-shrink-0 border-2 flex flex-col items-center justify-center relative overflow-hidden cursor-pointer p-1`}
         onClick={(e) => { e.stopPropagation(); setIsOpen(!isOpen); }}
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
@@ -290,7 +292,7 @@ const BeautySlot: React.FC<BeautySlotProps> = ({ label, name, baseColor, mixColo
                 {name.replace('髮型', '').replace('臉型', '')}
              </div>
            ) : (
-             <span className="text-[10px] text-slate-700 select-none font-medium">{label.replace(' (Beta)', '').replace(' (變裝)', '')}</span>
+             <span className="maple-equip-slot-label text-[10px] select-none font-medium">{label.replace(' (Beta)', '').replace(' (變裝)', '')}</span>
            )
         )}
       </div>
@@ -387,8 +389,8 @@ const CashSlot: React.FC<{ label: string; item?: CashItemEquipmentPreset; toolti
   const prism = item?.cash_item_coloring_prism;
   const displayIcon = resolveCashItemIcon(item);
   const hasPrism = prism && (prism.hue !== 0 || prism.saturation !== 0 || prism.value !== 0 || (prism.color_range && prism.color_range !== ''));
-  const borderColor = disabled ? 'border-slate-700' : item ? 'border-slate-600' : 'border-slate-800';
-  const glow = disabled ? '' : item ? 'shadow-[0_0_10px_-2px_rgba(148,163,184,0.18)]' : '';
+
+
 
   const mobilePositionClass = mobileDir === 'up'
     ? 'bottom-full mb-2 md:bottom-auto md:mb-0'
@@ -403,7 +405,7 @@ const CashSlot: React.FC<{ label: string; item?: CashItemEquipmentPreset; toolti
     >
       {/* 1. 格子本體 (Slot) */}
       <div 
-        className={`h-12 w-12 flex-shrink-0 ${disabled ? 'bg-[#11151b]' : 'bg-[#1a1d24]'} border-2 ${borderColor} rounded-md flex items-center justify-center relative overflow-hidden ${glow} ${item ? 'cursor-pointer' : 'cursor-default'} ${disabled ? 'opacity-45 saturate-0' : ''}`}
+        className={`maple-equip-slot ${!disabled && item ? 'is-equipped' : ''} h-12 w-12 flex-shrink-0 border-2 flex items-center justify-center relative overflow-hidden ${item ? 'cursor-pointer' : 'cursor-default'} ${disabled ? 'opacity-45 saturate-0' : ''}`}
         onClick={(e) => { e.stopPropagation(); setIsOpen(!isOpen); }}
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
@@ -426,7 +428,7 @@ const CashSlot: React.FC<{ label: string; item?: CashItemEquipmentPreset; toolti
             )}
           </>
         ) : (
-          <span className="text-[10px] text-slate-700 select-none font-medium">{label}</span>
+          <span className="maple-equip-slot-label text-[10px] select-none font-medium">{label}</span>
         )}
       </div>
 
@@ -449,6 +451,7 @@ const CashSlot: React.FC<{ label: string; item?: CashItemEquipmentPreset; toolti
 
 const CashEquipmentGrid: React.FC<CashEquipmentGridProps> = ({ cashEquipment, beautyEquipment, characterImage }) => {
   const { cardRef, layoutScale } = useEquipmentLayoutScale();
+  const fullCharacterImage = useFullCharacterImage(characterImage && `${characterImage}${characterImage.includes('?') ? '&' : '?'}action=A06`);
   const activePresetNo = cashEquipment.preset_no ? parseInt(cashEquipment.preset_no) : 0;
   // 初始預設：如果有指定預設，直接選定該預設，否則顯示現
   const [selectedPreset, setSelectedPreset] = useState<number>(activePresetNo);
@@ -528,9 +531,10 @@ const CashEquipmentGrid: React.FC<CashEquipmentGridProps> = ({ cashEquipment, be
     );
 
   return (
-    <div ref={cardRef} className="maple-result-surface relative rounded-xl border border-slate-800 bg-[#161b22] p-6 shadow-inner">
-      <h3 className="text-sm font-bold text-slate-400 uppercase tracking-widest mb-4 flex items-center gap-2">
-        <span className="w-2 h-2 rounded-full bg-sky-400"></span> 時裝 (Cash Items)
+    <div ref={cardRef} className="maple-result-surface maple-equip-panel bg-[#161b22]">
+      <div className="maple-equip-header">
+        <h3 className="maple-equip-title">
+          <span className="maple-equip-dot" aria-hidden="true" /> 時裝 <span className="maple-equip-subtitle">Cash Items</span>
       </h3>
       
       {/* 這裡加入了 showBase={true} 以顯示 '0' 按鈕 */}
@@ -541,10 +545,11 @@ const CashEquipmentGrid: React.FC<CashEquipmentGridProps> = ({ cashEquipment, be
         label="時裝預設"
         showBase={true}
         baseLabel={"0"}
-        className="-mx-3 sm:mx-0"
+        className="maple-preset-inline"
       />
       
-      <div className="-mx-6 mt-4 flex justify-center sm:mx-0">
+      </div>
+      <div className="maple-equip-stage">
       <div
         className="flex w-96 shrink-0 justify-center gap-6"
         style={{ zoom: layoutScale }}
@@ -567,16 +572,12 @@ const CashEquipmentGrid: React.FC<CashEquipmentGridProps> = ({ cashEquipment, be
          {/* Center Character & Beauty */}
          <div className="relative flex w-32 flex-col items-center gap-2">
            <div className="relative flex h-40 w-full flex-none items-center justify-center">
-            <div className="pointer-events-none absolute inset-x-0 top-1/2 h-32 -translate-y-1/2 scale-75 transform">
-                 <BorderBeam colorVariant="colorful">
-                   <div className="w-full h-full rounded-full" />
-                 </BorderBeam>
-             </div>
-             {characterImage ? (
+             {fullCharacterImage ? (
                  <img
-                   src={`${characterImage}${characterImage.includes('?') ? '&' : '?'}action=A06`}
+                   src={fullCharacterImage.src}
                    alt="Character"
-                   className="relative z-10 max-w-full scale-125 transform drop-shadow-2xl"
+                   className="maple-equip-figure pointer-events-none drop-shadow-2xl"
+                   style={placeCharacterFigure(fullCharacterImage, 1.25, 32)}
                  />
              ) : (
                 <div className="h-24 w-24 rounded-full bg-slate-800/50" />

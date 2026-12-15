@@ -43,28 +43,27 @@ const earlyLoadingMarkup = `<script id="holy-bear-theme-bootstrap">(() => {
     const theme = root.dataset.backgroundTheme;
     root.classList.add('holy-bear-theme-startup');
     root.classList.toggle('halloween-appearance-locked', theme === 'halloween');
-    if (theme && theme !== 'none' && (!root.classList.contains('holy-bear-constrained-device') || theme === 'sunsetskycity')) {
+    if (theme && theme !== 'none' && (!root.classList.contains('holy-bear-constrained-device') || theme === 'sunsetskycity' || theme === 'mapleforest')) {
         document.body.classList.add('theme-' + theme);
         if (theme === 'sunsetskycity') document.body.classList.add('theme-uponthesky');
         if (theme === 'christmas' || theme === 'halloween') root.classList.add('dark');
     }
-})()</script><div id="holy-bear-boot-frame" class="brand-loading-frame" aria-hidden="true">
-    <div class="brand-loading-ball">
-        <img class="brand-loading-orb" src="/animations/holy-bear-orb-navbar.webp" decoding="sync" fetchpriority="high" alt="">
-    </div>
-    <div class="brand-loading-marquee">
-        <div class="brand-loading-marquee-track">
-            <span>Loading...&nbsp;</span><span>Loading...&nbsp;</span><span>Loading...&nbsp;</span><span>Loading...&nbsp;</span><span>Loading...&nbsp;</span>
+})()</script><div id="holy-bear-boot-frame" class="brand-loading-frame">
+    <div class="brand-loading-stage" aria-hidden="true">
+        <div class="brand-loading-emblem">
+            <span class="brand-loading-orbit"></span>
+            <img class="brand-loading-orb" src="/animations/holy-bear-orb-navbar.webp" width="112" height="112" decoding="sync" fetchpriority="high" alt="">
         </div>
+        <div class="brand-loading-wordmark">HOLYBEAR<span>.TW</span></div>
     </div>
     <div class="brand-loading-timeout" role="alert">
         <strong>載入時間較長</strong>
         <span>頁面資源可能暫時無法完成載入。</span>
         <button type="button">重新整理</button>
     </div>
-    <div class="brand-loading-curtain"></div>
 </div>`
 
+// 首屏 boot frame 與 HolyBearLoadingFrame.vue 共用這份樣式；兩邊的 .brand-loading-stage 結構需一致。
 const earlyLoadingStyle = `
     @font-face {
         font-family: 'LINESeed';
@@ -90,22 +89,54 @@ const earlyLoadingStyle = `
     html.holy-bear-booting #app {
         visibility: hidden;
     }
-    #holy-bear-boot-frame {
-        display: none;
+    html.holy-bear-loading-active,
+    body.holy-bear-loading-active {
+        scrollbar-width: none !important;
+    }
+    html.holy-bear-loading-active::-webkit-scrollbar,
+    body.holy-bear-loading-active::-webkit-scrollbar {
+        display: none !important;
+    }
+    .brand-loading-frame {
+        --loading-ink: #17414f;
+        --loading-muted: #5b7884;
+        --loading-cyan: #00a9c7;
+        --loading-violet: #7c4dff;
+        --loading-line: rgba(23, 65, 79, 0.12);
+        --loading-halo: rgba(0, 169, 199, 0.16);
         position: fixed;
         z-index: 2147483000;
         inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
         overflow: hidden;
-        background:
-            radial-gradient(circle at 50% 50%, rgba(0, 184, 212, 0.16), transparent 31%),
-            radial-gradient(circle at 18% 16%, rgba(143, 112, 255, 0.12), transparent 34%),
-            radial-gradient(circle at 88% 82%, rgba(0, 255, 238, 0.1), transparent 30%),
-            linear-gradient(135deg, #f8fcfd 0%, #eef9fb 52%, #f7f3ff 100%);
-        color: rgba(16, 91, 108, 0.42);
-        font-family: 'LINESeed', sans-serif;
+        color: var(--loading-ink);
+        background: radial-gradient(circle at 50% 46%, #ffffff, #f8fcfd 38%, #eff6f9 100%);
+        font-family: "Segoe UI", system-ui, sans-serif;
+        transition: opacity 0.36s ease;
+    }
+    html.dark .brand-loading-frame {
+        --loading-ink: #e2f3f6;
+        --loading-muted: #8ca9b5;
+        --loading-cyan: #00ffee;
+        --loading-violet: #8f70ff;
+        --loading-line: rgba(194, 226, 235, 0.13);
+        --loading-halo: rgba(0, 255, 238, 0.13);
+        background: radial-gradient(circle at 50% 46%, #0c1c27, #061018 62%);
+    }
+    #holy-bear-boot-frame {
+        display: none;
     }
     html.holy-bear-booting #holy-bear-boot-frame {
-        display: block;
+        display: flex;
+    }
+    .brand-loading-frame.is-route-loading {
+        animation: brand-loading-reveal 0.2s ease-out;
+    }
+    .brand-loading-frame.is-leaving {
+        opacity: 0;
     }
     html.holy-bear-theme-intro #holy-bear-boot-frame,
     html.holy-bear-theme-intro .brand-loading-frame {
@@ -127,194 +158,130 @@ const earlyLoadingStyle = `
     @media (max-aspect-ratio: 1/1) {
         html.holy-bear-theme-intro { --sunset-boot-left: calc(50vw - var(--sunset-boot-width) * .36); }
     }
-    html.dark #holy-bear-boot-frame {
-        background:
-            radial-gradient(circle at 50% 50%, rgba(0, 255, 238, 0.1), transparent 30%),
-            radial-gradient(circle at 18% 16%, rgba(143, 112, 255, 0.12), transparent 34%),
-            #061018;
-        color: #c2ccd2;
+    .brand-loading-stage {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 34px;
+        transition: transform 0.36s cubic-bezier(0.4, 0, 0.2, 1);
     }
-    #holy-bear-boot-frame .brand-loading-ball {
-        position: absolute;
-        z-index: 5;
-        top: 50%;
-        left: 50%;
-        width: clamp(180px, 28vw, 320px);
-        height: clamp(180px, 28vw, 320px);
-        opacity: 1;
-        transform: translate(-50%, -50%) scale(0.45);
-        isolation: isolate;
+    .brand-loading-frame.is-leaving .brand-loading-stage {
+        transform: scale(1.04);
     }
-    #holy-bear-boot-frame .brand-loading-orb {
+    .brand-loading-emblem {
         position: relative;
-        z-index: 1;
+        width: 112px;
+        height: 112px;
+    }
+    .brand-loading-emblem::before {
+        position: absolute;
+        inset: -56px;
+        border-radius: 50%;
+        background: radial-gradient(circle, var(--loading-halo), transparent 68%);
+        content: '';
+        animation: brand-loading-breathe 3.2s ease-in-out infinite;
+    }
+    .brand-loading-orb {
+        position: relative;
         display: block;
         width: 100%;
+        max-width: none;
         height: 100%;
-        border-radius: 50%;
-        object-fit: cover;
-        animation: holy-bear-boot-orb-float 4s ease-in-out infinite;
-        transform: scale(1.12);
+        margin: 0;
     }
-    html:not(.dark) #holy-bear-boot-frame .brand-loading-orb {
-        filter:
-            drop-shadow(0 18px 30px rgba(7, 108, 133, 0.2))
-            drop-shadow(0 0 26px rgba(143, 112, 255, 0.2));
-    }
-    html:not(.dark) #holy-bear-boot-frame .brand-loading-ball::after {
+    .brand-loading-orbit {
         position: absolute;
-        z-index: 0;
-        inset: 5%;
-        border: 1px solid rgba(7, 108, 133, 0.2);
+        inset: -13px;
+        box-sizing: border-box;
+        border: 1px solid var(--loading-line);
         border-radius: 50%;
-        background: radial-gradient(circle at 34% 28%, rgba(247, 253, 255, 0.94), rgba(201, 241, 247, 0.84) 48%, rgba(224, 215, 255, 0.76));
-        box-shadow: 0 18px 46px rgba(7, 108, 133, 0.18), 0 0 36px rgba(143, 112, 255, 0.18);
+        animation: brand-loading-orbit 2.4s linear infinite;
+    }
+    .brand-loading-orbit::before {
+        position: absolute;
+        inset: -2px;
+        border-radius: 50%;
+        background: conic-gradient(transparent 210deg, var(--loading-violet) 290deg, var(--loading-cyan) 360deg);
         content: '';
-        pointer-events: none;
+        -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px), #000 calc(100% - 1px), transparent);
+        mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px), #000 calc(100% - 1px), transparent);
     }
-    #holy-bear-boot-frame .brand-loading-ball::before {
+    .brand-loading-orbit::after {
         position: absolute;
-        z-index: 2;
-        inset: -6%;
+        top: -3.5px;
+        left: calc(50% - 3px);
+        width: 6px;
+        height: 6px;
         border-radius: 50%;
-        background: conic-gradient(from 0deg, transparent 0deg 35deg, #00ffee 62deg 92deg, transparent 120deg 205deg, #8f70ff 235deg 280deg, transparent 310deg 360deg);
+        background: var(--loading-cyan);
+        box-shadow: 0 0 10px 2px var(--loading-cyan);
         content: '';
-        pointer-events: none;
-        -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
-        mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
-        animation: holy-bear-boot-orbit-spin 2.8s linear infinite;
-        filter: drop-shadow(0 0 7px rgba(0, 255, 238, 0.75));
     }
-    html:not(.dark) #holy-bear-boot-frame .brand-loading-ball::before {
-        background: conic-gradient(from 0deg, transparent 0deg 35deg, #00b8d4 62deg 92deg, transparent 120deg 205deg, #7c4dff 235deg 280deg, transparent 310deg 360deg);
-        filter: drop-shadow(0 0 8px rgba(0, 184, 212, 0.82)) drop-shadow(0 0 10px rgba(124, 77, 255, 0.66));
-    }
-    #holy-bear-boot-frame .brand-loading-marquee {
-        position: absolute;
-        right: 0;
-        bottom: clamp(16px, 8.14vw, 48px);
-        left: 0;
-        overflow: hidden;
-        padding-bottom: 0.12em;
-        color: inherit;
-        font-size: 22.39vw;
-        letter-spacing: -5.28px;
-        font-weight: 700;
-        line-height: 1;
+    .brand-loading-wordmark {
+        padding-left: 0.3em;
+        font-size: 13px;
+        font-weight: 600;
+        letter-spacing: 0.3em;
+        line-height: 1.4;
         white-space: nowrap;
     }
-    #holy-bear-boot-frame .brand-loading-marquee-track {
-        display: flex;
-        width: max-content;
-        animation: holy-bear-boot-marquee 8s linear infinite;
+    .brand-loading-wordmark span {
+        color: var(--loading-muted);
     }
-    #holy-bear-boot-frame .brand-loading-timeout {
-        position: absolute;
-        z-index: 6;
-        top: calc(50% + clamp(72px, 13vw, 132px));
-        left: 50%;
+    .brand-loading-timeout {
         display: none;
+        box-sizing: border-box;
         width: min(360px, calc(100vw - 40px));
+        margin-top: 28px;
         align-items: center;
         flex-direction: column;
         gap: 6px;
-        color: #557481;
+        color: var(--loading-muted);
         font-size: 13px;
         text-align: center;
-        transform: translateX(-50%);
     }
-    #holy-bear-boot-frame.is-timeout .brand-loading-timeout {
+    .brand-loading-frame.is-timeout .brand-loading-timeout {
         display: flex;
     }
-    #holy-bear-boot-frame .brand-loading-timeout strong {
-        color: #163b49;
-        font-size: 16px;
+    .brand-loading-timeout strong {
+        color: var(--loading-ink);
+        font-size: 15px;
     }
-    #holy-bear-boot-frame .brand-loading-timeout button {
-        margin-top: 6px;
-        padding: 7px 16px;
-        border: 1px solid rgba(0, 184, 212, 0.42);
+    .brand-loading-timeout button {
+        margin-top: 8px;
+        padding: 8px 18px;
+        border: 1px solid var(--loading-cyan);
         border-radius: 999px;
-        color: #075f70;
-        background: rgba(255, 255, 255, 0.62);
+        color: var(--loading-ink);
+        background: transparent;
         font: inherit;
-        font-weight: 700;
+        font-weight: 600;
         cursor: pointer;
     }
-    html.dark #holy-bear-boot-frame .brand-loading-timeout {
-        color: #8ca9b5;
+    .brand-loading-timeout button:focus-visible {
+        outline: 2px solid var(--loading-violet);
+        outline-offset: 3px;
     }
-    html.dark #holy-bear-boot-frame .brand-loading-timeout strong {
-        color: #e2f7f8;
-    }
-    html.dark #holy-bear-boot-frame .brand-loading-timeout button {
-        border-color: rgba(0, 255, 238, 0.34);
-        color: #c9ffff;
-        background: rgba(13, 34, 44, 0.82);
-    }
-    #holy-bear-boot-frame .brand-loading-curtain {
-        position: absolute;
-        inset: 0;
-        background: linear-gradient(135deg, #00ffee 0%, #8f70ff 100%);
-        transform: translateY(100%);
-    }
-    @keyframes holy-bear-boot-marquee {
-        from { transform: translateX(0); }
-        to { transform: translateX(-20%); }
-    }
-    @keyframes holy-bear-boot-orb-float {
-        0%, 100% { transform: translateY(0) scale(1.12); }
-        50% { transform: translateY(-7px) scale(1.14); }
-    }
-    @keyframes holy-bear-boot-orbit-spin {
+    @keyframes brand-loading-orbit {
         to { transform: rotate(360deg); }
     }
-    @media (min-width: 640px) {
-        #holy-bear-boot-frame .brand-loading-marquee { font-size: 16.15vw; letter-spacing: -7.44px; }
+    @keyframes brand-loading-breathe {
+        0%, 100% { opacity: 0.6; }
+        50% { opacity: 1; }
     }
-    @media (min-width: 1024px) {
-        #holy-bear-boot-frame .brand-loading-marquee { font-size: 11.24vw; letter-spacing: -0.67vw; line-height: 1.2; }
+    @keyframes brand-loading-reveal {
+        from { opacity: 0; }
     }
-    @media (max-width: 392px) {
-        #holy-bear-boot-frame .brand-loading-ball { width: 190px; height: 190px; }
-        #holy-bear-boot-frame .brand-loading-marquee { bottom: 24px; font-size: 23vw; letter-spacing: -3px; }
-    }
-    html.holy-bear-constrained-device body,
-    html.holy-bear-constrained-device #holy-bear-boot-frame {
+    html.holy-bear-constrained-device body {
         font-family: "Segoe UI", system-ui, sans-serif !important;
     }
-    html.holy-bear-constrained-device #holy-bear-boot-frame {
-        background: linear-gradient(135deg, #f8fcfd, #eef9fb 58%, #f7f3ff);
-    }
-    html.dark.holy-bear-constrained-device #holy-bear-boot-frame {
-        background: #061018;
-    }
-    html.holy-bear-constrained-device #holy-bear-boot-frame .brand-loading-orb {
-        filter: none !important;
-    }
-    html.holy-bear-constrained-device #holy-bear-boot-frame .brand-loading-ball::after {
-        box-shadow: none;
-    }
-    html.holy-bear-constrained-device #holy-bear-boot-frame .brand-loading-ball::before {
-        inset: -4%;
-        border: 4px solid rgba(0, 184, 212, 0.34);
-        border-top-color: #00b8d4;
-        border-right-color: #7c4dff;
-        background: none !important;
-        -webkit-mask: none;
-        mask: none;
-        filter: none !important;
-    }
-    html.dark.holy-bear-constrained-device #holy-bear-boot-frame .brand-loading-ball::before {
-        border-color: rgba(0, 255, 238, 0.26);
-        border-top-color: #00ffee;
-        border-right-color: #8f70ff;
-    }
     @media (prefers-reduced-motion: reduce) {
-        #holy-bear-boot-frame .brand-loading-marquee-track,
-        #holy-bear-boot-frame .brand-loading-orb,
-        #holy-bear-boot-frame .brand-loading-ball::before {
-            animation-duration: 0.01ms !important;
+        .brand-loading-orbit,
+        .brand-loading-emblem::before {
+            animation: none;
+        }
+        .brand-loading-frame.is-leaving .brand-loading-stage {
+            transform: none;
         }
     }
 `
@@ -485,7 +452,7 @@ const earlyLoadingScript = `(() => {
         }
         return checksum;
     };
-    // Let the browser paint the static Logo and Loading text before benchmarking.
+    // Let the browser paint the static Logo and wordmark before benchmarking.
     window.requestAnimationFrame(() => window.setTimeout(() => {
         runCpuProbe(50000);
         const cpuProbeStartedAt = performance.now();
@@ -1033,13 +1000,6 @@ const config = defineConfig({
 
                 cleanHead.push(['script', { type: 'application/ld+json' }, JSON.stringify(webpageSchema)]);
             }
-
-            cleanHead.push(['link', {
-                rel: 'preload',
-                href: '/holybear.png',
-                as: 'image',
-                type: 'image/png'
-            }]);
 
             // Keep the ad-blocking recovery message scoped to the MapleStory tool.
             // AdSense itself starts from the first mounted manual slot after the

@@ -5,11 +5,12 @@ import {
   CheckSquare, Square, Trophy, User, Link, Atom 
 } from 'lucide-react';
 import Familiar from './Familiar';
+import './championCard.css';
 import UnionRaiderSection from './UnionRaiderSection';
-import CharacterAvatar from './CharacterAvatar';
 import { mapleAsset } from '../assets';
 import { fetchCharacterBasic } from '../services/nexonService';
 import { calculateHexaProgress } from '../services/hexaProgress';
+import './resultSections.css';
 
 interface CharacterDetailsProps {
   data: DashboardData;
@@ -73,6 +74,8 @@ const CONDITIONAL_SKILLS = [
     '蒼刃傳授', '紫扇傳授'
 ];
 
+const CHAMPION_SMOKE: Record<string, string> = { '06.png': '#a35cff', '07.png': '#c9dcff', '08.png': '#ff7434', '09.png': '#38d3ff', '10.png': '#62f59a' };
+
 const getChampionBgImage = (jobClass: string) => {
     const thief = ['夜使者', '暗影神偷', '影武者', '暗夜行者', '幻影俠盜', '卡蒂娜', '虎影', '卡莉'];
     const pirate = ['槍神', '拳霸', '重砲指揮官', '閃雷悍將', '隱月', '機甲戰神', '天使破壞者', '亞克', '墨玄', '傑諾'];
@@ -90,95 +93,50 @@ const getChampionBgImage = (jobClass: string) => {
 // 3. 子元件
 // ---------------------------
 
-const SectionHeader: React.FC<{ 
-  icon: React.ReactNode; title: string; presetState?: { current: number; setCurrent: (n: number) => void; active?: number; }
-}> = ({ icon, title, presetState }) => (
-  <div className="flex items-center gap-2 mb-4">
-    <span className="text-yellow-500 flex-shrink-0">{icon}</span>
-    <h3 className="text-lg font-bold text-slate-200 flex-shrink-0">{title}</h3>
-    {presetState && (
-      <div className="maple-section-presets ml-2 flex gap-1">
-        {[1, 2, 3].map((num) => (
-          <button key={num} onClick={() => presetState.setCurrent(num)}
-            className={`maple-preset-button w-6 h-6 text-xs rounded font-bold transition-all flex items-center justify-center relative ${presetState.current === num ? 'is-current bg-indigo-600 text-white shadow-sm' : 'bg-slate-800 text-slate-500 hover:bg-slate-700 hover:text-slate-300'}`} title={`預設 ${num}`}>
-            {num}
-            {presetState.active === num && (<span className="maple-preset-live-dot absolute -top-0.5 -right-0.5 w-2 h-2 bg-green-500 border-2 border-slate-900 rounded-full"></span>)}
-          </button>
-        ))}
+const SectionHeader: React.FC<{
+  icon: React.ReactNode;
+  title: string;
+  presetState?: { current: number; setCurrent: (n: number) => void; active?: number };
+  meta?: React.ReactNode;
+}> = ({ icon, title, presetState, meta }) => (
+  <div className="maple-rs-head">
+    <div className="maple-rs-head-main">
+      <span className="maple-rs-head-icon" aria-hidden="true">{icon}</span>
+      <h3 className="maple-rs-title">{title}</h3>
+      <span className="maple-rs-head-rule" aria-hidden="true" />
+    </div>
+    {(presetState || meta) && (
+      <div className="maple-rs-head-actions">
+        {meta}
+        {presetState && (
+          <div className="maple-section-presets" role="group" aria-label={`${title} 預設切換`}>
+            {[1, 2, 3].map((num) => (
+              <button
+                key={num}
+                type="button"
+                aria-pressed={presetState.current === num}
+                onClick={() => presetState.setCurrent(num)}
+                className={`maple-preset-button ${presetState.current === num ? 'is-current' : ''}`}
+                title={`預設 ${num}`}
+              >
+                {num}
+                {presetState.active === num && (<span className="maple-preset-live-dot" aria-label="目前套用中" />)}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     )}
   </div>
 );
 
-const ItemWithTooltip: React.FC<{ 
-  icon?: string; name: string; level: number; sub?: string; borderColor?: string; textColor?: string;
-}> = ({ icon, name, level, sub, borderColor = 'border-slate-700', textColor = 'text-blue-400' }) => {
-  const [isOpen, setIsOpen] = useState(false);
-  const tooltipRef = useRef<HTMLDivElement>(null);
-  const [adjustStyle, setAdjustStyle] = useState<React.CSSProperties>({});
-
-  // 智慧定位：確保 Tooltip 不會超出左右邊界 (透過 left 偏移修正，保留 transform 動畫)
-  useLayoutEffect(() => {
-    if (isOpen && tooltipRef.current) {
-        const tooltipEl = tooltipRef.current;
-        const parentEl = tooltipEl.parentElement;
-        
-        if (parentEl) {
-            const parentRect = parentEl.getBoundingClientRect();
-            const tooltipRect = tooltipEl.getBoundingClientRect();
-            const tooltipWidth = tooltipRect.width;
-            
-            const vw = Math.min(window.innerWidth, document.documentElement.clientWidth || window.innerWidth);
-            const padding = 10; 
-
-            // 假設初始位置為置中
-            const currentLeft = tooltipRect.left;
-            const currentRight = tooltipRect.right;
-
-            let shiftX = 0;
-
-            if (currentLeft < padding) {
-                // 左邊超出 -> 往右移
-                shiftX = padding - currentLeft;
-            } else if (currentRight > vw - padding) {
-                // 右邊超出 -> 往左移
-                shiftX = (vw - padding) - currentRight;
-            }
-
-            if (shiftX !== 0) {
-                 // 使用 calc(50% + shiftX) 來修正位置，同時保留 -translate-x-1/2 的效果
-                 // 原本 left-1/2 是 50%，現在我們加上偏移量
-                 setAdjustStyle({ left: `calc(50% + ${shiftX}px)` });
-            } else {
-                 setAdjustStyle({});
-            }
-        }
-    }
-  }, [isOpen]);
-
-  return (
-    <div 
-      className={`maple-core-item bg-slate-900 p-2 rounded-lg border ${borderColor} flex flex-col items-center text-center relative group cursor-pointer select-none ${isOpen ? 'z-[100]' : 'z-0 hover:z-50'}`}
-      onClick={() => setIsOpen(!isOpen)}
-      onMouseLeave={() => setIsOpen(false)}
-    >
-      {icon ? <img src={icon} alt={name} className="w-8 h-8 mb-1 rounded z-10 object-contain" /> : <div className="w-8 h-8 mb-1 bg-slate-800 rounded flex items-center justify-center text-[10px] text-slate-600 z-10">?</div>}
-      <div className="text-xs text-slate-300 leading-tight z-10 truncate w-full px-1">{name}</div>
-      <div className={`text-xs font-bold ${textColor} z-10`}>Lv.{level} {sub && <span className="text-[9px] text-slate-500">({sub})</span>}</div>
-      <div 
-        ref={tooltipRef}
-        style={adjustStyle}
-        className={`absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-48 bg-[#1a1d24] border border-slate-600 rounded-lg shadow-2xl p-3 z-[200] ${isOpen ? 'block' : 'hidden group-hover:block'} animate-in fade-in zoom-in-95 duration-200 pointer-events-none`}
-      >
-         <div className="flex flex-col items-center">
-            {icon && <img src={icon} className="w-10 h-10 mb-2 bg-slate-800 rounded p-1" />}
-            <div className="text-sm font-bold text-white mb-1 break-words w-full leading-tight">{name}</div>
-            <div className={`text-xs font-bold ${textColor}`}>Lv.{level}</div>
-         </div>
-      </div>
-    </div>
-  );
-};
+const CoreItem: React.FC<{ icon?: string; name: string; level: number }> = ({ icon, name, level }) => (
+  <div className="maple-core-item">
+    {icon ? <img src={icon} alt="" className="w-8 h-8 mb-1 rounded object-contain" /> : <div className="w-8 h-8 mb-1 rounded flex items-center justify-center text-[10px]" style={{ background: 'var(--rs-fill)', color: 'var(--rs-muted)' }}>?</div>}
+    <div className="maple-rs-core-name">{name}</div>
+    <div className="maple-rs-core-lv">Lv.{level}</div>
+  </div>
+);
 
 // 連結技能區塊
 const LinkSkillSection = ({ linkSkill }: { linkSkill: any }) => {
@@ -232,58 +190,60 @@ const LinkSkillSection = ({ linkSkill }: { linkSkill: any }) => {
   });
 
   return (
-    <div className="maple-result-surface maple-link-section bg-[#161b22] p-6 rounded-xl border border-slate-800 shadow-inner w-full min-w-0 h-full">
+    <div className="maple-result-surface maple-rs-card maple-link-section w-full min-w-0 h-full">
       <SectionHeader icon={<Link />} title="連結技能 (Link Skills)" presetState={{ current: selectedPreset, setCurrent: setSelectedPreset, active: activePresetNo }} />
       {Object.keys(totals).length > 0 && (
-        <div className="maple-link-summary bg-yellow-900/20 border border-yellow-500/30 rounded-lg p-4 mb-6">
-            <h4 className="text-sm font-bold text-yellow-300 mb-3 flex items-center gap-2"><Star className="w-4 h-4 text-yellow-400" /> 連結技能總和 (估算)</h4>
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
+        <div className="mb-5">
+            <div className="maple-rs-subhead">
+              <h4 className="maple-rs-subhead-title"><Star aria-hidden="true" /> 連結技能總和 (估算)</h4>
+              <span className="maple-rs-note">* 文字分析估算，未列入條件觸發效果</span>
+            </div>
+            <div className="maple-rs-stat-grid is-wide">
                 {Object.entries(totals).map(([name, val], idx) => {
                     const isPercent = ['BOSS 傷害', '無視防禦率', '爆擊率', '爆擊傷害', '最大HP', '最大MP', '獲得經驗值', '傷害'].includes(name);
                     return (
-                        <div key={idx} className="maple-link-summary-item bg-slate-900/50 px-3 py-2 rounded border border-yellow-500/20 flex justify-between items-center">
-                            <span className="text-xs text-slate-300">{name}</span>
-                            <span className="text-sm font-bold text-green-400 font-mono">+{isPercent ? val + '%' : val}</span>
+                        <div key={idx} className="maple-rs-stat-row">
+                            <span className="maple-rs-stat-name">{name}</span>
+                            <span className="maple-rs-stat-val font-mono">+{isPercent ? val + '%' : val}</span>
                         </div>
                     );
                 })}
             </div>
-            <div className="mt-2 text-[10px] text-slate-500 text-right">* 數值為文字分析估算，可能包含部分誤差或未列入特殊效果</div>
         </div>
       )}
       {((currentSkills && currentSkills.length > 0) || ownedSkill) ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="maple-rs-link-grid">
           {ownedSkill && (
-              <div className="maple-link-card is-owned bg-slate-900/50 p-3 rounded-lg border border-yellow-500/50 flex gap-3 items-start relative overflow-hidden group">
-                  <div className="maple-link-level absolute top-0 right-0 bg-yellow-600/80 text-white text-[10px] px-2 py-0.5 rounded-bl font-bold backdrop-blur-sm">Lv.{ownedSkill.skill_level}</div>
-                  <img src={ownedSkill.skill_icon} alt={ownedSkill.skill_name} className="w-10 h-10 rounded bg-slate-800 p-1 shrink-0" />
+              <div className="maple-rs-link-item is-owned">
+                  <img src={ownedSkill.skill_icon} alt={ownedSkill.skill_name} className="maple-rs-link-icon" />
                   <div className="flex-1 min-w-0">
-                  <div className="mb-1 pr-8 flex items-center gap-2">
-                      <span className="maple-link-owned-name font-bold text-yellow-200 text-sm truncate block">{ownedSkill.skill_name}</span>
-                      <span className="maple-link-own-badge text-[10px] bg-yellow-900/50 text-yellow-400 px-1 rounded border border-yellow-700/50">Own</span>
-                  </div>
-                  <div className="text-xs leading-tight">
-                      {ownedSkill.skill_effect && <p className="text-green-400 mb-1 line-clamp-2" title={ownedSkill.skill_effect}>{ownedSkill.skill_effect.replace(/\\n/g, ' ')}</p>}
-                      <p className="text-slate-400 line-clamp-2" title={ownedSkill.skill_description}>{ownedSkill.skill_description.replace(/\\n/g, ' ')}</p>
-                  </div>
+                    <div className="maple-rs-link-head">
+                      <div className="flex items-baseline min-w-0">
+                        <span className="maple-rs-link-name">{ownedSkill.skill_name}</span>
+                        <span className="maple-rs-link-own">Own</span>
+                      </div>
+                      <span className="maple-rs-link-lv">Lv.{ownedSkill.skill_level}</span>
+                    </div>
+                    {ownedSkill.skill_effect && <p className="maple-rs-link-effect line-clamp-2" title={ownedSkill.skill_effect}>{ownedSkill.skill_effect.replace(/\\n/g, ' ')}</p>}
+                    <p className="maple-rs-link-desc line-clamp-2" title={ownedSkill.skill_description}>{ownedSkill.skill_description.replace(/\\n/g, ' ')}</p>
                   </div>
               </div>
           )}
           {currentSkills.map((skill: any, idx: number) => (
-            <div key={idx} className="maple-link-card bg-slate-900/50 p-3 rounded-lg border border-slate-700 flex gap-3 items-start relative overflow-hidden group">
-              <div className="maple-link-level absolute top-0 right-0 bg-yellow-600/80 text-white text-[10px] px-2 py-0.5 rounded-bl font-bold backdrop-blur-sm">Lv.{skill.skill_level}</div>
-              <img src={skill.skill_icon} alt={skill.skill_name} className="w-10 h-10 rounded bg-slate-800 p-1 shrink-0" />
+            <div key={idx} className="maple-rs-link-item">
+              <img src={skill.skill_icon} alt={skill.skill_name} className="maple-rs-link-icon" />
               <div className="flex-1 min-w-0">
-                <div className="mb-1 pr-8"><span className="font-bold text-slate-200 text-sm truncate block">{skill.skill_name}</span></div>
-                <div className="text-xs leading-tight">
-                  {skill.skill_effect && <p className="text-green-400 mb-1 line-clamp-2" title={skill.skill_effect}>{skill.skill_effect.replace(/\\n/g, ' ')}</p>}
-                  <p className="text-slate-400 line-clamp-2" title={skill.skill_description}>{skill.skill_description.replace(/\\n/g, ' ')}</p>
+                <div className="maple-rs-link-head">
+                  <span className="maple-rs-link-name">{skill.skill_name}</span>
+                  <span className="maple-rs-link-lv">Lv.{skill.skill_level}</span>
                 </div>
+                {skill.skill_effect && <p className="maple-rs-link-effect line-clamp-2" title={skill.skill_effect}>{skill.skill_effect.replace(/\\n/g, ' ')}</p>}
+                <p className="maple-rs-link-desc line-clamp-2" title={skill.skill_description}>{skill.skill_description.replace(/\\n/g, ' ')}</p>
               </div>
             </div>
           ))}
         </div>
-      ) : (<div className="text-slate-500 text-sm text-center py-4">無連結技能資料</div>)}
+      ) : (<div className="maple-rs-empty">無連結技能資料</div>)}
     </div>
   );
 };
@@ -299,20 +259,29 @@ const HyperStatSection = ({ hyperStat }: { hyperStat: any }) => {
   
   return (
     <>
-      <SectionHeader icon={<CheckSquare />} title="極限屬性 (Hyper Stats)" presetState={{ current: selectedPreset, setCurrent: setSelectedPreset, active: activePresetNo }} />
-      <div className="flex justify-between items-center mb-4 px-1"><span className="text-xs text-slate-400 bg-slate-800 px-2 py-1 rounded border border-slate-700">剩餘點數: <span className="text-indigo-400 font-mono font-bold">{getRemainPoints()}</span></span></div>
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2 mt-4">
-        {activeStats.map((stat: any, idx: number) => (
-          <div key={idx} className="relative flex flex-col bg-[#0d1117] px-3 py-2 rounded-lg text-sm border border-slate-700/50 hover:border-indigo-500/50 transition-colors">
-            <div className="maple-hyper-level absolute top-0 right-0 bg-indigo-600/80 text-white text-[10px] px-2 py-0.5 rounded-bl font-bold backdrop-bl-sm">Lv.{stat.stat_level}</div>
-            <span className="text-slate-300 whitespace-nowrap">{stat.stat_type}</span>
-            {stat.stat_increase && (
-              <div className="text-xs text-green-400 font-mono mt-1">{typeof stat.stat_increase === 'string' && stat.stat_increase.match(/%$/) ? `${stat.stat_increase}` : ["爆擊率","爆擊傷害","無視防禦率","BOSS傷害","傷害","全屬性","獲得經驗值"].some(k=>stat.stat_type.includes(k)) ? `${stat.stat_increase}` : `${stat.stat_increase}`}</div>
-            )}
-          </div>
-        ))}
-        {activeStats.length === 0 && <div className="col-span-full text-center text-slate-500 py-6 bg-[#0d1117] rounded-lg border border-slate-800 border-dashed text-sm">此預設未配置屬性</div>}
-      </div>
+      <SectionHeader
+        icon={<CheckSquare />}
+        title="極限屬性 (Hyper Stats)"
+        presetState={{ current: selectedPreset, setCurrent: setSelectedPreset, active: activePresetNo }}
+        meta={<span className="maple-rs-meta-inline">剩餘點數 <strong className="font-mono">{getRemainPoints()}</strong></span>}
+      />
+      {activeStats.length > 0 ? (
+        <div className="maple-rs-hyper-grid">
+          {activeStats.map((stat: any, idx: number) => (
+            <div key={idx} className="maple-rs-hyper-item">
+              <div className="maple-rs-hyper-top">
+                <span className="maple-rs-hyper-name">{stat.stat_type}</span>
+                <span className="maple-rs-hyper-lv">Lv.{stat.stat_level}</span>
+              </div>
+              {stat.stat_increase && (
+                <div className="maple-rs-hyper-val">{typeof stat.stat_increase === 'string' && stat.stat_increase.match(/%$/) ? `${stat.stat_increase}` : ["爆擊率","爆擊傷害","無視防禦率","BOSS傷害","傷害","全屬性","獲得經驗值"].some(k=>stat.stat_type.includes(k)) ? `${stat.stat_increase}` : `${stat.stat_increase}`}</div>
+              )}
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="maple-rs-empty">此預設未配置屬性</div>
+      )}
     </>
   );
 };
@@ -344,42 +313,32 @@ const ChampionCard: React.FC<{ champ: any; apiKey: string }> = ({ champ, apiKey 
       );
     };
   
-    const BadgeImage = ({ active, src, title }: { active: boolean; src: string; title: string }) => (
-      <div className="relative w-9 h-12 flex items-center justify-center transition-all duration-300 hover:scale-110" title={title}>
-        <img src={src} alt={title} className={`w-full h-full object-contain ${active ? 'opacity-100 drop-shadow-[0_0_6px_rgba(56,189,248,0.5)]' : 'grayscale opacity-25'}`} />
-      </div>
-    );
-  
+    const badges = [
+      ['01.png', '全屬性', hasStat('全屬性') || hasStat('All Stat')],
+      ['02.png', '攻擊力/魔力', hasStat('攻擊力') || hasStat('Attack')],
+      ['03.png', 'BOSS 傷害', hasStat('Boss')],
+      ['04.png', '爆擊傷害', hasStat('爆擊傷害') || hasStat('Critical Damage')],
+      ['05.png', '無視防禦', hasStat('無視') || hasStat('Ignore')],
+    ] as const;
+
     return (
-      <div className="maple-champion-card bg-[#0e141e] rounded-xl p-4 relative overflow-hidden min-h-[280px] border border-slate-800 shadow-md group hover:border-slate-600 transition-all flex flex-col justify-between">
-        <div className="absolute inset-0 w-full h-full pointer-events-none">
-            <img src={championAsset(bgImage)} alt="Background" className="w-full h-full object-cover opacity-30 transition-transform duration-500 group-hover:scale-110" />
-            <div className="maple-champion-shade absolute inset-0 bg-gradient-to-t from-[#0e141e] via-[#0e141e]/50 to-transparent"></div>
+      <div className="maple-champion-card">
+        <div className="maple-champion-top">
+          <span className="maple-rs-champion-grade">{champ.champion_grade}</span>
+          <span className="maple-champion-level">Lv.{championLevel ?? '-'}</span>
         </div>
-        <div className="absolute top-3 left-4 z-10"><span className="font-bold text-lg text-slate-300 tracking-wider drop-shadow-md">{champ.champion_grade}</span></div>
-        <div className="relative z-10 flex flex-col items-center gap-3 pt-6 h-full flex-1">
-          <div className="relative flex items-center justify-center w-32 h-32 overflow-hidden rounded-full bg-slate-900/70">
-              {image ? (
-                <CharacterAvatar characterName={champ.champion_name} characterClass={champ.champion_class} characterImage={image} alt={champ.champion_name} className="relative z-10 w-full h-full object-contain rounded-full drop-shadow-2xl" />
-              ) : (
-                <div className="w-full h-full rounded-full flex items-center justify-center border border-slate-700"><User className="w-12 h-12 text-slate-500" strokeWidth={1} /></div>
-              )}
-          </div>
-          <div className="flex flex-col items-center gap-1.5 w-full">
-            <div className="text-base font-bold text-center text-slate-100 w-full truncate px-2 drop-shadow-sm">{champ.champion_name}</div>
-            <div className="flex items-center gap-2 text-[11px] text-slate-400 bg-[#1a1d24]/90 px-3 py-1 rounded-full backdrop-blur-md border border-slate-700/50 shadow-sm">
-              <span className="font-mono">Lv.{championLevel ?? '-'}</span>
-              <span className="w-px h-3 bg-slate-600"></span>
-              <span>{champ.champion_class}</span>
-            </div>
-          </div>
+        <div className="maple-champion-stage" style={{ '--smoke': CHAMPION_SMOKE[bgImage], '--smoke-image': `url("${championAsset('smoke.webp')}")` } as React.CSSProperties}>
+          <span className="maple-champion-smoke" aria-hidden="true"><i /><i /></span>
+          <img src={championAsset(bgImage)} alt="" className="maple-champion-statue" />
+          {image && <img src={`${image.split('?')[0]}?width=300&height=300`} alt={champ.champion_name} className="maple-champion-character" />}
+          <span className="maple-champion-smoke is-front" aria-hidden="true"><i /></span>
         </div>
-        <div className="relative z-10 flex items-center justify-center -space-x-2.5 mt-4 pt-3 border-t border-slate-800/50">
-            <BadgeImage active={hasStat('全屬性') || hasStat('All Stat')} src={championAsset('01.png')} title="全屬性" />
-            <BadgeImage active={hasStat('攻擊力') || hasStat('Attack')} src={championAsset('02.png')} title="攻擊力/魔力" />
-            <BadgeImage active={hasStat('Boss') || hasStat('BOSS')} src={championAsset('03.png')} title="BOSS 傷害" />
-            <BadgeImage active={hasStat('爆擊傷害') || hasStat('Critical Damage')} src={championAsset('04.png')} title="爆擊傷害" />
-            <BadgeImage active={hasStat('無視') || hasStat('Ignore')} src={championAsset('05.png')} title="無視防禦" />
+        <div className="maple-champion-name">
+          <span className="maple-rs-champion-meta">{champ.champion_class}</span>
+          <span className="maple-rs-champion-name">{champ.champion_name}</span>
+        </div>
+        <div className="maple-champion-flags">
+          {badges.map(([file, title, active]) => <img key={file} src={championAsset(file)} alt={title} title={title} className={active ? 'is-active' : undefined} />)}
         </div>
       </div>
     );
@@ -448,33 +407,33 @@ const PetEquipDisplay: React.FC<{ equip: any }> = ({ equip }) => {
         onClick={() => setIsOpen(!isOpen)}
         onMouseLeave={() => setIsOpen(false)}
     >
-        <img src={equip.item_icon} className="w-8 h-8 bg-slate-800 rounded p-0.5 border border-slate-600 cursor-pointer" />
+        <img src={equip.item_icon} className="w-8 h-8 rounded p-0.5 cursor-pointer" style={{ background: 'var(--rs-fill)', border: '1px solid var(--rs-line)' }} />
         
         {/* Tooltip */}
         <div 
             ref={tooltipRef} 
             style={adjustStyle}
-            className={`absolute bottom-full right-0 mb-2 w-48 bg-[#1a1d24] border border-slate-600 rounded-lg shadow-2xl p-3 z-[200] 
-                        ${isOpen ? 'block' : 'hidden group-hover/equip:block'} animate-in fade-in zoom-in-95 duration-200 pointer-events-none
+            className={`maple-rs-tooltip absolute bottom-full right-0 mb-2 w-48 p-3 z-[200] 
+                        ${isOpen ? 'block' : 'hidden group-hover/equip:block'} pointer-events-none
                         md:bottom-full md:right-0 md:mb-2`}
         >
             <div className="flex flex-col items-center">
-                <img src={equip.item_icon} className="w-10 h-10 mb-2 bg-slate-800 rounded p-1" />
-                <div className="text-sm font-bold text-white mb-1 break-words w-full leading-tight text-center">{equip.item_name}</div>
-                <div className="text-[10px] text-slate-400">寵物裝備</div>
+                <img src={equip.item_icon} className="w-10 h-10 mb-2 rounded p-1" style={{ background: 'var(--rs-fill)' }} />
+                <div className="text-sm font-bold mb-1 break-words w-full leading-tight text-center" style={{ color: 'var(--rs-ink)' }}>{equip.item_name}</div>
+                <div className="maple-rs-note">寵物裝備</div>
                {equip.item_description && (
-                  <div className="w-full mt-2 text-[10px] leading-relaxed text-slate-400 text-center break-words">
+                  <div className="maple-rs-note w-full mt-2 text-center break-words">
                     {equip.item_description}
                   </div>
                )}
                 {(equip.scroll_upgrade > 0) && (
-                     <div className="w-full mt-2 pt-2 border-t border-slate-700/50 text-xs text-slate-300 text-center">
-                        <div className="text-yellow-400">強化次數: {equip.scroll_upgrade}</div>
-                    {typeof equip.scroll_upgradable === 'number' && <div className="text-slate-400 mt-0.5">可升級次數: {equip.scroll_upgradable}</div>}
+                     <div className="w-full mt-2 pt-2 text-xs text-center" style={{ borderTop: '1px solid var(--rs-line)' }}>
+                        <div className="font-bold" style={{ color: 'var(--rs-cyan)' }}>強化次數: {equip.scroll_upgrade}</div>
+                    {typeof equip.scroll_upgradable === 'number' && <div className="maple-rs-note mt-0.5">可升級次數: {equip.scroll_upgradable}</div>}
                      </div>
                 )}
                 {equip.item_option && equip.item_option.length > 0 && (
-                     <div className="w-full mt-2 pt-2 border-t border-slate-700/50 text-xs text-slate-300 text-center space-y-0.5">
+                     <div className="w-full mt-2 pt-2 text-xs text-center space-y-0.5" style={{ borderTop: '1px solid var(--rs-line)', color: 'var(--rs-ink)' }}>
                         {equip.item_option.map((opt: any, idx: number) => (
                              <div key={idx}>
                                 {opt.option_type === '攻擊力' ? '攻擊力' : opt.option_type === '魔法攻擊力' ? '魔力' : opt.option_type} : +{opt.option_value}
@@ -548,7 +507,7 @@ const CharacterDetails: React.FC<CharacterDetailsProps> = ({ data, apiKey }) => 
 
   return (
     <div className="maple-character-details flex flex-col gap-6 mt-6">
-      <div className="maple-result-surface bg-[#161b22] p-6 rounded-xl min-w-0 w-full">
+      <div className="maple-result-surface maple-rs-card min-w-0 w-full">
         <HyperStatSection hyperStat={hyperStat} />
       </div>
 
@@ -560,122 +519,126 @@ const CharacterDetails: React.FC<CharacterDetailsProps> = ({ data, apiKey }) => 
       <div className="columns-1 lg:columns-2 gap-6 [column-fill:_balance] lg:-mb-6">
 
       {/* Union & Artifact - w-full + min-w-0 */}
-      <div className="maple-result-surface bg-[#161b22] p-6 rounded-xl border border-slate-800 shadow-inner w-full max-w-full min-w-0 break-inside-avoid mb-6 block self-stretch">
+      <div className="maple-result-surface maple-rs-card w-full max-w-full min-w-0 break-inside-avoid mb-6 block self-stretch">
         <SectionHeader icon={<Layers />} title="聯盟 & 神器" />
-        <div className="space-y-2">
-          {union && (
-            <div className="flex justify-between items-center bg-slate-800/50 p-3 rounded-lg">
-              <span className="text-slate-400">聯盟等級</span>
-              <div className="text-right">
-                <div className="text-xl font-bold text-yellow-400">{union.union_level ?? '尚無資料'}</div>
-                <div className="text-xs text-slate-500">{union.union_grade ?? '尚無資料'}</div>
+        {(union || unionArtifact) && (
+          <dl className="maple-rs-kpi-strip has-dividers">
+            {union && (
+              <div className="maple-rs-kpi-item">
+                <dt className="maple-rs-kpi-label">聯盟等級</dt>
+                <dd className="maple-rs-kpi-value is-accent">{union.union_level ?? '尚無資料'}</dd>
+                <div className="maple-rs-kpi-note">{union.union_grade ?? '尚無資料'}</div>
+              </div>
+            )}
+            {unionArtifact && (
+              <div className="maple-rs-kpi-item">
+                <dt className="maple-rs-kpi-label">神器等級</dt>
+                <dd className="maple-rs-kpi-value">
+                  {unionArtifact?.union_artifact_level ?? unionArtifact?.level ?? union?.union_artifact_level ?? '-'}
+                </dd>
+              </div>
+            )}
+          </dl>
+        )}
+
+        {unionArtifact && (
+          <>
+            <div className="maple-rs-divider">
+              <div className="maple-rs-crystal-grid">
+                {artifactCrystalNames.map((crystalName, idx) => {
+                  const crystal = unionArtifact.union_artifact_crystal[idx];
+                  const active = Boolean(crystal);
+                  const isLastSingleMobile = idx === artifactCrystalNames.length - 1 && artifactCrystalNames.length % 2 === 1;
+
+                  return (
+                    <div key={crystalName} className={`maple-rs-crystal-item ${active ? '' : 'is-inactive'} ${isLastSingleMobile ? 'col-span-2 lg:col-span-1' : ''}`}>
+                      <img
+                        src={artifactCrystalImages[idx]}
+                        alt={crystalName}
+                        className={`maple-rs-crystal-img ${active ? '' : 'is-inactive'}`}
+                      />
+                      <div className="flex-1 min-w-0">
+                        <div className="maple-rs-crystal-name">
+                          {(crystal?.name || crystalName)} <span style={{ color: active ? 'var(--rs-cyan)' : 'var(--rs-muted)' }}>{active ? `Lv.${crystal?.level}` : 'Lv.0'}</span>
+                        </div>
+                        {active ? (
+                          <>
+                            <div className="maple-rs-crystal-opt">{crystal?.crystal_option_name_1}</div>
+                            <div className="maple-rs-crystal-opt">{crystal?.crystal_option_name_2}</div>
+                            <div className="maple-rs-crystal-opt">{crystal?.crystal_option_name_3}</div>
+                          </>
+                        ) : (
+                          <div className="maple-rs-crystal-opt">未啟用</div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </div>
-          )}
-            
-          {unionArtifact && (
-            <div className="space-y-2">
-               <div className="flex justify-between items-center bg-slate-800/50 p-3 rounded-lg">
-                 <span className="text-slate-400">神器等級</span>
-                 <span className="text-xl font-bold text-purple-400">
-                   {unionArtifact?.union_artifact_level ?? unionArtifact?.level ?? union?.union_artifact_level ?? '-'}
-                 </span>
-               </div>
-               <div className="grid grid-cols-2 lg:grid-cols-3 gap-2">
-                 {artifactCrystalNames.map((crystalName, idx) => {
-                   const crystal = unionArtifact.union_artifact_crystal[idx];
-                   const active = Boolean(crystal);
-                   const isLastSingleMobile = idx === artifactCrystalNames.length - 1 && artifactCrystalNames.length % 2 === 1;
+            {(() => {
+              const effects = unionArtifact.union_artifact_effect;
+              if (!effects || effects.length === 0) return null;
+              
+              const getStatValue = (name: string, lv: number) => {
+                  if (name.match(/(?:Boss|BOSS).*傷害/i) || name === '傷害' || name === 'Damage') return lv <= 5 ? lv : 5 + (lv - 5) * 2;
+                  if (name.includes('無視') || name.includes('Ignore') || name.includes('加持') || name.includes('Buff') || name.includes('爆擊率') || name.includes('Crit Rate')) return lv * 2;
+                  if (name.includes('爆擊傷害') || name.includes('Crit Damage')) return lv * 0.4;
+                  if (name.includes('攻擊力') || name.includes('Attack') || name.includes('魔法')) return lv * 3;
+                  if (name.includes('全屬性') || name.includes('All Stat')) return lv <= 5 ? lv * 10 : 50 + (lv - 5) * 20;
+                  if (name.includes('經驗值') || name.includes('Experience')) return lv <= 8 ? lv : 8 + (lv - 8) * 2;
+                  return 0;
+              };
+              
+              const getCleanName = (name: string) => {
+                  if (name.includes('全屬性')) return '全屬性';
+                  if (name.match(/(?:Boss|BOSS).*傷害/i)) return 'BOSS 傷害';
+                  if (name.includes('無視') && name.includes('防禦')) return '無視防禦率';
+                  if (name.includes('爆擊傷害')) return '爆擊傷害';
+                  if (name.includes('爆擊率') || name.includes('爆擊機率')) return '爆擊率';
+                  if ((name.includes('攻擊力') || name.includes('Attack')) && (name.includes('魔力') || name.includes('Magic'))) return '攻擊力 & 魔力';
+                  if (name.includes('攻擊力') || name.includes('Attack')) return '攻擊力';
+                  if (name.includes('魔力') || name.includes('Magic')) return '魔法攻擊力';
+                  if (name.includes('經驗值')) return '獲得經驗值';
+                  if (name.includes('Buff') || name.includes('加持')) return 'Buff 持續時間';
+                  if (name.includes('道具') || name.includes('掉落')) return '道具掉落率';
+                  if (name.includes('楓幣')) return '楓幣獲得量';
+                  if (name.includes('傷害')) return '傷害';
+                  return name.replace(/[0-9.+\-%]/g, '').replace(/增加/g, '').trim();
+              };
 
-                   return (
-                      <div key={crystalName} className={`p-2 rounded-lg border text-xs flex flex-col items-center sm:flex-row sm:items-center min-h-[90px] transition-all ${active ? 'bg-slate-900/50 border-slate-700' : 'bg-slate-950/40 border-slate-800/70'} ${idx === artifactCrystalNames.length - 1 && artifactCrystalNames.length % 2 === 1 ? 'col-span-2 lg:col-span-1' : ''}`}>
-                       <div className="flex-shrink-0 w-16 h-16 flex items-center justify-center mx-auto sm:mx-0">
-                         <img
-                           src={artifactCrystalImages[idx]}
-                           alt={crystalName}
-                           className={`w-16 h-16 object-contain rounded-lg bg-slate-800 border border-purple-400/40 ${active ? 'opacity-100 drop-shadow-[0_0_6px_rgba(56,189,248,0.5)]' : 'grayscale opacity-25'}`}
-                         />
-                       </div>
-                       <div className="flex-1 mt-2 sm:mt-0 sm:ml-2 min-w-0 text-center sm:text-left">
-                         <div className={`font-bold mb-1 ${active ? 'text-purple-300' : 'text-slate-400'}`}>
-                           {(crystal?.name || crystalName)} {active ? `Lv.${crystal?.level}` : 'Lv.0'}
-                         </div>
-                         {active ? (
-                           <>
-                             <div className="text-slate-500">{crystal?.crystal_option_name_1}</div>
-                             <div className="text-slate-500">{crystal?.crystal_option_name_2}</div>
-                             <div className="text-slate-500">{crystal?.crystal_option_name_3}</div>
-                           </>
-                         ) : (
-                           <div className="text-slate-500">未啟用</div>
-                         )}
-                       </div>
-                     </div>
-                   );
-                 })}
-               </div>
-               {(() => {
-                   const effects = unionArtifact.union_artifact_effect;
-                   if (!effects || effects.length === 0) return null;
-                   
-                   const getStatValue = (name: string, lv: number) => {
-                       if (name.match(/(?:Boss|BOSS).*傷害/i) || name === '傷害' || name === 'Damage') return lv <= 5 ? lv : 5 + (lv - 5) * 2;
-                       if (name.includes('無視') || name.includes('Ignore') || name.includes('加持') || name.includes('Buff') || name.includes('爆擊率') || name.includes('Crit Rate')) return lv * 2;
-                       if (name.includes('爆擊傷害') || name.includes('Crit Damage')) return lv * 0.4;
-                       if (name.includes('攻擊力') || name.includes('Attack') || name.includes('魔法')) return lv * 3;
-                       if (name.includes('全屬性') || name.includes('All Stat')) return lv <= 5 ? lv * 10 : 50 + (lv - 5) * 20;
-                       if (name.includes('經驗值') || name.includes('Experience')) return lv <= 8 ? lv : 8 + (lv - 8) * 2;
-                       return 0;
-                   };
-                   
-                   const getCleanName = (name: string) => {
-                       if (name.includes('全屬性')) return '全屬性';
-                       if (name.match(/(?:Boss|BOSS).*傷害/i)) return 'BOSS 傷害';
-                       if (name.includes('無視') && name.includes('防禦')) return '無視防禦率';
-                       if (name.includes('爆擊傷害')) return '爆擊傷害';
-                       if (name.includes('爆擊率') || name.includes('爆擊機率')) return '爆擊率';
-                       if ((name.includes('攻擊力') || name.includes('Attack')) && (name.includes('魔力') || name.includes('Magic'))) return '攻擊力 & 魔力';
-                       if (name.includes('攻擊力') || name.includes('Attack')) return '攻擊力';
-                       if (name.includes('魔力') || name.includes('Magic')) return '魔法攻擊力';
-                       if (name.includes('經驗值')) return '獲得經驗值';
-                       if (name.includes('Buff') || name.includes('加持')) return 'Buff 持續時間';
-                       if (name.includes('道具') || name.includes('掉落')) return '道具掉落率';
-                       if (name.includes('楓幣')) return '楓幣獲得量';
-                       if (name.includes('傷害')) return '傷害';
-                       return name.replace(/[0-9.+\-%]/g, '').replace(/增加/g, '').trim();
-                   };
-
-                   return (
-                       <div className="maple-artifact-summary bg-purple-900/20 border border-purple-500/30 rounded-lg p-3 mt-2">
-                           <h4 className="text-xs font-bold text-purple-300 mb-2 flex items-center gap-2"><Star className="w-3 h-3 text-purple-400" /> 神器效果總和</h4>
-                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                               {effects.map((eff, idx) => {
-                                   const val = getStatValue(eff.name, eff.level);
-                                   if (val === 0) return null;
-                                   const isPercent = !eff.name.includes('攻擊力') && !eff.name.includes('Attack') && !eff.name.includes('全屬性') && !eff.name.includes('All Stat');
-                                   return (
-                                       <div key={idx} className="flex justify-between items-center text-xs">
-                                           <span className="text-slate-400">{getCleanName(eff.name)}</span>
-                                           <span className="text-green-400 font-mono">+{isPercent ? val.toFixed(1).replace(/\.0$/, '') + '%' : val}</span>
-                                       </div>
-                                   );
-                               })}
-                           </div>
-                       </div>
-                   );
-               })()}
-            </div>
-          )}
-        </div>
+              return (
+                  <div className="maple-rs-divider">
+                      <div className="maple-rs-subhead">
+                        <h4 className="maple-rs-subhead-title"><Star aria-hidden="true" /> 神器效果總和</h4>
+                      </div>
+                      <div className="maple-rs-stat-grid">
+                          {effects.map((eff, idx) => {
+                              const val = getStatValue(eff.name, eff.level);
+                              if (val === 0) return null;
+                              const isPercent = !eff.name.includes('攻擊力') && !eff.name.includes('Attack') && !eff.name.includes('全屬性') && !eff.name.includes('All Stat');
+                              return (
+                                  <div key={idx} className="maple-rs-stat-row">
+                                      <span className="maple-rs-stat-name">{getCleanName(eff.name)}</span>
+                                      <span className="maple-rs-stat-val font-mono">+{isPercent ? val.toFixed(1).replace(/\.0$/, '') + '%' : val}</span>
+                                  </div>
+                              );
+                          })}
+                      </div>
+                  </div>
+              );
+            })()}
+          </>
+        )}
       </div>
 
       {/* Symbols - w-full + min-w-0 */}
-      <div className="maple-result-surface bg-[#161b22] p-6 rounded-xl border border-slate-800 shadow-inner w-full min-w-0 break-inside-avoid mb-6 inline-block align-top">
+      <div className="maple-result-surface maple-rs-card w-full min-w-0 break-inside-avoid mb-6 inline-block align-top">
         <SectionHeader icon={<Hexagon />} title="符文 & 力量" />
         {symbolEquipment && (
-          <div className="grid grid-cols-3 sm:grid-cols-4 gap-3">
+          <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
             {symbolEquipment.symbol.map((sym, idx) => (
-              <ItemWithTooltip key={idx} icon={sym.symbol_icon} name={sym.symbol_name} level={sym.symbol_level} />
+              <CoreItem key={idx} icon={sym.symbol_icon} name={sym.symbol_name} level={sym.symbol_level} />
             ))}
           </div>
         )}
@@ -714,24 +677,44 @@ const CharacterDetails: React.FC<CharacterDetailsProps> = ({ data, apiKey }) => 
           const hasRates = rates.drop > 0 || rates.meso > 0 || rates.exp > 0;
 
           return (
-            <div className="maple-result-surface maple-symbol-stats bg-[#161b22] p-4 rounded-xl border border-slate-800 shadow-inner mt-4">
-              <h4 className="text-xs font-bold text-slate-300 mb-4 flex items-center gap-2"><Hexagon className="w-4 h-4 text-slate-400" /> 符文詳細統計</h4>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="maple-symbol-card is-arc bg-purple-900/20 border border-purple-500/30 rounded-lg p-4 flex flex-col justify-start min-h-[100px]">
-                  <div className="text-purple-300 font-bold text-sm mb-3 flex items-center gap-2"><div className="w-2 h-2 rounded-full bg-purple-500 shadow-[0_0_8px_rgba(168,85,247,0.8)]"></div>ARC (神秘力量)</div>
-                  <div className="flex justify-between items-end mb-2"><span className="text-slate-400 text-xs">力量總和</span><div className="flex items-baseline gap-1"><span className="text-2xl font-bold text-white font-mono">{arcData.force.toLocaleString()}</span>{arcDiff > 0 && <span className="text-xs font-bold text-green-400 font-mono" title={`來自公會技能/極限屬性/稱號: +${arcDiff}`}>+{arcDiff}</span>}</div></div>
-                  <div className="flex justify-between items-end border-t border-purple-500/20 pt-2 mt-auto"><span className="text-slate-500 text-xs">屬性加成</span><span className="text-sm font-bold text-purple-400 font-mono">+{arcData.stat.toLocaleString()}</span></div>
-                </div>
-                <div className="maple-symbol-card is-aut bg-cyan-900/20 border border-cyan-500/30 rounded-lg p-4 flex flex-col justify-start min-h-[100px]">
-                  <div className="maple-aut-heading text-cyan-300 font-bold text-sm mb-3 flex items-center gap-2"><div className="maple-aut-dot w-2 h-2 rounded-full bg-cyan-500 shadow-[0_0_8px_rgba(6,182,212,0.8)]"></div>AUT (真實力量)</div>
-                  <div className="flex justify-between items-end mb-2"><span className="text-slate-400 text-xs">力量總和</span><div className="flex items-baseline gap-1"><span className="text-2xl font-bold text-white font-mono">{autData.force.toLocaleString()}</span>{autDiff > 0 && <span className="text-xs font-bold text-green-400 font-mono" title={`來自公會技能/極限屬性/稱號: +${autDiff}`}>+{autDiff}</span>}</div></div>
-                  <div className="flex justify-between items-end"><span className="text-slate-500 text-xs">屬性加成</span><span className="text-sm font-bold text-cyan-400 font-mono">+{autData.stat.toLocaleString()}</span></div>
-                  {hasRates && (
-                    <div className="mt-3 pt-2 border-t border-cyan-500/30 flex flex-col gap-1">
-                      {rates.drop > 0 && <div className="flex justify-between items-center"><span className="text-slate-400 text-xs">道具掉落率</span><span className="font-mono text-sm font-bold text-green-400">+{rates.drop}%</span></div>}
-                      {rates.meso > 0 && <div className="flex justify-between items-center"><span className="text-slate-400 text-xs">楓幣獲得量</span><span className="font-mono text-sm font-bold text-green-400">+{rates.meso}%</span></div>}
-                      {rates.exp > 0 && <div className="flex justify-between items-center"><span className="text-slate-400 text-xs">經驗值獲得量</span><span className="font-mono text-sm font-bold text-yellow-400">+{rates.exp}%</span></div>}
+            <div className="maple-rs-divider">
+              <div className="maple-rs-subhead">
+                <h4 className="maple-rs-subhead-title"><Hexagon aria-hidden="true" /> 符文詳細統計</h4>
+              </div>
+              <div className="maple-rs-force-grid">
+                <div className="maple-rs-force-col">
+                  <div className="maple-rs-force-title">ARC · 神秘力量</div>
+                  <div className="maple-rs-force-main">
+                    <span className="maple-rs-muted">力量總和</span>
+                    <div className="flex items-baseline gap-1.5">
+                      <span className="maple-rs-force-num font-mono">{arcData.force.toLocaleString()}</span>
+                      {arcDiff > 0 && <span className="maple-rs-force-bonus font-mono" title={`來自公會技能/極限屬性/稱號: +${arcDiff}`}>+{arcDiff}</span>}
                     </div>
+                  </div>
+                  <div className="maple-rs-force-row">
+                    <span>屬性加成</span>
+                    <strong className="font-mono">+{arcData.stat.toLocaleString()}</strong>
+                  </div>
+                </div>
+                <div className="maple-rs-force-col">
+                  <div className="maple-rs-force-title">AUT · 真實力量</div>
+                  <div className="maple-rs-force-main">
+                    <span className="maple-rs-muted">力量總和</span>
+                    <div className="flex items-baseline gap-1.5">
+                      <span className="maple-rs-force-num font-mono">{autData.force.toLocaleString()}</span>
+                      {autDiff > 0 && <span className="maple-rs-force-bonus font-mono" title={`來自公會技能/極限屬性/稱號: +${autDiff}`}>+{autDiff}</span>}
+                    </div>
+                  </div>
+                  <div className="maple-rs-force-row">
+                    <span>屬性加成</span>
+                    <strong className="font-mono">+{autData.stat.toLocaleString()}</strong>
+                  </div>
+                  {hasRates && (
+                    <>
+                      {rates.drop > 0 && <div className="maple-rs-force-row"><span>道具掉落率</span><strong className="font-mono" style={{ color: 'var(--rs-cyan)' }}>+{rates.drop}%</strong></div>}
+                      {rates.meso > 0 && <div className="maple-rs-force-row"><span>楓幣獲得量</span><strong className="font-mono" style={{ color: 'var(--rs-cyan)' }}>+{rates.meso}%</strong></div>}
+                      {rates.exp > 0 && <div className="maple-rs-force-row"><span>經驗值獲得量</span><strong className="font-mono" style={{ color: 'var(--rs-cyan)' }}>+{rates.exp}%</strong></div>}
+                    </>
                   )}
                 </div>
               </div>
@@ -741,10 +724,10 @@ const CharacterDetails: React.FC<CharacterDetailsProps> = ({ data, apiKey }) => 
       </div>
 
       {/* Pets - independent column card */}
-      <div className="maple-result-surface bg-[#161b22] p-6 rounded-xl border border-slate-800 shadow-inner w-full min-w-0 break-inside-avoid mb-6 inline-block align-top">
+      <div className="maple-result-surface maple-rs-card w-full min-w-0 break-inside-avoid mb-6 inline-block align-top">
         <SectionHeader icon={<PawPrint />} title="寵物資訊" />
         {petEquipment ? (
-          <div className="space-y-3">
+          <div>
             {[1, 2, 3].map(num => {
               const petName = petEquipment[`pet_${num}_name` as keyof typeof petEquipment] as string;
               const petNick = petEquipment[`pet_${num}_nickname` as keyof typeof petEquipment] as string;
@@ -763,131 +746,154 @@ const CharacterDetails: React.FC<CharacterDetailsProps> = ({ data, apiKey }) => 
               const petEquip = petEquipment[`pet_${num}_equipment` as keyof typeof petEquipment] as any;
               if (!petName) return null;
               return (
-                <div key={num} className="bg-slate-900/50 p-4 rounded-lg border border-slate-700">
+                <div key={num} className="maple-rs-pet-item">
                   <div className="flex items-start gap-3">
-                    <img src={petIcon} alt={petName} className="w-12 h-12 object-contain bg-slate-800 rounded-full p-1 shrink-0" />
+                    <img src={petIcon} alt={petName} className="maple-rs-pet-avatar" />
                     <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <div className="font-bold text-slate-200 text-sm break-words">{petNick || petName}</div>
-                        {petType && <span className="maple-pet-type-badge rounded-full border border-sky-700/40 bg-sky-900/30 px-2 py-0.5 text-[10px] font-bold text-sky-300">{petType}</span>}
+                      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                        <div className="font-bold text-sm break-words" style={{ color: 'var(--rs-ink)' }}>{petNick || petName}</div>
+                        {petType && <span className="maple-pet-type-badge">{petType}</span>}
                       </div>
-                      {petNick && petNick !== petName && <div className="mt-1 text-xs text-slate-400">名稱: {petName}</div>}
-                      {petDescription && <div className="mt-2 text-xs leading-relaxed text-slate-400">{petDescription}</div>}
+                      {petNick && petNick !== petName && <div className="maple-rs-note mt-0.5">名稱：{petName}</div>}
+                      {petDescription && <div className="maple-rs-muted mt-1">{petDescription}</div>}
                     </div>
                     {petEquip && <PetEquipDisplay equip={petEquip} />}
                   </div>
 
-                  <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
-                    <div className="rounded-lg border border-slate-700 bg-slate-950/40 p-3 text-xs text-slate-300 space-y-1.5">
-                      <div>魔法時間: <span className="text-slate-100">{formatPetDate(petExpire)}</span></div>
-                      <div className="flex items-center gap-2">
-                        <span>外型: <span className="text-slate-100">{petAppearance || '-'}</span></span>
-                        {petAppearanceIcon && <img src={petAppearanceIcon} alt={petAppearance || petName} className="w-5 h-5 rounded bg-slate-800 p-0.5" />}
+                  <div className="maple-rs-pet-meta-grid">
+                    <div className="space-y-1">
+                      <div>魔法時間：<span className="maple-rs-pet-val font-mono">{formatPetDate(petExpire)}</span></div>
+                      <div className="flex items-center gap-1.5">
+                        <span>外型：<span className="maple-rs-pet-val">{petAppearance || '-'}</span></span>
+                        {petAppearanceIcon && <img src={petAppearanceIcon} alt={petAppearance || petName} className="w-4 h-4 rounded object-contain" />}
                       </div>
-                      <div>技能: <span className="text-slate-100">{petSkills && petSkills.length > 0 ? petSkills.join('、') : '-'}</span></div>
+                      <div>技能：<span className="maple-rs-pet-val">{petSkills && petSkills.length > 0 ? petSkills.join('、') : '-'}</span></div>
                     </div>
 
-                    <div className="rounded-lg border border-slate-700 bg-slate-950/40 p-3 text-xs text-slate-300 space-y-2">
-                      <div className="font-bold text-slate-200">自動加持技能</div>
-                      <div className="space-y-1.5">
-                        <div className="flex items-center gap-2">
-                          {petAuto?.skill_1_icon && <img src={petAuto.skill_1_icon} className="w-4 h-4" />}
-                          <span>{petAuto?.skill_1 || '-'}</span>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          {petAuto?.skill_2_icon && <img src={petAuto.skill_2_icon} className="w-4 h-4" />}
-                          <span>{petAuto?.skill_2 || '-'}</span>
+                    <div className="space-y-1.5">
+                      <div>
+                        <div className="font-bold mb-1" style={{ color: 'var(--rs-ink)' }}>自動加持技能</div>
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-1.5">
+                            {petAuto?.skill_1_icon && <img src={petAuto.skill_1_icon} className="w-4 h-4" />}
+                            <span className="maple-rs-pet-val">{petAuto?.skill_1 || '-'}</span>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            {petAuto?.skill_2_icon && <img src={petAuto.skill_2_icon} className="w-4 h-4" />}
+                            <span className="maple-rs-pet-val">{petAuto?.skill_2 || '-'}</span>
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  </div>
-
-                  <div className="mt-3 rounded-lg border border-slate-700 bg-slate-950/40 p-3">
-                    <div className="mb-2 text-xs font-bold text-slate-200">寵物潛能</div>
-                    <div className="space-y-1.5 text-xs text-slate-300">
-                      {primaryPetPotential ? (
-                        <div className="rounded border border-slate-800 bg-slate-900/60 px-2.5 py-2">
-                          {formatPetPotential(primaryPetPotential)}
-                        </div>
-                      ) : (
-                        <div className="text-slate-500">無寵物潛能資料</div>
-                      )}
+                      <div className="pt-1">
+                        <span>寵物潛能：</span>
+                        <span className={primaryPetPotential ? 'maple-rs-pet-val' : ''}>
+                          {primaryPetPotential ? formatPetPotential(primaryPetPotential) : '無寵物潛能資料'}
+                        </span>
+                      </div>
                     </div>
                   </div>
                 </div>
               );
             })}
           </div>
-        ) : (<div className="text-slate-500 text-sm text-center py-4">無寵物資料</div>)}
+        ) : (<div className="maple-rs-empty">無寵物資料</div>)}
       </div>
 
       {/* Set Effects - w-full + min-w-0 */}
-      <div className="maple-result-surface bg-[#161b22] p-6 rounded-xl border border-slate-800 shadow-inner w-full min-w-0 break-inside-avoid mb-6 inline-block align-top">
+      <div className="maple-result-surface maple-rs-card w-full min-w-0 break-inside-avoid mb-6 inline-block align-top">
         <SectionHeader icon={<Crown />} title="套裝效果" />
-        <div className="space-y-3">
+        <div>
           {setEffect?.set_effect.map((set, idx) => (
-            <div key={idx} className="bg-slate-900/50 p-3 rounded border border-slate-700">
-              <div className="flex justify-between items-center mb-2"><span className="font-bold text-green-400">{set.set_name}</span><span className="maple-set-count-badge text-xs bg-green-900/30 text-green-300 px-2 py-0.5 rounded-full">{set.total_set_count} 套裝</span></div>
-              <div className="text-xs text-slate-400 space-y-1">{set.set_effect_info.map((info, i) => (<div key={i} className="flex gap-2"><span className="text-slate-500 w-8 shrink-0">{info.set_count}件:</span><span>{info.set_option}</span></div>))}</div>
+            <div key={idx} className="maple-rs-set-group">
+              <div className="maple-rs-set-head">
+                <span className="maple-rs-set-name">{set.set_name}</span>
+                <span className="maple-set-count-badge">{set.total_set_count} 套裝</span>
+              </div>
+              <div className="space-y-1">
+                {set.set_effect_info.map((info, i) => (
+                  <div key={i} className="maple-rs-set-line">
+                    <span className="maple-rs-set-count">{info.set_count}件</span>
+                    <span className="min-w-0 flex-1">{info.set_option}</span>
+                  </div>
+                ))}
+              </div>
             </div>
           ))}
         </div>
       </div>
 
       {/* Dojo - w-full + min-w-0 */}
-      <div className="maple-result-surface bg-[#161b22] p-6 rounded-xl border border-slate-800 shadow-inner w-full min-w-0 self-start break-inside-avoid mb-6 block">
+      <div className="maple-result-surface maple-rs-card w-full min-w-0 self-start break-inside-avoid mb-6 block">
            <SectionHeader icon={<Sword />} title="武陵道場" />
            {dojo ? (
-             <div className="flex flex-col gap-3">
-                <div className="flex justify-between items-center bg-slate-900/50 p-3 rounded-lg border border-slate-700"><span className="text-slate-400 text-sm">最高樓層</span><span className="text-xl font-bold text-red-400">{dojo.dojang_best_floor}F</span></div>
-                <div className="flex justify-between items-center bg-slate-900/50 p-3 rounded-lg border border-slate-700"><span className="text-slate-400 text-sm">通關時間</span><span className="text-lg font-bold text-slate-200">{Math.floor(dojo.dojang_best_time / 60)}分 {dojo.dojang_best_time % 60}秒</span></div>
-                <div className="text-right text-xs text-slate-500 mt-1">紀錄日期: {dojo.date_dojang_record ? dojo.date_dojang_record.split('T')[0] : '-'}</div>
+             <div>
+               <dl className="maple-rs-kpi-strip has-dividers">
+                 <div className="maple-rs-kpi-item">
+                   <dt className="maple-rs-kpi-label">最高樓層</dt>
+                   <dd className="maple-rs-kpi-value is-accent font-mono">{dojo.dojang_best_floor}F</dd>
+                 </div>
+                 <div className="maple-rs-kpi-item">
+                   <dt className="maple-rs-kpi-label">通關時間</dt>
+                   <dd className="maple-rs-kpi-value font-mono">{Math.floor(dojo.dojang_best_time / 60)}分 {dojo.dojang_best_time % 60}秒</dd>
+                 </div>
+               </dl>
+               <div className="maple-rs-note mt-3 text-right">紀錄日期：{dojo.date_dojang_record ? dojo.date_dojang_record.split('T')[0] : '-'}</div>
              </div>
-           ) : (<div className="text-slate-500 text-sm text-center py-10">無武陵道場紀錄</div>)}
+           ) : (<div className="maple-rs-empty">無武陵道場紀錄</div>)}
       </div>
 
       {/* Skills (V/Hexa) - w-full + min-w-0 */}
-      <div className="maple-result-surface maple-core-skills bg-[#161b22] p-6 rounded-xl border border-slate-800 shadow-inner w-full min-w-0 break-inside-avoid mb-6 inline-block align-top">
+      <div className="maple-result-surface maple-rs-card maple-core-skills w-full min-w-0 break-inside-avoid mb-6 inline-block align-top">
         {hexaMatrix && hexaMatrix.character_hexa_core_equipment && hexaMatrix.character_hexa_core_equipment.length > 0 && (
-          <div className="mb-6">
+          <div>
             {(() => {
                 const progress = calculateHexaProgress(hexaMatrix, commonSkillFlags);
                 return (
-                    <div className="flex flex-col md:flex-row md:justify-between md:items-end mb-4 gap-4">
-                        <div>
-                            <SectionHeader icon={<Atom />} title="核心技能 (V/Hexa)" />
-                            <div className="flex items-center gap-1 sm:gap-3 mt-1 flex-nowrap sm:flex-wrap">
-                              <h4 className="text-sm font-bold text-purple-400">HEXA 矩陣</h4>
+                    <div className="mb-4">
+                        <SectionHeader icon={<Atom />} title="核心技能 (V/Hexa)" />
+                        <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <h4 className="maple-rs-subhead-title">HEXA 矩陣</h4>
                               {commonSkillButtons.map(button => (
-                                <button key={button.key} onClick={button.onClick} className={`maple-core-toggle ${button.active ? 'is-active' : ''} whitespace-nowrap text-[10px] px-1 sm:px-2 py-0.5 rounded border flex items-center gap-1 transition-all ${button.active ? 'bg-purple-900/40 text-purple-300 border-purple-700/50 hover:bg-purple-900/60' : 'bg-slate-800 text-slate-500 border-slate-700 hover:bg-slate-700 hover:text-slate-400'}`}>
+                                <button key={button.key} type="button" aria-pressed={button.active} onClick={button.onClick} className={`maple-core-toggle ${button.active ? 'is-active' : ''}`}>
                                   {button.active ? <CheckSquare className="w-3 h-3" /> : <Square className="w-3 h-3" />}
                                   {button.active ? `計算${button.label}` : `排除${button.label}`}
                                 </button>
                               ))}
                             </div>
-                        </div>
-                        <div className="text-right">
-                            <div className="text-xs text-slate-400 font-mono mb-1">技能進度: <span className="text-white font-bold">{progress.percent.toFixed(1)}%</span> <span className="text-slate-500">({progress.current.toLocaleString()} / {progress.total.toLocaleString()} 碎片)</span></div>
-                            <div className="w-full md:w-80 h-1.5 bg-slate-800 rounded-full overflow-hidden ml-auto mb-1.5 border border-slate-700"><div className="h-full bg-gradient-to-r from-purple-600 via-pink-500 to-purple-400 shadow-[0_0_10px_rgba(168,85,247,0.6)]" style={{ width: `${Math.min(progress.percent, 100)}%` }} /></div>
-                            <div className="text-[10px] text-slate-400 font-mono bg-slate-900/50 inline-block px-2 py-1 rounded border border-slate-800"><span className="text-slate-500 mr-1">距離滿級還需:</span><span className="text-purple-400 font-bold">{progress.remainingFragments.toLocaleString()}</span> 碎片 / <span className="text-blue-400 font-bold ml-1">{progress.remainingErda.toLocaleString()}</span> 靈魂艾爾達</div>
+                            <div className="min-w-0 md:text-right">
+                                <div className="flex flex-wrap items-baseline gap-x-2 md:justify-end">
+                                  <span className="maple-rs-muted">技能進度</span>
+                                  <span className="maple-rs-hexa-progress-num font-mono">{progress.percent.toFixed(1)}%</span>
+                                  <span className="maple-rs-note font-mono">({progress.current.toLocaleString()} / {progress.total.toLocaleString()} 碎片)</span>
+                                </div>
+                                <div className="maple-rs-progress-track mt-1.5 mb-1.5 md:ml-auto md:w-64">
+                                  <div className="maple-rs-progress-fill" style={{ width: `${Math.min(progress.percent, 100)}%` }} />
+                                </div>
+                                <div className="maple-rs-note font-mono">
+                                  距離滿級還需 <strong style={{ color: 'var(--rs-ink)' }}>{progress.remainingFragments.toLocaleString()}</strong> 碎片 / <strong style={{ color: 'var(--rs-cyan)' }}>{progress.remainingErda.toLocaleString()}</strong> 靈魂艾爾達
+                                </div>
+                            </div>
                         </div>
                     </div>
                 );
             })()}
             <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
               {hexaMatrix.character_hexa_core_equipment.map((core, idx) => (
-                   <ItemWithTooltip key={idx} icon={findSkillIcon(core.hexa_core_name)} name={core.hexa_core_name} level={core.hexa_core_level} borderColor="border-purple-900/30" textColor="text-purple-400" />
+                   <CoreItem key={idx} icon={findSkillIcon(core.hexa_core_name)} name={core.hexa_core_name} level={core.hexa_core_level} />
               ))}
             </div>
           </div>
         )}
         {(!hexaMatrix || !hexaMatrix.character_hexa_core_equipment || hexaMatrix.character_hexa_core_equipment.length === 0) && <SectionHeader icon={<Zap />} title="核心技能 (V/Hexa)" />}
         {vMatrix && vMatrix.character_v_core_equipment && (
-          <div className="mt-6">
-            <h4 className="text-sm font-bold text-blue-400 mb-2">V 矩陣</h4>
+          <div className={hexaMatrix && hexaMatrix.character_hexa_core_equipment && hexaMatrix.character_hexa_core_equipment.length > 0 ? 'maple-rs-divider' : ''}>
+            <div className="maple-rs-subhead">
+              <h4 className="maple-rs-subhead-title">V 矩陣</h4>
+            </div>
             <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
                {vMatrix.character_v_core_equipment.sort((a, b) => b.slot_level - a.slot_level).map((core, idx) => (
-                   <ItemWithTooltip key={idx} icon={findSkillIcon(core.v_core_name)} name={core.v_core_name} level={core.v_core_level} sub={core.slot_level.toString()} textColor="text-blue-400" />
+                   <CoreItem key={idx} icon={findSkillIcon(core.v_core_name)} name={core.v_core_name} level={core.v_core_level} />
                ))}
             </div>
           </div>
@@ -901,7 +907,7 @@ const CharacterDetails: React.FC<CharacterDetailsProps> = ({ data, apiKey }) => 
 
         {/* HEXA Stats - full width like LinkSkillSection */}
         {hexaMatrixStat && (
-        <div className="maple-result-surface maple-hexa-stats bg-[#161b22] p-6 rounded-xl border border-slate-800 shadow-inner w-full min-w-0">
+        <div className="maple-result-surface maple-rs-card maple-hexa-stats w-full min-w-0">
           <SectionHeader icon={<Hexagon />} title="HEXA 屬性" />
           {(() => {
             const totals: Record<string, number> = {};
@@ -919,15 +925,17 @@ const CharacterDetails: React.FC<CharacterDetailsProps> = ({ data, apiKey }) => 
             });
             if (Object.keys(totals).length === 0) return null;
             return (
-              <div className="maple-hexa-summary bg-purple-900/20 border border-purple-500/30 rounded-lg p-4 mb-6">
-                <h4 className="text-sm font-bold text-purple-300 mb-3 flex items-center gap-2"><Star className="w-4 h-4 text-yellow-400" /> 屬性總和</h4>
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
+              <div className="mb-5">
+                <div className="maple-rs-subhead">
+                  <h4 className="maple-rs-subhead-title"><Star aria-hidden="true" /> 屬性總和</h4>
+                </div>
+                <div className="maple-rs-stat-grid is-wide">
                   {Object.entries(totals).map(([name, val]) => {
                     const isPercent = name.toLowerCase().includes('boss') || name.includes('無視') || name.includes('防禦') || name.includes('爆擊傷害') || name.includes('Critical') || name === '傷害' || name === 'Damage';
                     return (
-                      <div key={name} className="maple-hexa-summary-item bg-slate-900/50 px-3 py-2 rounded border border-purple-500/20 flex justify-between items-center">
-                        <span className="text-xs text-slate-300">{name.replace(/boss/gi, 'BOSS')}</span>
-                        <span className="text-sm font-bold text-green-400 font-mono">+{isPercent ? val.toFixed(2) + '%' : val}</span>
+                      <div key={name} className="maple-rs-stat-row">
+                        <span className="maple-rs-stat-name">{name.replace(/boss/gi, 'BOSS')}</span>
+                        <span className="maple-rs-stat-val font-mono">+{isPercent ? val.toFixed(2) + '%' : val}</span>
                       </div>
                     );
                   })}
@@ -936,7 +944,7 @@ const CharacterDetails: React.FC<CharacterDetailsProps> = ({ data, apiKey }) => 
             );
           })()}
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="maple-rs-hexa-cores">
             {[0, 1, 2].map((coreIndex) => {
               let stat = undefined;
               if (coreIndex === 0 && hexaMatrixStat.character_hexa_stat_core && hexaMatrixStat.character_hexa_stat_core.length > 0) stat = hexaMatrixStat.character_hexa_stat_core[0];
@@ -945,37 +953,40 @@ const CharacterDetails: React.FC<CharacterDetailsProps> = ({ data, apiKey }) => 
 
               if (!stat) {
                 return (
-                  <div key={coreIndex} className="bg-slate-900/30 p-4 rounded-lg border border-slate-800/50 flex flex-col items-center justify-center min-h-[200px] opacity-50">
+                  <div key={coreIndex} className="maple-rs-hexa-core-empty">
                     <img src={HEXA_STAT_CORE_ICONS[coreIndex]} alt={`HEXA 屬性核心 ${coreIndex + 1}`} className="w-8 h-8 mb-2 object-contain opacity-60" />
-                    <div className="text-sm font-bold text-slate-600">HEXA 屬性核心 {coreIndex + 1}</div>
-                    <div className="text-xs text-slate-700">未解鎖或無資料</div>
+                    <div className="text-sm font-bold">HEXA 屬性核心 {coreIndex + 1}</div>
+                    <div className="maple-rs-note mt-0.5">未解鎖或無資料</div>
                   </div>
                 );
               }
               return (
-                <div key={coreIndex} className="maple-hexa-core bg-slate-900/80 p-4 rounded-lg border border-purple-500/30 relative overflow-hidden group">
-                  <div className="maple-hexa-grade absolute top-0 right-0 bg-purple-600 text-white text-[10px] px-2 py-0.5 rounded-bl font-bold">階級 {stat.stat_grade}</div>
-                  <div className="flex items-center gap-3 mb-3">
-                    <img src={HEXA_STAT_CORE_ICONS[coreIndex]} alt={`HEXA 屬性核心 ${coreIndex + 1}`} className="w-8 h-8 object-contain flex-shrink-0" />
-                    <div><div className="text-sm font-bold text-purple-300">HEXA 屬性核心 {coreIndex + 1}</div><div className="text-xs text-slate-500">欄位 {stat.slot_id}</div></div>
-                  </div>
-                  <div className="space-y-2">
-                    <div className="maple-hexa-stat-row is-main bg-slate-950/50 p-2 rounded border border-slate-800">
-                      <div className="flex justify-between items-center mb-1"><span className="text-xs text-slate-300 font-bold">MAIN STAT</span><span className="text-xs font-bold text-purple-400">Lv.{stat.main_stat_level}</span></div>
-                      <div className="flex justify-between items-center"><span className="text-sm text-white">{stat.main_stat_name.replace(/boss/gi, 'BOSS')}</span><span className="text-sm text-green-400 font-mono">{getHexaStatValue(stat.main_stat_name, stat.main_stat_level, true)}</span></div>
-                      <div className="w-full h-1 bg-slate-800 mt-1 rounded-full overflow-hidden"><div className="h-full bg-purple-500" style={{ width: `${(stat.main_stat_level / 10) * 100}%` }}></div></div>
+                <div key={coreIndex} className="maple-hexa-core">
+                  <div className="flex items-center justify-between gap-2 mb-3">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <img src={HEXA_STAT_CORE_ICONS[coreIndex]} alt={`HEXA 屬性核心 ${coreIndex + 1}`} className="w-8 h-8 object-contain flex-shrink-0" />
+                      <div className="min-w-0">
+                        <div className="text-sm font-bold truncate" style={{ color: 'var(--rs-ink)' }}>HEXA 屬性核心 {coreIndex + 1}</div>
+                        <div className="maple-rs-note">欄位 {stat.slot_id}</div>
+                      </div>
                     </div>
-                    <div className="grid grid-cols-1 gap-2">
-                      <div className="maple-hexa-stat-row bg-slate-950/50 p-2 rounded border border-slate-800">
-                        <div className="flex justify-between items-center mb-1"><span className="text-[10px] text-slate-400 font-bold">ADDITIONAL STAT</span><span className="text-xs font-bold text-blue-400">Lv.{stat.sub_stat_level_1}</span></div>
-                        <div className="flex justify-between items-center"><span className="text-xs text-slate-200">{stat.sub_stat_name_1.replace(/boss/gi, 'BOSS')}</span><span className="text-xs text-green-400 font-mono">{getHexaStatValue(stat.sub_stat_name_1, stat.sub_stat_level_1)}</span></div>
-                        <div className="w-full h-1 bg-slate-800 mt-1 rounded-full overflow-hidden"><div className="h-full bg-blue-500" style={{ width: `${(stat.sub_stat_level_1 / 10) * 100}%` }}></div></div>
-                      </div>
-                      <div className="maple-hexa-stat-row bg-slate-950/50 p-2 rounded border border-slate-800">
-                        <div className="flex justify-between items-center mb-1"><span className="text-[10px] text-slate-400 font-bold">ADDITIONAL STAT</span><span className="text-xs font-bold text-blue-400">Lv.{stat.sub_stat_level_2}</span></div>
-                        <div className="flex justify-between items-center"><span className="text-xs text-slate-200">{stat.sub_stat_name_2.replace(/boss/gi, 'BOSS')}</span><span className="text-xs text-green-400 font-mono">{getHexaStatValue(stat.sub_stat_name_2, stat.sub_stat_level_2)}</span></div>
-                        <div className="w-full h-1 bg-slate-800 mt-1 rounded-full overflow-hidden"><div className="h-full bg-blue-500" style={{ width: `${(stat.sub_stat_level_2 / 10) * 100}%` }}></div></div>
-                      </div>
+                    <span className="maple-rs-meta-count">階級 {stat.stat_grade}</span>
+                  </div>
+                  <div>
+                    <div className="maple-hexa-stat-row is-main">
+                      <div className="flex justify-between items-baseline mb-0.5"><span className="maple-rs-hexa-row-tag">MAIN STAT</span><span className="maple-rs-note font-mono">Lv.{stat.main_stat_level}</span></div>
+                      <div className="flex justify-between items-baseline gap-2"><span className="text-sm font-semibold" style={{ color: 'var(--rs-ink)' }}>{stat.main_stat_name.replace(/boss/gi, 'BOSS')}</span><span className="maple-rs-hexa-row-val">{getHexaStatValue(stat.main_stat_name, stat.main_stat_level, true)}</span></div>
+                      <div className="maple-rs-progress-track mt-1.5" style={{ height: '4px' }}><div className="maple-rs-progress-fill" style={{ width: `${(stat.main_stat_level / 10) * 100}%` }} /></div>
+                    </div>
+                    <div className="maple-hexa-stat-row">
+                      <div className="flex justify-between items-baseline mb-0.5"><span className="maple-rs-hexa-row-tag">ADDITIONAL</span><span className="maple-rs-note font-mono">Lv.{stat.sub_stat_level_1}</span></div>
+                      <div className="flex justify-between items-baseline gap-2"><span className="text-xs" style={{ color: 'var(--rs-muted)' }}>{stat.sub_stat_name_1.replace(/boss/gi, 'BOSS')}</span><span className="maple-rs-hexa-row-val">{getHexaStatValue(stat.sub_stat_name_1, stat.sub_stat_level_1)}</span></div>
+                      <div className="maple-rs-progress-track mt-1.5" style={{ height: '4px' }}><div className="maple-rs-progress-fill" style={{ width: `${(stat.sub_stat_level_1 / 10) * 100}%`, opacity: 0.65 }} /></div>
+                    </div>
+                    <div className="maple-hexa-stat-row">
+                      <div className="flex justify-between items-baseline mb-0.5"><span className="maple-rs-hexa-row-tag">ADDITIONAL</span><span className="maple-rs-note font-mono">Lv.{stat.sub_stat_level_2}</span></div>
+                      <div className="flex justify-between items-baseline gap-2"><span className="text-xs" style={{ color: 'var(--rs-muted)' }}>{stat.sub_stat_name_2.replace(/boss/gi, 'BOSS')}</span><span className="maple-rs-hexa-row-val">{getHexaStatValue(stat.sub_stat_name_2, stat.sub_stat_level_2)}</span></div>
+                      <div className="maple-rs-progress-track mt-1.5" style={{ height: '4px' }}><div className="maple-rs-progress-fill" style={{ width: `${(stat.sub_stat_level_2 / 10) * 100}%`, opacity: 0.65 }} /></div>
                     </div>
                   </div>
                 </div>
@@ -987,55 +998,53 @@ const CharacterDetails: React.FC<CharacterDetailsProps> = ({ data, apiKey }) => 
 
         {/* --- Union Champion (聯盟冠軍) full width like LinkSkillSection --- */}
         {unionChampion && (
-        <div className="maple-result-surface bg-[#161b22] p-6 rounded-xl border border-slate-800 shadow-inner w-full min-w-0">
+        <div className="maple-result-surface maple-rs-card w-full min-w-0">
           <SectionHeader icon={<Trophy />} title="聯盟冠軍" />
 
-          <div className="px-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="maple-rs-champion-layout">
 
             {/* Left Column: 冠軍角色卡片 */}
-            <div className="flex flex-col gap-4">
-            <h3 className="font-semibold text-sm flex items-center gap-2 text-slate-400">
-              <User className="w-4 h-4" /> 冠軍角色
-            </h3>
+            <div className="flex flex-col gap-3 min-w-0">
+            <h4 className="maple-rs-subhead-title">
+              <User aria-hidden="true" /> 冠軍角色
+            </h4>
             {unionChampion.union_champion && unionChampion.union_champion.length > 0 ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
                 {unionChampion.union_champion.map((champ: any, idx: number) => (
                   <ChampionCard key={idx} champ={champ} apiKey={apiKey} />
                 ))}
               </div>
             ) : (
-              <div className="text-slate-500 text-sm">無冠軍資料</div>
+              <div className="maple-rs-empty">無冠軍資料</div>
             )}
             </div>
 
             {/* Right Column: 冠軍徽章效果列表 */}
-            <div className="flex flex-col gap-4">
-            <h3 className="font-semibold text-sm flex items-center gap-2 text-slate-400">
-              <Layers className="w-4 h-4" /> 冠軍徽章效果
-            </h3>
-            <div className="flex flex-col gap-2 bg-slate-900/30 p-4 rounded-lg border border-slate-800">
+            <div className="flex flex-col gap-3 min-w-0">
+            <h4 className="maple-rs-subhead-title">
+              <Layers aria-hidden="true" /> 冠軍徽章效果
+            </h4>
+            <div className="maple-rs-badge-list">
               {unionChampion.champion_badge_total_info && unionChampion.champion_badge_total_info.length > 0 ? (
                 unionChampion.champion_badge_total_info.map((info: any, idx: number) => {
                   const parts = info.stat.split(/(\d+(?:\.\d+)?(?:%|)?)/);
                   return (
-                    <div key={idx} className="flex items-center gap-3 text-sm text-slate-400 border-b border-slate-800/50 last:border-0 pb-2 last:pb-0">
-                      <span className="text-yellow-500/50">•</span>
+                    <div key={idx} className="maple-rs-badge-row">
+                      <span style={{ color: 'var(--rs-cyan)' }}>•</span>
                       <span>
                         {parts.map((part: string, i: number) => (
-                          /\d/.test(part) ? <span key={i} className="text-green-400 font-mono font-bold">{part}</span> : <span key={i}>{part}</span>
+                          /\d/.test(part) ? <span key={i} className="maple-rs-badge-num">{part}</span> : <span key={i}>{part}</span>
                         ))}
                       </span>
                     </div>
                   );
                 })
               ) : (
-                <div className="text-slate-500 text-sm">無徽章效果</div>
+                <div className="maple-rs-empty">無徽章效果</div>
               )}
             </div>
             </div>
 
-          </div>
           </div>
         </div>
         )}

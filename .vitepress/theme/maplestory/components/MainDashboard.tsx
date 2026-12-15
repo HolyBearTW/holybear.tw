@@ -4,7 +4,9 @@ import { mapleAsset } from '../assets';
 import { getJobBackgroundMap, SERVER_ICONS } from '../constants';
 import React from 'react';
 import { calculateWeeklyGrowth } from './ExpTrendChart';
-import { ThumbsUp, Star, Crown, Zap, ChevronUp, ChevronDown, Info, Mail, Share2, Loader2, Wand2, Sword, Shield, Flame, Calculator, ImageDown } from 'lucide-react';
+import { ThumbsUp, Star, Globe, Zap, ChevronUp, ChevronDown, Info, Mail, Share2, Loader2, Wand2, Sword, Shield, Flame, Calculator, ImageDown } from 'lucide-react';
+import StatCard from './StatCard';
+import './dashboard.css';
 import StatRadarChart from './StatRadarChart';
 import PresetSwitcher from './PresetSwitcher';
 import StatTooltip from './StatTooltip';
@@ -175,12 +177,13 @@ const BestCombatPowerInfo = React.memo(({ characterName, apiKey }: { characterNa
     <>
       <button
         type="button"
-        className="relative inline-flex h-4 w-4 items-center justify-center rounded-full text-slate-500 transition-colors hover:text-emerald-400 focus-visible:text-emerald-400 focus-visible:outline-none"
+        className="relative inline-flex h-8 w-8 items-center justify-center rounded-full text-slate-500 transition-colors hover:text-emerald-400 focus-visible:text-emerald-400 focus-visible:outline-none"
         aria-label="顯示近7日最高戰鬥力"
         onMouseEnter={() => setShow(true)}
         onMouseLeave={() => setShow(false)}
         onFocus={() => setShow(true)}
         onBlur={() => setShow(false)}
+        onKeyDown={(event) => { if (event.key === "Escape") setShow(false); }}
         onClick={() => setShow(true)}
       >
         <Info className="h-3.5 w-3.5" />
@@ -188,7 +191,7 @@ const BestCombatPowerInfo = React.memo(({ characterName, apiKey }: { characterNa
       {show && (
         <div
           role="status"
-          className="maple-best-combat-power-tooltip absolute left-3 top-11 z-40 min-w-60 rounded-lg border border-emerald-400/30 bg-black/95 px-3 py-2 text-xs text-slate-200 shadow-xl shadow-black/50 backdrop-blur-sm"
+          className="maple-best-combat-power-tooltip absolute left-3 right-3 top-11 z-40 rounded-lg border border-emerald-400/30 bg-black/95 px-3 py-2 text-xs text-slate-200 shadow-xl shadow-black/50 backdrop-blur-sm"
         >
           <div className="font-bold text-emerald-300">近7日最高戰鬥力：{formatMapleBigNumber(record.combatPower)}</div>
           <div className="mt-1 text-slate-400">紀錄時間：{record.date.replace(/-/g, '/')}</div>
@@ -288,7 +291,29 @@ const MainDashboard: React.FC<MainDashboardProps> = ({
     }, []);
 
     return (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div className="maple-dashboard grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <section className="maple-power-board maple-result-surface lg:col-span-12" aria-label="戰力總覽">
+              <div className="maple-power-summary relative">
+                 <div className="flex items-center gap-1 text-sm font-bold">
+                    <Flame size={17} aria-hidden="true" /><span>{data.basic.character_name} 的戰鬥力</span>
+                    <BestCombatPowerInfo key={data.basic.character_name} characterName={data.basic.character_name} apiKey={apiKey} />
+                 </div>
+                 <div className="maple-power-value">{formatMapleBigNumber(getStatVal('Combat Power'))}</div>
+                 <div className="mt-2 text-xs" role="status">
+                   <RecentPowerRankStatus
+                     ref={recentPowerRankRef}
+                     characterName={data.basic?.character_name || ''}
+                     characterLevel={Number(data.basic?.character_level || 0)}
+                     ocid={data.ocid}
+                   />
+                 </div>
+              </div>
+              <div className="maple-force-stats">
+                <StatCard label="星力" value={getStatVal('Star Force')} icon={<Star size={14} />} highlight />
+                <StatCard label="神秘力量" subValue="ARC" value={getStatVal('Arcane Power')} />
+                <StatCard label="真實之力" subValue="AUT" value={getStatVal('Authentic Force')} />
+              </div>
+            </section>
             <div className="h-full space-y-4 lg:col-span-3" data-maple-side-ad-anchor="profile">
                <div className="maple-result-surface relative h-full overflow-hidden rounded-xl border border-t-0 border-slate-800 bg-[#161b22] shadow-xl group">
                   <div className={`maple-profile-banner relative -mt-px h-[calc(8rem+1px)] overflow-hidden bg-transparent ${hasJobArtwork ? 'maple-profile-banner--artwork' : ''}`}>
@@ -315,7 +340,7 @@ const MainDashboard: React.FC<MainDashboardProps> = ({
                       <button
                         type="button"
                         className="relative z-10 mb-3 group-hover:scale-105 transition-transform duration-500"
-                        aria-label={`近7日登入狀態：${hasRecentLogin}`}
+                        aria-label={`近7日登入狀態：${hasRecentLogin ? '有登入' : '未登入'}`}
                         onMouseEnter={() => setShowRecentLoginStatus(true)}
                         onMouseLeave={() => setShowRecentLoginStatus(false)}
                         onFocus={() => setShowRecentLoginStatus(true)}
@@ -346,12 +371,11 @@ const MainDashboard: React.FC<MainDashboardProps> = ({
                                 : 'border-red-400/40 text-red-300 shadow-red-950/40'
                               }`}
                             >
-                              近7日登入：{String(hasRecentLogin)}
+                              近7日登入：{hasRecentLogin ? '有登入' : '未登入'}
                             </span>
                           )}
                       </button>
                       <h2 className="text-2xl font-bold text-white mb-1 text-center">{data.basic.character_name}</h2>
-                      {/* FIX: items-center added */}
                       <div className="flex flex-wrap justify-center items-center gap-2 text-xs text-slate-400 mb-6">
                          <span className="flex items-center gap-1"><ThumbsUp className="w-3 h-3" /> {data.stat.pop || 0}</span>
                          <span className="text-slate-600">|</span>
@@ -371,9 +395,10 @@ const MainDashboard: React.FC<MainDashboardProps> = ({
                            {SERVER_ICONS[data.basic.world_name] ? <img src={SERVER_ICONS[data.basic.world_name]} alt={data.basic.world_name} className="w-4 h-4 object-contain align-middle" /> : <Globe className="w-3 h-3 text-indigo-400 align-middle" />}
                            <span className="text-indigo-400">{data.basic.world_name}</span>
                          </span>
-                         {/* FIX: Use 'e' properly here */}
-                         <button onClick={(e) => toggleFavorite(e, data.basic.character_name)} className={`p-1 rounded-full ${favorites.includes(data.basic.character_name) ? 'text-yellow-400' : 'text-slate-400'}`}><Star className={`w-3 h-3 ${favorites.includes(data.basic.character_name) ? 'fill-yellow-400' : ''}`} /></button>
-                         <button onClick={() => setShowShareModal(true)} className="p-1 text-slate-400 hover:text-indigo-400"><Share2 className="w-3 h-3" /></button>
+                         <div className="maple-profile-actions">
+                         <button type="button" aria-label="收藏角色" aria-pressed={favorites.includes(data.basic.character_name)} onClick={(e) => toggleFavorite(e, data.basic.character_name)} className={`p-1 rounded-full ${favorites.includes(data.basic.character_name) ? 'text-yellow-400' : 'text-slate-400'}`}><Star className={`w-4 h-4 ${favorites.includes(data.basic.character_name) ? 'fill-yellow-400' : ''}`} /></button>
+                         <button type="button" aria-label="分享角色" onClick={() => setShowShareModal(true)} className="p-1 text-slate-400 hover:text-indigo-400"><Share2 className="w-4 h-4" /></button>
+                         </div>
                       </div>
                       
                       <div className="w-full mb-4 p-3 bg-[#0d1117]/80 backdrop-blur-sm rounded-lg border border-slate-800">
@@ -387,7 +412,7 @@ const MainDashboard: React.FC<MainDashboardProps> = ({
                          </div>
                       </div>
 
-                      <div className="w-full space-y-2 text-xs text-slate-400 mb-6 bg-[#0d1117]/50 p-3 rounded-lg border border-slate-800/50">
+                      <div className="maple-profile-facts w-full space-y-2 text-xs text-slate-400 mb-6 bg-[#0d1117]/50 p-3 rounded-lg border border-slate-800/50">
                          <div className="flex justify-between border-b border-slate-800/50 pb-1.5">
                             <span>建立日期</span>
                             <span className="text-slate-300 font-mono">{data.basic.character_date_create ? data.basic.character_date_create.split('T')[0] : '2021-03-24'}</span>
@@ -420,8 +445,6 @@ const MainDashboard: React.FC<MainDashboardProps> = ({
                          </div>
                       </div>
 
-                      <div className="mb-6"><StatRadarChart data={data} /></div>
-
                       <GrowthTracker
                         ocid={data.ocid}
                         characterName={data.basic.character_name}
@@ -430,6 +453,7 @@ const MainDashboard: React.FC<MainDashboardProps> = ({
                         onTrackingStatusChange={setGrowthTrackingState}
                       />
 
+                      <div className="maple-tool-grid">
                       <button ref={characterCardButtonRef} onClick={() => setShowCharacterCard(true)} aria-label={`生成 ${data.basic.character_name} 的角色圖卡`} className="maple-character-card-button w-full py-2.5 bg-violet-600 hover:bg-violet-500 text-white text-sm font-bold rounded-lg flex items-center justify-center gap-2 transition-all shadow-lg shadow-violet-900/20 hover:translate-y-[-1px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300">
                          <ImageDown className="w-4 h-4" aria-hidden="true" />
                          生成角色圖卡
@@ -446,45 +470,24 @@ const MainDashboard: React.FC<MainDashboardProps> = ({
                          <Flame className="w-4 h-4" />
                          BOSS 傷害計算機
                       </button>
+                      </div>
                    </div>
                </div>
             </div>
 
-            <div className="grid grid-cols-1 content-start gap-6 lg:col-span-9 lg:grid-cols-9">
-            <div className="space-y-6 lg:col-span-5">
-               <div className="maple-result-surface bg-[#161b22] border border-slate-800 rounded-xl p-5 flex flex-col">
+            <div className="grid grid-cols-1 gap-6 lg:col-span-9 lg:grid-cols-9">
+            <div className="flex flex-col gap-6 lg:col-span-5">
+               <div className="maple-focus-panel maple-result-surface bg-[#161b22] border border-slate-800 rounded-xl p-5 flex flex-col">
                   <h3 className="text-sm font-bold text-slate-400 uppercase tracking-widest mb-4 flex items-center gap-2">
                      <Sword className="w-4 h-4" /> 焦點屬性
                   </h3>
-                  <div className="relative bg-[#0d1117] border border-slate-700/50 rounded-lg p-3 mb-4">
-                     <div className="mb-1 flex items-center gap-1.5 text-xs text-slate-500">
-                        <span>戰鬥力</span>
-                        <BestCombatPowerInfo key={data.basic.character_name} characterName={data.basic.character_name} apiKey={apiKey} />
-                     </div>
-                     <div className="text-xl font-bold text-indigo-400 font-mono tracking-tight">{formatMapleBigNumber(getStatVal('Combat Power'))}</div>
-                     <div className="mt-1 text-xs">
-                       <RecentPowerRankStatus
-                         ref={recentPowerRankRef}
-                         characterName={data.basic?.character_name || ''}
-                         characterLevel={Number(data.basic?.character_level || 0)}
-                         ocid={data.ocid}
-                       />
-                     </div>
-                  </div>
-                  
-                  <div className="space-y-3 mb-6">
-                     <div className="flex justify-between items-center text-sm border-b border-slate-800/50 pb-2">
-                        <span className="flex items-center gap-2 text-slate-400"><Flame className="w-3.5 h-3.5 text-orange-500" /> 最終傷害</span>
-                        <span className="font-mono text-white">{getStatVal('Final Damage')}%</span>
-                     </div>
-                     <div className="flex justify-between items-center text-sm border-b border-slate-800/50 pb-2">
-                        <span className="flex items-center gap-2 text-slate-400"><Shield className="w-3.5 h-3.5 text-red-500" /> BOSS 傷害</span>
-                        <span className="font-mono text-white">
-                           <StatTooltip label="BOSS 傷害" breakdown={getStatBreakdown(data, 'BOSS怪物傷害')}>
-                              {getStatVal('Boss Damage')}%
-                           </StatTooltip>
-                        </span>
-                     </div>
+                  <dl className="maple-key-stats">
+                    <div><dt>最終傷害</dt><dd>{getStatVal('Final Damage')}%</dd></div>
+                    <div><dt>BOSS 傷害</dt><dd><StatTooltip label="BOSS 傷害" breakdown={getStatBreakdown(data, 'BOSS怪物傷害')}>{getStatVal('Boss Damage')}%</StatTooltip></dd></div>
+                    <div><dt>無視防禦率</dt><dd><StatTooltip label="無視防禦率" breakdown={getStatBreakdown(data, '無視防禦率')}>{getStatVal('Ignore Defense Rate')}%</StatTooltip></dd></div>
+                    <div><dt>爆擊傷害</dt><dd><StatTooltip label="爆擊傷害" breakdown={getStatBreakdown(data, '爆擊傷害')}>{getStatVal('Critical Damage')}%</StatTooltip></dd></div>
+                  </dl>
+                  <div className="maple-combat-stats">
                      <div className="flex justify-between items-center text-sm border-b border-slate-800/50 pb-2">
                         <span className="flex items-center gap-2 text-slate-400"><Sword className="w-3.5 h-3.5 text-red-400" /> 傷害</span>
                         <span className="font-mono text-white">
@@ -498,22 +501,6 @@ const MainDashboard: React.FC<MainDashboardProps> = ({
                         <span className="font-mono text-white">{getStatVal('一般怪物傷害')}%</span>
                      </div>
                      <div className="flex justify-between items-center text-sm border-b border-slate-800/50 pb-2">
-                        <span className="flex items-center gap-2 text-slate-400"><Shield className="w-3.5 h-3.5 text-blue-500" /> 無視防禦率</span>
-                        <span className="font-mono text-white">
-                           <StatTooltip label="無視防禦率" breakdown={getStatBreakdown(data, '無視防禦率')}>
-                              {getStatVal('Ignore Defense Rate')}%
-                           </StatTooltip>
-                        </span>
-                     </div>
-                     <div className="flex justify-between items-center text-sm border-b border-slate-800/50 pb-2">
-                        <span className="flex items-center gap-2 text-slate-400"><Sword className="w-3.5 h-3.5 text-yellow-500" /> 爆擊傷害</span>
-                        <span className="font-mono text-white">
-                           <StatTooltip label="爆擊傷害" breakdown={getStatBreakdown(data, '爆擊傷害')}>
-                              {getStatVal('Critical Damage')}%
-                           </StatTooltip>
-                        </span>
-                     </div>
-                     <div className="flex justify-between items-center text-sm border-b border-slate-800/50 pb-2">
                         <span className="flex items-center gap-2 text-slate-400"><Sword className="w-3.5 h-3.5 text-slate-300" /> 攻擊力 / 魔攻</span>
                         <span className="font-mono text-white">
                            <StatTooltip label="攻擊力" breakdown={getStatBreakdown(data, '攻擊力')}>
@@ -525,20 +512,7 @@ const MainDashboard: React.FC<MainDashboardProps> = ({
                            </StatTooltip>
                         </span>
                      </div>
-                     <div className="flex justify-between items-center text-sm border-b border-slate-800/50 pb-2">
-                        <span className="flex items-center gap-2 text-slate-400"><Star className="w-3.5 h-3.5 text-yellow-400" /> 星力</span>
-                        <span className="font-mono text-white">{getStatVal('Star Force')}</span>
-                     </div>
-                     <div className="flex justify-between items-center text-sm border-b border-slate-800/50 pb-2">
-                        <span className="flex items-center gap-2 text-slate-400"><Star className="w-3.5 h-3.5 text-purple-400" /> 神秘力量 (ARC)</span>
-                        <span className="font-mono text-white">{getStatVal('Arcane Power')}</span>
-                     </div>
-                     <div className="flex justify-between items-center text-sm border-b border-slate-800/50 pb-2">
-                        <span className="flex items-center gap-2 text-slate-400"><Star className="w-3.5 h-3.5 text-orange-400" /> 真實之力 (AUT)</span>
-                        <span className="font-mono text-white">{getStatVal('Authentic Force')}</span>
-                     </div>
                   </div>
-
                   <div>
                     <h3 className="text-sm font-bold text-slate-400 uppercase tracking-widest mb-3 flex items-center gap-2">
                       <Zap className="w-4 h-4 text-yellow-500" /> 內在潛能
@@ -562,45 +536,9 @@ const MainDashboard: React.FC<MainDashboardProps> = ({
                         <div className="text-center text-slate-500 py-4 text-xs">此預設未配置潛能</div>
                       )}
                     </div>
-
-                    <button 
-                      onClick={() => setShowDetailStats(!showDetailStats)}
-                      className="w-full flex items-center justify-center gap-2 py-2 text-xs font-bold text-slate-500 hover:text-indigo-400 hover:bg-indigo-900/10 rounded transition-colors"
-                    >
-                      {showDetailStats ? '收起詳細屬性' : '顯示詳細屬性'} 
-                      {showDetailStats ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-                    </button>
-                    
-                    {showDetailStats && (
-                      <div className="grid grid-cols-2 gap-x-4 gap-y-2 mt-3 animate-in fade-in slide-in-from-top-1 bg-[#0d1117] p-3 rounded-lg border border-slate-800">
-                        {detailedStats.map((stat, i) => {
-                          const val = stat.format ? stat.format(getStatVal(stat.key)) : getStatVal(stat.key);
-                          const breakdown = getStatBreakdown(data, stat.key);
-                          return (
-                            <StatTooltip 
-                              key={i} 
-                              label={stat.label} 
-                              value={val} 
-                              suffix={stat.suffix} 
-                              breakdown={breakdown} 
-                            />
-                          );
-                        })}
-                      </div>
-                    )}
                   </div>
-                        {/* Notice / Disclaimer */}
-                        <div className="mt-6 pt-4 border-t border-slate-800/50 text-[11px] text-slate-500 space-y-2">
-                          <div className="flex gap-2 items-start">
-                            <Info className="w-3.5 h-3.5 mt-0.5 shrink-0 text-slate-400" />
-                            <p className="leading-relaxed">資料來源為 Nexon Open API，所有數據皆為每 15 分鐘更新一次。 若顯示舊資料請稍後再試。</p>
-                          </div>
-                          <div className="flex gap-2 items-start">
-                            <Mail className="w-3.5 h-3.5 mt-0.5 shrink-0 text-slate-400" />
-                            <p className="leading-relaxed">若數值與遊戲內不符，請聯繫站長聖小熊：<a href="mailto:holybear@holybear.tw" className="text-indigo-400 hover:underline hover:text-indigo-300 transition-colors">holybear@holybear.tw</a></p>
-                          </div>
-                        </div>
                </div>
+               <div className="maple-radar-panel maple-result-surface"><StatRadarChart data={data} /></div>
             </div>
 
             <div className="flex flex-col gap-6 lg:col-span-4 [&>*]:min-h-0 [&>*]:grow [&>*]:basis-auto" data-maple-side-ad-anchor="equipment">
@@ -617,12 +555,52 @@ const MainDashboard: React.FC<MainDashboardProps> = ({
                />
                      {data.cashItemEquipment && <CashEquipmentGrid cashEquipment={data.cashItemEquipment} beautyEquipment={data.beautyEquipment} characterImage={data.basic.character_image} />}
             </div>
-            <div className="lg:col-span-9">
+            </div>
+            <section className="maple-detail-panel maple-result-surface lg:col-span-12" aria-label="詳細屬性">
+              <button 
+                type="button"
+                aria-expanded={showDetailStats}
+                onClick={() => setShowDetailStats(!showDetailStats)}
+                className="maple-details-toggle"
+              >
+                {showDetailStats ? '收起詳細屬性' : '顯示詳細屬性'} 
+                {showDetailStats ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+              </button>
+              
+              {showDetailStats && (
+                <div className="maple-detail-grid grid gap-x-4 gap-y-2 mt-3 animate-in fade-in slide-in-from-top-1 bg-[#0d1117] p-3 rounded-lg border border-slate-800">
+                  {detailedStats.map((stat, i) => {
+                    const val = stat.format ? stat.format(getStatVal(stat.key)) : getStatVal(stat.key);
+                    const breakdown = getStatBreakdown(data, stat.key);
+                    return (
+                      <StatTooltip 
+                        key={i} 
+                        label={stat.label} 
+                        value={val} 
+                        suffix={stat.suffix} 
+                        breakdown={breakdown} 
+                      />
+                    );
+                  })}
+                </div>
+              )}
+              {/* Notice / Disclaimer */}
+              <div className="maple-source-note text-slate-500">
+                <div className="flex gap-2 items-start">
+                  <Info className="w-3.5 h-3.5 mt-0.5 shrink-0 text-slate-400" />
+                  <p className="leading-relaxed">資料來源為 Nexon Open API，所有數據皆為每 15 分鐘更新一次。 若顯示舊資料請稍後再試。</p>
+                </div>
+                <div className="flex gap-2 items-start">
+                  <Mail className="w-3.5 h-3.5 mt-0.5 shrink-0 text-slate-400" />
+                  <p className="leading-relaxed">若數值與遊戲內不符，請聯繫站長聖小熊：<a href="mailto:holybear@holybear.tw" className="text-indigo-400 hover:underline hover:text-indigo-300 transition-colors">holybear@holybear.tw</a></p>
+                </div>
+              </div>
+            </section>
+            <div className="lg:col-span-12">
               <RelatedCharacters
                 data={data}
                 onSelectCharacter={onSelectCharacter}
               />
-            </div>
             </div>
             {showCalculator && (
               <React.Suspense fallback={(

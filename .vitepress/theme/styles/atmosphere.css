@@ -1,0 +1,395 @@
+/* Follow the layout's theme attribute, including on devices without body theme classes. */
+[data-background-theme="mapleforest"] { --hb-a: #00bfc9; --hb-b: #0096c4 }
+[data-background-theme="sunsetskycity"] { --hb-a: #ff7947; --hb-b: #bb42bf }
+[data-background-theme="uponthesky"] { --hb-a: #00a2c7; --hb-b: #416af6 }
+[data-background-theme="coretower"] { --hb-a: #368aff; --hb-b: #7849ef }
+[data-background-theme="tech"] { --hb-a: #00baa5; --hb-b: #0081f7 }
+[data-background-theme="gravityfield"] { --hb-a: #7955fa; --hb-b: #de3da2 }
+[data-background-theme="animated"] { --hb-a: #4386f4; --hb-b: #b65af6 }
+[data-background-theme="gaming"] { --hb-a: #00bcbc; --hb-b: #f521ac }
+[data-background-theme="slow3dfly"] { --hb-a: #00a97a; --hb-b: #aab831 }
+[data-background-theme="halo"] { --hb-a: #5169fc; --hb-b: #de5197 }
+[data-background-theme="hyperos"] { --hb-a: #007aff; --hb-b: #43bbdf }
+[data-background-theme="hyperos2"] { --hb-a: #7246ed; --hb-b: #fa746b }
+[data-background-theme="halloween"] { --hb-a: #ff8b16; --hb-b: #af50f8 }
+[data-background-theme="christmas"] { --hb-a: #09bca2; --hb-b: #4192ff }
+[data-background-theme="none"] { --hb-a: #00b5c8; --hb-b: #007fb5 }
+
+/* Carry each backdrop's palette into the foreground without another render loop. */
+body {
+  --hb-edge: color-mix(in srgb, var(--vp-c-brand-dark) 42%, var(--vp-c-divider));
+  --hb-halo: color-mix(in srgb, var(--vp-c-brand-dark) 16%, transparent);
+}
+:is(.VPNav, .VPContent, .hb-nav-menu-portal) :focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--hb-a) 60%, currentColor);
+  outline-offset: 3px;
+}
+:is(.fuwari-post-card, .about-work-card, .fuwari-widget, .fuwari-toolbar, .fuwari-article-outline) {
+  background-image: linear-gradient(125deg, color-mix(in srgb, var(--hb-a) 6%, transparent), transparent 42%);
+}
+:is(.fuwari-post-card, .about-work-card):is(:hover, :focus-within) {
+  border-color: var(--hb-edge);
+  box-shadow: 0 15px 40px -14px var(--hb-halo), inset 0 1px var(--hb-edge);
+}
+@media (prefers-reduced-motion: no-preference) and (hover: hover) {
+  .fuwari-post-card__cover img { transition: scale .65s cubic-bezier(.2,.65,.25,1) }
+  .fuwari-post-card:is(:hover, :focus-within) .fuwari-post-card__cover img { scale: 1.04 }
+}
+@supports (animation-timeline: scroll()) {
+  @media (prefers-reduced-motion: no-preference) {
+    body:has(.fuwari-article-content, .VPDoc .blog-post-header-injected)::after {
+      content: "";
+      position: fixed;
+      z-index: 40;
+      inset: var(--vp-nav-height) 0 auto;
+      height: 3px;
+      background: linear-gradient(90deg, var(--hb-a), var(--hb-b));
+      box-shadow: 0 0 12px var(--hb-edge);
+      transform-origin: left;
+      animation: hb-reading linear both;
+      animation-timeline: scroll(root);
+      pointer-events: none;
+    }
+  }
+}
+@keyframes hb-reading { from { transform: scaleX(0) } to { transform: scaleX(1) } }
+
+/* A modal nav drawer must own the full touch surface while it is open. */
+body:has(.VPNavBarHamburger[aria-expanded="true"], .maple-search-history-panel) :is(.theme-music-prompt, .sidebar-toggle, .music-container, .global-scroll-cue, .forest-controls) {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+@media (max-width: 767px) {
+  html body #app .VPNav .VPNavScreen {
+    padding-inline: 12px !important;
+  }
+  html body #app .VPNav .VPNavScreen > .container {
+    box-sizing: border-box;
+    width: min(392px, 100%);
+    margin-inline: auto;
+    max-height: calc(100dvh - var(--vp-nav-height) - 26px - env(safe-area-inset-bottom));
+  }
+}
+
+/* A dark illustration can set --vp-c-bg even while the appearance switch is light.
+   Keep the portalled menu and the in-place flyout on the same explicit palette. */
+body {
+  --hb-menu-surface: rgb(246 252 254 / 97%);
+  --hb-menu-text: #213f4e;
+  --hb-menu-active: #005e70;
+  --hb-menu-tint: #d1f2f5;
+}
+html.dark body, body:is(.theme-coretower, .theme-gravityfield, .theme-christmas, .theme-halloween) {
+  --hb-menu-surface: rgb(13 28 42 / 97%);
+  --hb-menu-text: #edf8fd;
+  --hb-menu-active: #76fff4;
+  --hb-menu-tint: #133e49;
+}
+html[data-background-theme] body :is(.hb-nav-menu-portal, .VPFlyout > .menu) .VPMenu {
+  background: color-mix(in srgb, var(--hb-menu-surface) 66%, transparent) !important;
+  & :is(.title, .label, .VPLink.link) {
+    color: var(--hb-menu-text) !important;
+    text-shadow: none !important;
+  }
+  & .VPLink.link:is(.active,.theme-active,.hb-current-theme,.hb-current-locale,:hover,:focus-visible) {
+    background: var(--hb-menu-tint) !important;
+    color: var(--hb-menu-active) !important;
+    border-color: transparent !important;
+  }
+  & .VPLink.link > span { color: inherit !important }
+}
+
+html[data-background-theme] body :is(.hb-nav-menu-portal, .VPFlyout:not(.hb-nav-portal-source):is(:hover, :focus-within) > .menu) > .VPMenu {
+  backdrop-filter: blur(26px) saturate(160%) !important;
+  -webkit-backdrop-filter: blur(26px) saturate(160%) !important;
+}
+html[data-background-theme] body .VPFlyout:not(:hover, :focus-within) > .menu > .VPMenu { backdrop-filter: none !important; -webkit-backdrop-filter: none !important }
+
+/* Only the top bar is transparent. Flyouts and the drawer have their own surface. */
+html[data-background-theme] body #app .VPNav:has(.VPNavBar.top),
+html[data-background-theme] body #app .VPNav .VPNavBar.top,
+html[data-background-theme] body #app .VPNav .VPNavBar.top > .wrapper {
+  background: transparent !important;
+  box-shadow: none !important;
+  border-color: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html[data-background-theme="mapleforest"] .astra {
+  --title-ink: #fff;
+  --title-start: #9bfff1;
+  --title-end: #89dfff;
+  --mark-shadow: #032839;
+}
+html[data-background-theme="mapleforest"] .astra h1 {
+  filter: drop-shadow(0 2px 2px #062a38) drop-shadow(0 3px 12px #062a38bd);
+}
+
+/* Mobile menu: frosted glass over the artwork, with plain centred text rows. */
+@media (max-width: 767px) {
+  html[data-background-theme] body #app .VPNav .VPNavScreen > .container {
+    background: color-mix(in srgb, var(--hb-menu-surface) 58%, transparent) !important;
+    backdrop-filter: blur(26px) saturate(150%) !important;
+    -webkit-backdrop-filter: blur(26px) saturate(150%) !important;
+  }
+  html[data-background-theme] body #app .VPNavScreen :is(.VPNavScreenMenuLink:not([href^="/500days"]), .VPNavScreenMenuGroup > .button, .hb-mobile-language-picker > .title, .VPNavScreenAppearance.appearance) {
+    justify-content: center !important;
+    gap: 10px;
+    min-height: 46px;
+    border: none !important;
+    border-radius: 12px !important;
+    box-shadow: none !important;
+    background: transparent !important;
+    backdrop-filter: none !important;
+    color: var(--hb-menu-text) !important;
+    text-align: center !important;
+    font-size: 16px !important;
+    & > span { background: none !important }
+  }
+  html[data-background-theme] body #app .VPNavScreen :is(.VPNavScreenMenuLink.active, .open > .button, .open > .title, .items .hb-current-theme, .items .theme-active, .list .current) {
+    color: var(--hb-menu-active) !important;
+    background: color-mix(in srgb, var(--hb-menu-tint) 60%, transparent) !important;
+  }
+  html[data-background-theme] body #app .VPNavScreen :is(.items,.list) .VPLink {
+    min-height: 44px;
+    box-shadow: none !important;
+    font-size: 13px !important;
+  }
+  html[data-background-theme] body #app .VPNavScreen .VPNavScreenMenuGroup.open .items {
+    max-height: none;
+    overflow: visible;
+  }
+}
+
+/* The small print sits on the artwork itself. A soft halo in the backdrop's own tone keeps it readable. */
+body {
+  --hb-foot-text: #213f4e;
+  --hb-foot-link: #005e70;
+  --hb-foot-halo: rgb(246 252 254 / 85%);
+}
+html.dark body, body:is(.theme-coretower, .theme-gravityfield, .theme-christmas, .theme-halloween), body:has(.forest-world) {
+  --hb-foot-text: #edf8fd;
+  --hb-foot-link: #a5f5ee;
+  --hb-foot-halo: rgb(4 24 30 / 85%);
+}
+html[data-background-theme] body #app .BlogVPFooter {
+  background: none !important;
+}
+/* Deepen the undergrowth instead of laying a panel over it. */
+html[data-background-theme] body:has(.forest-world) #app .BlogVPFooter {
+  padding-top: 72px;
+  background: linear-gradient(transparent, rgb(5 30 32 / 34%) 45%, rgb(5 30 32 / 62%)) !important;
+}
+html[data-background-theme] body #app .BlogVPFooter :is(.footer-line, .footer-location, .footer-line a) {
+  color: var(--hb-foot-text) !important;
+  text-shadow: 0 1px 2px var(--hb-foot-halo), 0 0 10px var(--hb-foot-halo) !important;
+}
+html[data-background-theme] body #app .BlogVPFooter .footer-line a {
+  color: var(--hb-foot-link) !important;
+  text-underline-offset: .2em;
+}
+html[data-background-theme] body #app .BlogVPFooter .footer-host img {
+  background: rgb(255 255 255 / 82%);
+}
+@media (max-width: 1199px) {
+  body:has(.forest-controls.global-forest) #app .BlogVPFooter { padding-bottom: max(88px, var(--player-space, 0px)) }
+}
+/* Keep the centred rows clear of the open player on narrower desktops. */
+@media (min-width: 1200px) and (max-width: 1499px) {
+  body:has(.music-container:not(.info-hidden)) #app .BlogVPFooter { padding-right: 400px }
+}
+
+/* Older rules colour links, dropdowns and the title separately. One ink and one shadow for the whole bar. */
+html body:has(.forest-world) #app .VPNav .VPNavBar.top :is(.VPNavBarTitle .title, .VPNavBarMenuLink, .VPFlyout > .button, .VPSocialLink) {
+  &, & * {
+    color: #fff !important;
+    text-shadow: 0 1px 3px rgb(2 21 34 / 90%), 0 0 10px rgb(2 21 34 / 60%) !important;
+  }
+}
+html body.theme-coretower:not(:has(.forest-world)) #app .VPNav .VPNavBar.top :is(.VPNavBarTitle .title, .VPNavBarMenuLink, .VPFlyout > .button):not(:hover, .active, [aria-expanded="true"]) {
+  &, & * {
+    color: rgb(244 251 255 / 96%) !important;
+    text-shadow: 0 2px 10px rgb(0 7 16 / 82%) !important;
+  }
+}
+@media (max-width: 767px) {
+  html body:has(.forest-world) #app .VPNavBar.top .VPNavBarSearchButton .vpi-search { color: #fff !important }
+  html body #app .BlogVPFooter { padding-bottom: 92px }
+}
+
+/* Hover, open and focus look the same for the title, links, dropdowns and icons: colour only, no box. */
+html[data-background-theme] body #app .VPNav .VPNavBar.top :is(.VPNavBarMenuLink:not([href^="/500days"]), .VPSocialLink):is(:hover, :focus-visible),
+html[data-background-theme] body #app .VPNav .VPNavBar.top .VPFlyout > .button::before {
+  border-color: transparent !important;
+  background: none !important;
+  box-shadow: none !important;
+  transform: none !important;
+}
+html[data-background-theme] body:has(.forest-world) #app .VPNav .VPNavBar.top :is(.VPNavBarTitle .title:hover, .VPNavBarMenuLink:hover, .VPSocialLink:hover, .VPFlyout:hover > .button, .VPFlyout.hb-nav-portal-source > .button, .VPFlyout > .button[aria-expanded="true"]) {
+  &, & * { color: #7ff5ea !important }
+}
+
+/* The open menu is portalled, so its button loses :hover. Keep the hover colour while the menu is up. */
+html[data-background-theme] body:not(:has(.forest-world)) #app .VPNav .VPNavBar .VPFlyout.hb-nav-portal-source > .button {
+  &, & * { color: var(--hb-nav-hover-color) !important }
+}
+html:not(.dark):is([data-background-theme="none"], [data-background-theme="tech"], [data-background-theme="animated"], [data-background-theme="gaming"], [data-background-theme="slow3dfly"], [data-background-theme="halo"]) body #app .VPNav { --hb-nav-hover-color: #00718a !important }
+/* The search box is a light surface by day: deepen its ink on hover instead of lightening it. */
+@media (min-width: 768px) {
+  html:not(.dark)[data-background-theme] body[class]:not(.theme-coretower, .theme-gravityfield, .theme-halloween, .theme-christmas) #app .VPNav .VPNavBar .VPNavBarSearchButton.VPNavBarSearchButton.VPNavBarSearchButton:is(:hover, :focus-visible) {
+    background: #fff !important;
+    border-color: rgb(0 113 138 / 45%) !important;
+    &, & *, & .vpi-search::before { color: #005e70 !important; text-shadow: none !important }
+  }
+}
+
+/* Warm clouds need a deeper ink than the cool backdrops. */
+html:not(.dark) body:is(.theme-sunsetskycity):not(:has(.forest-world)) {
+  --hb-foot-text: #2b1638;
+  --hb-foot-link: #57184f;
+  --hb-foot-halo: rgb(255 236 214 / 70%);
+}
+
+/* Combat tool over the forest: every block shares one glass surface, width, radius and shadow. */
+body:has(.forest-world) #maplestory-root {
+  --forest-card: rgb(247 252 252 / 90%);
+  --forest-line: rgb(8 105 125 / 20%);
+  --forest-ink: #173746;
+  --forest-sub: #48636f;
+}
+html.dark body:has(.forest-world) #maplestory-root {
+  --forest-card: rgb(10 28 38 / 84%);
+  --forest-line: rgb(118 230 246 / 20%);
+  --forest-ink: #f0fafc;
+  --forest-sub: #b5ccd4;
+}
+html[data-background-theme] body:has(.forest-world) #maplestory-root :is(.maple-landscape, .maple-search-form.maple-query-card, .maple-sync-notice, .maple-ranking-panel) {
+  border: 1px solid var(--forest-line) !important;
+  border-radius: 18px !important;
+  background: var(--forest-card) !important;
+  box-shadow: 0 10px 28px rgb(4 30 36 / 16%) !important;
+  backdrop-filter: blur(18px) saturate(130%) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(130%) !important;
+}
+body:has(.forest-world) #maplestory-root .maple-landscape::before,
+body:has(.forest-world) #maplestory-root .maple-landscape::after { display: none }
+body:has(.forest-world) #maplestory-root .maple-home-link { color: var(--query-cyan, #08697d) }
+body:has(.forest-world) #maplestory-root .maple-home-link h1 { color: var(--forest-ink); text-shadow: none }
+html[data-background-theme] body:has(.forest-world) #maplestory-root .maple-landscape button {
+  border-color: var(--forest-line);
+  background: transparent;
+  color: var(--forest-ink);
+}
+html[data-background-theme] body:has(.forest-world) #maplestory-root .maple-sync-notice { padding: 10px 16px; color: var(--forest-sub) }
+body:has(.forest-world) #maplestory-root .maple-search-secondary { margin-top: 0 }
+/* A caption, not another card. */
+html[data-background-theme] body:has(.forest-world) #maplestory-root .maple-stage.is-prompt {
+  margin-block: 4px;
+  padding: 6px 0;
+  background: none;
+  color: #fff;
+  text-shadow: 0 1px 3px rgb(2 21 34 / 90%), 0 0 10px rgb(2 21 34 / 65%);
+  &::before, &::after { display: none }
+}
+html.dark body:has(.forest-world) #maplestory-root .maple-home-link { color: #7de3f4 }
+/* The current section is marked by its underline alone. */
+html body:has(.forest-world) #app .VPNav .VPNavBar.top :is(.VPNavBarMenuLink.active, .VPNavBarMenuGroup.active > .button::before) {
+  background: none !important;
+  box-shadow: none !important;
+}
+@media (max-width: 767px) {
+  html[data-background-theme] body #app .VPNav .VPNavScreen .VPNavScreenMenu :is(.VPNavScreenMenuLink:not([href^="/500days"]), .VPNavScreenMenuGroup > .button),
+  html[data-background-theme] body #app .VPNav .VPNavScreen .hb-mobile-language-picker > .title,
+  html[data-background-theme] body #app .VPNav .VPNavScreen .VPNavScreenAppearance.appearance {
+    &, & :is(span, p, .text, .label) { font-size: 16px !important }
+  }
+  html:not(.dark)[data-background-theme] body[class] #app .VPNav .VPNavScreen .hb-mobile-language-picker:not(.open) > button.title { background: transparent !important }
+  html:not(.dark) body:not(.theme-coretower, .theme-gravityfield) #app .VPNavScreen .VPSwitchAppearance { background: rgb(33 63 78 / 18%) !important }
+}
+html:not(.dark) .forest-controls {
+  border-color: rgb(8 105 125 / 22%);
+  background: rgb(247 252 252 / 88%);
+  color: #173746;
+  box-shadow: 0 8px 22px rgb(4 30 36 / 16%);
+}
+html:not(.dark) .forest-controls button:is(:hover, :focus-visible, [aria-pressed="true"]) { background: #d1f2f5; color: #005e70 }
+html.dark .forest-controls button:is(:hover, :focus-visible, [aria-pressed="true"]) { background: #133e49; color: #76fff4 }
+/* The result page uses the same glass as the search page. */
+html[data-background-theme] body:has(.forest-world) #maplestory-root .maple-result-surface {
+  border: 1px solid var(--forest-line) !important;
+  border-radius: 18px;
+  background: var(--forest-card) !important;
+  box-shadow: 0 10px 28px rgb(4 30 36 / 16%) !important;
+}
+@media (min-width: 1024px) {
+  html[data-background-theme] body #maplestory-root .maple-topbar {
+    border: 1px solid var(--forest-line, var(--hb-edge));
+    border-radius: 18px;
+    background: var(--forest-card, var(--hb-menu-surface));
+    box-shadow: 0 10px 28px rgb(4 30 36 / 14%);
+  }
+  html[data-background-theme] body:not(:has(.forest-world)) #maplestory-root .maple-topbar :is(.maple-home-link h1, .maple-landscape button) { color: var(--hb-menu-text); background: none; text-shadow: none; border-color: var(--hb-edge) }
+}
+
+/* Frosted glass: the artwork stays visible as soft colour, never as detail behind the text. */
+:root { --hb-glass: rgb(247 252 252 / 62%); --hb-glass-line: rgb(255 255 255 / 62%); --hb-glass-ink: #173746; --hb-glass-sub: #2f4c58 }
+html.dark { --hb-glass: rgb(8 24 34 / 58%); --hb-glass-line: rgb(160 232 244 / 22%); --hb-glass-ink: #f0fafc; --hb-glass-sub: #c3d8df }
+html[data-background-theme] body:is(.theme-mapleforest, .theme-uponthesky) :is(.opencc-converter-page .converter-container, .sponsor-page .payment-card),
+html[data-background-theme] body:has(.forest-world) #maplestory-root#maplestory-root :is(.maple-search-form.maple-query-card, .maple-sync-notice, .maple-ranking-panel, .maple-update-log-panel.custom-vp-tip),
+html[data-background-theme] body.theme-mapleforest .VPDoc .content:not(.VPDocAsideOutline, .VPDocAsideOutline *) {
+  border: 1px solid var(--hb-glass-line) !important;
+  position: relative;
+  isolation: isolate;
+  border-radius: var(--hb-glass-radius, 18px) !important;
+  overflow: visible !important;
+  background: none !important;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 28%), 0 16px 40px -12px rgb(4 30 36 / 32%) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  /* Browsers mirror pixels at the filter's own edge, so drifting light made the rounded rows flicker.
+     Sample a wider area and clip it back to the card. */
+  &::before {
+    content: "" !important;
+    display: block !important;
+    position: absolute !important;
+    z-index: -1 !important;
+    inset: -48px !important;
+    width: auto !important;
+    height: auto !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    opacity: 1 !important;
+    transform: none !important;
+    background: var(--hb-glass) !important;
+    clip-path: inset(47px round var(--hb-glass-radius, 18px));
+    backdrop-filter: blur(22px) saturate(160%);
+    -webkit-backdrop-filter: blur(22px) saturate(160%);
+    pointer-events: none;
+  }
+}
+html[data-background-theme] body:has(.forest-world) #maplestory-root#maplestory-root .maple-query-card { --hb-glass-radius: 24px }
+html[data-background-theme] body:has(.forest-world) #maplestory-root#maplestory-root :is(.maple-ranking-panel, .maple-update-log-panel) { --hb-glass-radius: 22px }
+html[data-background-theme] body .sponsor-page .payment-card { --hb-glass-radius: 30px }
+/* Long reading needs a calmer sheet than tool panels. */
+html[data-background-theme] body.theme-mapleforest .VPDoc .content:not(.VPDocAsideOutline, .VPDocAsideOutline *) { --hb-glass: rgb(247 252 252 / 76%); border-radius: 18px !important }
+html.dark[data-background-theme] body.theme-mapleforest .VPDoc .content:not(.VPDocAsideOutline, .VPDocAsideOutline *) { --hb-glass: rgb(8 24 34 / 72%) }
+html[data-background-theme] body:is(.theme-mapleforest, .theme-uponthesky) .opencc-converter-page .converter-container {
+  border-radius: 18px;
+  & :is(h2, h4) { color: var(--hb-glass-ink) !important; text-shadow: none !important }
+  & .group-title { color: var(--hb-glass-sub) !important; text-shadow: none !important }
+  & :is(textarea, .result-box) { color: var(--hb-glass-ink) !important; border-color: var(--hb-glass-line); background: rgb(255 255 255 / 48%) !important }
+  html.dark & :is(textarea, .result-box) { background: rgb(2 12 20 / 46%) !important }
+}
+
+/* Text placed straight on the artwork: light ink with a layered shadow, day and night. */
+html[data-background-theme] body:is(.theme-mapleforest, .theme-uponthesky) .Layout:has(.opencc-converter-page) :is(.VPHero .name, .VPHero .text, .VPHero .tagline, .opencc-converter-page > h1, .opencc-converter-page > .intro-text) {
+  color: #f5fdff !important;
+  text-shadow: 0 2px 3px rgb(2 18 31 / 90%), 0 3px 14px rgb(2 18 31 / 75%) !important;
+}
+html[data-background-theme] body:is(.theme-mapleforest, .theme-uponthesky) .Layout:has(.opencc-converter-page) .VPHero .name {
+  text-shadow: none !important;
+  filter: drop-shadow(0 2px 2px rgb(2 18 31 / 75%));
+}
+
+/* The player is a light surface by day, so its cyan icons need a deeper ink. */
+html:not(.dark) body:not(.theme-halloween, .theme-christmas, .theme-gravityfield) .music-container .action-btn:not(.action-btn-big) { color: #005e70 !important }

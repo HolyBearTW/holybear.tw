@@ -1,0 +1,43 @@
+/* Restrained icy blue-cyan rim lighting & refraction for .astra .art */
+.astra .space .art {
+  --ice-a: 118 230 255; --ice-b: 56 184 248; --ice-c: 234 252 255;
+  --ice-soft: .09; --ice-mid: .24; --ice-peak: .46;
+  --ice-refract: .52; --ice-ring: .72; --ice-halo: .26;
+  isolation: isolate;
+  box-shadow:
+    0 0 0 1px rgb(var(--ice-c) / var(--ice-ring)),
+    0 0 16px rgb(var(--ice-b) / var(--ice-halo)),
+    0 0 46px color-mix(in srgb, var(--b) 48%, transparent),
+    0 0 92px color-mix(in srgb, var(--a) 26%, transparent);
+}
+:is(.dark, [data-background-theme="coretower"], [data-background-theme="gravityfield"]) .astra .space .art {
+  --ice-soft: .12; --ice-mid: .30; --ice-peak: .58;
+  --ice-refract: .64; --ice-ring: .86; --ice-halo: .36;
+}
+[data-background-theme="halloween"] .astra .space .art {
+  --ice-a: 190 178 255; --ice-b: 146 196 255;
+  --ice-soft: .04; --ice-mid: .11; --ice-peak: .22;
+  --ice-refract: .26; --ice-ring: .46; --ice-halo: .14;
+}
+.astra .art::before,
+.astra .art::after {
+  content: ""; position: absolute; inset: 0; z-index: 1;
+  border-radius: inherit; pointer-events: none; mix-blend-mode: screen;
+}
+.astra .art::before {
+  background: radial-gradient(circle closest-side,
+    transparent 0 72%, rgb(var(--ice-b) / var(--ice-soft)) 84%,
+    rgb(var(--ice-a) / var(--ice-mid)) 95%, rgb(var(--ice-c) / var(--ice-peak)) 100%);
+  box-shadow:
+    inset 0 1.5px 1px rgb(var(--ice-c) / var(--ice-peak)),
+    inset 0 0 10px rgb(var(--ice-a) / var(--ice-mid));
+}
+.astra .art::after {
+  background: conic-gradient(from -38deg,
+    rgb(var(--ice-c) / var(--ice-refract)) 0 14deg, rgb(var(--ice-a) / var(--ice-mid)) 34deg, transparent 74deg,
+    rgb(var(--ice-b) / var(--ice-soft)) 112deg, transparent 145deg, rgb(var(--ice-c) / var(--ice-peak)) 186deg 202deg,
+    rgb(var(--ice-a) / var(--ice-mid)) 228deg, transparent 268deg, rgb(var(--ice-b) / var(--ice-mid)) 312deg,
+    rgb(var(--ice-c) / var(--ice-refract)) 360deg);
+  -webkit-mask: radial-gradient(circle closest-side, transparent 0 74%, rgb(0 0 0 / .28) 91%, #000 98.5% 100%);
+  mask: radial-gradient(circle closest-side, transparent 0 74%, rgb(0 0 0 / .28) 91%, #000 98.5% 100%);
+}

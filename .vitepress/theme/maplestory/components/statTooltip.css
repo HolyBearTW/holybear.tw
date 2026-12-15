@@ -8,6 +8,11 @@
   background-color: var(--maple-stat-tooltip-surface);
 }
 
+/* 標籤與主頁青藍按鈕同一套，深淺色各有底色。 */
+.maple-stat-tooltip-tag { border: 1px solid #7de3f440; color: #9beaf7; background: #7de3f41a }
+html:not(.dark) .maple-stat-tooltip-tag { border-color: #00687c40; color: #005e70; background: #e0f5f8 }
+.maple-stat-tooltip [class~='text-slate-400'] { color: #b3ccd6 }
+
 /* Portals sit outside the tool root. Keep its existing light palette here. */
 html:not(.dark) .maple-stat-tooltip {
   --maple-stat-tooltip-surface: #f9fdff;
@@ -20,15 +25,15 @@ html:not(.dark) .maple-stat-tooltip :is([class~='text-white'], [class~='text-sla
 }
 
 html:not(.dark) .maple-stat-tooltip [class~='text-slate-400'] {
-  color: #526b78 !important;
+  color: #3a5561 !important;
 }
 
 html:not(.dark) .maple-stat-tooltip [class~='text-slate-500'] {
-  color: #657d89 !important;
+  color: #4a6470 !important;
 }
 
 html:not(.dark) .maple-stat-tooltip :is([class~='text-yellow-500'], [class~='text-yellow-500/80']) {
-  color: #9a6400 !important;
+  color: #855500 !important;
 }
 
 html:not(.dark) .maple-stat-tooltip [class*='border-slate-'] {

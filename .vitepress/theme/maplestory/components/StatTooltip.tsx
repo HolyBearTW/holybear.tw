@@ -85,7 +85,7 @@ const StatTooltip: React.FC<StatTooltipProps> = ({ label, value, suffix, breakdo
        <div style={{ left: arrowLeft }} className={`maple-stat-tooltip-arrow absolute ${placement === 'top' ? '-bottom-1 border-r border-b' : '-top-1 border-l border-t'} -translate-x-1/2 w-2 h-2 border-slate-700/80 rotate-45`}></div>
        <h4 className="font-bold text-white mb-2 pb-1 border-b border-slate-700/50 text-center flex items-center justify-center gap-2">
            {label}
-           <div className="ml-auto text-[10px] text-slate-500 font-normal px-1.5 py-0.5 border border-slate-800 rounded bg-slate-900/50">來源分析</div>
+           <div className="ml-auto maple-stat-tooltip-tag text-[10px] font-normal px-1.5 py-0.5 rounded">來源分析</div>
        </h4>
        <div className="space-y-4">
           {breakdown!.sections.map((section, idx) => (

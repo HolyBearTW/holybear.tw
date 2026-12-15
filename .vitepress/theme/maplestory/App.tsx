@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Construction } from 'lucide-react';
-import SearchForm, { SearchStatus, SearchEmptyState } from './components/SearchForm';
+import SearchForm, { SearchStatus } from './components/SearchForm';
 import UpdateLogBoard from './components/UpdateLogBoard';
 import HeroHeader from './components/HeroHeader';
 import KeySettingsModal from './components/KeySettingsModal';
@@ -162,7 +162,7 @@ const AuthorizedApp: React.FC<{ bypassKey: string }> = ({ bypassKey }) => {
   const {
     characterName, setCharacterName,
     selectedDate, setSelectedDate,
-    data, setData,
+    data,
     loading,
     isScanningBest,
     searchHistory, setSearchHistory,
@@ -230,17 +230,8 @@ const AuthorizedApp: React.FC<{ bypassKey: string }> = ({ bypassKey }) => {
       />
 
       {/* Search Section */}
-      <div className="max-w-[1600px] mx-auto px-6 pt-8 pb-4 flex flex-col items-center gap-6 relative">
-        {/* NEW: 全域設定按鈕 (右上角) */}
-        <HeroHeader 
-          apiKey={apiKey} 
-          onShowKeySettings={() => setShowKeySettings(true)} 
-          onClearApiKey={() => { 
-            lockMaintenanceView();
-            setData(null);
-            setCharacterName('');
-          }} 
-        />
+      <div className={`max-w-[1600px] mx-auto px-6 pt-8 pb-4 flex flex-col items-center gap-6 relative${data ? ' maple-topbar' : ' maple-home-search'}`}>
+        <HeroHeader compact={!!data} onShowKeySettings={() => setShowKeySettings(true)} />
 
         <SearchForm 
           apiKey={apiKey}
@@ -258,10 +249,13 @@ const AuthorizedApp: React.FC<{ bypassKey: string }> = ({ bypassKey }) => {
           searchHistory={searchHistory}
           setSearchHistory={setSearchHistory}
         />
-        <div className="maple-search-secondary">
-          <ServiceAdjustmentNotice />
-        </div>
+        {!data && (
+          <div className="maple-search-secondary">
+            <ServiceAdjustmentNotice />
+          </div>
+        )}
       </div>
+      {data && <div className="maple-result-notice"><ServiceAdjustmentNotice /></div>}
 
       <div className="maple-manual-ad-inline maple-manual-ad-below-ticker" aria-label="跑馬燈下方廣告">
         <MapleResponsiveAdPlacement
@@ -350,7 +344,6 @@ const AuthorizedApp: React.FC<{ bypassKey: string }> = ({ bypassKey }) => {
 
         {!data && !loading && !error && (
           <>
-            <SearchEmptyState />
             <RecentPowerRanking
               queryName={characterName}
               onSelectCharacter={(name) => { setCharacterName(name); handleSearch(undefined, name); }}

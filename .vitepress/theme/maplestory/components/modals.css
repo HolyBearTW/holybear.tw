@@ -1,0 +1,990 @@
+/* Shared modal & panel visual system for the MapleStory combat tool.
+ * Aligned with the homepage & dashboard palette:
+ * cyan primary, 18px outer radius, 1px crisp borders, no glow, no indigo selection.
+ */
+
+:root {
+  --mm-backdrop: rgba(10, 28, 38, 0.46);
+  --mm-surface: #f7fcfc;
+  --mm-surface-sub: #edf5f7;
+  --mm-surface-elevated: #ffffff;
+  --mm-input-bg: #ffffff;
+  --mm-btn-bg: #eef5f7;
+  --mm-btn-hover: #dff2f5;
+  --mm-ink: #16323d;
+  --mm-muted: #455f6b;
+  --mm-cyan: #00687c;
+  --mm-cyan-hover: #004f5e;
+  --mm-cyan-solid: #00687c;
+  --mm-cyan-solid-hover: #005364;
+  --mm-cyan-on: #ffffff;
+  --mm-cyan-soft: #dff4f7;
+  --mm-line: rgba(8, 105, 125, 0.2);
+  --mm-line-strong: rgba(8, 105, 125, 0.34);
+  --mm-shadow: 0 18px 42px rgba(4, 30, 36, 0.18);
+  --mm-ok: #046c4e;
+  --mm-ok-bg: #e7f7f1;
+  --mm-ok-line: rgba(4, 108, 78, 0.3);
+  --mm-warn: #8a4b00;
+  --mm-warn-bg: #fef6e4;
+  --mm-warn-line: rgba(138, 75, 0, 0.32);
+  --mm-danger: #b4233b;
+  --mm-danger-bg: #fef0f2;
+  --mm-danger-line: rgba(180, 35, 59, 0.32);
+  --mm-pink: #9d174d;
+  --mm-pink-bg: #fdf2f8;
+  --mm-pink-line: rgba(157, 23, 77, 0.28);
+  --mm-tour-scrim: rgba(8, 25, 34, 0.52);
+  --mm-radius: 18px;
+  --mm-radius-md: 12px;
+  --mm-radius-sm: 10px;
+}
+
+html.dark {
+  --mm-backdrop: rgba(3, 10, 16, 0.78);
+  --mm-surface: #0e1c28;
+  --mm-surface-sub: #132534;
+  --mm-surface-elevated: #162b3b;
+  --mm-input-bg: #08131d;
+  --mm-btn-bg: #162b3c;
+  --mm-btn-hover: #1d394f;
+  --mm-ink: #eefaff;
+  --mm-muted: #a9c4cf;
+  --mm-cyan: #76e6f6;
+  --mm-cyan-hover: #a5f3fc;
+  --mm-cyan-solid: #0e7489;
+  --mm-cyan-solid-hover: #138aa2;
+  --mm-cyan-on: #f4feff;
+  --mm-cyan-soft: rgba(22, 75, 88, 0.68);
+  --mm-line: rgba(118, 230, 246, 0.2);
+  --mm-line-strong: rgba(118, 230, 246, 0.34);
+  --mm-shadow: 0 20px 48px rgba(0, 0, 0, 0.52);
+  --mm-ok: #6ee7b7;
+  --mm-ok-bg: rgba(16, 185, 129, 0.14);
+  --mm-ok-line: rgba(110, 231, 183, 0.3);
+  --mm-warn: #fcd34d;
+  --mm-warn-bg: rgba(245, 158, 11, 0.14);
+  --mm-warn-line: rgba(252, 211, 77, 0.32);
+  --mm-danger: #fda4af;
+  --mm-danger-bg: rgba(244, 63, 94, 0.15);
+  --mm-danger-line: rgba(253, 164, 175, 0.32);
+  --mm-pink: #f9a8d4;
+  --mm-pink-bg: rgba(219, 39, 119, 0.14);
+  --mm-pink-line: rgba(249, 168, 212, 0.3);
+  --mm-tour-scrim: rgba(2, 8, 14, 0.82);
+}
+
+/* ==========================================================================
+ * 1. Shared Modal Shell, Surface, Typography & Form Controls
+ * ========================================================================== */
+
+html:is(.dark, :not(.dark)) body .maple-ui-backdrop {
+  background: var(--mm-backdrop) !important;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+html:is(.dark, :not(.dark)) body .maple-ui-modal {
+  box-sizing: border-box;
+  border-radius: var(--mm-radius) !important;
+  border: 1px solid var(--mm-line-strong) !important;
+  background: var(--mm-surface) !important;
+  color: var(--mm-ink) !important;
+  box-shadow: var(--mm-shadow) !important;
+  max-width: min(100%, var(--mm-modal-max, 1240px));
+}
+
+html:is(.dark, :not(.dark)) body .maple-ui-modal *,
+html:is(.dark, :not(.dark)) body .maple-ui-panel * {
+  box-sizing: border-box;
+}
+
+html:is(.dark, :not(.dark)) body .maple-ui-modal :is(button, input, select, textarea, a, summary):focus-visible,
+html:is(.dark, :not(.dark)) body .maple-ui-panel :is(button, input, select, textarea, a, summary):focus-visible {
+  outline: 2px solid var(--mm-cyan) !important;
+  outline-offset: 2px;
+}
+
+html:is(.dark, :not(.dark)) body .maple-ui-header,
+html:is(.dark, :not(.dark)) body .maple-ui-modal .maple-calculator-sticky-head,
+html:is(.dark, :not(.dark)) body .maple-ui-modal .maple-calculator-titlebar {
+  background: var(--mm-surface) !important;
+  border-color: var(--mm-line) !important;
+  color: var(--mm-ink) !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-ui-footer {
+  background: var(--mm-surface-sub) !important;
+  border-color: var(--mm-line) !important;
+  color: var(--mm-ink) !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-ui-body-sub {
+  background: var(--mm-surface-sub) !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-ui-subcard {
+  border-radius: var(--mm-radius-md);
+  border: 1px solid var(--mm-line) !important;
+  background: var(--mm-surface-sub) !important;
+  color: var(--mm-ink) !important;
+  box-shadow: none !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-ui-callout {
+  border-radius: var(--mm-radius-md);
+  border: 1px solid var(--mm-line) !important;
+  background: var(--mm-surface-sub) !important;
+  color: var(--mm-muted) !important;
+  box-shadow: none !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-ui-callout-cyan {
+  border-color: var(--mm-line-strong) !important;
+  background: var(--mm-cyan-soft) !important;
+  color: var(--mm-ink) !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-ui-callout-warn {
+  border-color: var(--mm-warn-line) !important;
+  background: var(--mm-warn-bg) !important;
+  color: var(--mm-warn) !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-ui-callout-danger {
+  border-color: var(--mm-danger-line) !important;
+  background: var(--mm-danger-bg) !important;
+  color: var(--mm-danger) !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-ui-icon-badge {
+  border-radius: var(--mm-radius-md);
+  border: 1px solid var(--mm-line) !important;
+  background: var(--mm-cyan-soft) !important;
+  color: var(--mm-cyan) !important;
+  box-shadow: none !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-ui-title {
+  color: var(--mm-ink) !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-ui-subtitle,
+html:is(.dark, :not(.dark)) body .maple-ui-muted {
+  color: var(--mm-muted) !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-ui-label {
+  color: var(--mm-muted) !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-ui-accent {
+  color: var(--mm-cyan) !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-ui-ok {
+  color: var(--mm-ok) !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-ui-warn {
+  color: var(--mm-warn) !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-ui-danger {
+  color: var(--mm-danger) !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-ui-link {
+  color: var(--mm-cyan) !important;
+  text-decoration-color: currentColor;
+}
+
+html:is(.dark, :not(.dark)) body .maple-ui-link:hover {
+  color: var(--mm-cyan-hover) !important;
+  text-decoration: underline;
+}
+
+html:is(.dark, :not(.dark)) body .maple-ui-divider {
+  border-color: var(--mm-line) !important;
+}
+
+/* Inputs & Selects */
+html:is(.dark, :not(.dark)) body .maple-ui-input,
+html:is(.dark, :not(.dark)) body .maple-ui-select {
+  border-radius: var(--mm-radius-sm);
+  border: 1px solid var(--mm-line-strong) !important;
+  background: var(--mm-input-bg) !important;
+  color: var(--mm-ink) !important;
+  box-shadow: none !important;
+  color-scheme: light;
+}
+
+html.dark body .maple-ui-input,
+html.dark body .maple-ui-select {
+  color-scheme: dark;
+}
+
+html:is(.dark, :not(.dark)) body .maple-ui-input::placeholder {
+  color: var(--mm-muted) !important;
+  opacity: 0.85;
+}
+
+html:is(.dark, :not(.dark)) body .maple-ui-input:focus,
+html:is(.dark, :not(.dark)) body .maple-ui-select:focus {
+  border-color: var(--mm-cyan) !important;
+  box-shadow: none !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-ui-select option,
+html:is(.dark, :not(.dark)) body .maple-ui-select optgroup {
+  background: var(--mm-input-bg) !important;
+  color: var(--mm-ink) !important;
+}
+
+/* Buttons */
+html:is(.dark, :not(.dark)) body .maple-ui-btn {
+  border-radius: var(--mm-radius-sm);
+  border: 1px solid var(--mm-line-strong) !important;
+  background: var(--mm-btn-bg) !important;
+  color: var(--mm-ink) !important;
+  -webkit-text-fill-color: var(--mm-ink) !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+html:is(.dark, :not(.dark)) body .maple-ui-btn svg {
+  color: currentColor !important;
+  stroke: currentColor !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-ui-btn:hover:not(:disabled) {
+  border-color: var(--mm-cyan) !important;
+  background: var(--mm-btn-hover) !important;
+  color: var(--mm-cyan) !important;
+  -webkit-text-fill-color: var(--mm-cyan) !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-ui-btn-primary {
+  border-radius: var(--mm-radius-sm);
+  border: 1px solid var(--mm-cyan-solid) !important;
+  background: var(--mm-cyan-solid) !important;
+  color: var(--mm-cyan-on) !important;
+  -webkit-text-fill-color: var(--mm-cyan-on) !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+html:is(.dark, :not(.dark)) body .maple-ui-btn-primary svg {
+  color: var(--mm-cyan-on) !important;
+  stroke: var(--mm-cyan-on) !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-ui-btn-primary:hover:not(:disabled) {
+  border-color: var(--mm-cyan-solid-hover) !important;
+  background: var(--mm-cyan-solid-hover) !important;
+  box-shadow: none !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-ui-btn-active {
+  border-radius: var(--mm-radius-sm);
+  border: 1px solid var(--mm-cyan-solid) !important;
+  background: var(--mm-cyan-solid) !important;
+  color: var(--mm-cyan-on) !important;
+  -webkit-text-fill-color: var(--mm-cyan-on) !important;
+  box-shadow: none !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-ui-btn-active svg {
+  color: var(--mm-cyan-on) !important;
+  stroke: var(--mm-cyan-on) !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-ui-btn-close {
+  border-radius: var(--mm-radius-sm);
+  border: 1px solid var(--mm-line) !important;
+  background: var(--mm-btn-bg) !important;
+  color: var(--mm-muted) !important;
+  -webkit-text-fill-color: var(--mm-muted) !important;
+  box-shadow: none !important;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+html:is(.dark, :not(.dark)) body .maple-ui-btn-close:hover {
+  border-color: var(--mm-cyan) !important;
+  background: var(--mm-cyan-soft) !important;
+  color: var(--mm-cyan) !important;
+  -webkit-text-fill-color: var(--mm-cyan) !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-ui-btn-cyan {
+  border-radius: var(--mm-radius-sm);
+  border: 1px solid var(--mm-line-strong) !important;
+  background: var(--mm-cyan-soft) !important;
+  color: var(--mm-cyan) !important;
+  -webkit-text-fill-color: var(--mm-cyan) !important;
+  box-shadow: none !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-ui-btn-cyan:hover:not(:disabled) {
+  border-color: var(--mm-cyan) !important;
+  background: var(--mm-cyan-solid) !important;
+  color: var(--mm-cyan-on) !important;
+  -webkit-text-fill-color: var(--mm-cyan-on) !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-ui-btn-ok {
+  border-radius: var(--mm-radius-sm);
+  border: 1px solid var(--mm-ok-line) !important;
+  background: var(--mm-ok-bg) !important;
+  color: var(--mm-ok) !important;
+  -webkit-text-fill-color: var(--mm-ok) !important;
+  box-shadow: none !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-ui-btn-ok:hover:not(:disabled) {
+  border-color: var(--mm-ok) !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-ui-btn-warn {
+  border-radius: var(--mm-radius-sm);
+  border: 1px solid var(--mm-warn-line) !important;
+  background: var(--mm-warn-bg) !important;
+  color: var(--mm-warn) !important;
+  -webkit-text-fill-color: var(--mm-warn) !important;
+  box-shadow: none !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-ui-btn-warn:hover:not(:disabled) {
+  border-color: var(--mm-warn) !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-ui-btn-danger {
+  border-radius: var(--mm-radius-sm);
+  border: 1px solid var(--mm-danger-line) !important;
+  background: var(--mm-danger-bg) !important;
+  color: var(--mm-danger) !important;
+  -webkit-text-fill-color: var(--mm-danger) !important;
+  box-shadow: none !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-ui-btn-danger:hover:not(:disabled) {
+  border-color: var(--mm-danger) !important;
+}
+
+/* Badges / Pills */
+html:is(.dark, :not(.dark)) body .maple-ui-badge {
+  border: 1px solid var(--mm-line-strong) !important;
+  background: var(--mm-cyan-soft) !important;
+  color: var(--mm-cyan) !important;
+  box-shadow: none !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-ui-badge-ok {
+  border: 1px solid var(--mm-ok-line) !important;
+  background: var(--mm-ok-bg) !important;
+  color: var(--mm-ok) !important;
+  box-shadow: none !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-ui-badge-warn {
+  border: 1px solid var(--mm-warn-line) !important;
+  background: var(--mm-warn-bg) !important;
+  color: var(--mm-warn) !important;
+  box-shadow: none !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-ui-badge-neutral {
+  border: 1px solid var(--mm-line) !important;
+  background: var(--mm-btn-bg) !important;
+  color: var(--mm-muted) !important;
+  box-shadow: none !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-ui-badge-pink {
+  border: 1px solid var(--mm-pink-line) !important;
+  background: var(--mm-pink-bg) !important;
+  color: var(--mm-pink) !important;
+  box-shadow: none !important;
+}
+
+/* ==========================================================================
+ * 2. Character Calculator Modal Tabs, Menu & Inputs
+ * ========================================================================== */
+
+html:is(.dark, :not(.dark)) body .maple-ui-modal .maple-ui-tabs {
+  border-radius: var(--mm-radius-md);
+  border: 1px solid var(--mm-line) !important;
+  background: var(--mm-surface-sub) !important;
+  padding: 4px;
+}
+
+html:is(.dark, :not(.dark)) body .maple-ui-modal .maple-calculator-tab {
+  border-radius: 8px;
+  border: 1px solid transparent !important;
+  background: transparent !important;
+  color: var(--mm-muted) !important;
+  -webkit-text-fill-color: var(--mm-muted) !important;
+  box-shadow: none !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-ui-modal .maple-calculator-tab:not(.is-active):hover,
+html:is(.dark, :not(.dark)) body .maple-ui-modal .maple-calculator-tab:not(.is-active):focus-visible {
+  background: var(--mm-cyan-soft) !important;
+  color: var(--mm-cyan) !important;
+  -webkit-text-fill-color: var(--mm-cyan) !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-ui-modal .maple-calculator-tab.is-active {
+  border-color: var(--mm-cyan-solid) !important;
+  background: var(--mm-cyan-solid) !important;
+  color: var(--mm-cyan-on) !important;
+  -webkit-text-fill-color: var(--mm-cyan-on) !important;
+  box-shadow: none !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-ui-modal .maple-calculator-data-menu {
+  border-radius: var(--mm-radius-md);
+  border: 1px solid var(--mm-line-strong) !important;
+  background: var(--mm-surface-elevated) !important;
+  box-shadow: var(--mm-shadow) !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-ui-modal .maple-calculator-data-menu button {
+  color: var(--mm-ink) !important;
+  background: transparent !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-ui-modal .maple-calculator-data-menu button:hover {
+  background: var(--mm-cyan-soft) !important;
+  color: var(--mm-cyan) !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-ui-modal .maple-calculator-input {
+  border-radius: var(--mm-radius-md);
+  border: 1px solid var(--mm-line) !important;
+  background: var(--mm-surface-sub) !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-ui-modal .maple-calculator-input-control {
+  border-radius: 8px;
+  border: 1px solid var(--mm-line-strong) !important;
+  background: var(--mm-input-bg) !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-ui-modal .maple-calculator-input-control input {
+  color: var(--mm-ink) !important;
+  background: transparent !important;
+  color-scheme: light;
+}
+
+html.dark body .maple-ui-modal .maple-calculator-input-control input {
+  color-scheme: dark;
+}
+
+html:is(.dark, :not(.dark)) body .maple-ui-modal .maple-calculator-version {
+  border: 1px solid var(--mm-line-strong) !important;
+  background: var(--mm-cyan-soft) !important;
+  color: var(--mm-cyan) !important;
+}
+
+/* ==========================================================================
+ * 3. Boss Damage Calculator (High-Contrast Difficulty Badges & Table)
+ * ========================================================================== */
+
+html:is(.dark, :not(.dark)) body .maple-boss-calculator-panel .maple-boss-picker-list {
+  border-radius: var(--mm-radius-md);
+  border: 1px solid var(--mm-line-strong) !important;
+  background: var(--mm-surface-elevated) !important;
+  box-shadow: var(--mm-shadow) !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-boss-calculator-panel .maple-boss-picker-option {
+  color: var(--mm-ink) !important;
+  background: transparent !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-boss-calculator-panel .maple-boss-picker-option:hover,
+html:is(.dark, :not(.dark)) body .maple-boss-calculator-panel .maple-boss-picker-option.is-highlighted {
+  color: var(--mm-cyan) !important;
+  background: var(--mm-cyan-soft) !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-boss-calculator-panel .maple-boss-table-wrap {
+  border-radius: var(--mm-radius-md);
+  border: 1px solid var(--mm-line) !important;
+  background: var(--mm-surface) !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-boss-calculator-panel .maple-boss-table thead {
+  background: var(--mm-surface-sub) !important;
+  color: var(--mm-muted) !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-boss-calculator-panel .maple-boss-table tbody tr {
+  border-top: 1px solid var(--mm-line) !important;
+  color: var(--mm-ink) !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-boss-calculator-panel .maple-boss-table tbody tr:hover {
+  background: var(--mm-cyan-soft) !important;
+}
+
+/* Difficulty pills & difficulty <select> — WCAG AA >= 5.5:1 across all modes, no glow */
+html:is(.dark, :not(.dark)) body .maple-boss-calculator-panel .maple-boss-diff-easy {
+  background: #4b5563 !important;
+  border-color: rgba(255, 255, 255, 0.22) !important;
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+  box-shadow: none !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-boss-calculator-panel .maple-boss-diff-normal {
+  background: #00687c !important;
+  border-color: rgba(165, 243, 252, 0.35) !important;
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+  box-shadow: none !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-boss-calculator-panel .maple-boss-diff-hard {
+  background: #a91334 !important;
+  border-color: rgba(254, 205, 211, 0.35) !important;
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+  box-shadow: none !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-boss-calculator-panel .maple-boss-diff-chaos {
+  background: #473a30 !important;
+  border-color: rgba(254, 231, 191, 0.35) !important;
+  color: #ffefd6 !important;
+  -webkit-text-fill-color: #ffefd6 !important;
+  box-shadow: none !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-boss-calculator-panel .maple-boss-diff-extreme {
+  background: #141419 !important;
+  border-color: rgba(255, 107, 129, 0.55) !important;
+  color: #ff6b81 !important;
+  -webkit-text-fill-color: #ff6b81 !important;
+  box-shadow: none !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-boss-calculator-panel .maple-boss-difficulty-select option {
+  background: var(--mm-input-bg) !important;
+  color: var(--mm-ink) !important;
+  -webkit-text-fill-color: var(--mm-ink) !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-boss-calculator-panel .maple-boss-teammate-row {
+  border-radius: var(--mm-radius-md);
+  border: 1px solid var(--mm-line) !important;
+  background: var(--mm-surface) !important;
+}
+
+/* ==========================================================================
+ * 4. Share Modal & QR Box
+ * ========================================================================== */
+
+html:is(.dark, :not(.dark)) body .maple-share-qr-box {
+  border-radius: var(--mm-radius-md);
+  border: 1px solid var(--mm-line) !important;
+  background: var(--mm-surface-sub) !important;
+  box-shadow: none !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-share-qr-overlay {
+  background: rgba(8, 20, 30, 0.78) !important;
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-share-social-btn {
+  border-radius: var(--mm-radius-sm);
+  border: 1px solid var(--mm-line-strong) !important;
+  background: var(--mm-btn-bg) !important;
+  color: var(--mm-ink) !important;
+  box-shadow: none !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-share-social-btn:hover {
+  border-color: var(--mm-cyan) !important;
+  background: var(--mm-cyan-solid) !important;
+  color: var(--mm-cyan-on) !important;
+}
+
+/* ==========================================================================
+ * 5. Character Appearance Preview Stage
+ * ========================================================================== */
+
+html:is(.dark, :not(.dark)) body .maple-appearance-preview-stage {
+  border-radius: var(--mm-radius-md);
+  border: 1px solid var(--mm-line) !important;
+  background: var(--mm-surface-sub) !important;
+}
+
+/* ==========================================================================
+ * 6. MapleFeatureTour (Light & Dark, Crisp Cyan Frame, No Glow)
+ * ========================================================================== */
+
+html:is(.dark, :not(.dark)) body .maple-feature-tour-spotlight {
+  border-radius: 14px;
+  border: 2px solid var(--mm-cyan) !important;
+  box-shadow: 0 0 0 9999px var(--mm-tour-scrim) !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-feature-tour-card {
+  border-radius: var(--mm-radius) !important;
+  border: 1px solid var(--mm-line-strong) !important;
+  background: var(--mm-surface) !important;
+  color: var(--mm-ink) !important;
+  box-shadow: var(--mm-shadow) !important;
+}
+
+/* ==========================================================================
+ * 7. AI Analysis Panel (Inside #maplestory-root, Cyan Theme, No Indigo/Glow)
+ * ========================================================================== */
+
+html:is(.dark, :not(.dark)) body #maplestory-root .maple-ai-result-panel {
+  border-radius: var(--mm-radius) !important;
+  border: 1px solid var(--mm-line) !important;
+  background: var(--forest-card, var(--mm-surface)) !important;
+  color: var(--mm-ink) !important;
+  box-shadow: 0 10px 28px rgba(4, 30, 36, 0.12) !important;
+}
+
+html.dark body #maplestory-root .maple-ai-result-panel {
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.24) !important;
+}
+
+html:is(.dark, :not(.dark)) body #maplestory-root .maple-ai-result-panel.is-high-score {
+  border-color: var(--mm-warn-line) !important;
+}
+
+html:is(.dark, :not(.dark)) body #maplestory-root .maple-ai-result-heading {
+  color: var(--mm-cyan) !important;
+  border-color: var(--mm-line) !important;
+}
+
+html:is(.dark, :not(.dark)) body #maplestory-root .maple-ai-result-heading.is-high-score {
+  color: var(--mm-warn) !important;
+  border-color: var(--mm-warn-line) !important;
+}
+
+html:is(.dark, :not(.dark)) body #maplestory-root .maple-ai-analyzing-pill {
+  border: 1px solid var(--mm-line) !important;
+  background: var(--mm-surface-sub) !important;
+  color: var(--mm-muted) !important;
+}
+
+html:is(.dark, :not(.dark)) body #maplestory-root .maple-ai-warning {
+  border-radius: var(--mm-radius-md);
+  border: 1px solid var(--mm-warn-line) !important;
+  background: var(--mm-warn-bg) !important;
+  color: var(--mm-warn) !important;
+}
+
+html:is(.dark, :not(.dark)) body #maplestory-root .maple-ai-warning p {
+  color: var(--mm-ink) !important;
+}
+
+html:is(.dark, :not(.dark)) body #maplestory-root .maple-ai-error {
+  border-radius: var(--mm-radius-md);
+  border: 1px solid var(--mm-danger-line) !important;
+  background: var(--mm-danger-bg) !important;
+  color: var(--mm-danger) !important;
+}
+
+html:is(.dark, :not(.dark)) body #maplestory-root .maple-ai-markdown {
+  color: var(--mm-ink) !important;
+}
+
+html:is(.dark, :not(.dark)) body #maplestory-root .maple-ai-markdown ul {
+  list-style-type: disc;
+  padding-left: 1.5em;
+  margin-bottom: 1em;
+}
+
+html:is(.dark, :not(.dark)) body #maplestory-root .maple-ai-markdown ol {
+  list-style-type: decimal;
+  padding-left: 1.5em;
+  margin-bottom: 1em;
+}
+
+html:is(.dark, :not(.dark)) body #maplestory-root .maple-ai-markdown h1,
+html:is(.dark, :not(.dark)) body #maplestory-root .maple-ai-markdown h2,
+html:is(.dark, :not(.dark)) body #maplestory-root .maple-ai-markdown h3 {
+  font-weight: 700;
+  color: var(--mm-cyan) !important;
+  margin-top: 1.2em;
+  margin-bottom: 0.6em;
+}
+
+html:is(.dark, :not(.dark)) body #maplestory-root .maple-ai-markdown p {
+  margin-bottom: 0.8em;
+}
+
+html:is(.dark, :not(.dark)) body #maplestory-root .maple-ai-markdown strong {
+  color: var(--mm-ink) !important;
+  font-weight: 700;
+}
+
+html:is(.dark, :not(.dark)) body #maplestory-root .maple-ai-markdown table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 1em;
+  font-size: 0.9em;
+  display: block;
+  overflow-x: auto;
+}
+
+html:is(.dark, :not(.dark)) body #maplestory-root .maple-ai-markdown th,
+html:is(.dark, :not(.dark)) body #maplestory-root .maple-ai-markdown td {
+  border: 1px solid var(--mm-line) !important;
+  padding: 8px 12px;
+  text-align: left;
+}
+
+html:is(.dark, :not(.dark)) body #maplestory-root .maple-ai-markdown th {
+  background: var(--mm-surface-sub) !important;
+  color: var(--mm-cyan) !important;
+  font-weight: 700;
+}
+
+html:is(.dark, :not(.dark)) body #maplestory-root .maple-ai-markdown tr:nth-child(even) {
+  background: var(--mm-surface-sub) !important;
+}
+
+html:is(.dark, :not(.dark)) body #maplestory-root .maple-ai-markdown tr:hover {
+  background: var(--mm-cyan-soft) !important;
+}
+
+html:is(.dark, :not(.dark)) body #maplestory-root .maple-ai-actions {
+  border-color: var(--mm-line) !important;
+}
+
+html:is(.dark, :not(.dark)) body #maplestory-root .maple-ai-retry-button {
+  border-radius: 8px;
+  border: 1px solid var(--mm-ok-line) !important;
+  background: var(--mm-ok-bg) !important;
+  color: var(--mm-ok) !important;
+}
+
+html:is(.dark, :not(.dark)) body #maplestory-root .maple-ai-retry-button:hover:not(:disabled) {
+  border-color: var(--mm-ok) !important;
+}
+
+html:is(.dark, :not(.dark)) body #maplestory-root .maple-ai-settings-button {
+  border-radius: 8px;
+  border: 1px solid var(--mm-line-strong) !important;
+  background: var(--mm-cyan-soft) !important;
+  color: var(--mm-cyan) !important;
+}
+
+html:is(.dark, :not(.dark)) body #maplestory-root .maple-ai-settings-button:hover {
+  border-color: var(--mm-cyan) !important;
+  background: var(--mm-cyan-solid) !important;
+  color: var(--mm-cyan-on) !important;
+}
+
+/* ==========================================================================
+ * 8. Familiar Section (High-Contrast VIP/Link Slots, Unified Cyan Chrome)
+ * ========================================================================== */
+
+html:is(.dark, :not(.dark)) body #maplestory-root .maple-familiar-section {
+  border-radius: var(--mm-radius) !important;
+  border: 1px solid var(--mm-line) !important;
+  background: var(--forest-card, var(--mm-surface)) !important;
+  color: var(--mm-ink) !important;
+  box-shadow: 0 10px 28px rgba(4, 30, 36, 0.1) !important;
+}
+
+html.dark body #maplestory-root .maple-familiar-section {
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.24) !important;
+}
+
+html:is(.dark, :not(.dark)) body #maplestory-root .maple-familiar-section .maple-familiar-title {
+  color: var(--mm-ink) !important;
+}
+
+html:is(.dark, :not(.dark)) body #maplestory-root .maple-familiar-section .maple-familiar-title-icon {
+  color: var(--mm-cyan) !important;
+}
+
+html:is(.dark, :not(.dark)) body #maplestory-root .maple-familiar-section .maple-familiar-toggle-btn {
+  border-radius: 8px;
+  border: 1px solid var(--mm-line-strong) !important;
+  background: var(--mm-btn-bg) !important;
+  color: var(--mm-ink) !important;
+  box-shadow: none !important;
+}
+
+html:is(.dark, :not(.dark)) body #maplestory-root .maple-familiar-section .maple-familiar-toggle-btn:hover {
+  border-color: var(--mm-cyan) !important;
+  background: var(--mm-cyan-soft) !important;
+  color: var(--mm-cyan) !important;
+}
+
+html:is(.dark, :not(.dark)) body #maplestory-root .maple-familiar-section .maple-familiar-toggle-btn.is-active {
+  border-color: var(--mm-cyan-solid) !important;
+  background: var(--mm-cyan-solid) !important;
+  color: var(--mm-cyan-on) !important;
+}
+
+html:is(.dark, :not(.dark)) body #maplestory-root .maple-familiar-section .maple-familiar-slot {
+  border-radius: var(--mm-radius-md);
+  border: 1px solid var(--mm-line) !important;
+  background: var(--mm-surface-sub) !important;
+  color: var(--mm-ink) !important;
+  box-shadow: none !important;
+}
+
+html:is(.dark, :not(.dark)) body #maplestory-root .maple-familiar-section .maple-familiar-slot.is-active {
+  border-color: var(--mm-ok-line) !important;
+  background: var(--mm-ok-bg) !important;
+}
+
+html:is(.dark, :not(.dark)) body #maplestory-root .maple-familiar-section .maple-familiar-slot-title {
+  color: var(--mm-cyan) !important;
+}
+
+html:is(.dark, :not(.dark)) body #maplestory-root .maple-familiar-section .maple-familiar-slot.is-vip .maple-familiar-slot-title {
+  color: var(--mm-pink) !important;
+}
+
+html:is(.dark, :not(.dark)) body #maplestory-root .maple-familiar-section .maple-familiar-slot-status {
+  border: 1px solid var(--mm-line) !important;
+  background: var(--mm-surface-elevated) !important;
+  color: var(--mm-muted) !important;
+}
+
+html:is(.dark, :not(.dark)) body #maplestory-root .maple-familiar-section .maple-familiar-slot-status.is-active {
+  border-color: var(--mm-ok-line) !important;
+  background: var(--mm-ok-bg) !important;
+  color: var(--mm-ok) !important;
+}
+
+html:is(.dark, :not(.dark)) body #maplestory-root .maple-familiar-section .maple-familiar-card {
+  border-radius: var(--mm-radius-md);
+  border: 1px solid var(--mm-line) !important;
+  background: var(--mm-surface-elevated) !important;
+  color: var(--mm-ink) !important;
+  box-shadow: none !important;
+}
+
+html:is(.dark, :not(.dark)) body #maplestory-root .maple-familiar-section .maple-familiar-card.is-special {
+  border-color: var(--mm-warn-line) !important;
+  background: var(--mm-warn-bg) !important;
+  box-shadow: none !important;
+}
+
+html:is(.dark, :not(.dark)) body #maplestory-root .maple-familiar-section .maple-familiar-name-btn {
+  color: var(--mm-ink) !important;
+  border-bottom-color: var(--mm-cyan) !important;
+}
+
+html:is(.dark, :not(.dark)) body #maplestory-root .maple-familiar-section .maple-familiar-name-btn:hover {
+  color: var(--mm-cyan) !important;
+}
+
+html:is(.dark, :not(.dark)) body #maplestory-root .maple-familiar-section .maple-familiar-option {
+  border-radius: 8px;
+  border: 1px solid var(--mm-line) !important;
+  background: var(--mm-surface-sub) !important;
+}
+
+html:is(.dark, :not(.dark)) body #maplestory-root .maple-familiar-section .maple-familiar-option-label {
+  color: var(--mm-ink) !important;
+}
+
+html:is(.dark, :not(.dark)) body #maplestory-root .maple-familiar-section .maple-familiar-option-value {
+  color: var(--mm-cyan) !important;
+}
+
+html:is(.dark, :not(.dark)) body #maplestory-root .maple-familiar-section .maple-familiar-special-box {
+  border-radius: 8px;
+  border: 1px solid var(--mm-warn-line) !important;
+  background: var(--mm-surface) !important;
+}
+
+html:is(.dark, :not(.dark)) body #maplestory-root .maple-familiar-section .maple-familiar-empty {
+  border-radius: var(--mm-radius-md);
+  border: 1px dashed var(--mm-line-strong) !important;
+  background: var(--mm-surface-sub) !important;
+  color: var(--mm-muted) !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-familiar-name-tooltip {
+  border-radius: var(--mm-radius-md);
+  border: 1px solid var(--mm-line-strong) !important;
+  background: var(--mm-surface-elevated) !important;
+  color: var(--mm-ink) !important;
+  box-shadow: var(--mm-shadow) !important;
+}
+
+/* ==========================================================================
+ * 9. Exported Character Share Card (Theme-Independent PNG Preview inside Portal)
+ * ========================================================================== */
+
+html:is(.dark, :not(.dark)) body .maple-character-card-modal .maple-character-share-card .maple-share-card-name,
+html:is(.dark, :not(.dark)) body .maple-character-card-modal .maple-character-share-card .maple-share-card-stat-label,
+html:is(.dark, :not(.dark)) body .maple-character-card-modal .maple-character-share-card .maple-share-card-stat-value,
+html:is(.dark, :not(.dark)) body .maple-character-card-modal .maple-character-share-card .maple-share-card-brand {
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-character-card-modal .maple-character-share-card .maple-share-card-identity,
+html:is(.dark, :not(.dark)) body .maple-character-card-modal .maple-character-share-card .maple-share-card-power-title,
+html:is(.dark, :not(.dark)) body .maple-character-card-modal .maple-character-share-card .maple-share-card-bright-text,
+html:is(.dark, :not(.dark)) body .maple-character-card-modal .maple-character-share-card .maple-share-card-url,
+html:is(.dark, :not(.dark)) body .maple-character-card-modal .maple-character-share-card .maple-share-card-date,
+html:is(.dark, :not(.dark)) body .maple-character-card-modal .maple-character-share-card .maple-share-card-hexa-title {
+  color: #ecfeff !important;
+  -webkit-text-fill-color: #ecfeff !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-character-card-modal .maple-character-share-card .maple-share-card-level,
+html:is(.dark, :not(.dark)) body .maple-character-card-modal .maple-character-share-card .maple-share-card-power,
+html:is(.dark, :not(.dark)) body .maple-character-card-modal .maple-character-share-card .maple-share-card-rank {
+  color: #fde68a !important;
+  -webkit-text-fill-color: #fde68a !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-character-card-modal .maple-character-share-card .maple-share-card-hexa-value {
+  color: #e9d5ff !important;
+  -webkit-text-fill-color: #e9d5ff !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-character-card-modal .maple-character-share-card .maple-share-card-hexa-track {
+  background: rgba(7, 21, 38, 0.68) !important;
+  border-color: rgba(207, 250, 254, 0.28) !important;
+}
+
+html:is(.dark, :not(.dark)) body .maple-character-card-modal .maple-character-share-card .maple-share-card-hexa-fill {
+  background: linear-gradient(90deg, #38bdf8 0%, #818cf8 55%, #e879f9 100%) !important;
+  box-shadow: 0 0 8px rgba(129, 140, 248, 0.72) !important;
+}
+
+/* ==========================================================================
+ * 10. Mobile 390px Safeguards (Zero Horizontal Scroll)
+ * ========================================================================== */
+
+@media (max-width: 639px) {
+  html:is(.dark, :not(.dark)) body .maple-ui-backdrop {
+    overflow-x: clip;
+  }
+
+  html:is(.dark, :not(.dark)) body .maple-ui-modal {
+    width: 100%;
+    max-width: 100%;
+    border-radius: var(--mm-radius) !important;
+  }
+
+  html:is(.dark, :not(.dark)) body .maple-boss-calculator-panel .maple-boss-table-wrap {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+}

@@ -10,8 +10,10 @@ import type { AndroidEquipmentPreset } from '../types';
 import { mapleAsset, mapleAssetOrNull } from '../assets';
 import { CharacterAppearanceSettings } from '../characterAppearance';
 import { MAP_SCENE_ANCHORS, MAP_SCENE_OPTIONS, getMaplestoryIoMapVersion } from '../constants';
+import { placeCharacterFigure, useFullCharacterImage } from '../hooks/useFullCharacterImage';
 import { useEquipmentLayoutScale } from './useEquipmentLayoutScale';
 import './equipmentMapScene.css';
+import './equipment.css';
 
 const characterAsset = (name: string) => mapleAsset(`maplestory_character/${name}`);
 const windowAsset = (name: string) => mapleAsset(`window/${name}`);
@@ -317,20 +319,27 @@ const Slot: React.FC<{ slotKey: string; item?: EquipmentItem; tooltipSide?: 'lef
   if (!def) return <div className="invisible h-12 w-12 flex-shrink-0" />;
 
   // Restore style variables logic
-  let borderColor = disabled ? 'border-slate-700' : 'border-slate-800';
-  let bgColor = disabled ? 'bg-[#11151b]' : 'bg-[#1a1d24]';
-  let glow = '';
+  let borderColor = '';
+  let gradeClass = '';
 
   if (!disabled && item) {
     const grade = item.potential_option_grade ? item.potential_option_grade.toLowerCase() : '';
     if (grade.includes('legendary') || grade.includes('傳說')) { 
-        borderColor = 'border-green-500'; 
-        glow = 'shadow-[0_0_10px_-2px_rgba(34,197,94,0.3)]'; 
+        borderColor = 'border-green-500';
+        gradeClass = 'is-grade-legendary';
     }
-    else if (grade.includes('unique') || grade.includes('罕見')) { borderColor = 'border-yellow-500'; }
-    else if (grade.includes('epic') || grade.includes('稀有')) { borderColor = 'border-purple-500'; }
-    else if (grade.includes('rare') || grade.includes('特殊')) { borderColor = 'border-blue-500'; }
-    else { borderColor = 'border-slate-600'; }
+    else if (grade.includes('unique') || grade.includes('罕見')) {
+        borderColor = 'border-yellow-500';
+        gradeClass = 'is-grade-unique';
+    }
+    else if (grade.includes('epic') || grade.includes('稀有')) {
+        borderColor = 'border-purple-500';
+        gradeClass = 'is-grade-epic';
+    }
+    else if (grade.includes('rare') || grade.includes('特殊')) {
+        borderColor = 'border-blue-500';
+        gradeClass = 'is-grade-rare';
+    }
   }
 
   const desktopPositionClass = tooltipSide === 'left' ? 'md:right-full md:mr-1 md:left-auto' : 'md:left-full md:ml-1 md:right-auto';
@@ -345,7 +354,7 @@ const Slot: React.FC<{ slotKey: string; item?: EquipmentItem; tooltipSide?: 'lef
       className={`relative group ${showTooltip ? 'z-[100]' : 'z-0'} !transform-none !transition-none !translate-y-0 !m-0`}
     >
       <div 
-        className={`h-12 w-12 flex-shrink-0 ${bgColor} border-2 ${borderColor} rounded-md flex items-center justify-center relative overflow-hidden ${glow} ${item ? 'cursor-pointer' : 'cursor-default'} ${disabled ? 'opacity-45 saturate-0' : ''}`}
+        className={`maple-equip-slot h-12 w-12 flex-shrink-0 border-2 ${borderColor} ${gradeClass} ${!disabled && item ? 'is-equipped' : ''} flex items-center justify-center relative overflow-hidden ${item ? 'cursor-pointer' : 'cursor-default'} ${disabled ? 'opacity-45 saturate-0' : ''}`}
         role={isPuzzleBoard ? 'button' : undefined}
         tabIndex={isPuzzleBoard ? 0 : undefined}
         aria-label={isPuzzleBoard ? '查看目前裝備的拼圖' : undefined}
@@ -366,15 +375,14 @@ const Slot: React.FC<{ slotKey: string; item?: EquipmentItem; tooltipSide?: 'lef
               alt={item.item_name} 
               className={`max-w-full max-h-full object-contain z-10 ${skillRingToggle || zeroWeaponToggle ? '-translate-x-[2px] -translate-y-[2px]' : ['Gem', 'Pocket', 'Badge', 'Ring1', 'Ring2', 'Ring3', 'Ring4'].includes(slotKey) ? 'translate-x-[1px] translate-y-[1px]' : ''}`}
             />
-            {(item.potential_option_grade?.includes('Legendary') || item.potential_option_grade?.includes('傳說')) && <div className="absolute inset-0 bg-green-500/10 animate-pulse z-0" />}
             {parseInt(item.starforce || '0') > 0 && (
-                <div className="absolute top-0 right-0 bg-yellow-500 text-black text-[9px] font-bold px-1 rounded-bl leading-none z-20 shadow-sm border-l border-b border-yellow-600">
+                <div className="absolute top-0 right-0 bg-yellow-500 text-black text-[9px] font-bold px-1 rounded-bl leading-none z-20 border-l border-b border-yellow-600">
                     {item.starforce}
                 </div>
             )}
           </>
         ) : (
-          <span className="text-[10px] text-slate-700 select-none font-medium">{def?.label}</span>
+          <span className="maple-equip-slot-label text-[10px] select-none font-medium">{def?.label}</span>
         )}
       </div>
       {hasSoulWeapon && (
@@ -468,6 +476,7 @@ const EquipmentGrid: React.FC<EquipmentGridProps> = ({ equipment, setEffect, cha
   const [loadedCharacterImage, setLoadedCharacterImage] = useState<string | null>(null);
   const { cardRef, layoutScale } = useEquipmentLayoutScale();
   const characterImageRef = useRef<HTMLImageElement>(null);
+  const fullCharacterImage = useFullCharacterImage(characterImage);
   const mapSelectorRef = useRef<HTMLDivElement>(null);
   const mapImageRetryTimerRef = useRef<number | null>(null);
   const [mapImageAttempt, setMapImageAttempt] = useState(0);
@@ -730,20 +739,46 @@ const EquipmentGrid: React.FC<EquipmentGridProps> = ({ equipment, setEffect, cha
   });
 
   return (
-    <div ref={cardRef} className="maple-result-surface relative rounded-xl border border-slate-800 bg-[#161b22] p-6 shadow-inner">
-      <h3 className="mb-6 flex items-center justify-between gap-3 text-sm font-bold uppercase tracking-widest text-slate-400">
-         <span className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-indigo-500"></span> 裝備 (Equipment)</span>
-         {characterImage && (
-           <button
-             type="button"
-             onClick={() => setShowAppearancePreview(true)}
-             className="flex shrink-0 items-center gap-1.5 rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs font-bold normal-case tracking-normal text-slate-300 transition hover:border-cyan-500/60 hover:text-cyan-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
-           >
-             <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-             外型預覽
-           </button>
-         )}
-      </h3>
+    <div ref={cardRef} className="maple-result-surface maple-equip-panel bg-[#161b22]">
+      <div className="maple-equip-header">
+        <h3 className="maple-equip-title">
+          <span className="maple-equip-dot" aria-hidden="true" />
+          裝備
+          <span className="maple-equip-subtitle">Equipment</span>
+        </h3>
+
+        <PresetSwitcher 
+          currentPreset={selectedPreset}
+          onPresetChange={setSelectedPreset}
+          activePresetNo={activePresetNo}
+          label="裝備預設"
+          showBase={false}
+          className="maple-preset-inline"
+          extraControls={
+            <div className="maple-equip-subbar">
+              <button 
+                type="button"
+                aria-pressed={showSetEffect}
+                onClick={() => setShowSetEffect(!showSetEffect)} 
+                className={`maple-set-effect-toggle ${showSetEffect ? 'is-active' : ''}`}
+              >
+                {showSetEffect ? <CheckSquare className="w-3.5 h-3.5" aria-hidden="true" /> : <Square className="w-3.5 h-3.5" aria-hidden="true" />}
+                <span>套裝效果</span>
+              </button>
+              {characterImage && (
+                <button
+                  type="button"
+                  onClick={() => setShowAppearancePreview(true)}
+                  className="maple-equip-action-btn"
+                >
+                  <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>外型預覽</span>
+                </button>
+              )}
+            </div>
+          }
+        />
+      </div>
 
       {showAppearancePreview && characterImage && (
         <CharacterAppearancePreviewModal
@@ -754,25 +789,7 @@ const EquipmentGrid: React.FC<EquipmentGridProps> = ({ equipment, setEffect, cha
         />
       )}
 
-      <PresetSwitcher 
-        currentPreset={selectedPreset}
-        onPresetChange={setSelectedPreset}
-        activePresetNo={activePresetNo}
-        label="裝備預設"
-        showBase={false}
-        className="-mx-3 sm:mx-0"
-        extraControls={
-          <button 
-             onClick={() => setShowSetEffect(!showSetEffect)} 
-             className={`maple-set-effect-toggle text-[10px] px-2 py-0.5 rounded border flex shrink-0 items-center gap-1 whitespace-nowrap transition-all ${showSetEffect ? 'is-active bg-purple-900/40 text-purple-300 border-purple-700/50 hover:bg-purple-900/60' : 'bg-slate-800 text-slate-500 border-slate-700 hover:bg-slate-700 hover:text-slate-400'}`}
-          >
-             {showSetEffect ? <CheckSquare className="w-3 h-3" /> : <Square className="w-3 h-3" />}
-             套裝效果
-          </button>
-        }
-      />
-
-      <div className="-mx-6 mt-4 flex justify-center sm:mx-0">
+      <div className="maple-equip-stage">
       <div
         className="flex w-96 shrink-0 justify-center gap-6"
         style={{ zoom: layoutScale }}
@@ -806,7 +823,7 @@ const EquipmentGrid: React.FC<EquipmentGridProps> = ({ equipment, setEffect, cha
 
       {/* Center Character */}
        <div className="relative flex w-32 flex-col items-center justify-start gap-2">
-         <div className="group relative z-20 h-[216px] w-40 shrink-0 self-center overflow-visible rounded-xl border border-slate-700/50 bg-[#111820] shadow-inner">
+         <div className="maple-equip-map-stage group relative z-20 h-[216px] w-40 shrink-0 self-center overflow-visible bg-[#111820]">
            <div className="absolute inset-0 overflow-hidden rounded-xl">
             {isCharacterImageLoaded && localMapScene && (
               <img
@@ -840,12 +857,13 @@ const EquipmentGrid: React.FC<EquipmentGridProps> = ({ equipment, setEffect, cha
               />
             )}
             <div className="pointer-events-none absolute inset-0 z-0 bg-[linear-gradient(180deg,rgba(8,12,18,0.12),transparent_48%,rgba(8,12,18,0.18))]" aria-hidden="true" />
-             {characterImage ? (
-             <img ref={characterImageRef} src={characterImage} alt="Character" onLoad={() => setLoadedCharacterImage(characterImage)} className="pointer-events-none absolute bottom-[33px] left-1/2 z-10 max-w-full -translate-x-1/2 origin-bottom scale-[1.35] drop-shadow-2xl" />
-             ) : (
+             {!characterImage && (
                 <div className="absolute bottom-[44px] left-1/2 z-10 h-24 w-24 -translate-x-1/2 rounded-full bg-slate-800/50" />
              )}
            </div>
+           {characterImage && fullCharacterImage && (
+             <img ref={characterImageRef} src={fullCharacterImage.src} alt="Character" onLoad={() => setLoadedCharacterImage(characterImage)} className="maple-equip-figure pointer-events-none drop-shadow-2xl" style={placeCharacterFigure(fullCharacterImage, 1.35, 46)} />
+           )}
             <div ref={mapSelectorRef} className="maple-map-scene-controls absolute right-1 top-1 z-[80] flex flex-col items-center gap-0.5">
              <button
                type="button"

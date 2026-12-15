@@ -19,6 +19,7 @@ import {
 import type { BossDifficulty, BossHealthRow, StoredBossMeasurement } from '../calculator/bossDamageCalculator';
 import { fetchBossTeammateProfile } from '../services/nexonService';
 import type { DashboardData } from '../types';
+import './modals.css';
 
 interface BossDamageCalculatorModalProps {
   data: DashboardData;
@@ -110,27 +111,14 @@ const createTeammate = (value: Partial<TeammateEntry> = {}): TeammateEntry => ({
   aut: value.aut,
 });
 
-const DIFFICULTY_STYLE: Record<string, string> = {
-  簡單: 'border-white/30 bg-gradient-to-b from-[#b3b3b3] to-[#5f5f5f] text-white',
-  一般: 'border-cyan-100/40 bg-gradient-to-b from-[#44d7ee] to-[#1c93b0] text-white',
-  普通: 'border-cyan-100/40 bg-gradient-to-b from-[#44d7ee] to-[#1c93b0] text-white',
-  困難: 'border-rose-200/45 bg-gradient-to-b from-[#e73556] to-[#a91334] text-white',
-  混沌: 'border-amber-100/30 bg-gradient-to-b from-[#7d6e61] to-[#41352c] text-[#ffe7bf]',
-  極限: 'border-rose-500/60 bg-gradient-to-b from-[#181818] to-[#030303] text-[#ff405c] shadow-[inset_0_1px_0_rgba(255,255,255,.12),0_0_8px_rgba(255,35,65,.18)]',
+const DIFFICULTY_CLASS: Record<string, string> = {
+  簡單: 'maple-boss-diff-easy',
+  一般: 'maple-boss-diff-normal',
+  普通: 'maple-boss-diff-normal',
+  困難: 'maple-boss-diff-hard',
+  混沌: 'maple-boss-diff-chaos',
+  極限: 'maple-boss-diff-extreme',
 };
-
-const DIFFICULTY_TEXT_STYLE: React.CSSProperties = {
-  fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif',
-  fontWeight: 1000,
-  textShadow: '0 1px 1px rgba(0, 0, 0, .72)',
-  WebkitTextStroke: '0.18px currentColor',
-};
-
-function difficultyTextTone(difficulty: BossDifficulty): string {
-  if (difficulty === '混沌') return 'maple-boss-difficulty-text-chaos';
-  if (difficulty === '極限') return 'maple-boss-difficulty-text-extreme';
-  return 'maple-boss-difficulty-text-light';
-}
 
 function combatMultiplierText(combat: ReturnType<typeof getBossCombatMultiplier>): string {
   const level = `等級 ${formatBossNumber(combat.levelMultiplier * 100)}%`;
@@ -147,7 +135,7 @@ function relativeDamageText(ratio: number): string {
     : `預估傷害少 ${formatBossNumber(Math.abs(differencePercent))}%`;
 }
 
-const FIELD_CLASS = 'maple-boss-calculator-field h-11 w-full rounded-lg border border-slate-700 bg-[#0a0e17] px-3 text-sm font-bold text-slate-100 outline-none transition focus:border-cyan-400/60 focus:ring-2 focus:ring-cyan-400/10';
+const FIELD_CLASS = 'maple-ui-input maple-boss-calculator-field h-11 w-full px-3 text-sm font-bold outline-none transition';
 
 function secondsOf(value: TimeValue): number {
   const min = Math.max(0, Number.parseInt(value.min || '0', 10) || 0);
@@ -183,7 +171,7 @@ function TimeInput({ value, onChange, label, readOnly }: { value: TimeValue; onC
         placeholder="分"
         aria-label={`${label}分鐘`}
       />
-      <span className="text-xl font-black text-slate-300">:</span>
+      <span className="maple-ui-title text-xl font-black">:</span>
       <input
         className={`${FIELD_CLASS} min-w-0 flex-1 px-2 text-center font-mono`}
         value={value.sec}
@@ -271,7 +259,7 @@ function BossPicker({ value, onChange }: { value: string; onChange: (name: strin
 
   return (
     <div className="relative min-w-0">
-      <span id={labelId} className="mb-1.5 block text-xs font-bold text-slate-500">BOSS</span>
+      <span id={labelId} className="maple-ui-label mb-1.5 block text-xs font-bold">BOSS</span>
       <button
         type="button"
         role="combobox"
@@ -286,14 +274,14 @@ function BossPicker({ value, onChange }: { value: string; onChange: (name: strin
       >
         <BossIcon name={value} compact />
         <span id={valueId} className="min-w-0 flex-1 truncate">{value}</span>
-        <ChevronDown className="h-4 w-4 shrink-0 opacity-70" aria-hidden="true" />
+        <ChevronDown className="h-4 w-4 shrink-0 opacity-75" aria-hidden="true" />
       </button>
       <ul
         id={listId}
         role="listbox"
         aria-labelledby={labelId}
         hidden={!open}
-        className="maple-boss-picker-list absolute inset-x-0 top-full z-30 m-0 mt-1 max-h-[min(18rem,50dvh)] list-none overflow-y-auto overscroll-contain rounded-lg border border-slate-700 bg-[#111722] p-1 shadow-lg"
+        className="maple-boss-picker-list absolute inset-x-0 top-full z-30 m-0 mt-1 max-h-[min(18rem,50dvh)] list-none overflow-y-auto overscroll-contain p-1"
       >
         {BOSS_NAMES.map((name, index) => (
           <li
@@ -302,14 +290,14 @@ function BossPicker({ value, onChange }: { value: string; onChange: (name: strin
             ref={index === highlightedIndex ? highlightedOption : undefined}
             role="option"
             aria-selected={name === value}
-            className={'maple-boss-picker-option flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm text-slate-100 hover:bg-cyan-950/70'
-              + (index === highlightedIndex ? ' is-highlighted bg-cyan-950/80' : '')}
+            className={'maple-boss-picker-option flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm'
+              + (index === highlightedIndex ? ' is-highlighted' : '')}
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => choose(name)}
           >
             <BossIcon name={name} compact />
             <span className="min-w-0 flex-1">{name}</span>
-            {name === value && <Check className="h-4 w-4 shrink-0 text-cyan-500" aria-hidden="true" />}
+            {name === value && <Check className="maple-ui-accent h-4 w-4 shrink-0" aria-hidden="true" />}
           </li>
         ))}
       </ul>
@@ -319,18 +307,18 @@ function BossPicker({ value, onChange }: { value: string; onChange: (name: strin
 
 function DifficultyBadge({ difficulty }: { difficulty: BossDifficulty }) {
   return (
-    <span style={DIFFICULTY_TEXT_STYLE} className={`maple-boss-difficulty-label ${difficultyTextTone(difficulty)} inline-flex min-w-[72px] items-center justify-center rounded-full border px-3 py-1 text-[11px] leading-none ${DIFFICULTY_STYLE[difficulty] || DIFFICULTY_STYLE.普通}`}>
+    <span className={`maple-boss-difficulty-label inline-flex min-w-[72px] items-center justify-center rounded-full border px-3 py-1 text-xs font-extrabold leading-none ${DIFFICULTY_CLASS[difficulty] || DIFFICULTY_CLASS.普通}`}>
       {difficulty}
     </span>
   );
 }
 
-function StatCard({ label, value, unit, tone = 'text-white', children }: { label: string; value: string; unit: string; tone?: string; children?: React.ReactNode }) {
+function StatCard({ label, value, unit, tone = 'maple-ui-title', children }: { label: string; value: string; unit: string; tone?: string; children?: React.ReactNode }) {
   return (
-    <div className="rounded-xl border border-slate-800 bg-[#0d1117]/80 p-3.5">
-      <div className="text-xs font-bold text-slate-500">{label}</div>
+    <div className="maple-ui-subcard p-3.5">
+      <div className="maple-ui-label text-xs font-bold">{label}</div>
       <div className={`mt-1.5 break-words font-mono text-xl font-black sm:text-2xl ${tone}`}>{value}</div>
-      <div className="mt-1 text-[11px] text-slate-500">{unit}</div>
+      <div className="maple-ui-muted mt-1 text-xs">{unit}</div>
       {children}
     </div>
   );
@@ -523,22 +511,22 @@ const BossDamageCalculatorModal: React.FC<BossDamageCalculatorModalProps> = ({ d
 
   return createPortal((
     <div
-      className="maple-calculator-backdrop fixed inset-0 z-[10000] flex items-center justify-center bg-black/75 p-3 backdrop-blur-sm sm:p-6"
+      className="maple-ui-backdrop maple-calculator-backdrop fixed inset-0 z-[10020] flex items-center justify-center p-3 sm:p-6"
       role="dialog"
       aria-modal="true"
       aria-labelledby="boss-damage-calculator-title"
       onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}
     >
-      <div className="maple-calculator-panel maple-boss-calculator-panel flex max-h-[94vh] w-full max-w-[1240px] flex-col overflow-hidden rounded-2xl border border-slate-700 bg-[#111722] shadow-2xl shadow-black/70">
-        <header className="maple-calculator-titlebar flex shrink-0 items-start justify-between gap-3 border-b border-slate-800 bg-[#111722] px-4 py-3 sm:px-6 sm:py-4">
+      <div className="maple-ui-modal maple-calculator-panel maple-boss-calculator-panel flex max-h-[94vh] w-full max-w-[1240px] flex-col overflow-hidden">
+        <header className="maple-ui-header maple-calculator-titlebar flex shrink-0 items-start justify-between gap-3 border-b px-4 py-3 sm:px-6 sm:py-4">
           <div className="flex min-w-0 items-start gap-3">
-            <span className="mt-0.5 rounded-xl bg-rose-500/15 p-2.5 text-rose-300"><Calculator className="h-5 w-5" /></span>
+            <span className="maple-ui-icon-badge mt-0.5 p-2.5"><Calculator className="h-5 w-5" /></span>
             <div className="min-w-0">
-              <h2 id="boss-damage-calculator-title" className="truncate text-lg font-black text-white">BOSS 傷害計算機</h2>
-              <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-slate-400">
+              <h2 id="boss-damage-calculator-title" className="maple-ui-title truncate text-lg font-black">BOSS 傷害計算機</h2>
+              <div className="maple-ui-subtitle mt-0.5 flex flex-wrap items-center gap-2 text-xs">
                 <span>{characterName ? `${characterName}・` : ''}依實際擊殺時間反推平均輸出，估算目前能擊破的 BOSS</span>
                 <span
-                  className="maple-calculator-version rounded-full border border-emerald-400/25 bg-emerald-500/10 px-2 py-0.5 font-semibold text-emerald-300"
+                  className="maple-calculator-version rounded-full px-2.5 py-0.5 font-semibold"
                   title={['台版', BOSS_DATA_META.releaseName, BOSS_DATA_META.version, BOSS_DATA_META.updatedAt].join(' ')}
                 >
                   <span className="hidden sm:inline">資料更新 {BOSS_DATA_META.updatedAt}・{BOSS_DATA_META.version}</span>
@@ -547,42 +535,50 @@ const BossDamageCalculatorModal: React.FC<BossDamageCalculatorModalProps> = ({ d
               </div>
             </div>
           </div>
-          <button type="button" onClick={onClose} className="maple-boss-calculator-close rounded-lg p-2 text-slate-400 transition hover:bg-slate-800 hover:text-white" aria-label="關閉 BOSS 傷害計算機"><X className="h-5 w-5" /></button>
+          <button type="button" onClick={onClose} className="maple-ui-btn-close maple-boss-calculator-close p-2" aria-label="關閉 BOSS 傷害計算機"><X className="h-5 w-5" /></button>
         </header>
 
         <div className="maple-calculator-scroll min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
           <section className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
             <BossPicker value={bossName} onChange={changeBoss} />
-            <label className="block"><span className="mb-1.5 block text-xs font-bold text-slate-500">難度</span><select style={DIFFICULTY_TEXT_STYLE} className={`${FIELD_CLASS} maple-boss-difficulty-select ${difficultyTextTone(difficulty)} ${DIFFICULTY_STYLE[difficulty]}`} value={difficulty} onChange={(event) => selectBoss(availableRows.find((item) => item.difficulty === event.target.value)!)}>
-              {retiredDifficulty && <option value={difficulty} disabled>{difficulty}（舊存檔）</option>}
-              {availableRows.map((item) => <option key={item.difficulty}>{item.difficulty}</option>)}</select></label>
-            <label className="block"><span className="mb-1.5 block text-xs font-bold text-slate-500">一場總時間</span><TimeInput readOnly={Boolean(historicalRecord)} value={total} onChange={(value) => { setTotal(value); setMeasurementConfirmed(true); }} label="一場總時間" /></label>
-            <label className="block"><span className="mb-1.5 block text-xs font-bold text-slate-500">結束時剩餘時間</span><TimeInput readOnly={Boolean(historicalRecord)} value={remaining} onChange={(value) => { setRemaining(value); setMeasurementConfirmed(true); }} label="結束時剩餘時間" /></label>
+            <label className="block">
+              <span className="maple-ui-label mb-1.5 block text-xs font-bold">難度</span>
+              <select
+                className={`maple-ui-select maple-boss-calculator-field maple-boss-difficulty-select h-11 w-full px-3 text-sm font-extrabold outline-none transition ${DIFFICULTY_CLASS[difficulty] || DIFFICULTY_CLASS.普通}`}
+                value={difficulty}
+                onChange={(event) => selectBoss(availableRows.find((item) => item.difficulty === event.target.value)!)}
+              >
+                {retiredDifficulty && <option value={difficulty} disabled>{difficulty}（舊存檔）</option>}
+                {availableRows.map((item) => <option key={item.difficulty}>{item.difficulty}</option>)}
+              </select>
+            </label>
+            <label className="block"><span className="maple-ui-label mb-1.5 block text-xs font-bold">一場總時間</span><TimeInput readOnly={Boolean(historicalRecord)} value={total} onChange={(value) => { setTotal(value); setMeasurementConfirmed(true); }} label="一場總時間" /></label>
+            <label className="block"><span className="maple-ui-label mb-1.5 block text-xs font-bold">結束時剩餘時間</span><TimeInput readOnly={Boolean(historicalRecord)} value={remaining} onChange={(value) => { setRemaining(value); setMeasurementConfirmed(true); }} label="結束時剩餘時間" /></label>
           </section>
 
           {historicalRecord ? (
-            <div role="status" className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-amber-400/30 bg-amber-950/20 px-3 py-2 text-xs font-bold text-amber-200">
+            <div role="status" className="maple-ui-callout maple-ui-warn mt-3 flex flex-wrap items-center gap-2 px-3 py-2 text-xs font-bold">
               <span>這筆紀錄不適用目前版本的試算，請重新實測並輸入。</span>
-              {!retiredDifficulty && <button type="button" onClick={() => selectBoss(row)} className="rounded-md border border-amber-400/35 px-2 py-1">開始新版實測</button>}
+              {!retiredDifficulty && <button type="button" onClick={() => selectBoss(row)} className="maple-ui-btn-warn px-2 py-1 text-xs font-bold">開始新版實測</button>}
               {retiredDifficulty && <span>這個難度已移除，請選擇現行的 BOSS 難度。</span>}
             </div>
           ) : !hasCompleteMeasuredTime ? (
-            <div className="mt-3 rounded-lg border border-cyan-400/20 bg-cyan-950/15 px-3 py-2 text-xs font-bold text-cyan-200">請填寫實際通關後顯示的剩餘分鐘與秒數，完成後才會開始計算。</div>
+            <div className="maple-ui-callout maple-ui-callout-cyan mt-3 px-3 py-2 text-xs font-bold">請填寫實際通關後顯示的剩餘分鐘與秒數，完成後才會開始計算。</div>
           ) : !result ? (
-            <div role="alert" className="mt-3 rounded-lg border border-rose-400/25 bg-rose-950/20 px-3 py-2 text-xs font-bold text-rose-200">剩餘時間必須小於一場總時間，且時間不可為負數。</div>
+            <div role="alert" className="maple-ui-callout maple-ui-callout-danger mt-3 px-3 py-2 text-xs font-bold">剩餘時間必須小於一場總時間，且時間不可為負數。</div>
           ) : null}
 
-          <section className="mt-3 flex items-start gap-3 rounded-xl border border-slate-800 bg-[#0d1117]/65 p-3">
+          <section className="maple-ui-subcard mt-3 flex items-start gap-3 p-3">
             <BossIcon name={row.name} />
             <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2 text-sm font-black text-white">
-                <span>{row.name}</span><DifficultyBadge difficulty={row.difficulty} /><span className="text-slate-300">{historicalRecord ? '紀錄回算血量' : '總血量'} {formatBossHp(measuredHpTrillion)}</span>
-                {BOSS_NOTES[row.name] && <span className="text-xs text-slate-400">{BOSS_NOTES[row.name]}</span>}
-                {!historicalRecord && !retiredDifficulty && <span className="text-slate-400">時限 {formatBossTime(row.timeLimitMinutes * 60)}</span>}
+              <div className="maple-ui-title flex flex-wrap items-center gap-2 text-sm font-black">
+                <span>{row.name}</span><DifficultyBadge difficulty={row.difficulty} /><span className="maple-ui-title font-bold">{historicalRecord ? '紀錄回算血量' : '總血量'} {formatBossHp(measuredHpTrillion)}</span>
+                {BOSS_NOTES[row.name] && <span className="maple-ui-muted text-xs">{BOSS_NOTES[row.name]}</span>}
+                {!historicalRecord && !retiredDifficulty && <span className="maple-ui-muted">時限 {formatBossTime(row.timeLimitMinutes * 60)}</span>}
               </div>
               {!historicalRecord && <>
-                <div className="mt-1.5 text-xs text-slate-500">血量計算 {row.formula}</div>
-                <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] font-bold text-cyan-300">
+                <div className="maple-ui-muted mt-1.5 text-xs">血量計算 {row.formula}</div>
+                <div className="maple-ui-accent mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs font-bold">
                   <span>角色能力：Lv.{player.level}・ARC {formatBossNumber(player.arc)}・AUT {formatBossNumber(player.aut)}</span>
                   <span>這次通關紀錄的傷害環境：{combatMultiplierText(sourceCombat)}</span>
                 </div>
@@ -590,35 +586,45 @@ const BossDamageCalculatorModal: React.FC<BossDamageCalculatorModalProps> = ({ d
             </div>
           </section>
 
-          <section className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-slate-800 bg-[#0d1117]/65 p-3 text-xs">
-            <span className="font-black text-slate-300">數據存檔</span>
-            <select className="h-9 min-w-36 flex-1 rounded-lg border border-slate-700 bg-[#0a0e17] px-3 font-bold text-slate-200 sm:flex-none" value={slot} onChange={(event) => { setSlot(Number(event.target.value)); setSaveNotice(''); }}>{Array.from({ length: 10 }, (_, index) => <option key={index + 1} value={index + 1}>存檔 {index + 1}</option>)}</select>
-            <button type="button" onClick={saveSlot} disabled={Boolean(historicalRecord)} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-emerald-400/30 bg-emerald-500/10 px-3 font-bold text-emerald-200 disabled:opacity-50"><Save className="h-3.5 w-3.5" />儲存</button>
-            <button type="button" onClick={loadSlot} className="h-9 rounded-lg border border-cyan-400/30 bg-cyan-500/10 px-3 font-bold text-cyan-200">載入</button>
-            <button type="button" onClick={reset} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-amber-400/30 bg-amber-500/10 px-3 font-bold text-amber-200"><RefreshCcw className="h-3.5 w-3.5" />重置</button>
-            {saveNotice && <span role="status" className="basis-full text-[11px] font-bold text-slate-400">{saveNotice}</span>}
+          <section className="maple-ui-subcard mt-3 flex flex-wrap items-center gap-2 p-3 text-xs">
+            <span className="maple-ui-title font-black">數據存檔</span>
+            <select className="maple-ui-select h-9 min-w-36 flex-1 px-3 font-bold sm:flex-none" value={slot} onChange={(event) => { setSlot(Number(event.target.value)); setSaveNotice(''); }}>{Array.from({ length: 10 }, (_, index) => <option key={index + 1} value={index + 1}>存檔 {index + 1}</option>)}</select>
+            <button type="button" onClick={saveSlot} disabled={Boolean(historicalRecord)} className="maple-ui-btn-primary disabled:opacity-50 inline-flex h-9 items-center gap-1.5 px-3 font-bold"><Save className="h-3.5 w-3.5" />儲存</button>
+            <button type="button" onClick={loadSlot} className="maple-ui-btn-cyan h-9 px-3 font-bold">載入</button>
+            <button type="button" onClick={reset} className="maple-ui-btn-warn inline-flex h-9 items-center gap-1.5 px-3 font-bold"><RefreshCcw className="h-3.5 w-3.5" />重置</button>
+            {saveNotice && <span role="status" className="maple-ui-muted basis-full text-xs font-bold">{saveNotice}</span>}
           </section>
 
           <section className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <StatCard label="實際戰鬥時間" value={result ? formatBossTime(result.elapsedSeconds) : '—'} unit="總時間 − 剩餘時間" />
             {!historicalRecord && <>
-              <StatCard label="每秒平均傷害" value={result ? formatBossNumber(result.dpsTrillion) : '—'} unit="兆 / 秒" tone="text-emerald-300" />
-              <StatCard label="每分鐘平均傷害" value={result ? formatBossNumber(result.dpmTrillion) : '—'} unit="兆 / 分鐘" tone="text-emerald-300" />
-              <StatCard label={`${totalSeconds % 60 === 0 ? `${totalSeconds / 60} 分鐘` : formatBossTime(totalSeconds)}傷害量`} value={result ? formatBossNumber(teamDamage) : '—'} unit={teammates.length ? `兆（隊伍 ${teammates.length + 1} 人合計）` : '兆（個人）'} tone="text-amber-300">
-                <button type="button" disabled={teammates.length >= 5} onClick={() => setTeammates((current) => [...current, createTeammate()])} className="mt-2.5 inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-amber-400/30 bg-amber-500/10 px-2 py-2 text-[11px] font-black text-amber-200 disabled:cursor-not-allowed disabled:opacity-50"><Plus className="h-3.5 w-3.5" />{teammates.length >= 5 ? '隊伍已滿（6人）' : '增加隊友傷害量'}</button>
+              <StatCard label="每秒平均傷害" value={result ? formatBossNumber(result.dpsTrillion) : '—'} unit="兆 / 秒" tone="maple-ui-accent" />
+              <StatCard label="每分鐘平均傷害" value={result ? formatBossNumber(result.dpmTrillion) : '—'} unit="兆 / 分鐘" tone="maple-ui-accent" />
+              <StatCard label={`${totalSeconds % 60 === 0 ? `${totalSeconds / 60} 分鐘` : formatBossTime(totalSeconds)}傷害量`} value={result ? formatBossNumber(teamDamage) : '—'} unit={teammates.length ? `兆（隊伍 ${teammates.length + 1} 人合計）` : '兆（個人）'} tone="maple-ui-warn">
+                <button type="button" disabled={teammates.length >= 5} onClick={() => setTeammates((current) => [...current, createTeammate()])} className="maple-ui-btn-warn mt-2.5 inline-flex w-full items-center justify-center gap-1.5 px-2 py-2 text-xs font-black disabled:cursor-not-allowed disabled:opacity-50"><Plus className="h-3.5 w-3.5" />{teammates.length >= 5 ? '隊伍已滿（6人）' : '增加隊友傷害量'}</button>
               </StatCard>
             </>}
           </section>
 
           {!historicalRecord && teammates.length > 0 && (
-            <section className="mt-3 rounded-xl border border-amber-400/20 bg-amber-950/10 p-3.5">
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-2 font-black text-white"><Users className="h-4 w-4 text-amber-300" />隊伍傷害量 <span className="text-[11px] font-bold text-slate-500">自己＋最多 5 位隊友</span></div><span className="rounded-full border border-amber-400/25 bg-amber-500/10 px-3 py-1 text-xs font-black text-amber-200">總計 {formatBossNumber(teamDamage)} 兆</span></div>
+            <section className="maple-ui-subcard mt-3 p-3.5">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div className="maple-ui-title flex items-center gap-2 font-black">
+                  <Users className="maple-ui-accent h-4 w-4" />隊伍傷害量 <span className="maple-ui-muted text-xs font-bold">自己＋最多 5 位隊友</span>
+                </div>
+                <span className="maple-ui-badge-warn rounded-full px-3 py-1 text-xs font-black">總計 {formatBossNumber(teamDamage)} 兆</span>
+              </div>
               <div className="space-y-2">
-                <div className="grid grid-cols-[58px_minmax(0,1fr)_30px_auto] items-center gap-2"><span className="text-xs font-black text-slate-300">自己</span><input className={FIELD_CLASS} type="number" min="0" value={selfAuto ? (result ? String(Number(automaticDamage.toFixed(6))) : '') : selfDamage} onChange={(event) => { setSelfAuto(false); setSelfDamage(event.target.value); }} /><span className="text-xs font-bold text-slate-500">兆</span><button type="button" onClick={() => setSelfAuto(true)} className="h-9 rounded-lg border border-cyan-400/25 bg-cyan-500/10 px-2 text-[10px] font-black text-cyan-200">帶入計算值</button></div>
+                <div className="grid grid-cols-[58px_minmax(0,1fr)_30px_auto] items-center gap-2">
+                  <span className="maple-ui-title text-xs font-black">自己</span>
+                  <input className={FIELD_CLASS} type="number" min="0" value={selfAuto ? (result ? String(Number(automaticDamage.toFixed(6))) : '') : selfDamage} onChange={(event) => { setSelfAuto(false); setSelfDamage(event.target.value); }} />
+                  <span className="maple-ui-muted text-xs font-bold">兆</span>
+                  <button type="button" onClick={() => setSelfAuto(true)} className="maple-ui-btn-cyan h-9 px-2.5 text-xs font-black">帶入計算值</button>
+                </div>
                 {teammates.map((entry, index) => (
-                  <div key={entry.id} className="maple-boss-teammate-row rounded-xl border border-amber-400/15 bg-black/10 p-2.5">
+                  <div key={entry.id} className="maple-boss-teammate-row p-2.5">
                     <div className="grid gap-2 sm:grid-cols-[58px_minmax(140px,1fr)_auto] sm:items-center">
-                      <span className="text-xs font-black text-slate-300">隊友 {index + 1}</span>
+                      <span className="maple-ui-title text-xs font-black">隊友 {index + 1}</span>
                       <input
                         className={FIELD_CLASS}
                         type="text"
@@ -632,64 +638,82 @@ const BossDamageCalculatorModal: React.FC<BossDamageCalculatorModalProps> = ({ d
                         onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); lookupTeammate(entry.id); } }}
                         aria-label={`隊友 ${index + 1} 暱稱`}
                       />
-                      <button type="button" disabled={teammateLookup[entry.id]?.loading} onClick={() => lookupTeammate(entry.id)} className="inline-flex h-11 items-center justify-center gap-1.5 rounded-lg border border-cyan-400/30 bg-cyan-500/10 px-3 text-xs font-black text-cyan-200 disabled:cursor-wait disabled:opacity-60">
+                      <button type="button" disabled={teammateLookup[entry.id]?.loading} onClick={() => lookupTeammate(entry.id)} className="maple-ui-btn-cyan inline-flex h-11 items-center justify-center gap-1.5 px-3 text-xs font-black disabled:cursor-wait disabled:opacity-60">
                         {teammateLookup[entry.id]?.loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Search className="h-3.5 w-3.5" />}讀取角色
                       </button>
                     </div>
                     <div className="mt-2 grid grid-cols-[58px_minmax(0,1fr)_30px_auto] items-center gap-2">
-                      <span className="text-[11px] font-bold text-slate-500">傷害量</span>
+                      <span className="maple-ui-muted text-xs font-bold">傷害量</span>
                       <input className={FIELD_CLASS} type="number" min="0" placeholder="也可手動輸入" value={entry.auto ? String(Number(teammateDamage(entry).toFixed(6))) : entry.damage} onChange={(event) => setTeammates((current) => current.map((item) => item.id === entry.id ? { ...item, damage: event.target.value, auto: false } : item))} />
-                      <span className="text-xs font-bold text-slate-500">兆</span>
-                      <button type="button" onClick={() => { setTeammates((current) => current.filter((item) => item.id !== entry.id)); setTeammateLookup((current) => { const next = { ...current }; delete next[entry.id]; return next; }); }} className="inline-flex h-9 items-center gap-1 rounded-lg border border-rose-400/25 bg-rose-500/10 px-2 text-[10px] font-black text-rose-200"><Trash2 className="h-3 w-3" />移除</button>
+                      <span className="maple-ui-muted text-xs font-bold">兆</span>
+                      <button type="button" onClick={() => { setTeammates((current) => current.filter((item) => item.id !== entry.id)); setTeammateLookup((current) => { const next = { ...current }; delete next[entry.id]; return next; }); }} className="maple-ui-btn-danger inline-flex h-9 items-center gap-1 px-2.5 text-xs font-black"><Trash2 className="h-3 w-3" />移除</button>
                     </div>
-                    {teammateLookup[entry.id]?.message && <div role="status" className={`mt-2 text-[11px] font-bold ${teammateLookup[entry.id].error ? 'text-rose-300' : 'text-cyan-300'}`}>{teammateLookup[entry.id].message}</div>}
+                    {teammateLookup[entry.id]?.message && <div role="status" className={`mt-2 text-xs font-bold ${teammateLookup[entry.id].error ? 'maple-ui-danger' : 'maple-ui-accent'}`}>{teammateLookup[entry.id].message}</div>}
                   </div>
                 ))}
               </div>
-              <p className="mt-3 text-[11px] leading-relaxed text-slate-500">輸入暱稱並按「讀取角色」後，會依隊友與自己的官方戰鬥力比例，再套用來源 BOSS 的等級、ARC／AUT 倍率估算；職業輸出、裝備操作與實戰差異仍需手動修正。</p>
+              <p className="maple-ui-muted mt-3 text-xs leading-relaxed">輸入暱稱並按「讀取角色」後，會依隊友與自己的官方戰鬥力比例，再套用來源 BOSS 的等級、ARC／AUT 倍率估算；職業輸出、裝備操作與實戰差異仍需手動修正。</p>
             </section>
           )}
 
           {!historicalRecord && <section className="mt-5">
             <div className="mb-2 flex flex-wrap items-end justify-between gap-3">
-              <div><div className="font-black text-white">依目前輸出可擊破的 BOSS <span className="ml-1 rounded-full border border-emerald-400/25 bg-emerald-500/10 px-2 py-1 text-[11px] text-emerald-300">{eligibleBosses.length} 個</span></div><div className="mt-1 max-w-3xl text-[11px] text-slate-500">依各 BOSS 難度的時限、等級及 ARC／AUT 需求換算。</div></div>
+              <div>
+                <div className="maple-ui-title font-black">依目前輸出可擊破的 BOSS <span className="maple-ui-badge ml-1 rounded-full px-2.5 py-0.5 text-xs">{eligibleBosses.length} 個</span></div>
+                <div className="maple-ui-muted mt-1 max-w-3xl text-xs">依各 BOSS 難度的時限、等級及 ARC／AUT 需求換算。</div>
+              </div>
             </div>
-            <div className="max-h-[460px] overflow-auto rounded-xl border border-slate-800">
-              <table className="w-full min-w-[940px] border-collapse text-left text-xs">
-                <thead className="sticky top-0 z-10 bg-[#161d29] text-[11px] text-slate-500"><tr><th className="p-3">BOSS</th><th className="p-3">難度</th><th className="p-3 text-right">總血量</th><th className="p-3 text-right">換到這隻 BOSS</th><th className="p-3 text-right">預估所需時間</th><th className="p-3 text-right">時限輸出餘裕</th></tr></thead>
-                <tbody>{eligibleBosses.map((item) => (
-                  <tr key={`${item.name}-${item.difficulty}`} className="border-t border-slate-800/80 text-slate-300 transition hover:bg-slate-800/35">
-                    <td className="p-3 font-bold text-white">
-                      <div className="flex items-center gap-2">
-                        <BossIcon name={item.name} />
-                        <div>
-                          {item.name}
-                          {BOSS_NOTES[item.name] && <div className="mt-1 text-[10px] font-normal text-slate-400">{BOSS_NOTES[item.name]}</div>}
-                        </div>
-                      </div>
-                    </td>
-                    <td className="p-3"><DifficultyBadge difficulty={item.difficulty} /></td>
-                    <td className={`p-3 text-right font-mono ${item.hpTrillion / item.capacityTrillion > 0.8 ? 'font-bold text-amber-300' : ''}`}>{formatBossHp(item.hpTrillion)}</td>
-                    <td className="p-3 text-right font-mono"><span className={`font-black ${item.adjustmentRatio >= 1 ? 'text-emerald-300' : 'text-amber-300'}`}>{relativeDamageText(item.adjustmentRatio)}</span><div className="mt-1 text-[10px] text-slate-500">這隻王倍率 {formatBossNumber(item.combat.combinedMultiplier * 100)}%・換算 ×{formatBossNumber(item.adjustmentRatio)}</div><div className="text-[10px] text-slate-500">{item.combat.requirementKnown ? `Lv.${item.combat.bossLevel}・${combatMultiplierText(item.combat)}` : combatMultiplierText(item.combat)}</div></td>
-                    <td className="p-3 text-right font-mono">
-                      {formatBossTime(item.estimatedSeconds)}
-                      <div className="mt-1 text-[10px] text-slate-500">時限 {formatBossTime(item.timeLimitSeconds)}</div>
-                    </td>
-                    <td className="p-3 text-right font-mono font-black text-emerald-300">+{formatBossNumber(item.marginPercent)}%</td>
+            <div className="maple-boss-table-wrap max-h-[460px] overflow-auto">
+              <table className="maple-boss-table w-full min-w-[940px] border-collapse text-left text-xs">
+                <thead className="sticky top-0 z-10 text-xs">
+                  <tr>
+                    <th className="p-3 font-bold">BOSS</th>
+                    <th className="p-3 font-bold">難度</th>
+                    <th className="p-3 text-right font-bold">總血量</th>
+                    <th className="p-3 text-right font-bold">換到這隻 BOSS</th>
+                    <th className="p-3 text-right font-bold">預估所需時間</th>
+                    <th className="p-3 text-right font-bold">時限輸出餘裕</th>
                   </tr>
-                ))}</tbody>
+                </thead>
+                <tbody>
+                  {eligibleBosses.map((item) => (
+                    <tr key={`${item.name}-${item.difficulty}`} className="transition-colors">
+                      <td className="maple-ui-title p-3 font-bold">
+                        <div className="flex items-center gap-2">
+                          <BossIcon name={item.name} />
+                          <div>
+                            {item.name}
+                            {BOSS_NOTES[item.name] && <div className="maple-ui-muted mt-1 text-xs font-normal">{BOSS_NOTES[item.name]}</div>}
+                          </div>
+                        </div>
+                      </td>
+                      <td className="p-3"><DifficultyBadge difficulty={item.difficulty} /></td>
+                      <td className={`p-3 text-right font-mono ${item.hpTrillion / item.capacityTrillion > 0.8 ? 'maple-ui-warn font-bold' : ''}`}>{formatBossHp(item.hpTrillion)}</td>
+                      <td className="p-3 text-right font-mono">
+                        <span className={`font-black ${item.adjustmentRatio >= 1 ? 'maple-ui-ok' : 'maple-ui-warn'}`}>{relativeDamageText(item.adjustmentRatio)}</span>
+                        <div className="maple-ui-muted mt-1 text-xs">這隻王倍率 {formatBossNumber(item.combat.combinedMultiplier * 100)}%・換算 ×{formatBossNumber(item.adjustmentRatio)}</div>
+                        <div className="maple-ui-muted text-xs">{item.combat.requirementKnown ? `Lv.${item.combat.bossLevel}・${combatMultiplierText(item.combat)}` : combatMultiplierText(item.combat)}</div>
+                      </td>
+                      <td className="p-3 text-right font-mono">
+                        {formatBossTime(item.estimatedSeconds)}
+                        <div className="maple-ui-muted mt-1 text-xs">時限 {formatBossTime(item.timeLimitSeconds)}</div>
+                      </td>
+                      <td className="maple-ui-ok p-3 text-right font-mono font-black">+{formatBossNumber(item.marginPercent)}%</td>
+                    </tr>
+                  ))}
+                </tbody>
               </table>
-              {eligibleBosses.length === 0 && <div className="px-4 py-10 text-center text-sm text-slate-500">輸入有效擊殺時間後，這裡會列出可擊破的 BOSS。</div>}
+              {eligibleBosses.length === 0 && <div className="maple-ui-muted px-4 py-10 text-center text-sm">輸入有效擊殺時間後，這裡會列出可擊破的 BOSS。</div>}
             </div>
           </section>}
 
-          <div className="mt-4 rounded-xl border border-indigo-400/20 bg-indigo-950/20 p-3 text-xs leading-relaxed text-slate-400">
+          <div className="maple-ui-callout mt-4 p-3 text-xs leading-relaxed">
             血量會把同一難度列出的所有階段全部相加；需要 ARC／AUT 的 BOSS 會依目前角色 API 自動修正，多階段採最高力量需求。沒有 ARC／AUT 場地需求的 BOSS 不額外套用力量倍率。隊伍模式只能以目前查詢角色的倍率近似全隊；實際通關仍會受到防禦率、機制、無敵時間、死亡與輸出空窗影響。
-            <a href="https://script.google.com/macros/s/AKfycbxohYZ7oByYB6K7ffQj_GMgidn8c10DvTxATeuSeFiBlX3ogtkmM02IFfm0e2jvH-Uf/exec" target="_blank" rel="noreferrer" className="ml-1 font-semibold text-indigo-300 hover:text-indigo-200 hover:underline">MapleEZ 原始公式</a>
-            <a href="https://forum.gamer.com.tw/C.php?bsn=7650&amp;snA=1024013" target="_blank" rel="noreferrer" className="ml-2 font-semibold text-indigo-300 hover:text-indigo-200 hover:underline">台版 V284 血量表</a>
-            <a href="https://maple-kit.com/data/bosses" target="_blank" rel="noreferrer" className="ml-2 font-semibold text-indigo-300 hover:text-indigo-200 hover:underline">MapleKit 血量與圖示</a>
-            <a href="https://maplet.me/boss" target="_blank" rel="noreferrer" className="ml-2 font-semibold text-indigo-300 hover:text-indigo-200 hover:underline">Maple Tool BOSS 資料</a>
-            <a href="https://beanfun-event.beanfun.com/EventAD_Mobile/EventAD?eventAdId=20389" target="_blank" rel="noreferrer" className="ml-2 font-semibold text-indigo-300 hover:text-indigo-200 hover:underline">台版改版公告</a>
+            <a href="https://script.google.com/macros/s/AKfycbxohYZ7oByYB6K7ffQj_GMgidn8c10DvTxATeuSeFiBlX3ogtkmM02IFfm0e2jvH-Uf/exec" target="_blank" rel="noreferrer" className="maple-ui-link ml-1 font-semibold">MapleEZ 原始公式</a>
+            <a href="https://forum.gamer.com.tw/C.php?bsn=7650&amp;snA=1024013" target="_blank" rel="noreferrer" className="maple-ui-link ml-2 font-semibold">台版 V284 血量表</a>
+            <a href="https://maple-kit.com/data/bosses" target="_blank" rel="noreferrer" className="maple-ui-link ml-2 font-semibold">MapleKit 血量與圖示</a>
+            <a href="https://maplet.me/boss" target="_blank" rel="noreferrer" className="maple-ui-link ml-2 font-semibold">Maple Tool BOSS 資料</a>
+            <a href="https://beanfun-event.beanfun.com/EventAD_Mobile/EventAD?eventAdId=20389" target="_blank" rel="noreferrer" className="maple-ui-link ml-2 font-semibold">台版改版公告</a>
             <span className="ml-2">新楓之谷圖示 © NEXON</span>
           </div>
         </div>

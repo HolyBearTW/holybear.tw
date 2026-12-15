@@ -6194,36 +6194,57 @@ html:not(.dark) body.has-days500-campaign:not(.theme-halloween):not(.theme-chris
    Keep the complete control interactive: the icon is drawn by a pseudo-element
    and does not reliably inherit the button's hover color by itself. */
 @media (min-width: 768px) {
-  html:not(.dark) body:is(.theme-uponthesky, .theme-coretower, .theme-gravityfield) #app .VPNav .VPNavBar.top .VPNavBarSearchButton {
+  /* 兩款天空之城的搜尋按鈕跟隨明暗模式，避免沿用透明導覽列的白字。 */
+  html:not(.dark) body.theme-uponthesky #app .VPNav .VPNavBar.top .VPNavBarSearchButton {
+    background: rgba(247, 252, 253, 0.94) !important;
+    border-color: rgba(36, 94, 112, 0.24) !important;
+    color: #294b59 !important;
+    text-shadow: none !important;
+  }
+
+  html:not(.dark) body.theme-uponthesky #app .VPNav .VPNavBar.top .VPNavBarSearchButton *,
+  html:not(.dark) body.theme-uponthesky #app .VPNav .VPNavBar.top .VPNavBarSearchButton:is(:hover, :focus-visible) *,
+  html:not(.dark) body.theme-uponthesky #app .VPNav .VPNavBar.top .VPNavBarSearchButton .vpi-search::before {
+    color: inherit !important;
+    text-shadow: none !important;
+  }
+
+  html:not(.dark) body.theme-uponthesky #app .VPNav .VPNavBar.top .VPNavBarSearchButton:is(:hover, :focus-visible) {
+    background: #fff !important;
+    color: #087f94 !important;
+    border-color: rgba(8, 127, 148, 0.5) !important;
+  }
+
+  html:not(.dark) body:is(.theme-coretower, .theme-gravityfield) #app .VPNav .VPNavBar.top .VPNavBarSearchButton {
     color: rgba(244, 251, 255, 0.96) !important;
     background: rgba(7, 25, 38, 0.72) !important;
     border-color: rgba(103, 232, 249, 0.4) !important;
     box-shadow: 0 8px 24px rgba(0, 7, 16, 0.24) !important;
   }
 
-  html:not(.dark) body:is(.theme-uponthesky, .theme-coretower, .theme-gravityfield) #app .VPNav .VPNavBar.top .VPNavBarSearchButton .vpi-search,
-  html:not(.dark) body:is(.theme-uponthesky, .theme-coretower, .theme-gravityfield) #app .VPNav .VPNavBar.top .VPNavBarSearchButton .text,
-  html:not(.dark) body:is(.theme-uponthesky, .theme-coretower, .theme-gravityfield) #app .VPNav .VPNavBar.top .VPNavBarSearchButton .keys,
-  html:not(.dark) body:is(.theme-uponthesky, .theme-coretower, .theme-gravityfield) #app .VPNav .VPNavBar.top .VPNavBarSearchButton .keys kbd {
+  html:not(.dark) body:is(.theme-coretower, .theme-gravityfield) #app .VPNav .VPNavBar.top .VPNavBarSearchButton .vpi-search,
+  html:not(.dark) body:is(.theme-coretower, .theme-gravityfield) #app .VPNav .VPNavBar.top .VPNavBarSearchButton .text,
+  html:not(.dark) body:is(.theme-coretower, .theme-gravityfield) #app .VPNav .VPNavBar.top .VPNavBarSearchButton .keys,
+  html:not(.dark) body:is(.theme-coretower, .theme-gravityfield) #app .VPNav .VPNavBar.top .VPNavBarSearchButton .keys kbd {
     color: rgba(244, 251, 255, 0.94) !important;
   }
 
-  html:not(.dark) body:is(.theme-uponthesky, .theme-coretower, .theme-gravityfield) #app .VPNav .VPNavBar.top .VPNavBarSearchButton .keys {
+  html:not(.dark) body:is(.theme-coretower, .theme-gravityfield) #app .VPNav .VPNavBar.top .VPNavBarSearchButton .keys {
     background: rgba(255, 255, 255, 0.1) !important;
     border-color: rgba(255, 255, 255, 0.18) !important;
   }
 
-  html:not(.dark) body:is(.theme-uponthesky, .theme-coretower, .theme-gravityfield) #app .VPNav .VPNavBar.top .VPNavBarSearchButton:is(:hover, :focus-visible),
-  html:not(.dark) body:is(.theme-uponthesky, .theme-coretower, .theme-gravityfield) #app .VPNav .VPNavBar.top .VPNavBarSearchButton:is(:hover, :focus-visible) .vpi-search,
-  html:not(.dark) body:is(.theme-uponthesky, .theme-coretower, .theme-gravityfield) #app .VPNav .VPNavBar.top .VPNavBarSearchButton:is(:hover, :focus-visible) .vpi-search::before,
-  html:not(.dark) body:is(.theme-uponthesky, .theme-coretower, .theme-gravityfield) #app .VPNav .VPNavBar.top .VPNavBarSearchButton:is(:hover, :focus-visible) .text,
-  html:not(.dark) body:is(.theme-uponthesky, .theme-coretower, .theme-gravityfield) #app .VPNav .VPNavBar.top .VPNavBarSearchButton:is(:hover, :focus-visible) .keys,
-  html:not(.dark) body:is(.theme-uponthesky, .theme-coretower, .theme-gravityfield) #app .VPNav .VPNavBar.top .VPNavBarSearchButton:is(:hover, :focus-visible) .keys kbd {
+  html:not(.dark) body:is(.theme-coretower, .theme-gravityfield) #app .VPNav .VPNavBar.top .VPNavBarSearchButton:is(:hover, :focus-visible),
+  html:not(.dark) body:is(.theme-coretower, .theme-gravityfield) #app .VPNav .VPNavBar.top .VPNavBarSearchButton:is(:hover, :focus-visible) .vpi-search,
+  html:not(.dark) body:is(.theme-coretower, .theme-gravityfield) #app .VPNav .VPNavBar.top .VPNavBarSearchButton:is(:hover, :focus-visible) .vpi-search::before,
+  html:not(.dark) body:is(.theme-coretower, .theme-gravityfield) #app .VPNav .VPNavBar.top .VPNavBarSearchButton:is(:hover, :focus-visible) .text,
+  html:not(.dark) body:is(.theme-coretower, .theme-gravityfield) #app .VPNav .VPNavBar.top .VPNavBarSearchButton:is(:hover, :focus-visible) .keys,
+  html:not(.dark) body:is(.theme-coretower, .theme-gravityfield) #app .VPNav .VPNavBar.top .VPNavBarSearchButton:is(:hover, :focus-visible) .keys kbd {
     color: #42dff2 !important;
     text-shadow: none !important;
   }
 
-  html:not(.dark) body:is(.theme-uponthesky, .theme-coretower, .theme-gravityfield) #app .VPNav .VPNavBar.top .VPNavBarSearchButton:is(:hover, :focus-visible) {
+  html:not(.dark) body:is(.theme-coretower, .theme-gravityfield) #app .VPNav .VPNavBar.top .VPNavBarSearchButton:is(:hover, :focus-visible) {
     background: rgba(8, 47, 64, 0.8) !important;
     border-color: rgba(103, 232, 249, 0.58) !important;
     box-shadow: 0 8px 24px rgba(0, 7, 16, 0.2) !important;

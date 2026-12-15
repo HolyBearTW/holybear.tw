@@ -1,0 +1,61 @@
+/* Keep tool pages, tables, code blocks and embedded article widgets independent. */
+:is(.fuwari-article-page .fuwari-article-content.vp-doc, .VPDoc:has(.blog-post-header-injected) .vp-doc) {
+  --prose-wash: color-mix(in srgb, var(--hb-a) 8%, transparent);
+  --prose-rule: color-mix(in srgb, var(--hb-a) 48%, currentColor);
+
+  & > p {
+    margin-block: 1.15em;
+    line-height: 1.9;
+    text-wrap: pretty;
+    text-autospace: normal;
+  }
+  & > :is(h2, h3) {
+    text-wrap: balance;
+    line-height: 1.45;
+    letter-spacing: .015em;
+  }
+  & > h2:not(:first-child) {
+    margin-top: 2.2em;
+    padding-top: 1em;
+    border-top: 1px solid var(--hb-edge);
+    font-size: clamp(1.35rem, 2.5vw, 1.7rem);
+  }
+  & > h3 {
+    padding-inline-start: .68em;
+    border-inline-start: 3px solid var(--prose-rule);
+  }
+  & :is(p, li, blockquote) > a:not([class], :has(img)) {
+    text-decoration: underline;
+    text-decoration-color: var(--hb-edge);
+    text-underline-offset: .24em;
+    text-decoration-thickness: .1em;
+  }
+  & :is(p, li, blockquote) > a:not([class], :has(img)):hover {
+    background: var(--prose-wash);
+    text-decoration-color: currentColor;
+  }
+  & :is(ul, ol) > li::marker { color: var(--prose-rule) }
+  & > blockquote {
+    padding: .95em 1.25em !important;
+    border-inline-start: 3px solid var(--prose-rule) !important;
+    border-radius: 0 14px 14px 0;
+    background: linear-gradient(115deg, var(--prose-wash), transparent);
+  }
+  & > :is(figure, p) > img:only-child:not(.no-zoom) {
+    display: block;
+    margin: 1.6em auto;
+    border-radius: 14px;
+    box-shadow: 0 12px 32px -14px #040d2940, 0 0 0 1px var(--vp-c-divider);
+  }
+  & figcaption {
+    margin-top: .65em;
+    text-align: center;
+    font-size: .87em;
+    color: var(--vp-c-text-2);
+  }
+  & hr {
+    height: 1px;
+    border: 0;
+    background: linear-gradient(90deg, transparent, var(--hb-edge), transparent);
+  }
+}

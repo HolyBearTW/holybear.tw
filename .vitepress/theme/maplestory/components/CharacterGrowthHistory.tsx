@@ -18,6 +18,7 @@ import {
 import type { GrowthEventPage, GrowthHistoryDay, GrowthHistoryEvent } from '../services/growthTypes';
 import { formatGrowthEventValue } from '../services/growthEventFormat';
 import { fetchWeeklyHistory } from '../services/nexonService';
+import './resultSections.css';
 
 interface CharacterGrowthHistoryProps {
   data: DashboardData;
@@ -28,11 +29,11 @@ type TrendRange = 7 | 30 | 90;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const HEAT_COLORS = [
-  'is-heat-0 bg-slate-800/60',
-  'is-heat-1 bg-emerald-950',
-  'is-heat-2 bg-emerald-800',
-  'is-heat-3 bg-emerald-600',
-  'is-heat-4 bg-emerald-400',
+  'is-heat-0',
+  'is-heat-1',
+  'is-heat-2',
+  'is-heat-3',
+  'is-heat-4',
 ];
 
 const parseDate = (value: string) => new Date(`${value.slice(0, 10)}T00:00:00Z`);
@@ -166,49 +167,48 @@ export const GrowthEventChronicle = ({
   onStep: (page: number) => void;
 }) => (
   <>
-    <div className="relative mt-5">
-      <span className="maple-growth-timeline-line absolute bottom-5 left-[11px] top-3 w-px bg-gradient-to-b from-emerald-400 via-emerald-700 to-slate-800" aria-hidden="true" />
+    <div className="maple-rs-timeline">
+      <span className="maple-growth-timeline-line" aria-hidden="true" />
       {events.map((growthEvent, index) => {
         const from = formatGrowthEventValue(growthEvent, 'before');
         const to = formatGrowthEventValue(growthEvent, 'after');
         const hideBeforeValue = growthEvent.type === 'destiny_phase2' && !growthEvent.from;
         const latest = page === 1 && index === 0;
         return (
-          <div key={`${growthEvent.date}-${growthEvent.type}-${index}`} className={`relative flex gap-4 ${index < events.length - 1 ? 'pb-5' : ''}`}>
-            <div className="relative z-10 flex w-6 shrink-0 justify-center pt-4">
-              <span className={`maple-growth-timeline-node h-3 w-3 rounded-full border-[3px] bg-[#161b22] shadow-[0_0_0_4px_rgba(22,27,34,1)] ${latest ? 'is-latest border-emerald-300 shadow-[0_0_12px_rgba(52,211,153,0.55)]' : 'border-emerald-600'}`} />
+          <div key={`${growthEvent.date}-${growthEvent.type}-${index}`} className="maple-rs-timeline-item">
+            <div className="maple-rs-timeline-dot-col">
+              <span className={`maple-growth-timeline-node ${latest ? 'is-latest' : ''}`} />
             </div>
-            <span className="maple-growth-timeline-connector absolute left-5 top-[21px] h-px w-4 bg-emerald-800" aria-hidden="true" />
-            <article className="maple-growth-event-card min-w-0 flex-1 rounded-xl border border-slate-800 bg-slate-900/55 p-4 transition-colors hover:border-emerald-800/70">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <h5 className="text-sm font-bold text-slate-200">{growthEventTitle(growthEvent)}</h5>
-                  {latest && <span className="maple-growth-latest-badge rounded-full bg-emerald-950 px-2 py-0.5 text-[10px] font-bold text-emerald-300">最新</span>}
+            <article className="maple-rs-timeline-body">
+              <div className="maple-rs-timeline-head">
+                <div className="flex items-baseline gap-2">
+                  <h5 className="maple-rs-timeline-title">{growthEventTitle(growthEvent)}</h5>
+                  {latest && <span className="maple-growth-latest-badge">最新</span>}
                 </div>
-                <time className="maple-growth-event-date rounded-md bg-slate-950/70 px-2 py-1 font-mono text-[11px] text-slate-500">{growthEvent.date}</time>
+                <time className="maple-growth-event-date">{growthEvent.date}</time>
               </div>
-              <div className="mt-3 flex min-w-0 flex-wrap items-center gap-2 text-xs">
+              <div className="maple-rs-timeline-diff">
                 {!hideBeforeValue && (
                   <>
-                    <span className="maple-growth-event-before max-w-full break-words rounded-md border border-slate-700 bg-slate-950/70 px-2.5 py-1.5 text-slate-400">{from}</span>
-                    <span className="font-bold text-emerald-500" aria-label="變更為">→</span>
+                    <span className="maple-growth-event-before">{from}</span>
+                    <span className="maple-rs-timeline-arrow" aria-label="變更為">→</span>
                   </>
                 )}
-                <span className="maple-growth-event-after max-w-full break-words rounded-md border border-emerald-900/70 bg-emerald-950/30 px-2.5 py-1.5 font-semibold text-emerald-300">{to}</span>
+                <span className="maple-growth-event-after">{to}</span>
               </div>
             </article>
           </div>
         );
       })}
     </div>
-    <nav className="maple-pagination maple-growth-event-pagination mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-800 pt-3 text-xs text-slate-300" aria-label="角色成長大事記頁數">
+    <nav className="maple-pagination maple-growth-event-pagination maple-rs-pagination" aria-label="角色成長大事記頁數">
       <span>共 {total.toLocaleString()} 筆・第 {page} / {totalPages} 頁</span>
-      <form onSubmit={onSubmitPage} className="maple-pagination-controls flex flex-wrap items-center gap-2 text-xs">
+      <form onSubmit={onSubmitPage} className="maple-pagination-controls maple-rs-pagination-controls">
         <button
           type="button"
           disabled={page <= 1 || loading}
           onClick={() => onStep(page - 1)}
-          className="rounded border border-indigo-400/50 px-2 py-1 transition-colors hover:border-indigo-300 disabled:cursor-not-allowed disabled:opacity-40"
+          className="maple-rs-pagination-btn"
         >
           上一頁
         </button>
@@ -220,12 +220,12 @@ export const GrowthEventChronicle = ({
           max={totalPages}
           value={pageInput}
           onChange={(inputEvent) => onPageInput(inputEvent.target.value)}
-          className="maple-pagination-page-input w-16 rounded border border-indigo-400/50 bg-transparent px-2 py-1 text-center outline-none focus:border-indigo-300"
+          className="maple-pagination-page-input maple-rs-pagination-input"
         />
         <button
           type="submit"
           disabled={loading}
-          className="maple-pagination-go-button rounded bg-indigo-600 px-2 py-1 font-semibold text-white transition-colors hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-40"
+          className="maple-pagination-go-button maple-rs-pagination-go"
         >
           前往
         </button>
@@ -233,7 +233,7 @@ export const GrowthEventChronicle = ({
           type="button"
           disabled={page >= totalPages || loading}
           onClick={() => onStep(page + 1)}
-          className="rounded border border-indigo-400/50 px-2 py-1 transition-colors hover:border-indigo-300 disabled:cursor-not-allowed disabled:opacity-40"
+          className="maple-rs-pagination-btn"
         >
           下一頁
         </button>
@@ -247,16 +247,16 @@ const GrowthTooltip = ({ active, payload }: any) => {
   if (!active || !point) return null;
   const growthPercent = formatDailyGrowthPercent(point.growthPercent);
   return (
-    <div className="maple-growth-tooltip rounded-lg border border-slate-700 bg-[#11151b] px-3 py-2 text-xs shadow-xl">
-      <div className="font-semibold text-slate-200">{point.date}</div>
-      <div className="mt-1 font-semibold text-emerald-400">
+    <div className="maple-growth-tooltip">
+      <div className="font-semibold">{point.date}</div>
+      <div className="maple-rs-tooltip-accent">
         {point.expPending
           ? '當日增量等待 Nexon 歷史資料更新'
           : growthPercent === null
             ? `當日增加經驗（${compactNumber(point.expGain)} EXP）`
             : `當日增加經驗 ${growthPercent}%（${compactNumber(point.expGain)} EXP）`}
       </div>
-      <div className="mt-0.5 text-slate-400">Lv.{point.level} · {point.expRate}%</div>
+      <div className="maple-rs-tooltip-sub">Lv.{point.level} · {point.expRate}%</div>
     </div>
   );
 };
@@ -307,34 +307,35 @@ const GrowthInsightPanels: React.FC<GrowthInsightPanelsProps> = ({
   };
 
   const pointStyle = chartDays.length <= 14
-    ? { r: 3, fill: '#34d399', strokeWidth: 0 }
+    ? { r: 3, fill: 'var(--rs-chart-line)', strokeWidth: 0 }
     : chartDays.length <= 30
-      ? { r: 2.25, fill: '#34d399', strokeWidth: 0 }
+      ? { r: 2.25, fill: 'var(--rs-chart-line)', strokeWidth: 0 }
       : false;
 
   return (
-    <div className="grid items-stretch gap-5 lg:grid-cols-2">
-      <div className="maple-growth-panel flex min-w-0 flex-col rounded-xl border border-slate-800 bg-slate-950/30 p-4">
-        <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
+    <div className="maple-rs-growth-insights">
+      <div className="maple-rs-growth-chart-col flex min-w-0 flex-col">
+        <div className="maple-rs-subhead">
           <div>
-            <h3 className="font-semibold text-slate-200">經驗趨勢</h3>
-            <p className="mt-1 text-xs text-slate-500">每日等級與經驗進度變化</p>
+            <h3 className="maple-rs-subhead-title">經驗趨勢</h3>
+            <p className="maple-rs-muted mt-0.5">每日等級與經驗進度變化</p>
           </div>
           {allowRangeSelection ? (
-            <div className="flex gap-1 rounded-lg bg-slate-900 p-1">
+            <div className="maple-rs-segmented" role="group" aria-label="經驗趨勢天數">
               {([7, 30, 90] as TrendRange[]).map((range) => (
                 <button
                   key={range}
                   type="button"
+                  aria-pressed={trendRange === range}
                   onClick={() => setTrendRange(range)}
-                  className={`maple-growth-range-button rounded-md px-3 py-1 text-xs transition ${trendRange === range ? 'is-current bg-emerald-600 text-white' : 'text-slate-400 hover:text-slate-200'}`}
+                  className={`maple-growth-range-button ${trendRange === range ? 'is-current' : ''}`}
                 >
                   {range} 日
                 </button>
               ))}
             </div>
           ) : (
-            <span className="rounded-md bg-slate-900 px-3 py-1 text-xs text-slate-400">近 7 日</span>
+            <span className="maple-rs-meta-count">近 7 日</span>
           )}
         </div>
         <div className="maple-growth-chart h-56 w-full outline-none">
@@ -351,57 +352,59 @@ const GrowthInsightPanels: React.FC<GrowthInsightPanelsProps> = ({
               <XAxis
                 dataKey="date"
                 tickFormatter={(value) => value.slice(5)}
-                tick={{ fill: '#64748b', fontSize: 10 }}
+                tick={{ fill: 'var(--rs-chart-tick)', fontSize: 10.5 }}
                 tickLine={false}
-                axisLine={{ stroke: '#334155' }}
+                axisLine={{ stroke: 'var(--rs-chart-axis)' }}
                 interval="preserveStartEnd"
                 minTickGap={24}
                 padding={{ left: 8, right: 8 }}
               />
               <YAxis
-                width={42}
-                tick={{ fill: '#64748b', fontSize: 10 }}
+                width={44}
+                tick={{ fill: 'var(--rs-chart-tick)', fontSize: 10.5 }}
                 tickLine={false}
                 axisLine={false}
                 tickFormatter={formatProgressTick}
                 tickCount={5}
                 domain={['dataMin - 0.01', 'dataMax + 0.01']}
               />
-              <Tooltip content={<GrowthTooltip />} cursor={{ stroke: '#475569', strokeDasharray: '4 4' }} />
+              <Tooltip content={<GrowthTooltip />} cursor={{ stroke: 'var(--rs-line-strong)', strokeDasharray: '4 4' }} />
               <Line
                 type="monotone"
                 dataKey="progress"
-                stroke="#34d399"
+                stroke="var(--rs-chart-line)"
                 strokeWidth={2.5}
                 dot={pointStyle}
-                activeDot={{ r: 5 }}
+                activeDot={{ r: 5, fill: 'var(--rs-chart-line)' }}
               />
             </LineChart>
           </ResponsiveContainer>
         </div>
       </div>
 
-      <div className="maple-growth-panel flex min-w-0 flex-col rounded-xl border border-slate-800 bg-slate-950/30 p-4">
-        <div className="flex items-center justify-center gap-2 text-center">
-          <Clock3 className="h-4 w-4 text-emerald-400" />
-          <h3 className="font-semibold text-slate-200">升級預估時間</h3>
+      <div className="maple-rs-growth-eta-col">
+        <div>
+          <h3 className="maple-rs-subhead-title">
+            <Clock3 aria-hidden="true" />
+            升級預估時間
+          </h3>
+          <p className="maple-rs-muted mt-1">
+            近 {eta.sampleDays || 0} 天平均每日 {compactNumber(eta.averageDailyExp || 0)} EXP
+          </p>
         </div>
-        <p className="mt-2 text-center text-xs text-slate-500">
-          近 {eta.sampleDays || 0} 天平均每日 {compactNumber(eta.averageDailyExp || 0)} EXP
-        </p>
-        <div className="maple-growth-eta mt-4 flex flex-1 flex-col items-center justify-center rounded-lg border border-slate-800 bg-slate-900/60 px-4 py-5 text-center">
+        <div className="maple-rs-eta-display">
           {eta.maxLevel ? (
-            <span className="text-sm text-slate-400">目前已達最高等級</span>
+            <span className="maple-rs-muted">目前已達最高等級</span>
           ) : eta.days == null ? (
-            <span className="text-sm text-slate-400">累積資料不足，暫時無法預估</span>
+            <span className="maple-rs-muted">累積資料不足，暫時無法預估</span>
           ) : (
             <>
-              <div className="text-sm font-semibold text-slate-200">Lv.{data.basic.character_level + 1}</div>
-              <div className="mt-1 text-2xl font-bold text-emerald-400">約 {eta.days < 1 ? '1 天內' : `${eta.days.toFixed(1)} 天`}</div>
+              <div className="maple-rs-eta-target">距離 Lv.{data.basic.character_level + 1}</div>
+              <div className="maple-rs-eta-value">約 {eta.days < 1 ? '1 天內' : `${eta.days.toFixed(1)} 天`}</div>
             </>
           )}
         </div>
-        <p className="mt-2 text-center text-[11px] text-slate-600">依目前 Nexon 經驗值與近期平均成長速度估算，實際時間可能因活動與練等狀況不同。</p>
+        <p className="maple-rs-note">依目前 Nexon 經驗值與近期平均成長速度估算，實際時間可能因活動與練等狀況不同。</p>
       </div>
     </div>
   );
@@ -668,15 +671,15 @@ const CharacterGrowthHistory: React.FC<CharacterGrowthHistoryProps> = ({ data, a
 
   if ((loading || historyRenderPending || weeklyLoading) && !deferredHistory && !weeklyDays.length) {
     return (
-      <div className="maple-result-surface maple-growth-state mt-6 flex min-h-28 items-center justify-center rounded-xl border border-slate-800 bg-[#161b22] text-sm text-slate-500">
-        <RefreshCw className="mr-2 h-4 w-4 animate-spin" />讀取成長紀錄中...
+      <div className="maple-result-surface maple-rs-card maple-growth-state mt-6 flex min-h-24 items-center justify-center text-sm" style={{ color: 'var(--rs-muted)' }}>
+        <RefreshCw className="mr-2 h-4 w-4 animate-spin" style={{ color: 'var(--rs-cyan)' }} />讀取成長紀錄中...
       </div>
     );
   }
 
   if (error && !weeklyDays.length) {
     return (
-      <div className="maple-growth-state is-error mt-6 rounded-xl border border-rose-900/50 bg-rose-950/20 px-5 py-4 text-sm text-rose-300">
+      <div className="maple-result-surface maple-rs-card maple-growth-state is-error mt-6 text-sm text-rose-600 dark:text-rose-300">
         {error}
       </div>
     );
@@ -684,12 +687,16 @@ const CharacterGrowthHistory: React.FC<CharacterGrowthHistoryProps> = ({ data, a
 
   if (!deferredHistory && weeklyDays.length) {
     return (
-      <section className="maple-result-surface maple-growth-history mt-6 space-y-5 rounded-xl border border-slate-800 bg-[#161b22] p-5 shadow-xl">
+      <section className="maple-result-surface maple-rs-card maple-growth-history mt-6">
         <header>
-          <div className="flex items-center gap-2 text-lg font-bold text-slate-100">
-            <TrendingUp className="h-5 w-5 text-emerald-400" />經驗成長資訊
+          <div className="maple-rs-head">
+            <div className="maple-rs-head-main">
+              <span className="maple-rs-head-icon" aria-hidden="true"><TrendingUp /></span>
+              <h2 className="maple-rs-title">經驗成長資訊</h2>
+              <span className="maple-rs-head-rule" aria-hidden="true" />
+            </div>
           </div>
-          <p className="mt-1 text-xs text-slate-500">直接使用 Nexon 近 7 日資料；生成成長檔案後可再查看年度日曆與角色大事記。</p>
+          <p className="maple-rs-subtitle">直接使用 Nexon 近 7 日資料；生成成長檔案後可再查看年度日曆與角色大事記。</p>
         </header>
         <GrowthInsightPanels
           data={data}
@@ -711,14 +718,27 @@ const CharacterGrowthHistory: React.FC<CharacterGrowthHistoryProps> = ({ data, a
       : best;
   }, null);
   return (
-    <section className="maple-result-surface maple-growth-history mt-6 space-y-5 rounded-xl border border-slate-800 bg-[#161b22] p-5 shadow-xl">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2 text-lg font-bold text-slate-100">
-            <TrendingUp className="h-5 w-5 text-emerald-400" />{fullHistory ? '角色成長歷史' : '近一年成長紀錄'}
+    <section className="maple-result-surface maple-rs-card maple-growth-history mt-6">
+      <header>
+        <div className="maple-rs-head">
+          <div className="maple-rs-head-main">
+            <span className="maple-rs-head-icon" aria-hidden="true"><TrendingUp /></span>
+            <h2 className="maple-rs-title">{fullHistory ? '角色成長歷史' : '近一年成長紀錄'}</h2>
+            <span className="maple-rs-head-rule" aria-hidden="true" />
           </div>
-          <p className="mt-1 text-xs text-slate-500">資料更新至 {deferredHistory.lastSyncedDate || deferredHistory.end}</p>
+          <div className="maple-rs-head-actions">
+            <PermanentBackfillHint />
+          </div>
         </div>
+        <p className="maple-rs-subtitle">
+          資料更新至 {deferredHistory.lastSyncedDate || deferredHistory.end} · 涵蓋 {deferredHistory.start} 至 {deferredHistory.end}
+        </p>
+        {fullHistory && (
+          <p className="maple-growth-permanent-note mb-3">
+            此角色已列入永久回補名單，下面顯示的是完整歷史。
+            {archiveFilling ? '回補還在進行，還沒補到的日期會先顯示為無資料。' : ''}
+          </p>
+        )}
       </header>
 
       <GrowthInsightPanels
@@ -729,122 +749,118 @@ const CharacterGrowthHistory: React.FC<CharacterGrowthHistoryProps> = ({ data, a
         allowRangeSelection
       />
 
-      <div className="maple-growth-panel space-y-4 rounded-xl border border-slate-800 bg-slate-950/30 p-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h3 className="font-semibold text-slate-200">{fullHistory ? '角色成長歷史概覽' : '近一年成長概覽'}</h3>
-            <p className="mt-1 text-xs text-slate-500">{deferredHistory.start} 至 {deferredHistory.end}</p>
-            {fullHistory && (
-              <p className="maple-growth-permanent-note mt-2 inline-flex rounded-md px-2 py-1 text-xs font-medium">
-                此角色已列入永久回補名單，下面顯示的是完整歷史。
-                {archiveFilling ? '回補還在進行，還沒補到的日期會先顯示為無資料。' : ''}
-              </p>
-            )}
-          </div>
-          <PermanentBackfillHint />
+      <div className="maple-rs-divider">
+        <div className="maple-rs-subhead">
+          <h3 className="maple-rs-subhead-title">{fullHistory ? '角色成長歷史概覽' : '近一年成長概覽'}</h3>
         </div>
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <dl className="maple-rs-kpi-strip is-4col has-dividers">
           {[
-            ['活躍天數', `${deferredHistory.stats.activeDays} 天`],
-            ['最長連續', `${deferredHistory.stats.longestStreak} 天`],
-            ['等級成長', `+${deferredHistory.stats.levelGain} Lv`],
-            ['單日最高', bestDay ? compactNumber(bestDay.expGain) : '尚無資料', bestDay?.date],
-          ].map(([label, value, note]) => (
-            <div key={label} className="maple-growth-summary-card rounded-lg border border-slate-800 bg-slate-900/50 p-3">
-              <div className="text-xs text-slate-500">{label}</div>
-              <div className="mt-1 text-lg font-bold text-slate-200">{value}</div>
-              {note && <div className="mt-0.5 text-[11px] text-slate-600">{note}</div>}
+            ['活躍天數', `${deferredHistory.stats.activeDays} 天`, undefined, false],
+            ['最長連續', `${deferredHistory.stats.longestStreak} 天`, undefined, false],
+            ['等級成長', `+${deferredHistory.stats.levelGain} Lv`, undefined, true],
+            ['單日最高', bestDay ? compactNumber(bestDay.expGain) : '尚無資料', bestDay?.date, true],
+          ].map(([label, value, note, accent]) => (
+            <div key={String(label)} className="maple-rs-kpi-item">
+              <dt className="maple-rs-kpi-label">{label}</dt>
+              <dd className={`maple-rs-kpi-value ${accent ? 'is-accent' : ''}`}>{value}</dd>
+              {note && <div className="maple-rs-kpi-note">{note}</div>}
             </div>
           ))}
-        </div>
+        </dl>
+      </div>
 
-        <div>
-          <div className="mb-3 flex items-center gap-2">
-            <CalendarDays className="h-4 w-4 text-emerald-400" />
-            <div>
-              <h4 className="text-sm font-semibold text-slate-200">年度成長日曆</h4>
-              <p className="mt-0.5 text-xs text-slate-500">
-                {fullHistory
-                  ? '顯示永久回補後的完整歷史；角色建立前或還沒回補到的日期會顯示為無資料。'
-                  : '顯示近一年；角色建立前或可查詢範圍外的日期會顯示為無資料。'}
-              </p>
-            </div>
+      <div className="maple-rs-divider">
+        <div className="maple-rs-subhead">
+          <div>
+            <h4 className="maple-rs-subhead-title">
+              <CalendarDays aria-hidden="true" />
+              年度成長日曆
+            </h4>
+            <p className="maple-rs-muted mt-0.5">
+              {fullHistory
+                ? '顯示永久回補後的完整歷史；角色建立前或還沒回補到的日期會顯示為無資料。'
+                : '顯示近一年；角色建立前或可查詢範圍外的日期會顯示為無資料。'}
+            </p>
           </div>
-          <div className="overflow-x-auto pb-2">
-            <div style={{ minWidth: Math.max(890, calendar.weekCount * 17) }}>
-              <div className="ml-10 grid h-5 gap-1 text-[11px] text-slate-500" style={{ gridTemplateColumns: `repeat(${calendar.weekCount}, minmax(0, 1fr))` }}>
-                {calendar.monthLabels.map((month) => (
+        </div>
+        <div className="maple-rs-calendar-scroll">
+          <div style={{ minWidth: Math.max(890, calendar.weekCount * 17) }}>
+            <div className="maple-rs-note ml-10 grid h-5 gap-1" style={{ gridTemplateColumns: `repeat(${calendar.weekCount}, minmax(0, 1fr))` }}>
+              {calendar.monthLabels.map((month, idx) => {
+                const next = calendar.monthLabels[idx + 1];
+                if (next && next.week - month.week < 3) return null;
+                return (
                   <span key={month.key} className="whitespace-nowrap" style={{ gridColumnStart: month.week + 1, gridRow: 1 }}>
                     {month.label}
                   </span>
-                ))}
+                );
+              })}
+            </div>
+            <div className="flex items-start">
+              <div className="maple-rs-note mr-2 grid w-8 shrink-0 grid-rows-7 gap-1 leading-3" aria-hidden="true">
+                <span />
+                <span>週一</span>
+                <span />
+                <span>週三</span>
+                <span />
+                <span>週五</span>
+                <span />
               </div>
-              <div className="flex items-start">
-                <div className="mr-2 grid w-8 shrink-0 grid-rows-7 gap-1 text-[10px] leading-3 text-slate-500" aria-hidden="true">
-                  <span />
-                  <span>週一</span>
-                  <span />
-                  <span>週三</span>
-                  <span />
-                  <span>週五</span>
-                  <span />
-                </div>
-                <div className="grid min-w-0 flex-1 grid-flow-col grid-rows-7 gap-1" style={{ gridTemplateColumns: `repeat(${calendar.weekCount}, minmax(0, 1fr))` }}>
-                  {calendar.cells.map((cell) => {
-                    if (cell.empty) return <span key={cell.key} className="h-3 w-3 justify-self-center" />;
-                    const bucket = Math.max(0, Math.min(4, cell.day?.growthBucket || 0));
-                    const label = cell.day
-                      ? cell.day.expPending
-                        ? `${cell.key} · Lv.${cell.day.level} · ${cell.day.expRate}% · 當日增量尚未結算`
-                        : `${cell.key} · Lv.${cell.day.level} · ${cell.day.expRate}% · +${compactNumber(cell.day.expGain)} EXP`
-                      : `${cell.key} · 無資料`;
-                    return (
-                      <span
-                        key={cell.key}
-                        title={label}
-                        className={`maple-growth-calendar-cell h-3 w-3 justify-self-center rounded-[3px] ring-1 ring-slate-700/40 ${cell.day ? HEAT_COLORS[bucket] : 'is-unavailable bg-slate-900/40 opacity-50'}`}
-                      />
-                    );
-                  })}
-                </div>
+              <div className="grid min-w-0 flex-1 grid-flow-col grid-rows-7 gap-1" style={{ gridTemplateColumns: `repeat(${calendar.weekCount}, minmax(0, 1fr))` }}>
+                {calendar.cells.map((cell) => {
+                  if (cell.empty) return <span key={cell.key} className="h-3 w-3 justify-self-center" />;
+                  const bucket = Math.max(0, Math.min(4, cell.day?.growthBucket || 0));
+                  const label = cell.day
+                    ? cell.day.expPending
+                      ? `${cell.key} · Lv.${cell.day.level} · ${cell.day.expRate}% · 當日增量尚未結算`
+                      : `${cell.key} · Lv.${cell.day.level} · ${cell.day.expRate}% · +${compactNumber(cell.day.expGain)} EXP`
+                    : `${cell.key} · 無資料`;
+                  return (
+                    <span
+                      key={cell.key}
+                      title={label}
+                      className={`maple-growth-calendar-cell h-3 w-3 justify-self-center ${cell.day ? HEAT_COLORS[bucket] : 'is-unavailable'}`}
+                    />
+                  );
+                })}
               </div>
-              <div className="mt-3 flex items-center justify-end gap-1 text-[11px] text-slate-500">
-                <span>較少</span>{HEAT_COLORS.map((color) => <span key={color} className={`maple-growth-calendar-cell h-3 w-3 rounded-[3px] ${color}`} />)}<span>較多</span>
-              </div>
+            </div>
+            <div className="maple-rs-note mt-3 flex items-center justify-end gap-1">
+              <span>較少</span>{HEAT_COLORS.map((color) => <span key={color} className={`maple-growth-calendar-cell h-3 w-3 ${color}`} />)}<span>較多</span>
             </div>
           </div>
         </div>
+      </div>
 
-        <div>
-          <h4 className="text-sm font-semibold text-slate-200">角色成長大事記</h4>
-          <p className="mt-1 text-xs text-slate-500">
-            {fullHistory
-              ? '記錄升級、改名、職業、世界、公會、解放狀態、命運武器、武陵、靈魂武器及阿斯特拉輔助武器變化。這裡是永久回補後的全部紀錄，每頁最多 5 筆。'
-              : '記錄升級、改名、職業、世界、公會、解放狀態、命運武器、武陵、靈魂武器及阿斯特拉輔助武器變化。這裡列出成長檔案裡的全部紀錄，包含超過一年的舊變化；首次生成仍只抓近一年，之後的每日更新會繼續保留。'}
-          </p>
-          {eventsLoading && !eventPageData ? (
-            <div className="mt-4 rounded-lg border border-dashed border-slate-800 px-4 py-6 text-center text-sm text-slate-500">讀取大事記中...</div>
-          ) : eventsError && !eventPageData ? (
-            <div className="mt-4 rounded-lg border border-rose-900/50 bg-rose-950/20 px-4 py-6 text-center text-sm text-rose-300">{eventsError}</div>
-          ) : eventPageData && eventPageData.total > 0 ? (
-            <GrowthEventChronicle
-              events={eventPageData.events}
-              page={eventPageData.page}
-              pageInput={eventPageInput}
-              total={eventPageData.total}
-              totalPages={eventPageData.totalPages}
-              loading={eventsLoading}
-              onPageInput={setEventPageInput}
-              onSubmitPage={submitEventPage}
-              onStep={changeEventPage}
-            />
-          ) : (
-            <div className="mt-4 rounded-lg border border-dashed border-slate-800 px-4 py-6 text-center text-sm text-slate-500">目前尚無角色重大變化</div>
-          )}
-          {eventsError && eventPageData && (
-            <p className="mt-2 text-xs text-rose-300">{eventsError}</p>
-          )}
-        </div>
+      <div className="maple-rs-divider">
+        <h4 className="maple-rs-subhead-title">角色成長大事記</h4>
+        <p className="maple-rs-muted mt-1">
+          {fullHistory
+            ? '記錄升級、改名、職業、世界、公會、解放狀態、命運武器、武陵、靈魂武器及阿斯特拉輔助武器變化。這裡是永久回補後的全部紀錄，每頁最多 5 筆。'
+            : '記錄升級、改名、職業、世界、公會、解放狀態、命運武器、武陵、靈魂武器及阿斯特拉輔助武器變化。這裡列出成長檔案裡的全部紀錄，包含超過一年的舊變化；首次生成仍只抓近一年，之後的每日更新會繼續保留。'}
+        </p>
+        {eventsLoading && !eventPageData ? (
+          <div className="maple-rs-empty">讀取大事記中...</div>
+        ) : eventsError && !eventPageData ? (
+          <div className="maple-rs-empty text-rose-600 dark:text-rose-300">{eventsError}</div>
+        ) : eventPageData && eventPageData.total > 0 ? (
+          <GrowthEventChronicle
+            events={eventPageData.events}
+            page={eventPageData.page}
+            pageInput={eventPageInput}
+            total={eventPageData.total}
+            totalPages={eventPageData.totalPages}
+            loading={eventsLoading}
+            onPageInput={setEventPageInput}
+            onSubmitPage={submitEventPage}
+            onStep={changeEventPage}
+          />
+        ) : (
+          <div className="maple-rs-empty">目前尚無角色重大變化</div>
+        )}
+        {eventsError && eventPageData && (
+          <p className="mt-2 text-xs text-rose-600 dark:text-rose-300">{eventsError}</p>
+        )}
       </div>
     </section>
   );

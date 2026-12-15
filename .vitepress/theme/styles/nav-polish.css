@@ -1,0 +1,64 @@
+/* Navigation polish */
+:is(.VPNav,.VPLocalNav,.hb-nav-menu-portal) {
+  --hb-a: var(--vp-c-brand-darker);
+  --hb-b: var(--vp-c-brand-dark);
+  --nav-glass: var(--hb-menu-surface);
+  html.dark & { --hb-a: var(--vp-c-brand) }
+  --nav-hover: color-mix(in srgb,var(--hb-a) 12%,transparent);
+  --nav-accent: linear-gradient(90deg,var(--hb-a),var(--hb-b));
+  --nav-selected: linear-gradient(125deg,color-mix(in srgb,var(--hb-a) 18%,transparent),color-mix(in srgb,var(--hb-b) 14%,transparent));
+  --nav-edge: inset 0 0 0 1px var(--hb-edge);
+}
+/* Seasonal */
+:is(.theme-halloween,.theme-christmas,.is-days500-page) .VPNav { --hb-nav-hover-color:var(--hb-menu-active)!important }
+html:not(.dark) body:is(.theme-hyperos,.theme-hyperos2) #app .VPNav { --hb-nav-hover-color:var(--hb-menu-active)!important }
+html:not(.dark) .theme-uponthesky .VPNavBar.top { --nav-hover:#041d4257; --nav-selected:linear-gradient(125deg,#041d4275,#42dff244) }
+html:not(.dark) body.theme-mapleforest #app .VPNav { --hb-nav-hover-color:#a5f5ee!important }
+
+/* Menus */
+html body :is(.hb-nav-menu-portal,.VPFlyout>.menu)>.VPMenu,.VPLocalNavOutlineDropdown .items,html body .VPNav .VPNavScreen>.container {
+  background:var(--nav-glass)!important; border:1px solid var(--hb-edge)!important; border-radius:14px!important;
+  box-shadow:0 18px 40px -12px #0006,0 0 20px -8px var(--hb-halo)!important;
+  backdrop-filter:blur(20px) saturate(155%)!important; scrollbar-width:none;
+}
+:is(.VPMenu,.VPLocalNavOutlineDropdown) .items { max-height:calc(100dvh - var(--vp-nav-height) - 12px); overflow-y:auto; overscroll-behavior:contain; scrollbar-width:none; & .outline-link { border-radius:10px } }
+:is(.VPMenu .VPLink,.VPLocalNavOutlineDropdown .outline-link,.VPNavScreen :is(a:not([href^="/500days"]),.button,.title,.appearance)):is(:hover,:focus-visible) { background:var(--nav-hover); box-shadow:var(--nav-edge); color:var(--hb-a) }
+:is(.VPMenu .VPLink,.VPLocalNavOutlineDropdown .outline-link,.VPNavScreen :is(a:not([href^="/500days"]),.button,.title)):is(.active,.hb-current-theme,.theme-active,.hb-current-locale,.current),
+.VPNavScreen .open>:is(.button,.title) { background:var(--nav-selected); color:var(--hb-a); font-weight:700; box-shadow:none }
+.VPMenu .VPLink:is(.active,.hb-current-theme,.theme-active):not(.hb-current-locale)::after { content:''; flex:none; width:6px; height:6px; margin-left:auto; border-radius:50%; background:var(--nav-accent) }
+.VPMenu .hb-current-locale::after { color:var(--hb-a)!important }
+
+/* Desktop */
+/* Scrolled, the bar turns into light glass, so the bright accent meant for artwork needs a deeper ink. */
+html:not(.dark) body:not(.theme-coretower,.theme-gravityfield,.theme-halloween,.theme-christmas) #app .VPNav .VPNavBar:not(.top) { --hb-nav-hover-color:#00718a!important }
+html[data-background-theme] body #app .VPNav .VPNavBar:not(.top) .VPFlyout:is(:hover,.hb-nav-portal-source)>.button { &,& * { color:var(--hb-nav-hover-color)!important } }
+@media (min-width:768px) {
+  .VPNavBar {
+    & :is(.VPNavBarMenuLink:not([href^="/500days"]),.VPSocialLink) { position:relative; border-radius:10px; &:is(:hover,:focus-visible) { background:var(--nav-hover)!important; box-shadow:var(--nav-edge); transform:none } }
+    & .VPNavBarMenuLink.active:not([href^="/500days"]),& .VPNavBarMenuGroup.active>.button::before { background:var(--nav-selected)!important; box-shadow:var(--nav-edge),0 4px 14px -6px var(--hb-halo) }
+    & :is(.VPNavBarMenuLink.active:not([href^="/500days"]),.VPNavBarMenuGroup.active>.button) {
+      color:var(--hb-a);
+      &::after { content:''; position:absolute; inset:auto 0 2px; margin-inline:auto; width:20px; height:2.5px; border-radius:9px; background:var(--nav-accent); box-shadow:0 0 10px var(--hb-halo); pointer-events:none }
+    }
+    & .VPNavBarMenuGroup.active>.button::after { inset:calc(50% + 13px) 18px auto 0 }
+    & .VPFlyout {
+      &:is(:hover,:focus-within,:has(>[aria-expanded="true"]))>.button { &::before { background:var(--nav-hover)!important; box-shadow:var(--nav-edge) } & .text-icon { transform:rotate(180deg) } }
+      &>.button:focus-visible { outline:none!important; box-shadow:none!important }
+      &>.button .text-icon { transition:transform .2s }
+    }
+  }
+}
+
+/* Mobile */
+@media (max-width:1024px) { html body .VPNav .VPNavScreen>.container { width:min(392px,100vw - 24px); margin:12px 12px 16px auto; padding:14px 14px max(16px,env(safe-area-inset-bottom))!important; border-radius:24px!important } }
+.VPNavScreen {
+  & :is(a,.button,.title,.appearance) { border-color:var(--hb-edge); &:not(.appearance) span { background:none!important; box-shadow:none!important } }
+  & .VPSwitchAppearance[aria-checked="true"] { background:var(--nav-selected)!important; border-color:var(--hb-edge)!important }
+}
+@media (max-width:767px) { .VPNavBarHamburger[aria-expanded="true"] span { background:var(--hb-a)!important } .VPNavBar :is(.VPNavBarSearchButton,.VPNavBarHamburger):focus-visible { outline-offset:-3px } }
+@media (max-width:360px) { .VPNavScreen .open .items { grid-template-columns:1fr!important } }
+
+/* Focus */
+:is(.VPNav,.VPLocalNav,.hb-nav-menu-portal) :focus-visible,.VPNavBar .VPFlyout>.button:focus-visible::before { outline:2px solid var(--hb-a)!important; outline-offset:2px; box-shadow:0 0 0 4px var(--hb-halo)!important }
+.holy-bear-constrained-device :is(.VPMenu,.VPNavScreen>.container,.VPLocalNavOutlineDropdown .items) { backdrop-filter:blur(10px)!important }
+@media (prefers-reduced-motion:reduce) { :is(.VPNav,.VPLocalNav,.hb-nav-menu-portal) * { transition:none!important } }

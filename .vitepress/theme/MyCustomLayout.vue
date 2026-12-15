@@ -26,6 +26,7 @@ import {
 } from './background/themes'
 
 // 背景主題只在實際選用時載入，避免首次進站解析全部動畫元件。
+const MapleForest = defineAsyncComponent(() => import('./maplestory/MapleForest.vue'))
 const Tech = defineAsyncComponent(() => import('./background/TechBackground.vue'))
 const Animated = defineAsyncComponent(() => import('./background/AnimatedBackground.vue'))
 const GamingRGB = defineAsyncComponent(() => import('./background/GamingRGB.vue'))
@@ -71,6 +72,7 @@ const isConstrainedDevice = ref(
 const mobileFallbackBackground = computed(() => {
     const theme = currentBackgroundTheme.value
     if (theme === 'sunsetskycity') return '#8c6e9e'
+    if (theme === 'mapleforest') return '#4f8a83'
     const darkFallbackThemes = new Set(['tech', 'gaming', 'gravityfield', 'slow3dfly', 'coretower', 'uponthesky', 'halloween', 'christmas'])
     const adaptiveThemes = new Set(['animated', 'hyperos', 'hyperos2', 'halo', 'none'])
 
@@ -279,7 +281,7 @@ const updateBodyClass = (theme: string) => {
     document.body.classList.toggle('portfolio-page', !!isPortfolioPage)
   
   // 添加當前主題 class
-  if (theme && theme !== 'none' && (!isConstrainedDevice.value || theme === 'sunsetskycity')) {
+  if (theme && theme !== 'none' && (!isConstrainedDevice.value || theme === 'sunsetskycity' || theme === 'mapleforest')) {
     document.body.classList.add(`theme-${theme}`)
     if (theme === 'christmas') document.documentElement.classList.add('dark')
     // 夕陽天空之城共用往天空之城的導航列、字色與閱讀表面規則。
@@ -526,6 +528,8 @@ onUnmounted(() => {
         return p === 'index.md' || p === 'zh_TW/index.md' || p === 'en/index.md'
     })
 
+    provide('mapleForestControls', ref<HTMLElement | null>(null))
+    provide('mapleForestFallback', ref(isConstrainedDevice.value))
     const route = useRoute()
     watch(() => route.path, syncScheduledTheme)
 
@@ -877,19 +881,25 @@ onUnmounted(() => {
     <div class="mobile-flash-guard" :style="mobileFlashGuardStyle" aria-hidden="true"></div>
 
     <ClientOnly>
-        <Tech v-if="!isConstrainedDevice && currentBackgroundTheme === 'tech'" />
-        <Animated v-if="!isConstrainedDevice && currentBackgroundTheme === 'animated'" />
-        <GamingRGB v-if="!isConstrainedDevice && currentBackgroundTheme === 'gaming'" />
-        <Slow3DFly v-if="!isConstrainedDevice && currentBackgroundTheme === 'slow3dfly'" />
-        <Halo v-if="!isConstrainedDevice && currentBackgroundTheme === 'halo'" />
-        <HyperOS v-if="!isConstrainedDevice && currentBackgroundTheme === 'hyperos'" />
-        <HyperOS2 v-if="!isConstrainedDevice && currentBackgroundTheme === 'hyperos2'" />
-        <CoreTower v-if="!isConstrainedDevice && currentBackgroundTheme === 'coretower'" />
-        <UponTheSky v-if="currentBackgroundTheme === 'uponthesky'" />
-        <SunsetSkyCity v-if="currentBackgroundTheme === 'sunsetskycity'" />
-        <Halloween v-if="!isConstrainedDevice && currentBackgroundTheme === 'halloween'" />
-        <GravityFieldSimulation v-if="!isConstrainedDevice && currentBackgroundTheme === 'gravityfield'" />
-        <Christmas v-if="!isConstrainedDevice && currentBackgroundTheme === 'christmas'" />
+        <template v-if="currentBackgroundTheme === 'mapleforest'">
+            <div id="maple-scene-host"></div>
+            <MapleForest />
+        </template>
+        <template v-else>
+            <Tech v-if="!isConstrainedDevice && currentBackgroundTheme === 'tech'" />
+            <Animated v-if="!isConstrainedDevice && currentBackgroundTheme === 'animated'" />
+            <GamingRGB v-if="!isConstrainedDevice && currentBackgroundTheme === 'gaming'" />
+            <Slow3DFly v-if="!isConstrainedDevice && currentBackgroundTheme === 'slow3dfly'" />
+            <Halo v-if="!isConstrainedDevice && currentBackgroundTheme === 'halo'" />
+            <HyperOS v-if="!isConstrainedDevice && currentBackgroundTheme === 'hyperos'" />
+            <HyperOS2 v-if="!isConstrainedDevice && currentBackgroundTheme === 'hyperos2'" />
+            <CoreTower v-if="!isConstrainedDevice && currentBackgroundTheme === 'coretower'" />
+            <UponTheSky v-if="currentBackgroundTheme === 'uponthesky'" />
+            <SunsetSkyCity v-if="currentBackgroundTheme === 'sunsetskycity'" />
+            <Halloween v-if="!isConstrainedDevice && currentBackgroundTheme === 'halloween'" />
+            <GravityFieldSimulation v-if="!isConstrainedDevice && currentBackgroundTheme === 'gravityfield'" />
+            <Christmas v-if="!isConstrainedDevice && currentBackgroundTheme === 'christmas'" />
+        </template>
     </ClientOnly>
 
     <component :is="DefaultTheme.Layout">
@@ -960,34 +970,40 @@ onUnmounted(() => {
         <template #layout-bottom>
             <footer class="BlogVPFooter" :aria-label="footerCopy.ariaLabel">
                 <div class="container">
-                    <p class="footer-line copyright">
-                        <a href="https://github.com/HolyBearTW/holybear.tw/blob/main/LICENSE" target="_blank" rel="license noopener">MIT License</a>
-                        &copy; {{ copyrightYears }}
-                        <a href="https://github.com/HolyBearTW" target="_blank" rel="noopener">HolyBear</a>
-                    </p>
-                    <p class="footer-line">
-                        <a href="/rss.xml" target="_blank" rel="alternate" type="application/rss+xml">RSS</a>
-                        <span aria-hidden="true"> / </span>
-                        <a href="/sitemap" target="_blank">{{ footerCopy.sitemap }}</a>
-                        <span aria-hidden="true"> / </span>
-                        <a :href="isEnglish ? '/en/privacy' : '/privacy'">{{ footerCopy.privacy }}</a>
-                    </p>
-                    <p class="footer-line">
-                        {{ footerCopy.poweredPrefix }} <a href="https://vitepress.dev/" target="_blank" rel="noopener">VitePress</a>{{ isEnglish ? ', ' : '、' }}<a href="https://astro.build/" target="_blank" rel="noopener">Astro</a>{{ isEnglish ? ' and ' : ' 和 ' }}<a href="https://github.com/saicaca/fuwari" target="_blank" rel="noopener">Fuwari</a> {{ footerCopy.poweredSuffix }}
-                    </p>
-                    <p class="footer-line">
-                        {{ footerCopy.sourcePrefix }}
-                        <a href="https://github.com/HolyBearTW/holybear.tw" target="_blank" rel="noopener">{{ footerCopy.archive }}</a>
-                        <a class="footer-commit" :href="gitCommitUrl" target="_blank" rel="noopener">({{ gitCommitHash }} @ {{ gitCommitDate }})</a>
-                    </p>
-                    <p class="footer-line footer-location">{{ footerCopy.location }}</p>
-                    <div class="footer-hosts" :aria-label="footerCopy.servicesLabel">
-                        <a class="footer-host" href="https://pages.github.com/" target="_blank" rel="noopener" :title="footerCopy.githubTitle">
-                            <img src="/cdn/github.svg" alt="GitHub Pages" />
-                        </a>
-                        <a class="footer-host" href="https://www.cloudflare.com/" target="_blank" rel="noopener" :title="footerCopy.cloudflareTitle">
-                            <img src="/cdn/cloudflare.svg" alt="Cloudflare" />
-                        </a>
+                    <div class="footer-line copyright">
+                        <span>
+                            <a href="https://github.com/HolyBearTW/holybear.tw/blob/main/LICENSE" target="_blank" rel="license noopener">MIT License</a>
+                            &copy; {{ copyrightYears }}
+                            <a href="https://github.com/HolyBearTW" target="_blank" rel="noopener">HolyBear</a>
+                        </span>
+                        <span>
+                            <a href="/rss.xml" target="_blank" rel="alternate" type="application/rss+xml">RSS</a>
+                            <span aria-hidden="true"> / </span>
+                            <a href="/sitemap" target="_blank">{{ footerCopy.sitemap }}</a>
+                            <span aria-hidden="true"> / </span>
+                            <a :href="isEnglish ? '/en/privacy' : '/privacy'">{{ footerCopy.privacy }}</a>
+                        </span>
+                    </div>
+                    <div class="footer-line">
+                        <span>
+                            {{ footerCopy.poweredPrefix }} <a href="https://vitepress.dev/" target="_blank" rel="noopener">VitePress</a>{{ isEnglish ? ', ' : '、' }}<a href="https://astro.build/" target="_blank" rel="noopener">Astro</a>{{ isEnglish ? ' and ' : ' 和 ' }}<a href="https://github.com/saicaca/fuwari" target="_blank" rel="noopener">Fuwari</a> {{ footerCopy.poweredSuffix }}
+                        </span>
+                        <span>
+                            {{ footerCopy.sourcePrefix }}
+                            <a href="https://github.com/HolyBearTW/holybear.tw" target="_blank" rel="noopener">{{ footerCopy.archive }}</a>
+                            <a class="footer-commit" :href="gitCommitUrl" target="_blank" rel="noopener" :title="gitCommitDate">({{ gitCommitHash }})</a>
+                        </span>
+                    </div>
+                    <div class="footer-line">
+                        <span class="footer-location">{{ footerCopy.location }}</span>
+                        <div class="footer-hosts" :aria-label="footerCopy.servicesLabel">
+                            <a class="footer-host" href="https://pages.github.com/" target="_blank" rel="noopener" :title="footerCopy.githubTitle">
+                                <img src="/cdn/github.svg" alt="GitHub Pages" />
+                            </a>
+                            <a class="footer-host" href="https://www.cloudflare.com/" target="_blank" rel="noopener" :title="footerCopy.cloudflareTitle">
+                                <img src="/cdn/cloudflare.svg" alt="Cloudflare" />
+                            </a>
+                        </div>
                     </div>
                 </div>
             </footer>
@@ -1728,7 +1744,7 @@ html.dark .VPHero .name {
 .BlogVPFooter {
     display: flex;
     width: 100%;
-    padding: 16px 20px 12px;
+    padding: 36px 20px 12px;
     background: transparent !important;
     background-color: transparent !important;
     border-top: none !important;
@@ -1736,7 +1752,7 @@ html.dark .VPHero .name {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
     text-align: center;
-    font-size: 14px;
+    font-size: 13px;
     color: #67676c !important;
 }
 .dark .BlogVPFooter {
@@ -1749,14 +1765,17 @@ html.dark .VPHero .name {
     background-color: transparent !important;
 }
 .BlogVPFooter .container {
-    max-width: 960px;
+    max-width: min(100%, 960px);
     margin: 0 auto;
-    background: transparent !important;
-    background-color: transparent !important;
+    text-wrap: pretty;
 }
 .BlogVPFooter .footer-line {
-    margin: 0 0 2px;
-    line-height: 1.35;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    column-gap: 22px;
+    line-height: 1.75;
 }
 .BlogVPFooter a {
     color: var(--vp-c-brand-1);
@@ -1786,9 +1805,6 @@ html.dark .VPHero .name {
 }
 .BlogVPFooter .footer-host {
     display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    margin-top: 2px;
 }
 .BlogVPFooter .footer-host img {
     display: block;

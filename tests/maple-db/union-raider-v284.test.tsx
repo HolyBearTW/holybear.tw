@@ -33,14 +33,9 @@ afterEach(() => {
 });
 
 describe('V284 union raider display', () => {
-  it('shows all ten slots with the current Taiwan response and labels the available effects', () => {
+  it('stays hidden while the current Taiwan response only has pre-V284 records', () => {
     act(() => root.render(<UnionRaiderSection unionRaider={legacyPayload} />));
-    const presets = Array.from(container.querySelectorAll('button'));
-    expect(presets).toHaveLength(10);
-    expect(presets.every(preset => preset.disabled)).toBe(true);
-    expect(container.textContent).toContain('台版官方目前尚未提供');
-    expect(container.textContent).toContain('增加爆擊機率 5%');
-    expect(container.textContent).not.toContain('增加攻擊力 15');
+    expect(container.innerHTML).toBe('');
     expect(getActiveUnionStats(legacyPayload)).toBeNull();
   });
 
@@ -64,13 +59,10 @@ describe('V284 union raider display', () => {
     expect(container.textContent).not.toContain('增加爆擊機率 4%');
   });
 
-  it('shows unavailable union information for a character with null rank and level', () => {
+  it('stays hidden for a character without union raider data', () => {
     const union = { date: null, union_grade: null, union_level: null };
     act(() => root.render(<UnionRaiderSection union={union} />));
-    expect(container.querySelector('dt')?.textContent).toBe('聯盟階級');
-    expect(Array.from(container.querySelectorAll('dd'), entry => entry.textContent)).toEqual(['尚無資料', '尚無資料']);
-    expect(container.querySelectorAll('button')).toHaveLength(10);
-    expect(container.textContent).toContain('攻擊隊員效果');
+    expect(container.innerHTML).toBe('');
   });
 
   it('keeps old occupation effects available on dates before V284', () => {

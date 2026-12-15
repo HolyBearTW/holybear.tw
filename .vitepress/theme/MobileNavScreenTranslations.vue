@@ -52,16 +52,17 @@ function handleClick() {
 
 <template>
   <div class="VPNavScreenTranslations translations hb-mobile-language-picker" :class="{ open: isOpen }">
-    <button class="title" type="button" :aria-label="groupLabel" @click="toggle">
+    <button class="title" type="button" :aria-label="groupLabel" :aria-expanded="isOpen" @click="toggle">
       <span class="label">{{ groupLabel }}</span>
       <span class="icon chevron" aria-hidden="true"></span>
     </button>
 
-    <ul class="list">
+    <ul class="list" :inert="!isOpen">
       <li v-for="locale in localeItems" :key="locale.key" class="item">
         <VPLink
           class="link language-link"
           :class="{ current: locale.isCurrent }"
+          :aria-current="locale.isCurrent ? 'true' : undefined"
           :href="locale.href"
           :lang="locale.lang"
           :dir="locale.dir"
@@ -69,6 +70,7 @@ function handleClick() {
         >
           <span class="flag" aria-hidden="true">{{ locale.flag }}</span>
           <span class="text">{{ locale.label }}</span>
+          <span v-if="locale.isCurrent" aria-hidden="true">✓</span>
         </VPLink>
       </li>
     </ul>

@@ -11,8 +11,18 @@ let env: Env;
 
 beforeEach(() => {
   local = createTestD1();
-  env = { DB: local.db, SURVEY_ADMIN_SECRET: PASSWORD } as Env;
-  vi.stubGlobal('fetch', vi.fn());
+  env = {
+    DB: local.db,
+    SURVEY_ADMIN_SECRET: PASSWORD,
+    NEXON_API_KEY: 'test-only',
+    NEXON_RETRY_LIMIT: '1',
+    NEXON_REQUEST_TIMEOUT_MS: '1000',
+  } as Env;
+  vi.stubGlobal('fetch', vi.fn(async (input: string) => {
+    const ocid = new URL(String(input)).searchParams.get('ocid');
+    const accessFlag = ocid === 'idle' ? 'false' : ocid === 'kept' ? 'true' : null;
+    return Response.json(accessFlag == null ? {} : { access_flag: accessFlag });
+  }));
 });
 afterEach(() => { local.sqlite.close(); vi.unstubAllGlobals(); });
 
@@ -81,8 +91,7 @@ describe('read-only growth report administration', () => {
       WHERE ocid='idle'
     `).run();
     addProfile('kept', '永久回補角色', 'completed');
-    local.sqlite.prepare(`UPDATE growth_profiles SET full_history=1, last_queried_at='2026-10-01T00:00:00.000Z', recent_login=1 WHERE ocid='kept'`).run();
-    local.sqlite.prepare(`UPDATE growth_profiles SET recent_login=0 WHERE ocid='idle'`).run();
+    local.sqlite.prepare(`UPDATE growth_profiles SET full_history=1, last_queried_at='2026-10-01T00:00:00.000Z' WHERE ocid='kept'`).run();
 
     const body = await data();
     expect(body.summary).toMatchObject({ totalProfiles: 2, syncingProfiles: 0, pausedProfiles: 1, failedProfiles: 0 });
@@ -235,7 +244,7 @@ describe('read-only growth report administration', () => {
     expect(listed.reports[0]).toMatchObject({ fullHistory: true, scanStartDate: '2025-10-15' });
   });
 
-  it('does not write either database or make outgoing API requests', async () => {
+  it('reads live login status without writing either database', async () => {
     addProfile('a', '追蹤角色'); addSnapshot('a', '2026-10-06', '2026-10-07T01:00:00.000Z');
     const before = local.sqlite.prepare('SELECT total_changes() AS changes').get();
     const surveyPrepare = vi.fn(() => { throw new Error('survey database must not be accessed'); });
@@ -243,6 +252,9 @@ describe('read-only growth report administration', () => {
     expect((await get()).status).toBe(200);
     expect(local.sqlite.prepare('SELECT total_changes() AS changes').get()).toEqual(before);
     expect(surveyPrepare).not.toHaveBeenCalled();
-    expect(fetch).not.toHaveBeenCalled();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(fetch).mock.calls[0]?.[0]).toBe(
+      'https://open.api.nexon.com/maplestorytw/v1/character/basic?ocid=a',
+    );
   });
 });

@@ -1,3 +1,4 @@
+import { defineAsyncComponent } from 'vue';
 import VPLTheme from '@lando/vitepress-theme-default-plus';
 import MyCustomLayout from './MyCustomLayout.vue';
 import './assets/fonts/line-seed/LINESeed.css';
@@ -6,13 +7,22 @@ import './background/sky-theme-appearance.css';
 import './background/sunset-sky-city.css';
 import './background/theme-appearance.css';
 import './background/christmas-nav.css';
-import OpenCCConverter from '../components/OpenCCConverter.vue';
+import './styles/atmosphere.css';
+import './styles/nav-polish.css';
+import './styles/reading-polish.css';
+import './styles/pages-polish.css';
 import Spoiler from './Spoiler.vue';
 import { defaultTheme, THEME_STORAGE_KEY } from './background/themes';
 import ShareButtons from '../components/ShareButtons.vue';
-import HeroSection from '../components/HeroSection.vue';
 import FuwariPostLayout from './fuwari/components/FuwariPostLayout.vue';
 import { ensureAdBlockingRecoveryTag } from '../adsense';
+
+// 延後載入 OpenCC 字典與 Swiper，避免進入全站共用的 theme chunk。
+const OpenCCConverter = defineAsyncComponent(() => import('../components/OpenCCConverter.vue'));
+const HeroSection = defineAsyncComponent(() => import('../components/HeroSection.vue'));
+
+// Only offer a corresponding page when a translation actually exists.
+const translated = new Set(Object.keys(import.meta.glob('../../en/**/*.md')).map(path => path.slice('../../en/'.length)));
 
 const isMapleToolRoute = (pathname: string) => pathname.replace(/\.html$/, '').replace(/\/$/, '') === '/maplestory';
 const mayHaveMobileAnchor = () => window.innerWidth <= 1000;
@@ -20,7 +30,19 @@ const mayHaveMobileAnchor = () => window.innerWidth <= 1000;
 export default {
     extends: VPLTheme,
     Layout: MyCustomLayout,
-    enhanceApp({ router, app }) {
+    enhanceApp({ router, app, siteData }) {
+        siteData.value = {
+            ...siteData.value,
+            themeConfig: {
+                ...siteData.value.themeConfig,
+                i18nRouting: (_data, route, locale) => {
+                    const page = route.data.relativePath.replace(/^en\//, '');
+                    const base = locale === 'en' ? '/en/' : '/';
+                    if (!translated.has(page)) return base;
+                    return base + page.replace(/(^|\/)index\.md$/, '$1').replace(/\.md$/, '') + route.query + route.hash;
+                },
+            },
+        };
         app.component('OpenCCConverter', OpenCCConverter);
         app.component('Spoiler', Spoiler);
         app.component('ShareButtons', ShareButtons);

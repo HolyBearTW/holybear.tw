@@ -1,6 +1,7 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { Calculator, Database, Flame, ImageDown, Sparkles } from 'lucide-react';
+import './modals.css';
 
 export type GrowthTrackingState = 'loading' | 'tracked' | 'untracked' | 'unavailable';
 
@@ -247,31 +248,31 @@ const MapleFeatureTour: React.FC<MapleFeatureTourProps> = ({
   return createPortal(
     <div className="fixed inset-0 z-[2147483000]" role="dialog" aria-modal="true" aria-labelledby="maple-feature-tour-title">
       <div
-        className="pointer-events-none fixed rounded-xl border-2 border-emerald-300 shadow-[0_0_0_9999px_rgba(0,0,0,0.82),0_0_28px_rgba(52,211,153,0.8)]"
+        className="maple-feature-tour-spotlight pointer-events-none fixed"
         style={spotlightRect}
         aria-hidden="true"
       />
       <div
-        className="fixed rounded-2xl border border-emerald-400/40 bg-[#111820] p-4 text-slate-100 shadow-2xl shadow-black/70"
+        className="maple-ui-modal maple-feature-tour-card fixed p-4"
         style={{ left: cardLeft, top: cardTop, width: cardWidth }}
       >
         <div className="mb-3 flex items-start gap-3">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-400/15 text-emerald-300">
+          <span className="maple-ui-icon-badge flex h-10 w-10 shrink-0 items-center justify-center">
             {currentStep.icon}
           </span>
           <div className="min-w-0 flex-1">
             <div className="mb-1 flex items-center justify-between gap-3">
-              <h2 id="maple-feature-tour-title" className="text-base font-bold text-white">{currentStep.title}</h2>
-              <span className="shrink-0 text-xs font-semibold text-slate-400">{visibleStepIndex} / {steps.length}</span>
+              <h2 id="maple-feature-tour-title" className="maple-ui-title text-base font-bold">{currentStep.title}</h2>
+              <span className="maple-ui-muted shrink-0 text-xs font-semibold">{visibleStepIndex} / {steps.length}</span>
             </div>
-            <p className="text-sm leading-6 text-slate-300">{currentStep.description}</p>
+            <p className="maple-ui-muted text-sm leading-6">{currentStep.description}</p>
           </div>
         </div>
         <button
           type="button"
           onClick={handleAcknowledge}
           autoFocus
-          className="w-full rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-bold text-white transition-colors hover:bg-emerald-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-300"
+          className="maple-ui-btn-primary w-full px-4 py-2.5 text-sm font-bold"
         >
           {hasNextStep ? '下一步' : '我瞭解了'}
         </button>

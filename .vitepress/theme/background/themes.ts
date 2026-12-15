@@ -3,6 +3,7 @@
 // 添加新主題只需在這個數組中添加一行
 
 export const backgroundThemes = [
+  ['🌳 魔法森林世界', '🌳 Ellinia Forest', 'mapleforest', '🌳'],
   ['🌇 夕陽天空之城', '🌇 Sunset Sky City', 'sunsetskycity', '🌇'],
   ['✈️ 往天空之城', '✈️ To the Sky City', 'uponthesky', '✈️'],
   ['🏙️ 核心塔', '🏙️ Core Tower', 'coretower', '🏙️'],
@@ -49,7 +50,7 @@ export const BACKGROUND_THEME_BOOTSTRAP = {
     },
     {
       startsAt: Date.parse('2026-12-26T00:00:00+08:00'),
-      theme: 'sunsetskycity',
+      theme: 'mapleforest',
       resetVersion: 'christmas-2026-end-v1'
     }
   ]

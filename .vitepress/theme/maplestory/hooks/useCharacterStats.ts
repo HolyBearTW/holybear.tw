@@ -77,7 +77,7 @@ const detailedStats = [
 ].filter(stat => !focusStatKeys.includes(stat.key));
 
 export const useCharacterStats = (data: DashboardData | null) => {
-  const [showDetailStats, setShowDetailStats] = useState(false);
+  const [showDetailStats, setShowDetailStats] = useState(true);
   const [abilityPreset, setAbilityPreset] = useState(1);
   const [showShareModal, setShowShareModal] = useState(false);
 

@@ -170,7 +170,7 @@ const RecentPowerRanking: React.FC<RecentPowerRankingProps> = ({ onSelectCharact
           {queryRankStatus === 'error' && '目前輸入角色排名暫時無法取得'}
         </div>
       )}
-      <div className="flex flex-col items-center gap-5">
+      <div className={`flex flex-col items-center gap-5${page === 1 ? ' maple-ranking-board' : ''}`}>
         {page === 1 && (
         <div className="grid w-full grid-cols-3 items-end gap-3 sm:gap-6">
           {[items[1], items[0], items[2]].map((item) => {
@@ -217,7 +217,7 @@ const RecentPowerRanking: React.FC<RecentPowerRankingProps> = ({ onSelectCharact
         </div>
         )}
         <div className={page === 1
-          ? 'flex w-full flex-wrap items-start justify-center gap-x-2 gap-y-3 overflow-visible sm:flex-nowrap sm:justify-between sm:gap-x-1 sm:gap-y-0'
+          ? 'maple-ranking-rows flex w-full flex-wrap items-start justify-center gap-x-2 gap-y-3 overflow-visible sm:flex-nowrap sm:justify-between sm:gap-x-1 sm:gap-y-0'
           : 'grid w-full grid-cols-5 items-start gap-x-2 gap-y-4 sm:gap-x-4'}>
           {items.slice(page === 1 ? 3 : 0).map((item, idx) => {
             const rank = item.rank;
@@ -246,6 +246,7 @@ const RecentPowerRanking: React.FC<RecentPowerRankingProps> = ({ onSelectCharact
                   {SERVER_ICONS[item.worldName] ? <img alt="" width={10} height={10} className="shrink-0" src={SERVER_ICONS[item.worldName]} aria-hidden="true" /> : null}
                   {item.characterName}
                 </span>
+                <span className="maple-ranking-power">{item.combatPower.toLocaleString()}</span>
                 </button>
               </React.Fragment>
             );

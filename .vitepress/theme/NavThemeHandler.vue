@@ -48,7 +48,7 @@ const handleClick = (event: MouseEvent) => {
       const themeHash = `#theme-${themeId}`
       
       // 檢查 href 是否匹配 (移除文字匹配以避免誤觸，例如側邊欄連結包含 emoji 時)
-      if (href.includes(themeHash)) {
+      if (href.endsWith(themeHash)) {
         event.preventDefault()
         event.stopPropagation()
         changeTheme(themeId, true)
@@ -112,11 +112,11 @@ onMounted(() => {
   // 監聽 hash 變化
   window.addEventListener('hashchange', handleHashChange)
   
+  // Consume the theme hash before the character tool interprets it as a name.
+  handleHashChange()
   // 延遲更新狀態，確保 DOM 已渲染
   setTimeout(() => {
     updateActiveState(currentTheme.value)
-    // 檢查初始 hash
-    handleHashChange()
   }, 500)
 })
 

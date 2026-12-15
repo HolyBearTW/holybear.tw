@@ -1,0 +1,60 @@
+/* 仿遊戲的聯盟冠軍卡：深色卡面、職業石像、台座上的角色、滿版旗幟。 */
+#maplestory-root#maplestory-root .maple-rs-card .maple-champion-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 10px;
+  overflow: hidden;
+  border: 2px solid #6d93a8 !important;
+  border-radius: 14px;
+  background: linear-gradient(#3a3f49, #37475a 45%, #2c6077 75%) !important;
+  box-shadow: none !important;
+  color: #fff;
+}
+.maple-champion-top { position: absolute; z-index: 4; inset: 12px 14px auto; display: flex; justify-content: space-between; align-items: flex-start }
+#maplestory-root .maple-champion-card .maple-champion-level { color: #ffeccb; font: 700 14px/1 var(--vp-font-family-mono); text-shadow: 0 1px 2px #000, 0 0 3px #000 }
+#maplestory-root .maple-champion-card .maple-rs-champion-grade {
+  padding-right: 5px;
+  background: linear-gradient(#fff8ea 20%, #f8ddb0 60%, #e6b77c);
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(1px 0 #4b2c18) drop-shadow(-1px 0 #4b2c18) drop-shadow(0 1px #4b2c18) drop-shadow(0 2px 2px #000a);
+  font: italic 800 34px/1 "Trebuchet MS", "Segoe UI", sans-serif;
+  letter-spacing: -.04em;
+  text-shadow: none;
+}
+/* 石像原圖 317×246，本體約 130 高；以 1.4 倍繪製，四周保留光暈空間。 */
+.maple-champion-stage { position: relative; height: 222px }
+.maple-champion-statue { position: absolute; z-index: 1; bottom: -86px; left: 50%; width: 444px; max-width: none; height: 344px; transform: translateX(-50%); pointer-events: none }
+/* 官方圖取 300×300 才不會裁掉武器；雙腳固定在距底 112px，對準台座中央。 */
+.maple-champion-character { position: absolute; z-index: 2; bottom: -65px; left: 50%; width: 300px; max-width: none; height: 300px; transform: translateX(-50%); image-rendering: pixelated; pointer-events: none }
+.maple-champion-smoke {
+  position: absolute;
+  inset: 0 -10px;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 50% 56%, color-mix(in srgb, var(--smoke) 55%, #fff) 0%, color-mix(in srgb, var(--smoke) 85%, transparent) 38%, transparent 70%);
+  -webkit-mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, #000 60%, transparent);
+  mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, #000 60%, transparent);
+  pointer-events: none;
+}
+/* 只移動圖層位置，不逐格重繪。 */
+.maple-champion-smoke i {
+  position: absolute;
+  inset: 0 0 -256px;
+  background: color-mix(in srgb, var(--smoke) 55%, #fff);
+  -webkit-mask: var(--smoke-image) 0 0 / 256px;
+  mask: var(--smoke-image) 0 0 / 256px;
+  animation: maple-champion-smoke 9s linear infinite;
+}
+.maple-champion-smoke i + i { opacity: .7; -webkit-mask-position: 90px 60px; mask-position: 90px 60px; animation-duration: 5.5s }
+.maple-champion-smoke.is-front { z-index: 3; inset: 110px 0 0; background: none; opacity: .5 }
+@keyframes maple-champion-smoke { to { transform: translateY(-256px) } }
+.maple-champion-name { position: relative; z-index: 4; display: grid; justify-items: center; gap: 2px; padding: 2px 0 10px; text-shadow: 0 1px 2px #000 }
+#maplestory-root .maple-champion-card .maple-rs-champion-meta { color: #bcd3df; font-size: 13px }
+#maplestory-root .maple-champion-card .maple-rs-champion-name { color: #fff; font-size: 16px; font-weight: 700; text-shadow: inherit }
+.maple-champion-flags { position: relative; z-index: 4; display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px }
+.maple-champion-flags img { display: block; width: 100%; height: auto; image-rendering: pixelated }
+.maple-champion-flags img:not(.is-active) { filter: grayscale(1) brightness(.75); opacity: .55 }
+@media (prefers-reduced-motion: reduce) { .maple-champion-smoke i { animation: none } }

@@ -1,0 +1,406 @@
+/* Equipment & Cash Equipment panels + PresetSwitcher
+ * Shares the dashboard (--dash-*) and forest (--forest-*) design tokens.
+ */
+
+.maple-dashboard {
+  --equip-ink: var(--forest-ink, var(--dash-ink, #202747));
+  --equip-muted: var(--forest-sub, var(--dash-muted, #505c79));
+  --equip-line: var(--forest-line, var(--dash-line, #5566a630));
+  --equip-accent: var(--dash-cyan, #00687c);
+  --equip-accent-soft: var(--dash-glow, #bff5fa);
+  --equip-fill: var(--dash-fill, #eef2ff);
+  --equip-amber: var(--dash-amber, #934900);
+  --equip-slot-bg: color-mix(in srgb, var(--equip-accent-soft) 16%, #ffffff);
+  --equip-slot-border: color-mix(in srgb, var(--equip-ink) 16%, transparent);
+  --equip-slot-label: color-mix(in srgb, var(--equip-muted) 88%, transparent);
+  --equip-btn-active-bg: #00687c;
+  --equip-btn-active-ink: #ffffff;
+  --equip-btn-active-border: #00687c;
+  --equip-live-dot: #16a34a;
+  --equip-live-dot-ring: #f7fcfc;
+}
+
+.dark .maple-dashboard {
+  --equip-ink: var(--forest-ink, var(--dash-ink, #f2f5ff));
+  --equip-muted: var(--forest-sub, var(--dash-muted, #b8c4df));
+  --equip-line: var(--forest-line, var(--dash-line, #9caeff38));
+  --equip-accent: var(--dash-cyan, #76e6f6);
+  --equip-accent-soft: var(--dash-glow, #164b58);
+  --equip-fill: var(--dash-fill, #191f3b);
+  --equip-amber: var(--dash-amber, #ffcf70);
+  --equip-slot-bg: color-mix(in srgb, var(--equip-accent-soft) 28%, #0b1720);
+  --equip-slot-border: color-mix(in srgb, var(--equip-ink) 16%, transparent);
+  --equip-slot-label: color-mix(in srgb, var(--equip-muted) 78%, transparent);
+  --equip-btn-active-bg: #0b7489;
+  --equip-btn-active-ink: #f3feff;
+  --equip-btn-active-border: #4ad4e8;
+  --equip-live-dot: #22c55e;
+  --equip-live-dot-ring: #0e1d27;
+}
+
+/* Outer panels: inherit .maple-result-surface, unify radius/padding without inner shadow clutter */
+#maplestory-root .maple-dashboard .maple-equip-panel {
+  position: relative;
+  border-radius: 18px;
+  border: 1px solid var(--equip-line);
+  padding: clamp(12px, 1.5vw, 18px);
+  box-shadow: none;
+}
+
+/* Compact header: title + preset switcher share one row, separated by a hairline */
+#maplestory-root .maple-dashboard .maple-equip-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 10px;
+  padding-bottom: 10px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--equip-line);
+}
+
+#maplestory-root .maple-dashboard .maple-equip-title {
+  margin: 0;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+  font-size: 13.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  line-height: 1.2;
+  color: var(--equip-ink) !important;
+  order: 1;
+}
+
+#maplestory-root .maple-dashboard .maple-equip-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--equip-accent);
+  align-self: center;
+  flex-shrink: 0;
+}
+
+#maplestory-root .maple-dashboard .maple-equip-subtitle {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--equip-muted) !important;
+}
+
+/* Secondary action row inside Equipment header (set-effect toggle + appearance preview) */
+#maplestory-root .maple-dashboard .maple-equip-subbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+
+#maplestory-root .maple-dashboard .maple-equip-action-btn,
+#maplestory-root .maple-dashboard .maple-set-effect-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 8px;
+  border: 1px solid var(--equip-line);
+  background: transparent;
+  color: var(--equip-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 150ms ease, color 150ms ease, background-color 150ms ease;
+}
+
+#maplestory-root .maple-dashboard .maple-equip-action-btn:hover,
+#maplestory-root .maple-dashboard .maple-equip-action-btn:focus-visible,
+#maplestory-root .maple-dashboard .maple-set-effect-toggle:hover,
+#maplestory-root .maple-dashboard .maple-set-effect-toggle:focus-visible {
+  border-color: var(--equip-accent);
+  color: var(--equip-accent);
+  background: color-mix(in srgb, var(--equip-accent-soft) 45%, transparent);
+}
+
+#maplestory-root .maple-dashboard .maple-set-effect-toggle.is-active {
+  border-color: color-mix(in srgb, var(--equip-accent) 60%, transparent);
+  background: var(--equip-accent-soft);
+  color: var(--equip-accent);
+}
+
+#maplestory-root .maple-dashboard .maple-set-effect-toggle.is-active:hover,
+#maplestory-root .maple-dashboard .maple-set-effect-toggle.is-active:focus-visible {
+  border-color: var(--equip-accent);
+  background: var(--equip-accent-soft);
+  color: var(--equip-accent);
+}
+
+/* Override MapleStoryWrapper.vue light-mode purple rules for .maple-set-effect-toggle */
+html:not(.dark) #maplestory-root .maple-dashboard .maple-set-effect-toggle {
+  color: var(--equip-muted) !important;
+  background: transparent !important;
+  border-color: var(--equip-line) !important;
+}
+
+html:not(.dark) #maplestory-root .maple-dashboard .maple-set-effect-toggle:hover,
+html:not(.dark) #maplestory-root .maple-dashboard .maple-set-effect-toggle:focus-visible {
+  color: var(--equip-accent) !important;
+  background: color-mix(in srgb, var(--equip-accent-soft) 55%, transparent) !important;
+  border-color: var(--equip-accent) !important;
+}
+
+html:not(.dark) #maplestory-root .maple-dashboard .maple-set-effect-toggle.is-active,
+html:not(.dark) #maplestory-root .maple-dashboard .maple-set-effect-toggle.is-active:hover,
+html:not(.dark) #maplestory-root .maple-dashboard .maple-set-effect-toggle.is-active:focus-visible {
+  color: var(--equip-accent) !important;
+  background: var(--equip-accent-soft) !important;
+  border-color: color-mix(in srgb, var(--equip-accent) 55%, transparent) !important;
+}
+
+/* PresetSwitcher: flat, card-free bar (works standalone in Ability & inline in Equipment/Cash) */
+#maplestory-root .maple-dashboard .maple-preset-switcher,
+html:not(.dark) #maplestory-root .maple-dashboard .maple-preset-switcher {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 0 10px;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+#maplestory-root .maple-dashboard .maple-preset-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+#maplestory-root .maple-dashboard .maple-preset-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+#maplestory-root .maple-dashboard .maple-preset-label,
+html:not(.dark) #maplestory-root .maple-dashboard .maple-preset-label {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--equip-muted) !important;
+  white-space: nowrap;
+}
+
+#maplestory-root .maple-dashboard .maple-preset-active-badge,
+html:not(.dark) #maplestory-root .maple-dashboard .maple-preset-active-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--equip-accent) !important;
+  white-space: nowrap;
+}
+
+#maplestory-root .maple-dashboard .maple-preset-active-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--equip-live-dot);
+  flex-shrink: 0;
+}
+
+/* Inline mode inside Equipment/Cash headers: collapse wrapper so buttons join title row */
+#maplestory-root .maple-dashboard .maple-preset-switcher.maple-preset-inline,
+html:not(.dark) #maplestory-root .maple-dashboard .maple-preset-switcher.maple-preset-inline {
+  display: contents;
+  margin: 0;
+}
+
+#maplestory-root .maple-dashboard .maple-preset-inline .maple-preset-row {
+  display: contents;
+}
+
+#maplestory-root .maple-dashboard .maple-preset-inline .maple-preset-label,
+#maplestory-root .maple-dashboard .maple-preset-inline .maple-preset-active-badge,
+html:not(.dark) #maplestory-root .maple-dashboard .maple-preset-inline .maple-preset-label,
+html:not(.dark) #maplestory-root .maple-dashboard .maple-preset-inline .maple-preset-active-badge {
+  display: none !important;
+}
+
+#maplestory-root .maple-dashboard .maple-preset-inline .maple-preset-meta {
+  display: contents;
+}
+
+#maplestory-root .maple-dashboard .maple-preset-inline .maple-preset-extra {
+  order: 3;
+  flex: 1 0 100%;
+  min-width: 0;
+}
+
+#maplestory-root .maple-dashboard .maple-preset-inline .maple-preset-buttons {
+  order: 2;
+  margin-left: auto;
+}
+
+#maplestory-root .maple-dashboard .maple-preset-inline .maple-preset-warning {
+  order: 4;
+  flex: 1 0 100%;
+}
+
+/* Preset buttons: compact cyan-accent segmented buttons without glow */
+#maplestory-root .maple-dashboard .maple-preset-buttons {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+#maplestory-root .maple-dashboard .maple-preset-button,
+html:not(.dark) #maplestory-root .maple-dashboard .maple-preset-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 8px;
+  border: 1px solid var(--equip-line) !important;
+  background: transparent !important;
+  color: var(--equip-muted) !important;
+  font-size: 12.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  box-shadow: none !important;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: border-color 150ms ease, color 150ms ease, background-color 150ms ease;
+}
+
+#maplestory-root .maple-dashboard .maple-preset-button:hover,
+html:not(.dark) #maplestory-root .maple-dashboard .maple-preset-button:hover {
+  border-color: var(--equip-accent) !important;
+  color: var(--equip-accent) !important;
+  background: color-mix(in srgb, var(--equip-accent-soft) 50%, transparent) !important;
+}
+
+#maplestory-root .maple-dashboard .maple-preset-button.is-current,
+html:not(.dark) #maplestory-root .maple-dashboard .maple-preset-button.is-current {
+  border-color: var(--equip-btn-active-border) !important;
+  background: var(--equip-btn-active-bg) !important;
+  color: var(--equip-btn-active-ink) !important;
+  box-shadow: none !important;
+}
+
+#maplestory-root .maple-dashboard :is(.maple-preset-button, .maple-equip-action-btn, .maple-set-effect-toggle):focus-visible {
+  outline: 2px solid var(--equip-accent);
+  outline-offset: 2px;
+}
+
+#maplestory-root .maple-dashboard .maple-preset-live-dot,
+html:not(.dark) #maplestory-root .maple-dashboard .maple-preset-live-dot {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--equip-live-dot) !important;
+  border: 1.5px solid var(--equip-live-dot-ring) !important;
+}
+
+/* Non-active preset notice: plain concise line, no nested card box */
+#maplestory-root .maple-dashboard .maple-preset-warning,
+html:not(.dark) #maplestory-root .maple-dashboard .maple-preset-warning {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0 0 !important;
+  margin: 0;
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--equip-amber) !important;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+#maplestory-root .maple-dashboard .maple-preset-warning p {
+  margin: 0;
+}
+
+/* Grid stage: matches useEquipmentLayoutScale's 7px side gutter at 390px without horizontal overflow */
+#maplestory-root .maple-dashboard .maple-equip-stage {
+  display: flex;
+  justify-content: center;
+  margin-top: 2px;
+}
+
+@media (max-width: 639px) {
+  #maplestory-root .maple-dashboard .maple-equip-stage {
+    margin-inline: -5px;
+  }
+}
+
+/* Equipment / Cash / Beauty slot cells: clean borders, readable labels, no glow */
+#maplestory-root .maple-dashboard .maple-equip-slot {
+  background-color: var(--equip-slot-bg);
+  border-radius: 8px;
+  box-shadow: none;
+}
+
+html:not(.dark) #maplestory-root .maple-dashboard .maple-equip-slot {
+  background-color: var(--equip-slot-bg) !important;
+}
+
+#maplestory-root .maple-dashboard .maple-equip-slot:not(.is-grade-legendary, .is-grade-unique, .is-grade-epic, .is-grade-rare) {
+  border-color: var(--equip-slot-border) !important;
+}
+
+#maplestory-root .maple-dashboard .maple-equip-slot.is-equipped:not(.is-grade-legendary, .is-grade-unique, .is-grade-epic, .is-grade-rare) {
+  border-color: color-mix(in srgb, var(--equip-ink) 28%, transparent) !important;
+}
+
+#maplestory-root .maple-dashboard .maple-equip-slot.is-grade-legendary {
+  border-color: #22c55e !important;
+}
+
+#maplestory-root .maple-dashboard .maple-equip-slot.is-grade-unique {
+  border-color: #eab308 !important;
+}
+
+#maplestory-root .maple-dashboard .maple-equip-slot.is-grade-epic {
+  border-color: #a855f7 !important;
+}
+
+#maplestory-root .maple-dashboard .maple-equip-slot.is-grade-rare {
+  border-color: #3b82f6 !important;
+}
+
+#maplestory-root .maple-dashboard .maple-equip-slot-label {
+  color: var(--equip-slot-label) !important;
+}
+
+/* Character map stage frame inside EquipmentGrid */
+#maplestory-root .maple-dashboard .maple-equip-map-stage {
+  border-radius: 12px;
+  border: 1px solid var(--equip-line);
+  box-shadow: none;
+}
+
+/* 大型武器與披風可以超出框外；指向裝備欄時淡出，不擋圖示。 */
+.maple-equip-figure { z-index: 30; transition: opacity .2s }
+.maple-equip-stage:has(.maple-equip-slot:is(:hover, :focus-visible)) .maple-equip-figure { opacity: .22 }

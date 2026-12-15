@@ -1,4 +1,5 @@
 <script setup>
+import { ListMusic, Music, Pause, Play, Repeat1, SkipBack, SkipForward, Volume1, Volume2, VolumeX } from 'lucide-vue-next'
 import { ref, watch, onMounted, onUnmounted, computed, nextTick } from 'vue'
 import { defaultTheme, THEME_CHANGE_EVENT, getInitialBackgroundTheme } from './background/themes'
 
@@ -13,6 +14,16 @@ const SKY_CITY_MUSIC = {
 const CHRISTMAS_MUSIC = {
   src: '/music/MapleStory_WhiteChristmas.mp3',
   title: '楓之谷 - 幸福村（聖誕村莊）'
+}
+
+const FOREST_TOWN_MUSIC = {
+  src: '/music/MapleStory_WhenTheMorningComes.mp3',
+  title: '楓之谷 - 魔法森林'
+}
+
+const FOREST_FIELD_MUSIC = {
+  src: '/music/MapleStory_MoonlightShadow.mp3',
+  title: '楓之谷 - 魔法森林郊外'
 }
 
 const musicList = ref([
@@ -74,7 +85,9 @@ const musicList = ref([
   { src: '/music/MapleStory_AnEternalBreath.mp3', title: '楓之谷：克拉奇亞 - 永恆的氣息' },
   { src: '/music/MapleStory_old_title.mp3', title: '楓之谷 - 懷舊登入音樂' },
   { src: '/music/MapleStory_halloweenMainHall.mp3', title: '楓之谷 - 萬聖節主廳' },
-  CHRISTMAS_MUSIC
+  CHRISTMAS_MUSIC,
+  FOREST_TOWN_MUSIC,
+  FOREST_FIELD_MUSIC
 ])
 
 /* --- LocalStorage Keys --- */
@@ -88,6 +101,7 @@ const PLAYLIST_RESET_VERSION_KEY = 'holybear-bgm-playlist-reset-version'
 const PLAYLIST_RESET_VERSION = 'upon-the-sky-first-v2'
 
 const THEME_MUSIC = {
+  mapleforest: FOREST_TOWN_MUSIC,
   christmas: CHRISTMAS_MUSIC,
   uponthesky: SKY_CITY_MUSIC,
   sunsetskycity: SKY_CITY_MUSIC,
@@ -156,6 +170,7 @@ let pendingTrackAdvance = false
 let trackAdvanceUnlockTimer = null
 let playbackRecoveryTimer = null
 let intendedToPlay = false
+let forestWalking = false
 let resumeOnVisibilityReturn = false
 let mediaSessionSeekEnabled = false
 let initialPlaybackPending = false
@@ -168,6 +183,7 @@ function clearAutoplayOnInteraction() {
 }
 
 function getThemeMusic(theme = currentBackgroundTheme) {
+  if (forestWalking && theme === 'mapleforest') return FOREST_FIELD_MUSIC
   return THEME_MUSIC[theme] || null
 }
 
@@ -410,6 +426,12 @@ const progressPercent = computed(() => {
 })
 
 /* --- 生命週期 --- */
+// 漫遊時換成郊外音樂，離開換回來；正在聽其他歌或沒有播放時不打斷。
+const forestWalkHandler = (e) => {
+  forestWalking = e.detail
+  if (intendedToPlay && [FOREST_TOWN_MUSIC.src, FOREST_FIELD_MUSIC.src].includes(currentSong.value.src)) playCurrentThemeMusic()
+}
+
 const themeHandler = (e) => {
   currentBackgroundTheme = e.detail?.theme || currentBackgroundTheme;
   if (!e.detail?.userInitiated || !getThemeMusic()) return
@@ -452,6 +474,7 @@ onMounted(async () => {
 
   // 主題事件
   window.addEventListener(THEME_CHANGE_EVENT, themeHandler)
+  window.addEventListener('holybear-forest-walk', forestWalkHandler)
   window.addEventListener('pointerdown', handlePointerOutside, true)
   window.addEventListener('click', handleClickOutside)
   window.addEventListener('pageshow', handlePageShow)
@@ -483,6 +506,10 @@ onMounted(async () => {
   const savedPlayerOpen = localStorage.getItem(PLAYER_OPEN_KEY)
   if (savedPlayerOpen !== null) {
     playerOpen.value = savedPlayerOpen === 'true'
+  }
+
+  if (playerOpen.value && window.matchMedia('(max-width: 1199px)').matches) {
+    collapsePlayerToSidebarButton()
   }
 
   // 等 template 綁定完畢再初始化 audio
@@ -530,6 +557,7 @@ onMounted(async () => {
 onUnmounted(() => {
   window.removeEventListener('holybear-loading-complete', handleLoadingComplete)
   window.removeEventListener(THEME_CHANGE_EVENT, themeHandler)
+  window.removeEventListener('holybear-forest-walk', forestWalkHandler)
   window.removeEventListener('pointerdown', handlePointerOutside, true)
   window.removeEventListener('click', handleClickOutside)
   window.removeEventListener('pageshow', handlePageShow)
@@ -1458,23 +1486,23 @@ function toggleRepeatOne() {
       <!-- 控制按鈕 -->
       <div class="navigation">
         <button class="action-btn" @click.stop="togglePlaylist" title="播放清單">
-          <i class="fas fa-list"></i>
+          <ListMusic :size="19" aria-hidden="true" />
         </button>
 
         <button class="action-btn" @click.stop="prevSong" title="上一首">
-          <i class="fas fa-backward"></i>
+          <SkipBack :size="19" aria-hidden="true" />
         </button>
 
         <button class="action-btn action-btn-big" @click.stop="togglePlay" :title="playing ? '暫停' : '播放'">
-          <i class="fas" :class="playing ? 'fa-pause' : 'fa-play'"></i>
+          <component :is="playing ? Pause : Play" :size="21" fill="currentColor" aria-hidden="true" />
         </button>
 
         <button class="action-btn" @click.stop="nextSong" title="下一首">
-          <i class="fas fa-forward"></i>
+          <SkipForward :size="19" aria-hidden="true" />
         </button>
 
         <button class="action-btn" @click.stop="toggleVolume" title="音量">
-          <i class="fas" :class="volume === 0 ? 'fa-volume-mute' : volume < 0.5 ? 'fa-volume-down' : 'fa-volume-up'"></i>
+          <component :is="volume === 0 ? VolumeX : volume < 0.5 ? Volume1 : Volume2" :size="20" aria-hidden="true" />
         </button>
       </div>
 
@@ -1484,6 +1512,7 @@ function toggleRepeatOne() {
           <div class="volume-slider-vertical-container">
             <input
               type="range"
+              aria-label="音量"
               class="volume-slider-vertical"
               min="0"
               max="1"
@@ -1505,7 +1534,7 @@ function toggleRepeatOne() {
             :aria-pressed="themeMusicEnabled === true"
             @click.stop="toggleThemeMusicEnabled"
           >
-            <span><i class="fas fa-music"></i> 主題專屬 BGM</span>
+            <span><Music :size="19" aria-hidden="true" /> 主題專屬 BGM</span>
             <strong>{{ themeMusicEnabled === true ? '開啟' : '關閉' }}</strong>
           </button>
           <div ref="playlistItemsRef" class="playlist-items">
@@ -1520,10 +1549,10 @@ function toggleRepeatOne() {
                 <span class="song-number">{{ index + 1 }}</span>
                 <span class="song-title" @mouseenter="handleSongTitleMouseEnter(song.title, $event)" @mouseleave="handleSongTitleMouseLeave">{{ song.title }}</span>
                 <button v-if="index === currentIndex" class="action-btn" @click.stop="toggleRepeatOne" :title="repeatOne ? '重複播放：開啟' : '重複播放：關閉'" style="margin-left:2px; padding:2px 4px; font-size:1em; height:22px; width:22px;">
-                  <i class="fas fa-repeat" :style="repeatOne ? 'color:#ff9800; filter:drop-shadow(0 0 2px #ff9800);' : 'color:#bbb;'" />
+                  <Repeat1 :size="16" aria-hidden="true" :style="repeatOne ? 'color:#ff9800; filter:drop-shadow(0 0 2px #ff9800);' : 'color:#bbb;'" />
                 </button>
               </div>
-              <i v-if="index === currentIndex && playing" class="fas fa-volume-up playing-icon" style="margin-left:2px;"></i>
+              <Volume2 v-if="index === currentIndex && playing" class="playing-icon" :size="16" aria-hidden="true" />
             </div>
 
             <transition name="toast-fade">
@@ -1536,15 +1565,15 @@ function toggleRepeatOne() {
   </transition>
 
   <transition name="sidebar-fade">
-    <div v-if="showSidebarButton && playerOpen" ref="sidebarToggle" class="sidebar-toggle" @click.stop.prevent="showMusicInfo" @touchend.stop.prevent="showMusicInfo">
-      <i class="fa-solid fa-music sidebar-icon"></i>
-    </div>
+    <button type="button" aria-label="開啟音樂播放器" v-if="showSidebarButton && playerOpen" ref="sidebarToggle" class="sidebar-toggle" @click.stop.prevent="showMusicInfo" @touchend.stop.prevent="showMusicInfo">
+      <Music class="sidebar-icon" :size="19" aria-hidden="true" />
+    </button>
   </transition>
 
   <transition name="sidebar-fade">
-    <div v-if="showPlayerToggle" class="sidebar-toggle player-toggle" @click.stop.prevent="openPlayerFromSidebar" @touchend.stop.prevent="openPlayerFromSidebar">
-      <i class="fa-solid fa-music sidebar-icon"></i>
-    </div>
+    <button type="button" aria-label="開啟音樂播放器" v-if="showPlayerToggle" class="sidebar-toggle player-toggle" @click.stop.prevent="openPlayerFromSidebar" @touchend.stop.prevent="openPlayerFromSidebar">
+      <Music class="sidebar-icon" :size="19" aria-hidden="true" />
+    </button>
   </transition>
 </template>
 
@@ -1733,7 +1762,7 @@ html:not(.dark) .theme-music-setting.enabled strong {
 </style>
 
 <style scoped>
-@import url('https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css');
+
 
 /* ==================== 主播放器容器 ==================== */
 .music-container {
@@ -1930,6 +1959,8 @@ html:not(.dark) .theme-music-setting.enabled strong {
     pointer-events: none;
     z-index: -1;
 }
+
+.sidebar-toggle:focus-visible, .action-btn:focus-visible { outline: 2px solid var(--vp-c-brand-1); outline-offset: 3px }
 
 .sidebar-toggle:hover,
 :global(.global-scroll-cue:hover) {

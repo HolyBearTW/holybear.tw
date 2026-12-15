@@ -12,12 +12,14 @@ import {
   createCharacterShareCardViewModel,
 } from '../services/shareCard';
 import type { DashboardData } from '../types';
+import { placeCharacterFigure, type CharacterFigure } from '../hooks/useFullCharacterImage';
 
 export type CharacterCardResourceState = 'loading' | 'ready' | 'background-missing';
 
 interface CharacterShareCardProps {
   data: DashboardData;
   characterImage: string;
+  characterFigure?: CharacterFigure;
   shareUrl: string;
   showQrCode: boolean;
   rank: HolyBearCharacterRank | null;
@@ -27,6 +29,7 @@ interface CharacterShareCardProps {
 const CharacterShareCard = React.forwardRef<HTMLDivElement, CharacterShareCardProps>(({
   data,
   characterImage,
+  characterFigure,
   shareUrl,
   showQrCode,
   rank,
@@ -166,15 +169,15 @@ const CharacterShareCard = React.forwardRef<HTMLDivElement, CharacterShareCardPr
         />
       )}
 
-      <div className="absolute left-[480px] top-[220px] z-20 flex h-[258px] w-[230px] items-center justify-center">
+      <div className="absolute left-[436px] top-[220px] z-20 flex h-[258px] w-[230px] items-center justify-center">
         <div className="absolute bottom-[10px] h-[54px] w-[178px] rounded-full bg-cyan-300/15 blur-xl" aria-hidden="true" />
         {characterImage && characterState !== 'error' ? (
           <img
             ref={characterImageRef}
-            src={characterImage}
+            src={characterFigure?.src ?? characterImage}
             alt={`${view.characterName} 角色造型`}
-            className="relative z-10 h-full w-full object-contain [filter:drop-shadow(0_5px_1px_rgba(4,12,24,0.65))_drop-shadow(0_0_8px_rgba(186,230,253,0.35))]"
-            style={{ imageRendering: 'pixelated' }}
+            className="z-10 [filter:drop-shadow(0_5px_1px_rgba(4,12,24,0.65))_drop-shadow(0_0_8px_rgba(186,230,253,0.35))]"
+            style={{ imageRendering: 'pixelated', ...placeCharacterFigure(characterFigure ?? { src: characterImage, width: 96, centerX: 48, belowFeet: 10 }, 2, 46) }}
             onLoad={(event) => {
               void event.currentTarget.decode?.().catch(() => undefined);
               setCharacterState('ready');
@@ -209,7 +212,7 @@ const CharacterShareCard = React.forwardRef<HTMLDivElement, CharacterShareCardPr
         </div>
       </section>
 
-      <section className="absolute left-[712px] top-[242px] z-30 w-[338px] px-2 py-3 [text-shadow:0_2px_3px_rgba(3,15,28,0.92)]">
+      <section className="absolute left-[712px] top-[242px] z-30 w-[392px] px-2 py-3 [text-shadow:0_2px_3px_rgba(3,15,28,0.92)]">
         <div className="maple-share-card-power-title text-[18px] font-black uppercase tracking-[0.14em]">角色戰鬥力</div>
         {view.combatPowerLabel ? (
           <div
@@ -228,11 +231,11 @@ const CharacterShareCard = React.forwardRef<HTMLDivElement, CharacterShareCardPr
         )}
 
         {view.combatStats.length > 0 && (
-          <div className="mt-4 grid grid-cols-4 gap-1.5 border-t border-cyan-100/30 pt-3">
+          <div className="mt-4 grid grid-cols-[repeat(4,auto)] justify-between gap-x-3 border-t border-cyan-100/30 pt-3">
             {view.combatStats.map((stat) => (
-              <div key={stat.label} className="px-1 py-1 text-center">
+              <div key={stat.label} className="py-1 text-center">
                 <div className="maple-share-card-stat-label whitespace-nowrap text-[14px] font-black">{stat.label}</div>
-                <div className="maple-share-card-stat-value mt-1 whitespace-nowrap font-mono text-[21px] font-black">{stat.value}</div>
+                <div className="maple-share-card-stat-value mt-1 whitespace-nowrap font-mono text-[19px] font-black tracking-tight">{stat.value}</div>
               </div>
             ))}
           </div>

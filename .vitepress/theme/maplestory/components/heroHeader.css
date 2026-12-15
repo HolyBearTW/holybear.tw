@@ -1,0 +1,69 @@
+#maplestory-root .maple-landscape {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: min(100%, 672px);
+  min-height: 138px;
+  padding: clamp(14px, 3vw, 26px);
+  overflow: hidden;
+  border: 1px solid #00ffee38;
+  border-radius: 24px;
+  background: #151e38;
+  box-shadow: 0 14px 35px #09132e24;
+}
+.maple-landscape::before, .maple-landscape::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+.maple-landscape::before {
+  background: url('../assets/map-banners/101000000.webp') center 52% / cover;
+}
+.maple-landscape::after {
+  background: linear-gradient(95deg, #0b1434f5, #141737be 42%, #1714331f 83%), linear-gradient(0deg, #090a2d6b, transparent);
+}
+#maplestory-root .maple-landscape.is-compact { min-height: 0; padding-block: 12px }
+#maplestory-root .maple-home-link {
+  display: flex;
+  align-items: center;
+  gap: clamp(6px, 1.5vw, 14px);
+  text-decoration: none;
+  color: var(--vp-c-brand);
+  font: 700 10px/1.6 monospace;
+  letter-spacing: .16em;
+}
+#maplestory-root .maple-home-link h1 {
+  margin: 3px 0 0;
+  color: #fff;
+  font: 800 clamp(17px, 4.9vw, 29px)/1.2 var(--vp-font-family-base);
+  letter-spacing: .015em;
+  text-shadow: 0 2px 8px #100e2e;
+}
+#maplestory-root .maple-landscape button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid #ffffff4a;
+  border-radius: 14px;
+  background: #121b36de;
+  color: #fff;
+  font-size: 14px;
+}
+#maplestory-root .maple-landscape button:hover { background: #233553 }
+.maple-landscape :focus-visible { outline: 2px solid var(--vp-c-brand); outline-offset: 3px }
+@media (max-width: 520px) {
+  #maplestory-root .maple-landscape { min-height: 104px; border-radius: 18px }
+  .maple-landscape button span { display: none }
+  .maple-home-link img { width: 30px; height: 30px }
+}
+@media (prefers-reduced-motion: no-preference) and (hover: hover) {
+  .maple-landscape::before { transition: transform 1.2s ease-out }
+  .maple-landscape:hover::before { transform: scale(1.055) }
+}

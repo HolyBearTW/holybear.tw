@@ -1,5 +1,8 @@
+import { useFullCharacterImage } from '../hooks/useFullCharacterImage';
 import React from 'react';
+import { createPortal } from 'react-dom';
 import { Check, Download, Image as ImageIcon, Loader2, QrCode, X } from 'lucide-react';
+import './modals.css';
 import CharacterShareCard, { type CharacterCardResourceState } from './CharacterShareCard';
 import { fetchHolyBearCharacterRank, type HolyBearCharacterRank } from '../services/holyBearService';
 import {
@@ -43,6 +46,7 @@ const waitForCardAssets = async (node: HTMLElement) => {
 };
 
 const CharacterCardModal: React.FC<CharacterCardModalProps> = ({ data, characterImage, onClose }) => {
+  const characterFigure = useFullCharacterImage(characterImage);
   const cardRef = React.useRef<HTMLDivElement>(null);
   const dialogRef = React.useRef<HTMLDivElement>(null);
   const closeButtonRef = React.useRef<HTMLButtonElement>(null);
@@ -164,9 +168,9 @@ const CharacterCardModal: React.FC<CharacterCardModalProps> = ({ data, character
   const preparing = resourceState === 'loading';
   const backgroundMissing = resourceState === 'background-missing';
 
-  return (
+  const modal = (
     <div
-      className="fixed inset-0 z-[10020] flex items-center justify-center bg-black/80 p-2 backdrop-blur-sm sm:p-4"
+      className="maple-ui-backdrop fixed inset-0 z-[10020] flex items-center justify-center p-2 sm:p-4"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -176,29 +180,30 @@ const CharacterCardModal: React.FC<CharacterCardModalProps> = ({ data, character
         role="dialog"
         aria-modal="true"
         aria-labelledby="character-card-modal-title"
-        className="maple-character-card-modal flex max-h-[96vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-slate-700 bg-[#111820] shadow-2xl"
+        className="maple-ui-modal maple-character-card-modal flex max-h-[96vh] w-full max-w-6xl flex-col overflow-hidden"
+        style={{ '--mm-modal-max': '72rem' } as React.CSSProperties}
       >
-        <header className="maple-character-card-modal-header flex shrink-0 items-center justify-between gap-4 border-b border-slate-800 px-4 py-3 sm:px-5">
+        <header className="maple-ui-header maple-character-card-modal-header flex shrink-0 items-center justify-between gap-4 border-b px-4 py-3 sm:px-5">
           <div className="min-w-0">
-            <h2 id="character-card-modal-title" className="maple-character-card-modal-title flex items-center gap-2 text-base font-black text-white sm:text-lg">
-              <ImageIcon className="h-5 w-5 text-cyan-300" aria-hidden="true" />
+            <h2 id="character-card-modal-title" className="maple-ui-title maple-character-card-modal-title flex items-center gap-2 text-base font-black sm:text-lg">
+              <ImageIcon className="maple-ui-accent h-5 w-5 shrink-0" aria-hidden="true" />
               生成角色圖卡
             </h2>
-            <p className="maple-character-card-modal-subtitle mt-0.5 truncate text-xs text-slate-500">{characterName} · 1440 × 1080 PNG</p>
+            <p className="maple-ui-subtitle maple-character-card-modal-subtitle mt-0.5 truncate text-xs">{characterName} · 1440 × 1080 PNG</p>
           </div>
           <button
             ref={closeButtonRef}
             type="button"
             onClick={onClose}
             aria-label="關閉角色圖卡視窗"
-            className="maple-character-card-modal-close rounded-lg p-2 text-slate-400 transition hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+            className="maple-ui-btn-close maple-character-card-modal-close p-2"
           >
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
         </header>
 
-        <div className="maple-character-card-modal-body min-h-0 flex-1 overflow-y-auto p-3 sm:p-5">
-          <div ref={previewRef} className="maple-character-card-preview mx-auto w-full overflow-hidden rounded-xl bg-[#071323] shadow-2xl ring-1 ring-slate-700/80">
+        <div className="maple-ui-body-sub maple-character-card-modal-body min-h-0 flex-1 overflow-y-auto p-3 sm:p-5">
+          <div ref={previewRef} className="maple-character-card-preview mx-auto w-full overflow-hidden rounded-xl bg-[#071323] ring-1 ring-slate-700/60">
             <div style={{ width: CHARACTER_CARD_WIDTH * previewScale, height: CHARACTER_CARD_HEIGHT * previewScale }}>
               <div style={{ transform: `scale(${previewScale})`, transformOrigin: 'top left' }}>
                 <CharacterShareCard
@@ -206,6 +211,7 @@ const CharacterCardModal: React.FC<CharacterCardModalProps> = ({ data, character
                   ref={cardRef}
                   data={data}
                   characterImage={characterImage}
+                  characterFigure={characterFigure}
                   shareUrl={shareUrl}
                   showQrCode={showQrCode}
                   rank={rank}
@@ -216,25 +222,25 @@ const CharacterCardModal: React.FC<CharacterCardModalProps> = ({ data, character
           </div>
 
           {backgroundMissing && (
-            <div className="mx-auto mt-3 max-w-2xl rounded-lg border border-amber-500/40 bg-amber-950/25 px-4 py-3 text-sm text-amber-200" role="alert">
-              找不到故事書背景檔：<code className="ml-1 font-mono text-amber-100">/public/maplestory/share-card/night-storybook.png</code>
+            <div className="maple-ui-callout maple-ui-callout-warn mx-auto mt-3 max-w-2xl px-4 py-3 text-sm" role="alert">
+              找不到故事書背景檔：<code className="ml-1 font-mono">/public/maplestory/share-card/night-storybook.png</code>
             </div>
           )}
           {exportError && (
-            <div className="mx-auto mt-3 max-w-2xl rounded-lg border border-rose-500/40 bg-rose-950/25 px-4 py-3 text-sm text-rose-200" role="alert">
+            <div className="maple-ui-callout maple-ui-callout-danger mx-auto mt-3 max-w-2xl px-4 py-3 text-sm" role="alert">
               {exportError}
             </div>
           )}
         </div>
 
-        <footer className="maple-character-card-modal-footer flex shrink-0 flex-col gap-3 border-t border-slate-800 bg-[#0d131a] px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+        <footer className="maple-ui-footer maple-character-card-modal-footer flex shrink-0 flex-col gap-3 border-t px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
           <button
             type="button"
             role="switch"
             aria-checked={showQrCode}
             aria-label="在角色圖卡上顯示 QR Code"
             onClick={() => setShowQrCode((current) => !current)}
-            className={`maple-character-card-qr-toggle inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border px-4 py-2 text-sm font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${showQrCode ? 'border-cyan-400/50 bg-cyan-500/15 text-cyan-200' : 'border-slate-700 bg-slate-800 text-slate-300 hover:border-slate-600'}`}
+            className={`${showQrCode ? 'maple-ui-btn-active' : 'maple-ui-btn'} maple-character-card-qr-toggle inline-flex min-h-10 items-center justify-center gap-2 px-4 py-2 text-sm font-bold`}
           >
             {showQrCode ? <Check className="h-4 w-4" aria-hidden="true" /> : <QrCode className="h-4 w-4" aria-hidden="true" />}
             顯示 QR Code
@@ -245,7 +251,7 @@ const CharacterCardModal: React.FC<CharacterCardModalProps> = ({ data, character
             onClick={handleDownload}
             disabled={preparing || backgroundMissing || exporting}
             aria-label={`下載 ${characterName} 角色圖卡 PNG`}
-            className="maple-character-card-download inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-cyan-600 px-5 py-2.5 text-sm font-black text-white shadow-lg shadow-cyan-950/30 transition hover:bg-cyan-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 disabled:cursor-not-allowed disabled:opacity-55"
+            className="maple-ui-btn-primary maple-character-card-download inline-flex min-h-11 items-center justify-center gap-2 px-5 py-2.5 text-sm font-black disabled:cursor-not-allowed disabled:opacity-55"
           >
             {exporting || preparing ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : downloaded ? <Check className="h-4 w-4" aria-hidden="true" /> : <Download className="h-4 w-4" aria-hidden="true" />}
             {backgroundMissing ? '背景圖尚未就緒' : exporting ? '正在生成 PNG…' : preparing ? '圖卡準備中…' : downloaded ? '已下載，可再次下載' : '下載 PNG'}
@@ -254,6 +260,8 @@ const CharacterCardModal: React.FC<CharacterCardModalProps> = ({ data, character
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modal, document.body) : modal;
 };
 
 export default CharacterCardModal;
