@@ -203,11 +203,12 @@ html[data-background-theme] body #app .BlogVPFooter .footer-host img {
   /* The open player spans the width, so the scene controls wait behind it. */
   body:has(.music-container:not(.info-hidden)) .forest-controls:not(.places, .forest-pad) { visibility: hidden }
 }
-/* Phones have no spare margin: the scene controls rest beside the footer instead of floating over the text. */
+/* Phones: the scene controls float like the music button on the opposite edge, at the same width. */
 @media (max-width: 767px) {
-  #app { position: relative }
   html body #app .forest-controls.global-forest,
-  html body:has([data-maple-result="true"]) #app .forest-controls:not(.places, .forest-pad) { position: absolute }
+  html body:has([data-maple-result="true"]) #app .forest-controls:not(.places, .forest-pad) { width: 38px; padding-inline: 0 }
+  html body #app .forest-controls.global-forest button,
+  html body:has([data-maple-result="true"]) #app .forest-controls:not(.places, .forest-pad) button { width: 36px; min-width: 36px }
 }
 body:has(.VPNavBarHamburger[aria-expanded="true"]) :is(#christmas-snowflakes, #christmas-present) { visibility: hidden }
 @media (max-width: 380px) {
