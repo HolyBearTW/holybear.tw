@@ -46,7 +46,7 @@ const earlyLoadingMarkup = `<script id="holy-bear-theme-bootstrap">(() => {
     if (theme && theme !== 'none' && (!root.classList.contains('holy-bear-constrained-device') || theme === 'sunsetskycity' || theme === 'mapleforest')) {
         document.body.classList.add('theme-' + theme);
         if (theme === 'sunsetskycity') document.body.classList.add('theme-uponthesky');
-        if (theme === 'christmas' || theme === 'halloween') root.classList.add('dark');
+        if (theme === 'halloween') root.classList.add('dark');
     }
 })()</script><div id="holy-bear-boot-frame" class="brand-loading-frame">
     <div class="brand-loading-stage" aria-hidden="true">

@@ -2,12 +2,9 @@
 import { computed, inject, onMounted, onUnmounted, ref, watch, type Ref } from 'vue'
 import { useData, useRoute } from 'vitepress'
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Maximize2, Pause, Play, X } from 'lucide-vue-next'
-import fallbackUrl from './assets/map-banners/101000000.webp?url'
 
 // 工具頁提供的控制列位置；其他頁面為空，控制列固定在左下角。
 const controlsSlot = inject<Ref<HTMLElement | null>>('mapleForestControls')!
-// 由 Layout 保存，重新進入時不再嘗試建立 WebGL。
-const fallback = inject<Ref<boolean>>('mapleForestFallback')!
 const route = useRoute()
 const { isDark, lang } = useData()
 const en = computed(() => lang.value.startsWith('en'))
@@ -105,10 +102,9 @@ const announceWalk = (walking: boolean) => window.dispatchEvent(new CustomEvent(
 watch(exploring, announceWalk)
 watch(() => route.path, () => viewer.value?.close())
 onMounted(async () => {
-  if (fallback.value) return
   const surface = canvas.value!
   context = surface.getContext('webgl2', { antialias: true, alpha: false })
-  if (!context) { fallback.value = true; return }
+  if (!context) return
   const { buildForest } = await import('./components/forestScene')
   if (!surface.isConnected) return
   scene = buildForest(surface,context,refresh)
@@ -146,12 +142,11 @@ onUnmounted(() => {
     </div>
   </dialog>
   <Teleport :to="exploring ? viewer! : '#maple-scene-host'">
-    <img v-if="fallback" class="forest-world" :src="fallbackUrl" alt="">
-    <canvas v-else ref="canvas" class="forest-world" aria-hidden="true"></canvas>
+    <canvas ref="canvas" class="forest-world" aria-hidden="true"></canvas>
   </Teleport>
   <Teleport :to="controlsSlot" :disabled="!controlsSlot">
-  <div v-if="!fallback" class="forest-controls" :class="{ 'global-forest': !controlsSlot }">
-    <button :disabled="!available" @click="exploring = true; viewer?.showModal()"><Maximize2 :size="15" />{{ en ? 'Forest walk' : '森林漫遊' }}</button>
+  <div v-if="available" class="forest-controls" :class="{ 'global-forest': !controlsSlot }">
+    <button @click="exploring = true; viewer?.showModal()"><Maximize2 :size="15" />{{ en ? 'Forest walk' : '森林漫遊' }}</button>
     <button :aria-label="paused ? (en ? 'Play' : '播放場景動畫') : (en ? 'Pause' : '暫停場景動畫')" @click="paused = !paused"><component :is="paused ? Play : Pause" :size="16" /></button>
   </div>
   </Teleport>
@@ -172,7 +167,7 @@ onUnmounted(() => {
 }
 .forest-controls-slot { display: flow-root }
 .theme-mapleforest .forest-controls-slot { min-height: 64px }
-.forest-world { z-index: -1; pointer-events: none; object-fit: cover }
+.forest-world { z-index: -1; pointer-events: none }
 .forest-viewer[open] { touch-action: none; isolation: isolate }
 body:has(.forest-viewer[open]) { overflow: hidden }
 .forest-controls {

@@ -707,6 +707,17 @@ body:is(.theme-uponthesky, .theme-mapleforest, .theme-christmas) .sponsor-page .
   color: #76fff4;
 }
 
+html:not(.dark) body.theme-christmas .sponsor-page h1 {
+  text-shadow:
+    0 2px 3px rgba(0, 10, 35, .98),
+    0 4px 14px rgba(0, 10, 35, .86),
+    0 0 2px rgba(0, 0, 0, .9);
+}
+
+html:not(.dark) body.theme-christmas .sponsor-page .note-line {
+  background: linear-gradient(90deg, #76fff4, #7cc4ff);
+}
+
 /* Animated themes that become light keep dark copy, with a stable translucent surface. */
 html:not(.dark) body:is(.theme-tech, .theme-animated, .theme-halo, .theme-hyperos, .theme-hyperos2) .sponsor-page h1,
 html:not(.dark) body:is(.theme-tech, .theme-animated, .theme-halo, .theme-hyperos, .theme-hyperos2) .sponsor-page .gentle-note h2 {

@@ -288,6 +288,16 @@ html:not(.dark)[data-background-theme="hyperos"] .astra {
 :is(.theme-uponthesky, .theme-halloween, .theme-coretower, .theme-gravityfield) .astra h1 {
   filter: drop-shadow(0 2px 2px #08102fea) drop-shadow(0 3px 10px #0b102ba6);
 }
+html:not(.dark) .theme-christmas .astra {
+  --title-ink: white;
+  --shine: var(--title-start);
+  --mark-shadow: #03051c;
+  --title-start: color-mix(in srgb, var(--a) 58%, white);
+  --title-end: color-mix(in srgb, var(--b) 52%, white);
+}
+html:not(.dark) .theme-christmas .astra h1 {
+  filter: drop-shadow(0 2px 2px #08102fea) drop-shadow(0 3px 10px #0b102ba6);
+}
 .astra h1 span {
   display: block;
   white-space: nowrap;

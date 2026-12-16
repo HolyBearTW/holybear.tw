@@ -63,5 +63,135 @@ html[data-background-theme] body #app .VPNav .VPNavBar:not(.top) .VPFlyout:is(:h
 .holy-bear-constrained-device :is(.VPMenu,.VPNavScreen>.container,.VPLocalNavOutlineDropdown .items) { backdrop-filter:blur(10px)!important }
 @media (prefers-reduced-motion:reduce) { :is(.VPNav,.VPLocalNav,.hb-nav-menu-portal) * { transition:none!important } }
 
-/* Pages with a 1440px layout must not push the bar past a narrower window. */
-html body:is(.about-page, .portfolio-page, :has(.service-notice-hero)) #app .VPNavBar > .wrapper > .container { max-width: 100% !important; box-sizing: border-box }
+/* 版心加上左右留白不得超出視窗。 */
+body:not(.is-blog-page) #app .VPNavBar > .wrapper > .container { max-width: 100% !important; box-sizing: border-box }
+@media (min-width: 1201px) {
+  /* 固定版心已自帶左右內距。 */
+  body:not(.is-blog-page) #app .VPNavBar:not(.has-sidebar) > .wrapper { padding-inline: 0 }
+}
+
+/* 先縮小間距，仍放不下時由 VitePress 收合社群連結。 */
+@media (960px <= width <= 80rem) {
+  .VPNavBar .content-body > .fuwari-nav-search-wrap { padding-inline: 10px 0 !important }
+  .VPNavBar .VPNavBarMenu :is(.VPNavBarMenuLink, .VPNavBarMenuGroup > .button) { padding-inline: 6px !important }
+}
+@media (960px <= width <= 1200px) {
+  #app .VPNavBar > .wrapper { padding-inline: 16px !important }
+}
+
+/* 各佈景的玻璃原本分散在多層容器。萬聖節在頁首也有南瓜底圖。 */
+@layer nav-glass {
+  .theme-halloween .VPNav,
+  .theme-halloween .VPNavBar,
+  .VPNav:has(.VPNavBar:not(.top)),
+  .VPNavBar:not(.top),
+  .VPNavBar:not(.top) > .wrapper,
+  .VPNavBar:not(.top) > .wrapper > .container,
+  .VPNavBar:not(.top) :is(.content, .content-body),
+  body:not(.hb-local-nav-at-top) .VPLocalNav {
+    background: transparent !important;
+    border-bottom-color: transparent !important;
+    box-shadow: none !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  /* 聖誕燈串佔用列本身的偽元素。 */
+  body:not(.theme-christmas) .VPNavBar:not(.top)::before,
+  .theme-halloween .VPNavBar::before { content: none !important }
+
+  .theme-halloween .VPNav,
+  .VPNav:has(.VPNavBar:not(.top)),
+  body:has(.astra) .VPNav,
+  body:not(.hb-local-nav-at-top) .VPLocalNav {
+    --nav-fade: 22px;
+    &.VPLocalNav { --nav-fade: 14px }
+    &:has(.VPNavBar.screen-open) { --nav-fade: 10px }
+    @media (width < 1280px) {
+      &:has(.VPNavBar.has-local-nav) { --nav-fade: 0px }
+    }
+    &::before, &::after {
+      content: '' !important;
+      display: block !important;
+      position: absolute !important;
+      inset: 0 0 calc(-1 * var(--nav-fade)) !important;
+      z-index: -1 !important;
+      pointer-events: none !important;
+      opacity: var(--nav-opacity, 1);
+      transition: opacity .18s ease-out;
+      -webkit-backdrop-filter: blur(var(--blur)) saturate(120%) !important;
+      backdrop-filter: blur(var(--blur)) saturate(120%) !important;
+      -webkit-mask-image: var(--fade) !important;
+      mask-image: var(--fade) !important;
+    }
+    /* 輕模糊延伸到列外，強模糊與底色在文字下緣開始淡出。 */
+    &::before {
+      --blur: 5px;
+      --fade: linear-gradient(#000 62%, transparent);
+      background: transparent !important;
+    }
+    &::after {
+      --blur: 20px;
+      --fade: linear-gradient(#000 15%, #000d 48%, transparent 93%);
+      background: var(--nav-tint, rgb(219 236 241 / 84%)) !important;
+    }
+  }
+  body:not(.theme-halloween):has(.astra) .VPNav:has(.VPNavBar.top) { --nav-opacity: 0 }
+  html:not(.dark) body.theme-mapleforest:not(.is-days500-page) :is(.VPNav, .VPLocalNav) {
+    --nav-tint: rgb(199 230 222 / 86%);
+  }
+  :is(.dark, .theme-halloween, .theme-coretower, .theme-gravityfield, .is-days500-page) :is(.VPNav, .VPLocalNav) { --nav-tint: rgb(12 18 26 / 78%) }
+  body.theme-christmas .VPNavBar { background: var(--christmas-nav-trim) !important }
+  body.theme-christmas :is(.VPNav, .VPLocalNav) { --nav-tint: rgb(14 37 65 / 88%) }
+  html:not(.dark) body.theme-christmas {
+    & :is(.VPNav, .VPLocalNav) { --nav-tint: rgb(222 240 255 / 94%) }
+    /* 頁首直接透出夜空，只有導覽列上的文字需要亮色。 */
+    & .VPNavBar.top {
+      & :is(.VPNavBarTitle .title, .VPNavBarMenuLink, .VPFlyout > .button, .VPSocialLink) {
+        &, & * { color: #f3fbff !important; text-shadow: 0 1px 4px #102443 !important }
+        &:is(:hover, :focus-visible, .active), &:is(:hover, :focus-visible, .active) * { color: #98f9eb !important }
+      }
+      & .VPNavBarHamburger :is(.top, .middle, .bottom) { background: white !important }
+      @media (max-width: 767px) {
+        & .vpi-search { color: white !important }
+      }
+    }
+  }
+  body.theme-halloween .VPNav {
+    --nav-tint: linear-gradient(#100c0899, #100c0899),
+      rgb(34 34 34 / 80%) url('../background/assets/halloween/halloween1.png') 0 0 / 90px auto repeat-x;
+  }
+}
+
+/* 手機首頁只有短短一段可捲動，固定列高，讓玻璃隨內容滑入。 */
+@media (max-width: 767px) {
+  @layer nav-glass {
+    /* 手機森林首頁保留頁首白字，短距離滑動不必來回切換字色。 */
+    html:not(.dark) body:is(.theme-mapleforest, .theme-christmas):has(.astra) .VPNav {
+      --nav-tint: rgb(20 63 62 / 80%) !important;
+      & :is(.VPNavBarTitle .title, .VPNavBarTitle .title span, .vpi-search) {
+        color: white !important;
+        text-shadow: 0 1px 4px #072b31 !important;
+      }
+      & .VPNavBarHamburger :is(.top, .middle, .bottom) { background: white !important; box-shadow: 0 1px 3px #072b31 }
+    }
+    html:not(.dark) body.theme-christmas:has(.astra) .VPNav { --nav-tint: rgb(25 66 105 / 88%) !important }
+    .Layout:has(.astra) > .VPNav {
+      position: fixed !important;
+      inset: 0 0 auto !important;
+      border-bottom: 0 !important;
+    }
+    .Layout:has(.astra) > .VPContent {
+      margin-top: var(--vp-nav-height) !important;
+    }
+  }
+  @supports (animation-timeline: scroll()) {
+    body:not(.theme-halloween):has(.astra) .VPNav::before,
+    body:not(.theme-halloween):has(.astra) .VPNav::after {
+      animation: nav-glass-in linear both;
+      animation-timeline: scroll(root);
+      animation-range: 0px 32px;
+      transition: none;
+    }
+  }
+}
+@keyframes nav-glass-in { from { opacity: 0 } to { opacity: 1 } }

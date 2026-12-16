@@ -79,7 +79,7 @@ body {
   --hb-menu-active: #005e70;
   --hb-menu-tint: #d1f2f5;
 }
-html.dark body, body:is(.theme-coretower, .theme-gravityfield, .theme-christmas, .theme-halloween) {
+html.dark body, body:is(.theme-coretower, .theme-gravityfield, .theme-halloween) {
   --hb-menu-surface: rgb(13 28 42 / 97%);
   --hb-menu-text: #edf8fd;
   --hb-menu-active: #76fff4;
@@ -125,7 +125,7 @@ html[data-background-theme="mapleforest"] .astra h1 {
   filter: drop-shadow(0 2px 2px #062a38) drop-shadow(0 3px 12px #062a38bd);
 }
 
-/* Mobile menu: frosted glass over the artwork, with plain centred text rows. */
+/* 手機按鈕沿用 style.css 的玻璃外框與陰影。 */
 @media (max-width: 767px) {
   html[data-background-theme] body #app .VPNav .VPNavScreen > .container {
     background: color-mix(in srgb, var(--hb-menu-surface) 58%, transparent) !important;
@@ -136,11 +136,6 @@ html[data-background-theme="mapleforest"] .astra h1 {
     justify-content: center !important;
     gap: 10px;
     min-height: 46px;
-    border: none !important;
-    border-radius: 12px !important;
-    box-shadow: none !important;
-    background: transparent !important;
-    backdrop-filter: none !important;
     color: var(--hb-menu-text) !important;
     text-align: center !important;
     font-size: 16px !important;
@@ -152,12 +147,7 @@ html[data-background-theme="mapleforest"] .astra h1 {
   }
   html[data-background-theme] body #app .VPNavScreen :is(.items,.list) .VPLink {
     min-height: 44px;
-    box-shadow: none !important;
     font-size: 13px !important;
-  }
-  html[data-background-theme] body #app .VPNavScreen .VPNavScreenMenuGroup.open .items {
-    max-height: none;
-    overflow: visible;
   }
 }
 
@@ -324,7 +314,6 @@ html body:has(.forest-world) #app .VPNav .VPNavBar.top :is(.VPNavBarMenuLink.act
   html[data-background-theme] body #app .VPNav .VPNavScreen .VPNavScreenAppearance.appearance {
     &, & :is(span, p, .text, .label) { font-size: 16px !important }
   }
-  html:not(.dark)[data-background-theme] body[class] #app .VPNav .VPNavScreen .hb-mobile-language-picker:not(.open) > button.title { background: transparent !important }
   html:not(.dark) body:not(.theme-coretower, .theme-gravityfield) #app .VPNavScreen .VPSwitchAppearance { background: rgb(33 63 78 / 18%) !important }
 }
 html:not(.dark) .forest-controls {

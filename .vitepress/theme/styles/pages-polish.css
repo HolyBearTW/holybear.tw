@@ -50,34 +50,40 @@
   }
 }
 
-/* (1B) 手機選單「語言」子選單展開動畫：移除 1.5s max-height 造成的短暫裁切 */
+/* 保留子選單的格線，讓收合時的高度也能連續變化。 */
 @media (max-width: 767px) {
-  html body #app .VPNavScreen .VPNavScreenTranslations.translations .list {
-    transition: opacity 0.18s ease !important;
-  }
+  .VPNavScreen :is(.VPNavScreenMenuGroup, .hb-mobile-language-picker) {
+    display: grid;
+    grid-template-rows: min-content 0fr;
+    flex-shrink: 0;
+    row-gap: 0;
+    transition: grid-template-rows 300ms ease, row-gap 300ms ease !important;
 
-  html body #app .VPNavScreen .VPNavScreenTranslations.translations.open .list {
-    max-height: none !important;
-    overflow: visible !important;
-    padding-top: 8px !important;
-    opacity: 1 !important;
-    pointer-events: auto !important;
-    transition: opacity 0.2s ease !important;
-  }
+    &.open { grid-template-rows: min-content 1fr; row-gap: 8px }
 
-  html body #app .VPNavScreen .VPNavScreenTranslations.translations.open .item {
-    transition: opacity 0.2s ease, transform 0.2s ease !important;
-  }
+    & > :is(.items, .list) {
+      /* VitePress 的 v-show 會在收合第一幀寫入 display: none。 */
+      display: grid !important;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      min-height: 0;
+      max-height: none;
+      margin: 0;
+      overflow: hidden;
+      visibility: hidden;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 150ms ease, visibility 0s 300ms !important;
+    }
 
-  html body #app .VPNavScreen .VPNavScreenTranslations.translations.open .item:nth-child(1) {
-    transition-delay: 0.02s !important;
-  }
-
-  html body #app .VPNavScreen .VPNavScreenTranslations.translations.open .item:nth-child(2) {
-    transition-delay: 0.05s !important;
+    &.open > :is(.items, .list) {
+      visibility: visible;
+      opacity: 1;
+      pointer-events: auto;
+      transition: opacity 200ms ease, visibility 0s !important;
+    }
   }
 }
-
 /* (1C) 手機版閱讀進度條：VPNavBar 在 <=959px 非固定定位，捲動後原 top:64px 會懸空橫切內容。
    改為緊貼視窗最上緣（top: 0），確保任何捲動高度與有無 VPLocalNav 皆不懸空。 */
 @media (max-width: 959px) {
@@ -292,6 +298,7 @@ html.dark body.blog-index-page .VPHome .VPButton.alt:hover {
 /* 在繁複動態背景（魔法森林、夕陽天空之城、科技感等）上，給 docs Hero 副標與列表工具列穩定對比 */
 body.blog-index-page:is(
   .theme-mapleforest,
+  .theme-christmas,
   .theme-sunsetskycity,
   .theme-uponthesky,
   .theme-coretower,
@@ -628,7 +635,7 @@ html.dark .blog-post-meta-row .tags {
 }
 
 /* 提升技術文件內頁正文與左右側欄在有背景佈景上的不透明度與清晰度 */
-html:not(.dark) body.is-blog-page:not(.about-page):not(.portfolio-page) .VPDoc .content:not(.VPDocAsideOutline):not(.VPDocAsideOutline *) {
+html:not(.dark) body:is(.is-blog-page, .theme-christmas):not(.about-page):not(.portfolio-page) .VPDoc .content:not(.VPDocAsideOutline):not(.VPDocAsideOutline *) {
   background-color: rgba(248, 252, 254, 0.9) !important;
   border: 1px solid rgba(8, 127, 148, 0.14);
   backdrop-filter: blur(16px) saturate(120%);

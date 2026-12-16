@@ -235,12 +235,8 @@ performConversion();
   font-weight: 600;
 }
 
-/* Removed redundant dark mode overrides for inactive buttons since we use variables now */
-/* Active button text is now black in both modes, which works well with the bright brand color */
-
-:global(.dark) .buttons-group button.active,
-:global(body.theme-christmas) .buttons-group button.active {
-  color: black !important; 
+html:not(.dark) body.theme-christmas .buttons-group button.active {
+  color: white !important;
 }
 textarea {
   width: 100%;
@@ -258,8 +254,7 @@ textarea {
   white-space: pre-wrap; /* 保留換行並自動換行 */
 }
 
-:global(.dark) textarea,
-:global(body.theme-christmas) textarea {
+.dark textarea {
   background-color: rgba(0, 0, 0, 0.3) !important;
 }
 textarea:focus { border-color: var(--vp-c-brand); outline: none; }
@@ -281,8 +276,7 @@ textarea:focus { border-color: var(--vp-c-brand); outline: none; }
   white-space: pre-wrap; /* 保留換行並自動換行 */
 }
 
-:global(.dark) .result-box,
-:global(body.theme-christmas) .result-box {
+.dark .result-box {
   background-color: rgba(0, 0, 0, 0.3) !important;
 }
 

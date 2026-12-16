@@ -7,11 +7,12 @@ html body.theme-christmas #app .VPNav {
 
 html body.theme-christmas #app .VPNav .VPNavBar {
   --bulb-spacing: 24px;
-  background:
+  --christmas-nav-trim:
     radial-gradient(ellipse 14px 4px at 50% 0, #e4f5ff99 48%, transparent 75%) 0 0 / 46px 5px repeat-x,
     radial-gradient(ellipse 9px 3px at 50% 0, #eefaff88 45%, transparent 75%) 21px 0 / 46px 4px repeat-x,
     linear-gradient(#f0faffaa, transparent) top / 100% 3px no-repeat,
-    linear-gradient(#bedcf34d, #bedcf34d) 0 calc(100% - 3px) / 100% 1px no-repeat,
+    linear-gradient(#bedcf34d, #bedcf34d) 0 calc(100% - 3px) / 100% 1px no-repeat;
+  background: var(--christmas-nav-trim),
     linear-gradient(180deg, rgba(23, 51, 81, .78), rgba(9, 26, 51, .86)) !important;
   -webkit-backdrop-filter: blur(14px) saturate(125%) !important;
   backdrop-filter: blur(14px) saturate(125%) !important;

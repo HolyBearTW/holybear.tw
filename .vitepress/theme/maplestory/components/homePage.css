@@ -19,6 +19,13 @@ html.dark #maplestory-root#maplestory-root {
 }
 body:is(.theme-mapleforest, .theme-uponthesky) #maplestory-root#maplestory-root { --home-title: #fff; --home-halo: 0 2px 4px #021522, 0 0 22px #021522 }
 
+html:not(.dark) body.theme-christmas #maplestory-root#maplestory-root {
+  --home-title: #fff;
+  --home-halo: 0 2px 4px rgb(3 15 40 / 80%);
+
+  & .maple-query-submit { color: #fff }
+}
+
 html[data-background-theme] body #maplestory-root#maplestory-root .maple-home-search {
   gap: 18px;
   padding-top: 28px;

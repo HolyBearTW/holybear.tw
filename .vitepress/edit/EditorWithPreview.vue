@@ -1143,28 +1143,28 @@ onBeforeUnmount(() => {
 
 /* Removed manual overrides as they are now handled by CSS variables in style.css */
 
-:global(body.theme-christmas) .markdown-editor-header h3,
-:global(body.theme-christmas) .history-title,
-:global(body.theme-christmas) .btn-text {
+html.dark body.theme-christmas .markdown-editor-header h3,
+html.dark body.theme-christmas .history-title,
+html.dark body.theme-christmas .btn-text {
   color: #e6f1ff !important;
 }
 
-:global(body.theme-christmas) .toolbar-btn {
+html.dark body.theme-christmas .toolbar-btn {
   color: #e6f1ff !important;
   border-color: rgba(230, 241, 255, 0.3) !important;
 }
 
-:global(body.theme-christmas) .toolbar-btn:hover {
+html.dark body.theme-christmas .toolbar-btn:hover {
   background: rgba(230, 241, 255, 0.1) !important;
 }
 
-:global(body.theme-christmas) .doc-title-input {
+html.dark body.theme-christmas .doc-title-input {
   color: #e6f1ff !important;
   background: rgba(0, 0, 0, 0.3) !important;
   border-color: rgba(230, 241, 255, 0.3) !important;
 }
 
-:global(body.theme-christmas) .doc-title-input::placeholder {
+html.dark body.theme-christmas .doc-title-input::placeholder {
   color: rgba(230, 241, 255, 0.5) !important;
 }
 
@@ -1700,17 +1700,16 @@ onBeforeUnmount(() => {
 }
 
 /* 暗色模式 */
-:global(.dark) .markdown-textarea,
-:global(body.theme-christmas) .markdown-textarea {
+.dark .markdown-textarea {
   background: transparent;
   color: var(--vp-c-text-1);
 }
 
-:global(body.theme-christmas) .markdown-textarea {
+html.dark body.theme-christmas .markdown-textarea {
   color: #e6f1ff !important; /* 強制白色文字 */
 }
 
-:global(body.theme-christmas) .markdown-textarea::placeholder {
+html.dark body.theme-christmas .markdown-textarea::placeholder {
   color: rgba(230, 241, 255, 0.5) !important;
 }
 

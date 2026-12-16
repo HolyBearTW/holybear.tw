@@ -131,12 +131,6 @@ html.dark body {
   --panel-text-color: var(--vp-c-text-1) !important;
 }
 
-/* Christmas Theme Override (Forces Dark Glass even in Light Mode) */
-body.theme-christmas {
-  --panel-glass-bg: rgba(0, 0, 0, 0.6) !important;
-  --panel-text-color: #e6f1ff !important;
-}
-
 /* ==================== 主題切換動畫與遮罩 ==================== */
 /* 在 theme transition 過程中針對特定區塊覆蓋 divider / 背景等 */
 html body:has(.theme-transition-overlay) .VPSidebar,
@@ -1122,18 +1116,6 @@ html.dark body:not(:has(.VPHome)):not(.is-home-page) .VPSidebar.open {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
-  max-height: 0;
-  opacity: 0;
-  overflow: hidden;
-  pointer-events: none;
-  transition: max-height 0.48s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.28s ease !important;
-}
-.VPNavScreenTranslations.translations.open .list {
-  padding-top: 10px;
-  max-height: 240px;
-  opacity: 1;
-  pointer-events: auto;
-  transition: max-height 1.5s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.35s ease 0.15s !important;
 }
 .VPNavScreenTranslations.translations .item {
   display: flex;
@@ -1141,20 +1123,6 @@ html.dark body:not(:has(.VPHome)):not(.is-home-page) .VPSidebar.open {
   align-items: center;
   width: 100%;
   padding: 0;
-  opacity: 0;
-  transform: translateX(-12px);
-  transition: opacity 0.25s ease, transform 0.25s cubic-bezier(0.4, 0, 0.2, 1) !important;
-}
-.VPNavScreenTranslations.translations.open .item {
-  opacity: 1;
-  transform: translateX(0);
-  transition: opacity 0.3s ease, transform 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
-}
-.VPNavScreenTranslations.translations.open .item:nth-child(1) {
-  transition-delay: 0.12s !important;
-}
-.VPNavScreenTranslations.translations.open .item:nth-child(2) {
-  transition-delay: 0.16s !important;
 }
 .VPNavScreenTranslations.translations .VPLink.link {
   text-align: center;
@@ -1319,8 +1287,6 @@ html.dark body:not(:has(.VPHome)):not(.is-home-page) .VPSidebar.open {
   padding: 0.7em 1.2em;
   box-sizing: border-box;
   transition: background 0.2s, box-shadow 0.2s, color 0.2s;
-  border-top: none !important;
-  border-bottom: none !important;
   margin: 0 !important;
 }
 .VPNavScreenMenuGroup.open > .button {
@@ -1853,26 +1819,6 @@ button, input, optgroup, select, textarea {
 /* ==================== 聖誕節主題強制樣式 ==================== */
 /* 將樣式移至全域，確保在所有頁面（包含 layout: page）都能生效 */
 
-/* 1. 變數覆蓋 */
-body.theme-christmas {
-  --vp-c-brand: #d93025 !important;
-  --vp-c-brand-light: #e57373 !important;
-  --vp-c-bg: #0a192f !important;
-  --vp-c-text-1: #e6f1ff !important;
-}
-
-/* 2. 標題發光效果 */
-body.theme-christmas h1,
-body.theme-christmas h2,
-body.theme-christmas h3,
-body.theme-christmas h4,
-body.theme-christmas h5,
-body.theme-christmas h6 {
-  color: #f0c44c !important;
-  text-shadow: 0 0 2px #ffffff, 0 0 8px #f0c44c, 0 0 14px #d93025 !important;
-}
-
-/* 6. 強制背景透明 (關鍵修復) */
 /* 確保 VitePress 的主要容器背景透明，讓底層的聖誕背景顯示出來 */
 body.theme-christmas .VPContent,
 body.theme-christmas .VPPage,
@@ -3216,17 +3162,6 @@ body.is-home-page .VPNavBar .divider-line {
   html body .VPNavScreenAppearance.appearance {
     margin-top: 0 !important;
     width: 100%;
-  }
-
-  html body .VPNavScreenMenuGroup.open .items {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-    max-height: min(38vh, 320px);
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    -webkit-overflow-scrolling: touch;
-    padding-right: 2px !important;
   }
 
   html body .VPNavScreen .menu .VPNavScreenMenuLink,
@@ -6571,18 +6506,18 @@ html:not(.dark) body.theme-coretower.is-blog-page #app .fuwari-article-outline.f
     text-shadow: 0 2px 10px rgba(2, 18, 31, 0.68) !important;
   }
 
-  html body:is(.theme-coretower, .theme-gravityfield, .theme-uponthesky).hb-local-nav-at-top #app .VPLocalNav,
-  html body:is(.theme-coretower, .theme-gravityfield, .theme-uponthesky).hb-local-nav-at-top #app .VPLocalNav :is(.menu, .menu-text, .menu-icon, .title),
-  html body:is(.theme-coretower, .theme-gravityfield, .theme-uponthesky).hb-local-nav-at-top #app .VPLocalNav .VPLocalNavOutlineDropdown > button,
-  html body:is(.theme-coretower, .theme-gravityfield, .theme-uponthesky).hb-local-nav-at-top #app .VPLocalNav .VPLocalNavOutlineDropdown > button * {
+  html body:is(.theme-coretower, .theme-gravityfield, .theme-uponthesky, .theme-christmas).hb-local-nav-at-top #app .VPLocalNav,
+  html body:is(.theme-coretower, .theme-gravityfield, .theme-uponthesky, .theme-christmas).hb-local-nav-at-top #app .VPLocalNav :is(.menu, .menu-text, .menu-icon, .title),
+  html body:is(.theme-coretower, .theme-gravityfield, .theme-uponthesky, .theme-christmas).hb-local-nav-at-top #app .VPLocalNav .VPLocalNavOutlineDropdown > button,
+  html body:is(.theme-coretower, .theme-gravityfield, .theme-uponthesky, .theme-christmas).hb-local-nav-at-top #app .VPLocalNav .VPLocalNavOutlineDropdown > button * {
     color: rgba(248, 252, 255, 0.98) !important;
     text-shadow: 0 2px 10px rgba(2, 18, 31, 0.76) !important;
   }
 
-  html:not(.dark) body:not(:is(.theme-coretower, .theme-gravityfield, .theme-uponthesky, .theme-halloween)).hb-local-nav-at-top #app .VPLocalNav,
-  html:not(.dark) body:not(:is(.theme-coretower, .theme-gravityfield, .theme-uponthesky, .theme-halloween)).hb-local-nav-at-top #app .VPLocalNav :is(.menu, .menu-text, .menu-icon, .title),
-  html:not(.dark) body:not(:is(.theme-coretower, .theme-gravityfield, .theme-uponthesky, .theme-halloween)).hb-local-nav-at-top #app .VPLocalNav .VPLocalNavOutlineDropdown > button,
-  html:not(.dark) body:not(:is(.theme-coretower, .theme-gravityfield, .theme-uponthesky, .theme-halloween)).hb-local-nav-at-top #app .VPLocalNav .VPLocalNavOutlineDropdown > button * {
+  html:not(.dark) body:not(:is(.theme-coretower, .theme-gravityfield, .theme-uponthesky, .theme-halloween, .theme-christmas)).hb-local-nav-at-top #app .VPLocalNav,
+  html:not(.dark) body:not(:is(.theme-coretower, .theme-gravityfield, .theme-uponthesky, .theme-halloween, .theme-christmas)).hb-local-nav-at-top #app .VPLocalNav :is(.menu, .menu-text, .menu-icon, .title),
+  html:not(.dark) body:not(:is(.theme-coretower, .theme-gravityfield, .theme-uponthesky, .theme-halloween, .theme-christmas)).hb-local-nav-at-top #app .VPLocalNav .VPLocalNavOutlineDropdown > button,
+  html:not(.dark) body:not(:is(.theme-coretower, .theme-gravityfield, .theme-uponthesky, .theme-halloween, .theme-christmas)).hb-local-nav-at-top #app .VPLocalNav .VPLocalNavOutlineDropdown > button * {
     color: #294b59 !important;
     text-shadow: none !important;
   }

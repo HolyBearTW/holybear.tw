@@ -73,7 +73,7 @@ const mobileFallbackBackground = computed(() => {
     const theme = currentBackgroundTheme.value
     if (theme === 'sunsetskycity') return '#8c6e9e'
     if (theme === 'mapleforest') return '#4f8a83'
-    const darkFallbackThemes = new Set(['tech', 'gaming', 'gravityfield', 'slow3dfly', 'coretower', 'uponthesky', 'halloween', 'christmas'])
+    const darkFallbackThemes = new Set(['tech', 'gaming', 'gravityfield', 'slow3dfly', 'coretower', 'uponthesky', 'halloween'])
     const adaptiveThemes = new Set(['animated', 'hyperos', 'hyperos2', 'halo', 'none'])
 
     if (darkFallbackThemes.has(theme)) {
@@ -283,7 +283,6 @@ const updateBodyClass = (theme: string) => {
   // 添加當前主題 class
   if (theme && theme !== 'none' && (!isConstrainedDevice.value || theme === 'sunsetskycity' || theme === 'mapleforest')) {
     document.body.classList.add(`theme-${theme}`)
-    if (theme === 'christmas') document.documentElement.classList.add('dark')
     // 夕陽天空之城共用往天空之城的導航列、字色與閱讀表面規則。
     // 背景元件與選單仍由 currentBackgroundTheme 決定，切換時一併清除這個樣式 class。
     if (theme === 'sunsetskycity') document.body.classList.add('theme-uponthesky')
@@ -529,7 +528,6 @@ onUnmounted(() => {
     })
 
     provide('mapleForestControls', ref<HTMLElement | null>(null))
-    provide('mapleForestFallback', ref(isConstrainedDevice.value))
     const route = useRoute()
     watch(() => route.path, syncScheduledTheme)
 
@@ -1491,16 +1489,6 @@ section.VPSidebarItem.level-0 {
     ============================================ */
 
 @media (max-width: 768px) {
-  /* 選單群組容器動畫 - 使用 max-height 實現平滑展開 */
-  .VPNavScreenMenuGroup {
-    height: auto !important;
-    padding-bottom: 0 !important;
-    transition: 
-      grid-template-rows 0.48s cubic-bezier(0.4, 0, 0.2, 1),
-      border-color 0.5s ease !important;
-    overflow: hidden;
-  }
-
   /* 按鈕基礎動畫 */
   .VPNavScreenMenuGroup .button {
     transition: 
@@ -1524,135 +1512,6 @@ section.VPSidebarItem.level-0 {
 
   .VPNavScreenMenuGroup.open .button-icon {
         transform: translateY(-50%) rotate(45deg) !important;
-  }
-
-  /* 展開內容容器 - 平滑高度展開動畫 */
-  .VPNavScreenMenuGroup .items {
-    display: grid;
-    max-height: 0;
-    opacity: 0;
-    margin: 0 !important;
-    padding-top: 0 !important;
-    visibility: visible !important;
-    pointer-events: none;
-    overflow: hidden;
-    transition: 
-      max-height 0.48s cubic-bezier(0.4, 0, 0.2, 1),
-      opacity 0.28s ease,
-      padding-top 0.48s cubic-bezier(0.4, 0, 0.2, 1) !important;
-  }
-
-  .VPNavScreenMenuGroup.open .items {
-    max-height: 1000px; /* 足夠大的值以容納所有項目 */
-    opacity: 1;
-    padding-top: 10px !important;
-    pointer-events: auto;
-    transition: 
-      max-height 1.5s cubic-bezier(0.4, 0, 0.2, 1),       /* 展開時：立即展開高度 */
-      opacity 0.35s ease 0.15s,
-      padding-top 0.48s cubic-bezier(0.4, 0, 0.2, 1) !important; /* 展開時：延遲 0.15s 再淡入 */
-  }
-
-  /* 單個項目淡入動畫 - 從左滑入 */
-  .VPNavScreenMenuGroup .item,
-  .VPNavScreenMenuGroup .group {
-    opacity: 0;
-    transform: translateX(-12px);
-    transition: 
-      opacity 0.25s ease,                                  /* 收起時：快速淡出 */
-      transform 0.25s cubic-bezier(0.4, 0, 0.2, 1) !important; /* 收起時：快速滑出 */
-  }
-
-  .VPNavScreenMenuGroup.open .item,
-  .VPNavScreenMenuGroup.open .group {
-    opacity: 1;
-    transform: translateX(0);
-    transition: 
-      opacity 0.3s ease,                                   /* 展開時：平滑淡入 */
-      transform 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important; /* 展開時：平滑滑入 */
-  }
-
-  /* 交錯延遲動畫 - 支持最多 15 個項目，波浪式出現 */
-  .VPNavScreenMenuGroup.open .item:nth-child(1),
-  .VPNavScreenMenuGroup.open .group:nth-child(1) {
-    transition-delay: 0.12s !important;
-  }
-
-  .VPNavScreenMenuGroup.open .item:nth-child(2),
-  .VPNavScreenMenuGroup.open .group:nth-child(2) {
-    transition-delay: 0.16s !important;
-  }
-
-  .VPNavScreenMenuGroup.open .item:nth-child(3),
-  .VPNavScreenMenuGroup.open .group:nth-child(3) {
-    transition-delay: 0.20s !important;
-  }
-
-  .VPNavScreenMenuGroup.open .item:nth-child(4),
-  .VPNavScreenMenuGroup.open .group:nth-child(4) {
-    transition-delay: 0.24s !important;
-  }
-
-  .VPNavScreenMenuGroup.open .item:nth-child(5),
-  .VPNavScreenMenuGroup.open .group:nth-child(5) {
-    transition-delay: 0.28s !important;
-  }
-
-  .VPNavScreenMenuGroup.open .item:nth-child(6),
-  .VPNavScreenMenuGroup.open .group:nth-child(6) {
-    transition-delay: 0.32s !important;
-  }
-
-  .VPNavScreenMenuGroup.open .item:nth-child(7),
-  .VPNavScreenMenuGroup.open .group:nth-child(7) {
-    transition-delay: 0.36s !important;
-  }
-
-  .VPNavScreenMenuGroup.open .item:nth-child(8),
-  .VPNavScreenMenuGroup.open .group:nth-child(8) {
-    transition-delay: 0.40s !important;
-  }
-
-  .VPNavScreenMenuGroup.open .item:nth-child(9),
-  .VPNavScreenMenuGroup.open .group:nth-child(9) {
-    transition-delay: 0.44s !important;
-  }
-
-  .VPNavScreenMenuGroup.open .item:nth-child(10),
-  .VPNavScreenMenuGroup.open .group:nth-child(10) {
-    transition-delay: 0.48s !important;
-  }
-
-  .VPNavScreenMenuGroup.open .item:nth-child(11),
-  .VPNavScreenMenuGroup.open .group:nth-child(11) {
-    transition-delay: 0.52s !important;
-  }
-
-  .VPNavScreenMenuGroup.open .item:nth-child(12),
-  .VPNavScreenMenuGroup.open .group:nth-child(12) {
-    transition-delay: 0.56s !important;
-  }
-
-  .VPNavScreenMenuGroup.open .item:nth-child(13),
-  .VPNavScreenMenuGroup.open .group:nth-child(13) {
-    transition-delay: 0.60s !important;
-  }
-
-  .VPNavScreenMenuGroup.open .item:nth-child(14),
-  .VPNavScreenMenuGroup.open .group:nth-child(14) {
-    transition-delay: 0.64s !important;
-  }
-
-  .VPNavScreenMenuGroup.open .item:nth-child(15),
-  .VPNavScreenMenuGroup.open .group:nth-child(15) {
-    transition-delay: 0.68s !important;
-  }
-
-  /* 項目懸停效果 */
-  .VPNavScreenMenuGroup .item:hover,
-  .VPNavScreenMenuGroup .group:hover {
-    transform: translateX(4px) !important;
-    transition: transform 0.2s ease !important;
   }
 
   /* 按鈕文字動畫 */

@@ -498,54 +498,50 @@ defineExpose({
 }
 
 /* 暗色模式 */
-:global(.dark) .history-header,
-:global(body.theme-christmas) .history-header {
+.dark .history-header {
   background: transparent !important;
 }
 
-:global(body.theme-christmas) .history-title {
+html.dark body.theme-christmas .history-title {
   color: var(--panel-text-color) !important;
 }
 
-:global(.dark) .search-input,
-:global(body.theme-christmas) .search-input {
+.dark .search-input {
   background: rgba(0, 0, 0, 0.2) !important;
   color: var(--panel-text-color);
 }
 
-:global(body.theme-christmas) .search-input {
+html.dark body.theme-christmas .search-input {
   color: #e6f1ff !important;
   border-color: rgba(230, 241, 255, 0.3) !important;
 }
 
-:global(body.theme-christmas) .search-input::placeholder {
+html.dark body.theme-christmas .search-input::placeholder {
   color: rgba(230, 241, 255, 0.5) !important;
 }
 
-:global(.dark) .history-item,
-:global(body.theme-christmas) .history-item {
+.dark .history-item {
   background: rgba(0, 0, 0, 0.2) !important;
   border-color: rgba(255, 255, 255, 0.1);
 }
 
-:global(body.theme-christmas) .history-item {
+html.dark body.theme-christmas .history-item {
   border-color: rgba(230, 241, 255, 0.2) !important;
 }
 
-:global(.dark) .history-item:hover,
-:global(body.theme-christmas) .history-item:hover {
+.dark .history-item:hover {
   background: rgba(0, 0, 0, 0.4) !important;
 }
 
-:global(body.theme-christmas) .item-title {
+html.dark body.theme-christmas .item-title {
   color: #e6f1ff !important;
 }
 
-:global(body.theme-christmas) .item-preview {
+html.dark body.theme-christmas .item-preview {
   color: rgba(230, 241, 255, 0.7) !important;
 }
 
-:global(body.theme-christmas) .item-time {
+html.dark body.theme-christmas .item-time {
   color: rgba(230, 241, 255, 0.5) !important;
 }
 </style>

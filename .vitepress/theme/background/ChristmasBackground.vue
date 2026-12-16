@@ -136,23 +136,9 @@ function onDoorPointer(event) {
 let snowflakeIntervalIds = [];
 let presentTimers = [];
 let mutationObserver = null;
-let htmlObserver = null;
 
 function startChristmas() {
-  document.documentElement.classList.add('dark');
   if (document.getElementById('christmas-snowflakes') || document.getElementById('christmas-present')) return;
-
-  try {
-    const root = document.documentElement;
-    // ... 顏色變數 ...
-    root.style.setProperty('--vp-c-brand', '#d93025');
-    root.style.setProperty('--vp-c-brand-light', '#e57373');
-    root.style.setProperty('--vp-c-brand-dark', '#c62828');
-    root.style.setProperty('--vp-c-bg', '#0a192f');
-    root.style.setProperty('--vp-c-bg-soft', '#172a45');
-    root.style.setProperty('--vp-c-text-1', '#e6f1ff');
-    root.style.setProperty('--vp-c-text-2', '#a8b2d1');
-  } catch (e) {}
 
   // --- Snowflakes Container ---
   const snowflakeContainer = document.createElement('div');
@@ -314,12 +300,6 @@ function stopChristmas() {
   presentTimers = [];
   snowflakeIntervalIds.forEach(id => clearTimeout(id));
   snowflakeIntervalIds = [];
-
-  try {
-    const root = document.documentElement;
-    const props = ['--vp-c-brand', '--vp-c-brand-light', '--vp-c-brand-dark', '--vp-c-bg', '--vp-c-bg-soft', '--vp-c-text-1', '--vp-c-text-2'];
-    props.forEach(prop => root.style.removeProperty(prop));
-  } catch (e) {}
 }
 
 onMounted(() => {
@@ -345,13 +325,6 @@ onMounted(() => {
     }
   });
   mutationObserver.observe(document.body, { attributes: true });
-
-  htmlObserver = new MutationObserver(() => {
-    if (document.body.classList.contains('theme-christmas') && !document.documentElement.classList.contains('dark')) {
-      document.documentElement.classList.add('dark');
-    }
-  });
-  htmlObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 });
 
 onUnmounted(() => {
@@ -361,7 +334,6 @@ onUnmounted(() => {
   document.removeEventListener('click', onDoorPointer)
   document.removeEventListener('pointermove', onDoorPointer)
   if (mutationObserver) mutationObserver.disconnect();
-  if (htmlObserver) htmlObserver.disconnect();
   stopChristmas();
 });
 </script>

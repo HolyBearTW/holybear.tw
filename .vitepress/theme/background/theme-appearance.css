@@ -252,7 +252,28 @@ body.theme-halloween .VPHero .image-bg {
 }
 
 /* --- Global Overrides --- */
-body.theme-christmas {
+html:not(.dark) body.theme-christmas {
+  --panel-glass-bg: rgb(243 249 255 / 91%) !important;
+  --panel-text-color: #183550 !important;
+  --vp-c-bg: #f7fbff !important;
+  --vp-c-bg-soft: #e6f1fa !important;
+  --vp-c-text-1: #183550 !important;
+  --vp-c-text-2: #395773 !important;
+  --vp-c-brand: #096c75 !important;
+  --vp-c-brand-1: #096c75 !important;
+  --vp-c-brand-dark: #075864 !important;
+  & .fuwari-blog { --fuwari-card-bg: var(--panel-glass-bg) }
+  & .fuwari-post-card__reading,
+  & .vp-doc small[style*="#777"] { color: var(--vp-c-text-2) !important }
+  & .VPHero :is(.text, .tagline),
+  & .opencc-converter-page > :is(h1, .intro-text) {
+    color: #f0f9ff !important;
+    text-shadow: 0 2px 6px #071832 !important;
+  }
+}
+html.dark body.theme-christmas {
+  --panel-glass-bg: rgba(0, 0, 0, 0.6) !important;
+  --panel-text-color: #e6f1ff !important;
   --vp-c-brand: #d93025 !important;
   --vp-c-brand-light: #e57373 !important;
   --vp-c-brand-dark: #c62828 !important;
@@ -262,12 +283,7 @@ body.theme-christmas {
   --vp-c-text-2: #a8b2d1 !important;
 }
 /* Header Text Style (Warm Gold, Crisp Edges) */
-body.theme-christmas h1,
-body.theme-christmas h2,
-body.theme-christmas h3,
-body.theme-christmas h4,
-body.theme-christmas h5,
-body.theme-christmas h6 {
+html.dark body.theme-christmas :is(h1, h2, h3, h4, h5, h6) {
   color: #f0c44c !important;
   text-shadow:
     0 1px 2px rgba(6, 14, 28, 0.68),
