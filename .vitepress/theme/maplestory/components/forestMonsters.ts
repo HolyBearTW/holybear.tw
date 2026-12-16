@@ -57,7 +57,7 @@ export function addMonsters(scene: Scene, sections: Object3D[], onLoad: () => vo
     return { mesh, uv: plane.getAttribute('uv'), shown: -1, kind, from, to, period, ground, offset: index * 4.7 }
   })
   return {
-    light(dark: boolean) { for (const material of materials) material.color.setHex(dark ? 0x9fb6d8 : 0xffffff) },
+    light(dark: boolean, dread = 0) { for (const material of materials) material.color.setHex(dark ? 0x9fb6d8 : 0xffffff).multiplyScalar(1-.72*dread) },
     move(time: number) {
       for (const monster of monsters) {
         const { mesh, uv, kind, from, to, period, ground, offset } = monster

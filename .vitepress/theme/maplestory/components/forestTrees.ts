@@ -1,3 +1,4 @@
+import { skyShader, type addForestSky } from './forestSky'
 import {
   BufferAttribute, BufferGeometry, DataTexture, LinearFilter, LinearMipmapLinearFilter, Mesh,
   MeshLambertMaterial, RepeatWrapping, RGBAFormat, Scene, Vector3
@@ -171,16 +172,17 @@ function growTree([x, z, girth, roots, around, rows]: number[], index: number) {
   return geometry
 }
 
-export function addAncientTrees(scene: Scene) {
+export function addAncientTrees(scene: Scene, sky: ReturnType<typeof addForestSky>['uniforms']) {
   const [map, normalMap] = paintBark()
   const material = new MeshLambertMaterial({ map, normalMap, vertexColors: true })
   material.normalScale.set(1.15, 1.15)
   material.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, sky)
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vForest;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvForest = (modelMatrix*vec4(transformed,1.)).xyz;')
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vForest;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vForest;\n' + skyShader)
       .replace('#include <map_fragment>', 'vec4 bark = texture2D(map, vMapUv);')
       .replace('#include <color_fragment>', '')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -205,7 +207,14 @@ export function addAncientTrees(scene: Scene) {
       .replace('#include <fog_fragment>', `
         vec3 unfogged = gl_FragColor.rgb;
         #include <fog_fragment>
-        gl_FragColor.rgb = mix(unfogged, gl_FragColor.rgb, mix(.87, 1., smoothstep(38., 44., vFogDepth)));`)
+        gl_FragColor.rgb = mix(unfogged, gl_FragColor.rgb, mix(.87, 1., smoothstep(38., 44., vFogDepth)));
+        // 段切換時樹已在濃霧外。先換成畫面上的雲空色，走近才顯出樹冠。
+        float cover = smoothstep(26.,44.,vFogDepth);
+        if (cover > 0.) {
+          vec4 sky = forestSky(vForest-cameraPosition);
+          vec3 shown = mix(sRGBTransferOETF(vec4(fogColor,1.)).rgb,sky.rgb,sky.a);
+          gl_FragColor.rgb = mix(gl_FragColor.rgb,sRGBTransferEOTF(vec4(shown,1.)).rgb,cover);
+        }`)
   }
   const trees = TREES.map((tree, index) => {
     const mesh = new Mesh(growTree(tree, index), material)

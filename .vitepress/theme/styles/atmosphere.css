@@ -162,6 +162,8 @@ html.dark body, body:is(.theme-coretower, .theme-gravityfield, .theme-christmas,
   --hb-foot-link: #a5f5ee;
   --hb-foot-halo: rgb(4 24 30 / 85%);
 }
+/* 部分手機瀏覽器收起工具列後，畫面會比 100vh 高，頁尾下方會露出背景。 */
+body #app .Layout { min-height: max(100vh, 100dvh) }
 html[data-background-theme] body #app .BlogVPFooter {
   background: none !important;
 }
