@@ -222,6 +222,29 @@ body:has([data-maple-result="true"]) .forest-controls:not(.places, .forest-pad) 
   margin: 0;
 }
 body:has([data-maple-result="true"]) .forest-controls:not(.places, .forest-pad) button { gap: 0; font-size: 0 }
+@media (max-width: 1199px) {
+  body:has([data-maple-result="true"]) .forest-controls:not(.places, .forest-pad) {
+    left: var(--hb-floating-control-right, 10px);
+    bottom: max(var(--hb-floating-music-bottom, 24px), calc(12px + env(safe-area-inset-bottom)));
+    flex-direction: column;
+    align-items: center;
+    box-sizing: border-box;
+    width: 46px;
+    padding: 4px 1px;
+    gap: 4px;
+    border-radius: 16px;
+  }
+  body:has([data-maple-result="true"]) .forest-controls:not(.places, .forest-pad) button {
+    justify-content: center;
+    width: 42px;
+    min-width: 42px;
+    height: 48px;
+    min-height: 42px;
+    padding: 0;
+    border-radius: 13px;
+    line-height: 0;
+  }
+}
 
 /* Headline numbers first, across the full width. */
 #maplestory-root .maple-power-board {

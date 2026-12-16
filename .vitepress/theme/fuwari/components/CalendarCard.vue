@@ -151,3 +151,37 @@ function selectDay(item: CalendarDay) {
     </div>
   </section>
 </template>
+
+<style scoped>
+.fuwari-calendar {
+  --cal-weekday-color: color-mix(in srgb, var(--fuwari-text) 35%, var(--fuwari-muted));
+  --cal-sunday-color: #c43757;
+  --cal-saturday-color: #077691;
+  --cal-muted-opacity: 0.5;
+}
+
+:global(html.dark .fuwari-calendar) {
+  --cal-weekday-color: color-mix(in srgb, var(--fuwari-text) 65%, var(--fuwari-muted));
+  --cal-sunday-color: #ff85a1;
+  --cal-saturday-color: #38d2e8;
+}
+
+.fuwari-calendar__weekdays {
+  color: var(--cal-weekday-color);
+  opacity: 1;
+}
+
+.fuwari-calendar__weekdays span:first-child,
+.fuwari-calendar__grid > button.is-sunday:not(.is-today):not(.has-post) {
+  color: var(--cal-sunday-color);
+}
+
+.fuwari-calendar__weekdays span:last-child,
+.fuwari-calendar__grid > button.is-saturday:not(.is-today):not(.has-post) {
+  color: var(--cal-saturday-color);
+}
+
+.fuwari-calendar__grid > button.is-muted {
+  opacity: var(--cal-muted-opacity);
+}
+</style>

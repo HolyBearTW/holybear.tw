@@ -3444,69 +3444,6 @@ html.dark body:has(#maplestory-root) #maplestory-root .maple-pagination-controls
   text-shadow: none !important;
 }
 
-/* Featured update: emphasize a major player-facing change without reusing the
-   red emergency notice treatment or changing the pagination structure. */
-#maplestory-root .update-log-item--featured {
-  margin: 0.7rem 0;
-  padding: 0.72rem 0.82rem 0.78rem 0.86rem;
-  border: 1px solid rgba(8, 127, 148, 0.28) !important;
-  border-left: 4px solid #0e9faf !important;
-  border-radius: 0.72rem;
-  background:
-    linear-gradient(135deg, rgba(224, 250, 255, 0.62), rgba(224, 250, 255, 0) 48%),
-    rgba(214, 244, 248, 0.62) !important;
-  box-shadow: inset 0 1px rgba(255, 255, 255, 0.58), 0 8px 18px rgba(8, 91, 112, 0.1) !important;
-  color: #19485a !important;
-}
-
-#maplestory-root .update-log-item--featured::marker {
-  color: #0e9faf;
-}
-
-#maplestory-root .update-log-featured-label {
-  display: inline-block;
-  margin-left: 0.45rem;
-  padding: 0.12rem 0.45rem;
-  border: 1px solid rgba(8, 127, 148, 0.34);
-  border-radius: 999px;
-  color: #075a70 !important;
-  background: rgba(183, 237, 243, 0.7);
-  font-size: 0.76rem;
-  font-weight: 800;
-  line-height: 1.35;
-}
-
-#maplestory-root .update-log-featured-title {
-  color: #0b3d50 !important;
-  font-weight: 800;
-}
-
-html.dark body:has(#maplestory-root) #maplestory-root .update-log-item--featured {
-  border-color: rgba(141, 243, 255, 0.26) !important;
-  border-left-color: #55ddec !important;
-  background:
-    linear-gradient(135deg, rgba(224, 250, 255, 0.12), rgba(224, 250, 255, 0) 48%),
-    linear-gradient(145deg, rgba(12, 59, 77, 0.7), rgba(15, 94, 111, 0.58)) !important;
-  box-shadow: inset 0 1px rgba(235, 253, 255, 0.16), 0 8px 20px rgba(1, 10, 20, 0.22) !important;
-  color: #e7f8fc !important;
-}
-
-html.dark body:has(#maplestory-root) #maplestory-root .update-log-item--featured::marker {
-  color: #8df3ff;
-}
-
-html.dark body:has(#maplestory-root) #maplestory-root .update-log-featured-label {
-  border-color: rgba(141, 243, 255, 0.72) !important;
-  color: #c5f8ff !important;
-  background: rgba(3, 39, 56, 0.94) !important;
-  box-shadow: inset 0 1px rgba(235, 253, 255, 0.16), 0 1px 4px rgba(0, 10, 20, 0.38);
-  text-shadow: 0 1px 3px rgba(0, 10, 20, 0.72) !important;
-}
-
-html.dark body:has(#maplestory-root) #maplestory-root .update-log-featured-title {
-  color: #9af4ff !important;
-}
-
 /* Keep the ranking and survey surfaces in the same glass family as the
    update log, while leaving their existing content and interaction styles
    unchanged. */

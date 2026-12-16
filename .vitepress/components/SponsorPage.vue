@@ -689,17 +689,22 @@ html.dark body:is(.theme-coretower, .theme-tech, .theme-uponthesky, .theme-gravi
 
 /* Upon the Sky keeps the payment cards self-contained, but the copy on the
    artwork needs the same layered night-sky shadow as the homepage. */
-body:is(.theme-uponthesky, .theme-mapleforest) .sponsor-page .brand-mark,
-body:is(.theme-uponthesky, .theme-mapleforest) .sponsor-page .intro,
-body:is(.theme-uponthesky, .theme-mapleforest) .sponsor-page .uses-title,
-body:is(.theme-uponthesky, .theme-mapleforest) .sponsor-page .support-uses li,
-body:is(.theme-uponthesky, .theme-mapleforest) .sponsor-page .gentle-note h2,
-body:is(.theme-uponthesky, .theme-mapleforest) .sponsor-page .gentle-note div p,
-body:is(.theme-uponthesky, .theme-mapleforest) .sponsor-page .thanks {
+body:is(.theme-uponthesky, .theme-mapleforest, .theme-christmas) .sponsor-page .brand-mark,
+body:is(.theme-uponthesky, .theme-mapleforest, .theme-christmas) .sponsor-page .intro,
+body:is(.theme-uponthesky, .theme-mapleforest, .theme-christmas) .sponsor-page .uses-title,
+body:is(.theme-uponthesky, .theme-mapleforest, .theme-christmas) .sponsor-page .support-uses li,
+body:is(.theme-uponthesky, .theme-mapleforest, .theme-christmas) .sponsor-page .gentle-note h2,
+body:is(.theme-uponthesky, .theme-mapleforest, .theme-christmas) .sponsor-page .gentle-note div p,
+body:is(.theme-uponthesky, .theme-mapleforest, .theme-christmas) .sponsor-page .thanks {
   text-shadow:
     0 2px 3px rgba(0, 10, 35, .98),
     0 4px 14px rgba(0, 10, 35, .86),
     0 0 2px rgba(0, 0, 0, .9) !important;
+}
+
+body:is(.theme-uponthesky, .theme-mapleforest, .theme-christmas) .sponsor-page .check {
+  background: rgb(4 34 46 / 78%);
+  color: #76fff4;
 }
 
 /* Animated themes that become light keep dark copy, with a stable translucent surface. */

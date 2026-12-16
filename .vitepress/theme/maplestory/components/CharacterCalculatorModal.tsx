@@ -103,6 +103,8 @@ const ResultSummary = ({
   showProjection?: boolean;
 }) => {
   const positive = difference >= 0;
+  // 來源顯示三欄需手動填寫；未填時公式必為 0，不當成真實戰力或誤差顯示。
+  const needsInput = currentPower === 0;
   const formulaError = currentPower - officialPower;
   const formulaErrorPercent = officialPower > 0 ? (formulaError / officialPower) * 100 : 0;
   const formulaMatched = officialPower > 0 && Math.abs(formulaErrorPercent) < 0.001;
@@ -114,12 +116,14 @@ const ResultSummary = ({
       </div>
       <div className="min-w-0">
         <div className="maple-ui-label text-[11px] font-semibold">公式估算戰力</div>
-        <div className="maple-ui-accent mt-1 truncate font-mono text-xs font-bold min-[420px]:text-sm sm:text-lg">{formatPower(currentPower)}</div>
+        <div className="maple-ui-accent mt-1 truncate font-mono text-xs font-bold min-[420px]:text-sm sm:text-lg">{needsInput ? '待填寫' : formatPower(currentPower)}</div>
       </div>
       <div className="min-w-0">
         <div className="maple-ui-label text-[11px] font-semibold">與官方誤差</div>
         <div className={`mt-1 truncate font-mono text-xs font-bold min-[420px]:text-sm sm:text-lg ${formulaMatched ? 'maple-ui-ok' : 'maple-ui-warn'}`}>
-          {formatSigned(formulaError)} <span className="text-[10px] sm:text-sm">({formulaErrorPercent >= 0 ? '+' : ''}{formulaErrorPercent.toFixed(3)}%)</span>
+          {needsInput
+            ? '—'
+            : <>{formatSigned(formulaError)} <span className="text-[10px] sm:text-sm">({formulaErrorPercent >= 0 ? '+' : ''}{formulaErrorPercent.toFixed(3)}%)</span></>}
         </div>
       </div>
       {showProjection && <>
@@ -139,6 +143,11 @@ const ResultSummary = ({
           </div>
         </div>
       </>}
+      {needsInput && (
+        <div className="maple-ui-label col-span-full text-xs leading-relaxed">
+          請先依遊戲「詳細屬性 → 來源顯示」填寫主要能力值與攻擊力，填完就會算出戰力。
+        </div>
+      )}
     </div>
   );
 };

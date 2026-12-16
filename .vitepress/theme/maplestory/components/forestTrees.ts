@@ -94,11 +94,12 @@ function growTree([x, z, girth, roots, around, rows]: number[], index: number) {
         depth * orbit * (depth > 0 ? .68 : .85))
     }
     const radius = (y: number) => thick * (1 + .2 * Math.sin(y * 1.7 / pitch + r(8) * TAU) + .12 * Math.sin(y * 3.9 / pitch + r(9) * TAU))
-    return { at, radius, core, tone: r(10), phase: r(11) * TAU, spin: (r(12) - .5) * .9 }
+    const moss = random(k * 5 + 70) * .22 + (core ? -.1 : 0)
+    return { at, radius, core, moss, tone: r(10), phase: r(11) * TAU, spin: (r(12) - .5) * .9 }
   })
 
   const positions: number[] = [], uvs: number[] = [], indices: number[] = [], seams: number[][] = [], lines: number[] = []
-  const spines: Vector3[][] = ropes.map(() => [])
+  const spines: { x: number; z: number; radius: number }[][] = ropes.map(() => [])
   const center = new Vector3(), tangent = new Vector3(), side = new Vector3(), outward = new Vector3(), next = new Vector3()
   ropes.forEach((rope, k) => {
     const segments = rope.core ? Math.round(around * 1.8) : around
@@ -107,7 +108,7 @@ function growTree([x, z, girth, roots, around, rows]: number[], index: number) {
     for (let row = 0; row <= rows; row++) {
       const y = (row / rows * 2 - 1) * reach
       rope.at(y, center)
-      spines[k].push(center.clone())
+      spines[k].push({ x: center.x, z: center.z, radius: rope.radius(center.y) })
       rope.at(y + .06, tangent).sub(rope.at(y - .06, next)).normalize()
       outward.set(center.x, 0, center.z + girth * .3)
       if (rope.core) outward.set(0, 0, 1)
@@ -145,22 +146,26 @@ function growTree([x, z, girth, roots, around, rows]: number[], index: number) {
     normal.setXYZ(b, next.x, next.y, next.z)
   }
 
-  // 各根同列共用高度，直接重用中心點；逐頂點計算鄰根遮蔽，讓交纏處自然沉入陰影。color = 遮蔽、苔量、色調。
+  // 同列頂點共用鄰根的中心與半徑；逐頂點計算鄰根遮蔽，讓交纏處自然沉入陰影。color = 遮蔽、苔量、色調。
   const colors = new Float32Array(positions.length)
   for (let i = 0; i < normal.count; i++) {
     center.fromArray(positions, i * 3)
     outward.fromBufferAttribute(normal, i)
     const owner = lines[i * 2], row = lines[i * 2 + 1]
     let light = 1
-    ropes.forEach((rope, k) => {
-      if (k === owner) return
-      next.copy(spines[k][row]).sub(center)
-      const distance = Math.hypot(next.x, next.z)
-      const gap = clamp(1 - (distance - rope.radius(spines[k][row].y)) / (girth * .5))
-      const facing = clamp((next.x * outward.x + next.z * outward.z) / (distance + .01) * .75 + .3)
+    for (let k = 0; k < spines.length; k++) {
+      if (k === owner) continue
+      const { x, z, radius } = spines[k][row]
+      const dx = x - center.x, dz = z - center.z
+      const distance = Math.sqrt(dx * dx + dz * dz)
+      if (distance >= radius + girth * .5) continue
+      const gap = clamp(1 - (distance - radius) / (girth * .5))
+      const facing = clamp((dx * outward.x + dz * outward.z) / (distance + .01) * .75 + .3)
       light *= 1 - gap * facing * .85
-    })
-    colors.set([Math.max(.07, light), random(owner * 5 + 70) * .22 + (ropes[owner].core ? -.1 : 0), ropes[owner].tone], i * 3)
+    }
+    colors[i * 3] = Math.max(.07, light)
+    colors[i * 3 + 1] = ropes[owner].moss
+    colors[i * 3 + 2] = ropes[owner].tone
   }
   geometry.setAttribute('color', new BufferAttribute(colors, 3))
   return geometry

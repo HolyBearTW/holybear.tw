@@ -228,6 +228,32 @@ body:has(.VPNavScreen) .global-forest { visibility: hidden }
   .forest-controls { margin-top: 12px }
   .forest-controls button { font-size: 12px; padding: 0 8px; min-height: 42px }
 }
+@media (max-width: 1199px) {
+  .forest-controls.global-forest {
+    left: var(--hb-floating-control-right, 10px);
+    bottom: max(var(--hb-floating-music-bottom, 24px), calc(12px + env(safe-area-inset-bottom)));
+    flex-direction: column;
+    align-items: center;
+    box-sizing: border-box;
+    width: 46px;
+    margin: 0;
+    padding: 4px 1px;
+    gap: 4px;
+    border-radius: 16px;
+  }
+  .forest-controls.global-forest button {
+    justify-content: center;
+    width: 42px;
+    min-width: 42px;
+    height: 48px;
+    min-height: 42px;
+    padding: 0;
+    gap: 0;
+    border-radius: 13px;
+    font-size: 0;
+    line-height: 0;
+  }
+}
 body:has(.forest-world) .maple-landscape::before { background: linear-gradient(110deg, #102538 20%, #24514b99) }
 body:has(.forest-world) #maplestory-root .maple-landscape { background: #13253b55; min-height: 0; padding-block: 16px; border-color: #00ffee50 }
 body:has(.forest-world) .maple-stage.is-prompt { background: var(--stage-bg); padding: 8px 14px }

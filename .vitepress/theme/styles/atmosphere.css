@@ -180,6 +180,10 @@ html[data-background-theme] body:has(.forest-world) #app .BlogVPFooter {
   padding-top: 72px;
   background: linear-gradient(transparent, rgb(5 30 32 / 34%) 45%, rgb(5 30 32 / 62%)) !important;
 }
+/* The snowfield is too bright for the light footer copy. */
+html[data-background-theme] body.theme-christmas #app .BlogVPFooter {
+  background: linear-gradient(transparent, rgb(12 24 66 / 62%) 30%, rgb(12 24 66 / 78%)) !important;
+}
 html[data-background-theme] body #app .BlogVPFooter :is(.footer-line, .footer-location, .footer-line a) {
   color: var(--hb-foot-text) !important;
   text-shadow: 0 1px 2px var(--hb-foot-halo), 0 0 10px var(--hb-foot-halo) !important;
@@ -192,7 +196,24 @@ html[data-background-theme] body #app .BlogVPFooter .footer-host img {
   background: rgb(255 255 255 / 82%);
 }
 @media (max-width: 1199px) {
-  body:has(.forest-controls.global-forest) #app .BlogVPFooter { padding-bottom: max(88px, var(--player-space, 0px)) }
+  html body #app .BlogVPFooter {
+    padding-inline: 62px;
+    padding-bottom: calc(12px + max(env(safe-area-inset-bottom), var(--player-space, 0px)));
+  }
+  /* The open player spans the width, so the scene controls wait behind it. */
+  body:has(.music-container:not(.info-hidden)) .forest-controls:not(.places, .forest-pad) { visibility: hidden }
+}
+/* Phones have no spare margin: the scene controls rest beside the footer instead of floating over the text. */
+@media (max-width: 767px) {
+  #app { position: relative }
+  html body #app .forest-controls.global-forest,
+  html body:has([data-maple-result="true"]) #app .forest-controls:not(.places, .forest-pad) { position: absolute }
+}
+body:has(.VPNavBarHamburger[aria-expanded="true"]) :is(#christmas-snowflakes, #christmas-present) { visibility: hidden }
+@media (max-width: 380px) {
+  html body #app .BlogVPFooter { padding-inline: 58px; font-size: 12px !important }
+  html body #app .BlogVPFooter * { font-size: inherit !important }
+  html body #app .BlogVPFooter .container { padding-inline: 0 }
 }
 /* Keep the centred rows clear of the open player on narrower desktops. */
 @media (min-width: 1200px) and (max-width: 1499px) {
@@ -214,7 +235,6 @@ html body.theme-coretower:not(:has(.forest-world)) #app .VPNav .VPNavBar.top :is
 }
 @media (max-width: 767px) {
   html body:has(.forest-world) #app .VPNavBar.top .VPNavBarSearchButton .vpi-search { color: #fff !important }
-  html body #app .BlogVPFooter { padding-bottom: 92px }
 }
 
 /* Hover, open and focus look the same for the title, links, dropdowns and icons: colour only, no box. */

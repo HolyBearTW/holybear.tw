@@ -78,7 +78,31 @@ html[data-background-theme] body #maplestory-root#maplestory-root .maple-home-se
 
 #maplestory-root#maplestory-root :is(.maple-ranking-panel, .maple-update-log-panel) { max-width: 1152px; border-radius: 22px }
 #maplestory-root#maplestory-root .maple-ranking-panel { padding: 24px 28px }
-.maple-ranking-power { display: none }
+#maplestory-root#maplestory-root .maple-ranking-rows {
+  display: grid;
+  & > button {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    padding: 5px 10px;
+    border-radius: 10px;
+    text-align: center;
+    & + button { border-top: 1px solid var(--home-line) }
+    &:hover { background: var(--home-hover) }
+  }
+  & .maple-ranking-name { display: flex; align-items: center; gap: 6px; color: var(--home-ink); font-size: 14px; font-weight: 600; white-space: nowrap }
+  & .maple-ranking-power { color: var(--home-cyan); font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums }
+}
+@media (min-width: 768px) {
+  #maplestory-root#maplestory-root .maple-ranking-rows.is-paged {
+    grid-template: repeat(5, auto) / repeat(2, minmax(0, 1fr));
+    grid-auto-flow: column;
+    column-gap: 36px;
+    & > button:nth-child(6) { border-top: 0 }
+  }
+}
 @media (min-width: 1024px) {
   #maplestory-root#maplestory-root .maple-ranking-board {
     display: grid;
@@ -94,22 +118,6 @@ html[data-background-theme] body #maplestory-root#maplestory-root .maple-home-se
     & .maple-ranking-podium-card .maple-ranking-rank-label { font-size: 12px; line-height: 20px }
     & .maple-ranking-podium-card div > p { font-size: 15px; line-height: 1.5 }
     & .maple-ranking-podium-card > p { margin-top: 4px; font-size: 13px }
-    & .maple-ranking-rows { display: grid; grid-template-columns: 1fr; gap: 0 }
-    & .maple-ranking-rows > button {
-      display: grid;
-      grid-template-columns: 40px minmax(0, 1fr) auto;
-      gap: 12px;
-      width: 100%;
-      padding: 5px 10px;
-      border-radius: 10px;
-      transform: none;
-      & + button { border-top: 1px solid var(--home-line) }
-      &:hover { background: var(--home-hover) }
-      & > span:first-child { width: 40px; height: 40px }
-      & > span:nth-child(2) { justify-content: flex-start; gap: 6px; color: var(--home-ink); font-size: 14px; font-weight: 600; line-height: 1.4 }
-      & img[width="10"] { width: 14px; height: 14px }
-    }
-    & .maple-ranking-power { display: block; align-self: center; color: var(--home-cyan); font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums }
   }
 }
 
@@ -120,21 +128,48 @@ html[data-background-theme] body #maplestory-root#maplestory-root .maple-update-
 }
 body:has(.forest-world) #maplestory-root#maplestory-root .maple-update-log-panel.custom-vp-tip { background: var(--forest-card) !important; border-color: var(--forest-line) !important }
 html[data-background-theme] body #maplestory-root#maplestory-root .maple-update-log-panel {
+  --log-featured-bg: rgb(0 150 170 / 7%);
+  --log-featured-bg-active: rgb(0 150 170 / 12%);
+  --log-featured-border: rgb(8 127 148 / 24%);
+  --log-featured-border-active: rgb(8 127 148 / 38%);
+  --log-featured-shadow: 0 2px 10px rgb(8 105 125 / 7%), inset 0 1px 0 rgb(255 255 255 / 45%);
+  --log-featured-badge-bg: rgb(0 150 170 / 12%);
+  --log-featured-badge-border: rgb(8 127 148 / 28%);
+  --log-featured-badge-ink: #005b6d;
   & .maple-update-log-heading span { color: var(--home-ink) !important; font-size: 16px; text-shadow: none !important }
   & .maple-update-log-list { margin: 10px 0 0; padding: 0; list-style: none }
   & .update-log-item { margin: 0; color: var(--home-ink) !important; font-size: 14px; line-height: 1.75; text-shadow: none !important }
   & .update-log-item:not(.update-log-item--featured) + .update-log-item:not(.update-log-item--featured) { border-top: 1px solid var(--home-line) }
-  & summary { display: grid; grid-template-columns: 92px minmax(0, 1fr) 16px; align-items: baseline; gap: 4px 14px; padding: 12px 8px; border-radius: 10px; cursor: pointer; list-style: none }
-  & summary::-webkit-details-marker { display: none }
-  & summary::after { content: ""; width: 8px; height: 8px; border: solid var(--home-cyan); border-width: 0 2px 2px 0; transform: translateY(-3px) rotate(45deg); transition: transform .2s }
-  & details { margin: 2px 0; border-radius: 12px; transition: background-color .2s }
+  & details { margin: 2px 0; border: 1px solid transparent; border-radius: 12px; transition: background-color .2s, border-color .2s, box-shadow .2s }
   & details[open] { padding-bottom: 6px; background: var(--home-hover) }
-  & details[open] summary:hover { background: none }
-  & details[open] summary::after { transform: rotate(-135deg) }
+  & summary { display: grid; grid-template-columns: 92px minmax(0, 1fr) 16px; align-items: baseline; gap: 4px 14px; padding: 12px 8px; border-radius: 11px; cursor: pointer; list-style: none; transition: background-color .2s }
+  & summary::-webkit-details-marker { display: none }
+  & summary::after { content: ""; align-self: start; justify-self: center; width: 8px; height: 8px; margin-top: 7px; border: solid var(--home-cyan); border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform .2s }
   & summary:hover { background: var(--home-hover) }
-  & .maple-update-log-date { color: var(--home-cyan) !important; font-weight: 700 }
+  & summary:focus-visible { outline: 2px solid var(--home-cyan); outline-offset: -2px }
+  & details[open] summary:hover { background: none }
+  & details[open] summary::after { transform: translateY(3px) rotate(-135deg) }
+  & .maple-update-log-date { color: var(--home-cyan) !important; font-weight: 700; font-variant-numeric: tabular-nums }
+  & .maple-update-log-body { display: flex; flex-direction: column; gap: 4px; min-width: 0 }
+  & .update-log-featured-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px }
+  & .update-log-featured-label { display: inline-flex; align-items: center; padding: 1px 8px; border: 1px solid var(--log-featured-badge-border); border-radius: 999px; color: var(--log-featured-badge-ink); background: var(--log-featured-badge-bg); font-size: 11.5px; font-weight: 700; line-height: 1.5; letter-spacing: .02em }
+  & .update-log-featured-title { color: var(--home-ink); font-size: 13.5px; font-weight: 700; line-height: 1.5 }
+  & .update-log-item--featured > details { margin: 4px 0; border-color: var(--log-featured-border); background: var(--log-featured-bg); box-shadow: var(--log-featured-shadow) }
+  & .update-log-item--featured:first-child > details { margin-top: 2px }
+  & .update-log-item--featured > details:is(:hover, [open]) { border-color: var(--log-featured-border-active); background: var(--log-featured-bg-active) }
+  & .update-log-item--featured > details summary:hover { background: none }
   & details:not([open]) .maple-update-log-lead { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 1 }
   & details p { margin: 0 38px 10px 114px }
+}
+html.dark[data-background-theme] body #maplestory-root#maplestory-root .maple-update-log-panel {
+  --log-featured-bg: rgb(72 206 226 / 9%);
+  --log-featured-bg-active: rgb(72 206 226 / 14%);
+  --log-featured-border: rgb(125 227 244 / 24%);
+  --log-featured-border-active: rgb(125 227 244 / 38%);
+  --log-featured-shadow: 0 2px 12px rgb(0 12 22 / 22%), inset 0 1px 0 rgb(180 245 255 / 10%);
+  --log-featured-badge-bg: rgb(72 206 226 / 14%);
+  --log-featured-badge-border: rgb(125 227 244 / 34%);
+  --log-featured-badge-ink: #9af4ff;
 }
 @media (max-width: 767px) {
   html[data-background-theme] body #maplestory-root#maplestory-root {
@@ -150,7 +185,7 @@ html[data-background-theme] body #maplestory-root#maplestory-root .maple-update-
       & .maple-query-submit { min-width: 0 }
     }
     & :is(.maple-ranking-panel, .maple-update-log-panel.custom-vp-tip) { padding: 18px 16px }
-    & .maple-update-log-panel summary { grid-template-columns: minmax(0, 1fr) 16px; & .maple-update-log-date { grid-column: 1 } & .maple-update-log-lead { grid-column: 1 } &::after { grid-area: 1 / 2 } }
+    & .maple-update-log-panel summary { grid-template-columns: minmax(0, 1fr) 16px; & .maple-update-log-date { grid-column: 1 } & .maple-update-log-body { grid-column: 1 } &::after { grid-area: 1 / 2; margin-top: 3px } }
     & .maple-update-log-panel details:not([open]) .maple-update-log-lead { -webkit-line-clamp: 2 }
     & .maple-update-log-panel details p { margin: 0 8px 10px }
   }

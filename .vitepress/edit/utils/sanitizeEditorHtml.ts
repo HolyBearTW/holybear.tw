@@ -35,7 +35,12 @@ const sanitizeStyle = (value: string): string => {
   const parsed = document.createElement('span').style
   const clean = document.createElement('span').style
   parsed.cssText = value
-  for (const property of Array.from(parsed)) {
+  // jsdom lists these shorthands as longhands outside the allowlist. Browsers still enumerate the shorthand.
+  const properties = Array.from(parsed)
+  for (const shorthand of ['text-align', 'vertical-align']) {
+    if (!properties.includes(shorthand) && parsed.getPropertyValue(shorthand)) properties.push(shorthand)
+  }
+  for (const property of properties) {
     const cssValue = parsed.getPropertyValue(property)
     if (allowedStyleProperties.has(property)
       && !/[\\\u0000-\u001f]|(?:url|expression|image-set|image|paint|element)\s*\(|@import/i.test(cssValue)) {

@@ -216,21 +216,18 @@ const RecentPowerRanking: React.FC<RecentPowerRankingProps> = ({ onSelectCharact
           })}
         </div>
         )}
-        <div className={page === 1
-          ? 'maple-ranking-rows flex w-full flex-wrap items-start justify-center gap-x-2 gap-y-3 overflow-visible sm:flex-nowrap sm:justify-between sm:gap-x-1 sm:gap-y-0'
-          : 'grid w-full grid-cols-5 items-start gap-x-2 gap-y-4 sm:gap-x-4'}>
-          {items.slice(page === 1 ? 3 : 0).map((item, idx) => {
+        <div className={`maple-ranking-rows w-full${page === 1 ? '' : ' is-paged'}`}>
+          {items.slice(page === 1 ? 3 : 0).map((item) => {
             const rank = item.rank;
             return (
-              <React.Fragment key={item.characterName}>
-                {page === 1 && idx === 4 && <span className="basis-full h-0 sm:hidden" aria-hidden="true" />}
                 <button
+                  key={item.characterName}
                   type="button"
                   onClick={() => onSelectCharacter(item.characterName)}
                   title={`${rank}. ${item.characterName}｜${item.combatPower.toLocaleString()}`}
-                  className={`group flex min-w-0 flex-col items-center gap-1 text-center transition hover:-translate-y-0.5 ${page === 1 ? 'w-auto min-w-10 sm:min-w-12' : 'w-full'}`}
+                  className="group transition"
                 >
-                <span className="relative block h-12 w-12 overflow-hidden rounded-full bg-slate-800 ring-1 ring-slate-500/40 transition group-hover:ring-cyan-300/70 sm:h-14 sm:w-14">
+                <span className="relative block h-10 w-10 overflow-hidden rounded-full bg-slate-800 ring-1 ring-slate-500/40 transition group-hover:ring-cyan-300/70">
                   <CharacterAvatar
                     characterName={item.characterName}
                     characterClass={item.jobName}
@@ -242,13 +239,12 @@ const RecentPowerRanking: React.FC<RecentPowerRankingProps> = ({ onSelectCharact
                   />
                   <span className="maple-ranking-rank-label absolute inset-x-0 bottom-0 z-20 bg-slate-950/75 text-[9px] font-bold leading-3 text-slate-100">#{rank}</span>
                 </span>
-                <span className={`flex items-center justify-center gap-0.5 whitespace-nowrap leading-3 text-slate-300 ${page === 1 ? 'text-[9px] sm:text-[10px]' : 'text-[11px]'}`}>
-                  {SERVER_ICONS[item.worldName] ? <img alt="" width={10} height={10} className="shrink-0" src={SERVER_ICONS[item.worldName]} aria-hidden="true" /> : null}
+                <span className="maple-ranking-name">
+                  {SERVER_ICONS[item.worldName] ? <img alt="" width={14} height={14} className="shrink-0" src={SERVER_ICONS[item.worldName]} aria-hidden="true" /> : null}
                   {item.characterName}
                 </span>
                 <span className="maple-ranking-power">{item.combatPower.toLocaleString()}</span>
                 </button>
-              </React.Fragment>
             );
           })}
         </div>

@@ -65,13 +65,6 @@ const earlyLoadingMarkup = `<script id="holy-bear-theme-bootstrap">(() => {
 
 // 首屏 boot frame 與 HolyBearLoadingFrame.vue 共用這份樣式；兩邊的 .brand-loading-stage 結構需一致。
 const earlyLoadingStyle = `
-    @font-face {
-        font-family: 'LINESeed';
-        src: url('/fonts/LINESeedTW_OTF_Bd.woff2') format('woff2');
-        font-weight: 700;
-        font-style: normal;
-        font-display: swap;
-    }
     html.holy-bear-booting {
         background: #f8fcfd;
     }
@@ -1020,7 +1013,7 @@ const config = defineConfig({
     // ✨ END: SEO 修正完成 ✨
 
         themeConfig: {
-        logo: '/favicon.png?v=20260816-face-cutout',
+        logo: '/favicon-96.png?v=20260816-face-cutout',
         contributors: false,
         outline: {
             level: [2, 3], // 默認顯示 H2 和 H3 標題

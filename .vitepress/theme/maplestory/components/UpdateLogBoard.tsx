@@ -54,6 +54,7 @@ export default function UpdateLogBoard() {
         <ul className="maple-update-log-list">
           {visibleLogs.map((item, idx) => {
             const [first, ...rest] = item.content.split('\n');
+            const featuredLabel = item.featured ? (item.featuredLabel || '重大更新') : null;
             return (
               <li
                 key={`${item.date}-${(page - 1) * UPDATE_LOGS_PER_PAGE + idx}`}
@@ -62,10 +63,14 @@ export default function UpdateLogBoard() {
                 <details>
                   <summary>
                     <span className="maple-update-log-date font-mono text-xs">{item.date}</span>
-                    <span className="maple-update-log-lead">
-                      {item.featured && <span className="update-log-featured-label">{item.featuredLabel || '重大更新'}</span>}
-                      {item.featuredTitle && <strong className="update-log-featured-title">｜{item.featuredTitle}：</strong>}
-                      {first}
+                    <span className="maple-update-log-body">
+                      {(featuredLabel || item.featuredTitle) && (
+                        <span className="update-log-featured-meta">
+                          {featuredLabel && <span className="update-log-featured-label">{featuredLabel}</span>}
+                          {item.featuredTitle && <strong className="update-log-featured-title">{item.featuredTitle}</strong>}
+                        </span>
+                      )}
+                      <span className="maple-update-log-lead">{first}</span>
                     </span>
                   </summary>
                   {rest.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}

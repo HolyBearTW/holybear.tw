@@ -62,3 +62,6 @@ html[data-background-theme] body #app .VPNav .VPNavBar:not(.top) .VPFlyout:is(:h
 :is(.VPNav,.VPLocalNav,.hb-nav-menu-portal) :focus-visible,.VPNavBar .VPFlyout>.button:focus-visible::before { outline:2px solid var(--hb-a)!important; outline-offset:2px; box-shadow:0 0 0 4px var(--hb-halo)!important }
 .holy-bear-constrained-device :is(.VPMenu,.VPNavScreen>.container,.VPLocalNavOutlineDropdown .items) { backdrop-filter:blur(10px)!important }
 @media (prefers-reduced-motion:reduce) { :is(.VPNav,.VPLocalNav,.hb-nav-menu-portal) * { transition:none!important } }
+
+/* Pages with a 1440px layout must not push the bar past a narrower window. */
+html body:is(.about-page, .portfolio-page, :has(.service-notice-hero)) #app .VPNavBar > .wrapper > .container { max-width: 100% !important; box-sizing: border-box }
