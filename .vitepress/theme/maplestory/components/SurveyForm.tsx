@@ -1,4 +1,5 @@
 import React from 'react';
+import { rememberSurvey, trackSurvey, type SurveySource } from '../surveyInvitation';
 
 const STORAGE_KEY = 'holybear.survey.anonymous-id';
 const SURVEY_SUBMIT_ERROR_MESSAGE = '目前無法再次提交問卷，請稍後再試。';
@@ -6,6 +7,7 @@ const SURVEY_SUBMIT_ERROR_MESSAGE = '目前無法再次提交問卷，請稍後�
 type TurnstileWidget = {
   render: (container: HTMLElement, options: {
     sitekey: string;
+    size: 'flexible';
     callback: (token: string) => void;
     'expired-callback'?: () => void;
     'error-callback'?: () => void;
@@ -67,10 +69,27 @@ const initialForm = {
   futureUseIntent: '',
   improvementFeedback: '',
   otherFeedback: '',
+  contactChoice: '',
 };
 
-const SurveyForm: React.FC = () => {
-  const [form, setForm] = React.useState(initialForm);
+type SurveyFormProps = {
+  source?: SurveySource;
+  initialScore?: string;
+  onCompleted?: () => void;
+};
+
+const SurveyForm = ({ source = 'direct', initialScore = '', onCompleted }: SurveyFormProps) => {
+  const [form, setForm] = React.useState({ ...initialForm, satisfactionScore: initialScore });
+  const started = React.useRef(false);
+  const markStarted = React.useCallback(() => {
+    if (started.current) return;
+    started.current = true;
+    trackSurvey(source, 'start');
+  }, [source]);
+
+  React.useEffect(() => {
+    if (initialScore) markStarted();
+  }, [initialScore, markStarted]);
   const [anonymousId, setAnonymousId] = React.useState('');
   const [siteKey, setSiteKey] = React.useState<string | null>(null);
   const [turnstileToken, setTurnstileToken] = React.useState('');
@@ -113,6 +132,7 @@ const SurveyForm: React.FC = () => {
     }
     widgetIdRef.current = turnstile.render(captchaRef.current, {
       sitekey: siteKey,
+      size: 'flexible',
       callback: (token) => setTurnstileToken(token),
       'expired-callback': () => setTurnstileToken(''),
       'error-callback': () => {
@@ -151,12 +171,14 @@ const SurveyForm: React.FC = () => {
         },
         body: JSON.stringify({
           anonymousId,
+          source,
           usageFrequency: form.usageFrequency,
           satisfactionScore: Number(form.satisfactionScore),
           supportContinue: form.supportContinue,
           futureUseIntent: form.futureUseIntent,
           improvementFeedback: form.improvementFeedback,
           otherFeedback: form.otherFeedback,
+          contactEmail: new FormData(event.currentTarget).get('contactEmail'),
         }),
       });
       if (!response.ok) {
@@ -165,8 +187,8 @@ const SurveyForm: React.FC = () => {
         throw new Error(SURVEY_SUBMIT_ERROR_MESSAGE);
       }
       setStatus({ type: 'success', message: '感謝你的回饋！你的意見會作為後續功能規劃參考。' });
-      setForm(initialForm);
-      resetCaptcha();
+      rememberSurvey('completed');
+      onCompleted?.();
     } catch (error) {
       resetCaptcha();
       // Submission failures are intentionally indistinguishable to visitors:
@@ -177,8 +199,12 @@ const SurveyForm: React.FC = () => {
     }
   };
 
+  if (status?.type === 'success') {
+    return <div className="maple-survey-form"><p className="maple-survey-success" role="status">{status.message}</p></div>;
+  }
+
   return (
-    <form className="maple-survey-form" onSubmit={submit}>
+    <form className="maple-survey-form" onSubmit={submit} onChange={markStarted}>
       <fieldset>
         <legend>1. 你目前是否仍會使用 HolyBearTW 戰力分析？<span aria-hidden="true"> *</span></legend>
         {[
@@ -202,12 +228,27 @@ const SurveyForm: React.FC = () => {
       </fieldset>
       <label className="maple-survey-textarea-label">5. 你最希望改善或新增什麼？<textarea maxLength={2000} value={form.improvementFeedback} onChange={(event) => update('improvementFeedback', event.target.value)} rows={4} /></label>
       <label className="maple-survey-textarea-label">6. 有沒有其他想對站長說的話？<textarea maxLength={2000} value={form.otherFeedback} onChange={(event) => update('otherFeedback', event.target.value)} rows={4} /></label>
+      <fieldset>
+        <legend>7. 是否提供您的聯絡方式以便我們回覆您？<span aria-hidden="true"> *</span></legend>
+        {[['yes', '是'], ['no', '否']].map(([value, label]) => (
+          <label key={value}>
+            <input required type="radio" name="contactChoice" value={value} checked={form.contactChoice === value} onChange={() => update('contactChoice', value)} />
+            {label}
+          </label>
+        ))}
+      </fieldset>
+      {form.contactChoice === 'yes' && (
+        <label className="maple-survey-textarea-label">
+          <span>電子信箱<span aria-hidden="true"> *</span></span>
+          <input required type="email" name="contactEmail" autoComplete="email" maxLength={254} pattern=".+@.+[.].+" placeholder="name@example.com" />
+        </label>
+      )}
       <div ref={captchaRef} className="maple-survey-captcha" aria-live="polite" />
       {captchaState === 'loading' && <p className="maple-survey-help">正在準備問卷驗證…</p>}
       {captchaState === 'unavailable' && <p className="maple-survey-error">{SURVEY_SUBMIT_ERROR_MESSAGE}</p>}
-      {status && <p className={status.type === 'success' ? 'maple-survey-success' : 'maple-survey-error'} role="status">{status.message}</p>}
+      {status && <p className="maple-survey-error" role="status">{status.message}</p>}
       <button type="submit" className="maple-survey-submit" disabled={submitting || !turnstileToken || captchaState !== 'ready'}>{submitting ? '送出中…' : '送出問卷'}</button>
-      <p className="maple-survey-privacy">不收集姓名、Email、帳號、角色名稱或完整 IP；匿名識別碼只用於避免同一瀏覽器重複提交。</p>
+      <p className="maple-survey-privacy">只有選擇「是」才會收集信箱，僅用於回覆您的意見。匿名識別碼只用於避免同一瀏覽器重複提交。</p>
     </form>
   );
 };

@@ -50,7 +50,7 @@ export const isPagesRequestEnabled = (env: Env, request: Request): boolean => {
 
   const path = new URL(request.url).pathname.replace(/\/$/, '');
   // Existing handlers still enforce methods, admin authentication and Turnstile.
-  return path === '/api/survey' || path === '/api/survey/site-key'
+  return path === '/api/survey' || path === '/api/survey/site-key' || path === '/api/survey/events'
     || path === '/api/admin/session' || path === '/api/admin/survey'
     || /^\/api\/admin\/survey\/[1-9]\d*$/.test(path);
 };

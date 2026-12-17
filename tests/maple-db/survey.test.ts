@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { onRequest as previewGate } from '../../functions/_middleware';
 import { onRequestGet as getSurveyAdmin } from '../../functions/api/admin/survey';
-import { onRequestDelete as deleteSurveyResponse } from '../../functions/api/admin/survey/[id]';
+import { createTestD1 } from './sqlite-d1';
+import { onRequestDelete as deleteSurveyResponse, onRequestPatch as moderateSurvey } from '../../functions/api/admin/survey/[id]';
 import { onRequestPost as submitSurvey } from '../../functions/api/survey';
+import { onRequestPost as recordSurveyEvent } from '../../functions/api/survey/events';
 import { onRequest as surveyMethod } from '../../functions/api/survey';
-import { createSurveyIpFingerprint, deriveSurveyRiskFlags, recordSurveyAbuseEvent } from '../../functions/_shared/survey';
+import { classifySurveyFeedback, createSurveyIpFingerprint, deriveSurveyRiskFlags, recordSurveyAbuseEvent } from '../../functions/_shared/survey';
 
 const validBody = {
   anonymousId: '11111111-1111-4111-8111-111111111111',
@@ -14,6 +16,7 @@ const validBody = {
   futureUseIntent: 'will',
   improvementFeedback: '希望增加更多比較圖表',
   otherFeedback: '謝謝維護工具',
+  contactEmail: null,
 };
 
 const makeRequest = (body: Record<string, unknown> = validBody, headers: Record<string, string> = {}) => new Request('https://holybear.tw/api/survey', {
@@ -53,6 +56,7 @@ type FakeSurveyRow = {
   future_use_intent: string;
   improvement_feedback: string;
   other_feedback: string;
+  contact_email: string | null;
   ip_fingerprint: string;
   risk_flags: string;
   is_suspicious: number;
@@ -69,6 +73,7 @@ const makeStatefulDb = (seed: Partial<FakeSurveyRow>[] = []) => {
     future_use_intent: 'will',
     improvement_feedback: '',
     other_feedback: '',
+    contact_email: null,
     ip_fingerprint: 'seed-fingerprint',
     risk_flags: '',
     is_suspicious: 0,
@@ -95,7 +100,7 @@ const makeStatefulDb = (seed: Partial<FakeSurveyRow>[] = []) => {
     if (query.includes('COUNT(*) AS count') && query.includes('survey_abuse_events')) {
       return { count: events.filter((event) => event.event_type === 'network_cooldown' && recent(event.created_at, String(params[0]))).length };
     }
-    if (query.includes('COUNT(*) AS count') && query.includes('is_suspicious = 1')) return { count: responses.filter((row) => row.is_suspicious === 1).length };
+    if (query.includes('SUM(is_suspicious)')) return { suspicious_count: responses.filter((row) => row.is_suspicious === 1).length };
     if (query.includes('COUNT(*) AS total_responses')) {
       const flag = statusFilter(query);
       const matching = flag === null ? responses : responses.filter((row) => row.is_suspicious === flag);
@@ -123,7 +128,7 @@ const makeStatefulDb = (seed: Partial<FakeSurveyRow>[] = []) => {
           if (query.includes('INSERT OR IGNORE INTO survey_responses')) {
             const anonymousId = String(params[0]);
             const fingerprint = String(params[7]);
-            const since = String(params[12]);
+            const since = String(params[14]);
             if (responses.some((row) => row.anonymous_id === anonymousId || (row.ip_fingerprint === fingerprint && recent(row.created_at, since)))) {
               return { meta: { changes: 0 } };
             }
@@ -140,6 +145,7 @@ const makeStatefulDb = (seed: Partial<FakeSurveyRow>[] = []) => {
               ip_fingerprint: fingerprint,
               risk_flags: String(params[8]),
               is_suspicious: Number(params[9]),
+              contact_email: params[10] as string | null,
             });
             return { meta: { changes: 1 } };
           }
@@ -188,6 +194,26 @@ describe('survey submission API', () => {
     const response = await submitSurvey({ env: envFor(), request: makeRequest() } as never);
     expect(response.status).toBe(201);
     expect((await response.json() as { ok?: boolean }).ok).toBe(true);
+  });
+
+  it.each([undefined, '', 'invalid', 'a@b', false])('rejects missing or invalid contact email %s', async (contactEmail) => {
+    const response = await submitSurvey({ env: envFor(), request: makeRequest({ ...validBody, contactEmail }) } as never);
+    expect(response.status).toBe(400);
+  });
+
+  it('shows the supplied email in admin feedback and omits it from CSV', async () => {
+    const state = makeStatefulDb();
+    const env = envFor(state.db);
+    const contactEmail = 'reply@example.com';
+    const response = await submitSurvey({ env, request: makeRequest({ ...validBody, contactEmail }) } as never);
+    expect(response.status).toBe(201);
+    const headers = { authorization: 'Bearer survey-admin-secret' };
+    const url = 'https://holybear.tw/api/admin/survey';
+    const admin = await getSurveyAdmin({ env, request: new Request(url, { headers }) } as never);
+    expect(await admin.json()).toMatchObject({ feedback: [{ contactEmail }] });
+    const csv = await getSurveyAdmin({ env, request: new Request(url + '?format=csv', { headers }) } as never);
+    expect(csv.status).toBe(200);
+    expect(await csv.text()).not.toContain(contactEmail);
   });
 
   it('allows optional free-text fields to be omitted', async () => {
@@ -345,6 +371,70 @@ describe('survey submission API', () => {
   });
 });
 
+describe('survey content moderation', () => {
+  it.each([
+    ['垃圾網站，趕快關一關', '', 'invalid'],
+    ['站長是不是腦子有問題？', '沒有', 'invalid'],
+    ['爛死了，笑死', '', 'invalid'],
+    ['８８８８８８', 'asdfgh', 'invalid'],
+    ['', '加 LINE：https://example.com', 'invalid'],
+    ['不好用', '', 'invalid'],
+    ['別做了，沒人想用', '無意見', 'invalid'],
+    ['真的很難用！', '很爛', 'invalid'],
+    ['呵呵', '', 'review'],
+    ['不好用，手機版字太小', '', 'valid'],
+    ['爛死了', '每次查詢都要等十秒', 'valid'],
+    ['垃圾網站', '戰力計算根本不準', 'valid'],
+    ['查不到', '', 'valid'],
+    ['太慢', '不好用', 'valid'],
+    ['謝謝', '', 'valid'],
+    ['', '', 'valid'],
+  ])('classifies "%s" and "%s" as %s', (first, second, expected) => {
+    expect(classifySurveyFeedback(first, second).status).toBe(expected);
+  });
+
+  it('stores, filters, exports and reverses moderation independently of technical flags', async () => {
+    const { db, sqlite } = createTestD1('migrations-survey');
+    const env = envFor(db as never);
+    const headers = { authorization: 'Bearer survey-admin-secret' };
+    const url = 'https://holybear.tw/api/admin/survey';
+    const list = (query = '') => getSurveyAdmin({ env, request: new Request(url + query, { headers }) } as never);
+    const patch = (action: string, auth = true) => moderateSurvey({
+      env, params: { id: '1' },
+      request: new Request(url + '/1?action=' + action, { method: 'PATCH', headers: auth ? headers : {} }),
+    } as never);
+    for (const [index, text] of ['不好用', '呵呵', '太慢'].entries()) {
+      const request = makeRequest({
+        ...validBody, anonymousId: crypto.randomUUID(), improvementFeedback: text, otherFeedback: '',
+        satisfactionScore: index + 1,
+      }, { 'cf-connecting-ip': '203.0.113.' + (index + 1) });
+      expect((await submitSurvey({ env, request } as never)).status).toBe(201);
+    }
+    expect(await (await list('?filter=invalid')).json()).toMatchObject({
+      totalResponses: 2, averageSatisfaction: 2.5, allStats: { totalResponses: 3 },
+      invalidResponses: 1, reviewResponses: 1,
+      feedback: [{ id: 1, contentStatus: 'invalid', contentReason: '批評未說明具體理由', isSuspicious: false }],
+    });
+    expect(await (await list('?filter=review')).json()).toMatchObject({ feedback: [{ id: 2 }] });
+    expect(await (await list('?filter=normal')).json()).toMatchObject({ feedback: [{ id: 3 }] });
+    const csv = await (await list('?format=csv&filter=invalid')).text();
+    expect(csv).toContain('"invalid","批評未說明具體理由"');
+    expect(csv).not.toContain('太慢');
+    expect((await patch('valid', false)).status).toBe(401);
+    expect((await patch('unknown')).status).toBe(400);
+    expect((await patch('valid')).status).toBe(200);
+    expect(await (await list()).json()).toMatchObject({ totalResponses: 3, invalidResponses: 0 });
+    expect((await patch('invalid')).status).toBe(200);
+    expect(await (await list('?filter=invalid')).json()).toMatchObject({ feedback: [{ contentReason: '人工判定' }] });
+    expect((await patch('recheck')).status).toBe(200);
+    expect(await (await list('?filter=invalid')).json()).toMatchObject({ feedback: [{ contentReason: '批評未說明具體理由' }] });
+    sqlite.exec('UPDATE survey_responses SET is_suspicious = 1 WHERE id = 1');
+    expect((await patch('valid')).status).toBe(200);
+    expect(await (await list()).json()).toMatchObject({ totalResponses: 2, suspiciousResponses: 1, invalidResponses: 0 });
+    sqlite.close();
+  });
+});
+
 describe('survey admin API', () => {
   it('rejects unauthenticated access to statistics', async () => {
     const response = await getSurveyAdmin({ env: envFor(), request: new Request('https://holybear.tw/api/admin/survey') } as never);
@@ -437,5 +527,47 @@ describe('survey admin API', () => {
       request: new Request('https://holybear.tw/api/admin/survey/1', { method: 'DELETE' }),
     } as never);
     expect(response.status).toBe(401);
+  });
+});
+
+describe('survey funnel', () => {
+  it('aggregates events and counts attributed submissions using their current moderation status', async () => {
+    const { db, sqlite } = createTestD1('migrations-survey');
+    const env = envFor(db as never);
+    const record = (query: string, body?: string) => recordSurveyEvent({
+      env, request: new Request('https://holybear.tw/api/survey/events?' + query, { method: 'POST', body }),
+    } as never);
+    for (const event of ['impression', 'impression', 'click', 'start']) {
+      expect((await record('source=home&event=' + event)).status).toBe(204);
+    }
+    expect((await record('source=result&event=start')).status).toBe(204);
+    expect((await record('source=unknown&event=start')).status).toBe(400);
+    expect((await record('source=home&event=completed')).status).toBe(400);
+    expect((await record('source=home&event=start', 'unexpected')).status).toBe(400);
+    const invalid = makeRequest({ ...validBody, source: null });
+    expect((await submitSurvey({ env, request: invalid } as never)).status).toBe(400);
+    for (const [index, source] of ['home', 'home', 'home', undefined, 'result'].entries()) {
+      const request = makeRequest({ ...validBody, anonymousId: crypto.randomUUID(), source },
+        { 'cf-connecting-ip': '192.0.2.' + (index + 1) });
+      expect((await submitSurvey({ env, request } as never)).status).toBe(201);
+    }
+    sqlite.exec("UPDATE survey_responses SET is_suspicious = 1 WHERE id = 1");
+    sqlite.exec("UPDATE survey_responses SET content_status = 'invalid' WHERE id = 2");
+    sqlite.exec("UPDATE survey_responses SET content_status = 'review' WHERE id = 3");
+    sqlite.exec('UPDATE survey_responses SET source = NULL WHERE id = 5');
+    const admin = await getSurveyAdmin({
+      env, request: new Request('https://holybear.tw/api/admin/survey?filter=invalid', {
+        headers: { authorization: 'Bearer survey-admin-secret' },
+      }),
+    } as never);
+    expect(await admin.json()).toMatchObject({
+      allStats: { totalResponses: 5 },
+      funnel: [
+        { source: 'home', impressions: 2, clicks: 1, starts: 1, completed: 3, trusted: 1 },
+        { source: 'result', impressions: 0, clicks: 0, starts: 1, completed: 0, trusted: 0 },
+        { source: 'direct', impressions: 0, clicks: 0, starts: 0, completed: 1, trusted: 1 },
+      ],
+    });
+    sqlite.close();
   });
 });

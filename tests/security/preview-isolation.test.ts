@@ -114,7 +114,7 @@ const surveySandbox = () => ({
 
 describe('existing isolated survey-preview profile', () => {
   it.each([
-    '/api/survey', '/api/survey/', '/api/survey/site-key', '/api/admin/session',
+    '/api/survey', '/api/survey/', '/api/survey/events', '/api/survey/site-key', '/api/admin/session',
     '/api/admin/survey', '/api/admin/survey/1',
   ])('permits only the existing survey handler at %s without Maple resources', async (path) => {
     const { response, next } = await call(surveySandbox(), path);

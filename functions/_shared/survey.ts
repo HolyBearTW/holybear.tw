@@ -6,6 +6,9 @@ export const SURVEY_BODY_LIMIT_BYTES = 16 * 1024;
 export const SURVEY_COOLDOWN_MS = 24 * 60 * 60 * 1_000;
 export const SURVEY_ABUSE_EVENT_RETENTION_MS = 30 * 24 * 60 * 60 * 1_000;
 
+const SURVEY_SOURCES = ['home', 'result', 'direct'] as const;
+export type SurveySource = (typeof SURVEY_SOURCES)[number];
+
 export const SURVEY_USAGE_FREQUENCIES = ['frequent', 'occasional', 'rare', 'stopped'] as const;
 export const SURVEY_SUPPORT_OPTIONS = ['support', 'indifferent', 'oppose'] as const;
 export const SURVEY_FUTURE_USE_OPTIONS = ['will', 'depends', 'uncertain', 'will_not'] as const;
@@ -28,6 +31,7 @@ export type SurveyAbuseSignalCounts = {
 };
 
 export type SurveySubmission = {
+  source: SurveySource;
   anonymousId: string;
   usageFrequency: (typeof SURVEY_USAGE_FREQUENCIES)[number];
   satisfactionScore: number;
@@ -35,6 +39,7 @@ export type SurveySubmission = {
   futureUseIntent: (typeof SURVEY_FUTURE_USE_OPTIONS)[number];
   improvementFeedback: string;
   otherFeedback: string;
+  contactEmail: string | null;
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => (
@@ -44,6 +49,11 @@ const isRecord = (value: unknown): value is Record<string, unknown> => (
 const isEnum = <T extends readonly string[]>(value: unknown, values: T): value is T[number] => (
   typeof value === 'string' && (values as readonly string[]).includes(value)
 );
+
+export const parseSurveySource = (value: unknown): SurveySource => {
+  if (!isEnum(value, SURVEY_SOURCES)) throw new HttpError(400, 'invalid_survey_source', '問卷來源不正確');
+  return value;
+};
 
 const readText = (value: unknown, field: string, optional = false) => {
   if (value === undefined && optional) return '';
@@ -86,12 +96,13 @@ export const parseSurveySubmission = async (request: Request): Promise<SurveySub
 
   const requiredKeys = [
     'anonymousId',
+    'contactEmail',
     'futureUseIntent',
     'satisfactionScore',
     'supportContinue',
     'usageFrequency',
   ];
-  const optionalKeys = ['improvementFeedback', 'otherFeedback'];
+  const optionalKeys = ['improvementFeedback', 'otherFeedback', 'source'];
   const allowedKeys = new Set([...requiredKeys, ...optionalKeys]);
   const actualKeys = Object.keys(body);
   if (actualKeys.some((key) => !allowedKeys.has(key))) {
@@ -121,7 +132,14 @@ export const parseSurveySubmission = async (request: Request): Promise<SurveySub
     throw new HttpError(400, 'invalid_future_use_intent', '未來使用意願選項不正確');
   }
 
+  const contactEmail = body.contactEmail;
+  if (contactEmail !== null && (typeof contactEmail !== 'string' || contactEmail.length > 254 || !/^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(contactEmail))) {
+    throw new HttpError(400, 'invalid_contact_email', '請填寫有效的電子信箱');
+  }
+
   return {
+    source: parseSurveySource(body.source === undefined ? 'direct' : body.source),
+    contactEmail,
     anonymousId: anonymousId.trim().toLowerCase(),
     usageFrequency: body.usageFrequency,
     satisfactionScore,
@@ -197,6 +215,36 @@ export const readSurveyAbuseSignals = async (db: D1Database, ipFingerprint: stri
     turnstileFailed: count(row?.turnstile_failed),
     schemaInvalid: count(row?.schema_invalid),
   } satisfies SurveyAbuseSignalCounts;
+};
+
+// Match whole phrases so a complaint with a concrete problem survives, even across fields.
+export const classifySurveyFeedback = (improvement: string, other: string) => {
+  const reasons = new Set<string>();
+  for (const field of [improvement, other]) {
+    const text = field.normalize('NFKC').trim();
+    if (/^(?:加我?\s*(?:line|賴|微信|tg)|免費領取獎金|線上賭場|成人直播|約炮交友)[\s:]*(?:https?:\/\/\S+|@[\w.-]+)$/i.test(text)) {
+      reasons.add('廣告引流');
+      continue;
+    }
+    for (const part of text.split(/[,。!?\n、;]+/u)) {
+      const phrase = part.replace(/[\s\p{P}\u200B-\u200D]/gu, '');
+      if (!phrase || /^(?:無|沒有|沒意見|無意見|沒有建議|沒建議)$/.test(phrase)) continue;
+      if (/^(?:asdf(?:gh(?:jkl)?)?|qwerty(?:uiop)?|([a-z0-9])\1{5,})$/i.test(phrase)) {
+        reasons.add('無意義字串');
+      } else if (/^(?:你|站長|作者|這個|這什麼)?(?:就是|是個|根本是|是不是)?(?:垃圾(?:網站|工具)?|廢物|白痴|智障|腦殘|腦子有問題|去死|爛死了|笑死我了|笑死|爛透了|趕快關一關|快關站)(?:啦|啊|吧|喔|了)?$/u.test(phrase)) {
+        reasons.add('純謾罵或嘲諷');
+      } else if (/^(?:這個網站|這網站|這工具|真的|根本|完全|一點都)?(?:很|超|非常|太|有夠)?(?:不好用|難用|爛|差勁|糟糕|沒用|沒救了|不行|不喜歡|沒必要|別做了|不要再做了|沒人想用|關站|不怎麼樣)(?:啦|啊|吧|了)?$/u.test(phrase)) {
+        reasons.add('批評未說明具體理由');
+      } else if (/^(?:呵呵+|就這樣|就這|還能說什麼|懂的都懂)$/u.test(phrase)) {
+        reasons.add('語意不明');
+      } else {
+        return { status: 'valid', reason: '' };
+      }
+    }
+  }
+  if (!reasons.size) return { status: 'valid', reason: '' };
+  const status = reasons.size === 1 && reasons.has('語意不明') ? 'review' : 'invalid';
+  return { status, reason: [...reasons].join('、') };
 };
 
 export const deriveSurveyRiskFlags = (signals: SurveyAbuseSignalCounts) => {

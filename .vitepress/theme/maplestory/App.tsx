@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Construction } from 'lucide-react';
+import SurveyCard from './components/SurveyCard';
 import SearchForm, { SearchStatus } from './components/SearchForm';
 import UpdateLogBoard from './components/UpdateLogBoard';
 import HeroHeader from './components/HeroHeader';
@@ -64,7 +65,6 @@ const SERVICE_NOTICE_EXPIRATIONS = [
   Date.parse('2026-10-12T00:00:00+08:00'),
   Date.parse('2026-10-08T00:00:00+08:00'),
   Number.POSITIVE_INFINITY, // 2026/10/21 MIT 授權正式公告
-  Number.POSITIVE_INFINITY, // 既有滿意度調查
 ];
 
 const ServiceAdjustmentNotice = () => {
@@ -107,16 +107,12 @@ const ServiceAdjustmentNotice = () => {
     ? '/maplestory/2026-09-12'
     : activeNotice === 2
       ? '/maplestory/license-update'
-      : activeNotice === 3
-        ? '/survey/'
-        : '/maplestory/service-notice';
+      : '/maplestory/service-notice';
   const ariaLabel = activeNotice === 0
     ? '新楓之谷戰力分析工具服務重新開放及資料來源取得方式說明'
     : activeNotice === 2
       ? '網站程式碼授權調整公告'
-      : activeNotice === 3
-        ? 'HolyBearTW 戰力分析滿意度問卷'
-        : '服務調整與說明';
+      : '服務調整與說明';
 
   return (
     <a
@@ -145,9 +141,6 @@ const ServiceAdjustmentNotice = () => {
         )}
         <div className={`maple-sync-ticker-item ${activeNotice === 2 ? 'is-active' : ''}`} aria-hidden={activeNotice !== 2}>
           <p><strong>網站程式碼授權調整公告</strong>：經原始範本相關開發者與本站程式碼貢獻者公開同意，網站具備重新授權權利的程式碼已改採 MIT 授權；Blog 文章及第三方素材維持各自的授權，詳情請見公告。</p>
-        </div>
-        <div className={`maple-sync-ticker-item ${activeNotice === 3 ? 'is-active' : ''}`} aria-hidden={activeNotice !== 3}>
-          <p><strong>HolyBearTW 戰力分析滿意度與未來開發意願調查</strong>：想了解大家的使用感受；問卷約 1 分鐘，回覆僅用於網站功能規劃與服務改善。</p>
         </div>
       </div>
     </a>
@@ -251,6 +244,7 @@ const AuthorizedApp: React.FC<{ bypassKey: string }> = ({ bypassKey }) => {
         />
         {!data && (
           <div className="maple-search-secondary">
+            <SurveyCard source="home" />
             <ServiceAdjustmentNotice />
           </div>
         )}
@@ -303,6 +297,7 @@ const AuthorizedApp: React.FC<{ bypassKey: string }> = ({ bypassKey }) => {
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
             />
+            <SurveyCard source="result" />
             </React.Suspense>
 
             <React.Suspense fallback={null}>

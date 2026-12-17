@@ -183,6 +183,7 @@ onBeforeUnmount(() => {
 /* Give each question title a little breathing room before its choices. */
 .maple-survey-form legend { margin-bottom: 5px; }
 
+.maple-survey-textarea-label span[aria-hidden],
 .maple-survey-form legend span { color: #fda4af; }
 
 .maple-survey-form fieldset label {
@@ -223,10 +224,11 @@ onBeforeUnmount(() => {
   font-size: 0.74rem;
 }
 
+.maple-survey-textarea-label textarea { resize: vertical; }
 .maple-survey-textarea-label { display: grid; gap: 7px; }
-.maple-survey-textarea-label textarea {
+.maple-survey-textarea-label :is(textarea, input[type='email']) {
   width: 100%;
-  resize: vertical;
+  box-sizing: border-box;
   border: 1px solid rgba(129, 140, 248, 0.28);
   border-radius: 10px;
   background: rgba(15, 23, 42, 0.72);
@@ -236,7 +238,7 @@ onBeforeUnmount(() => {
   line-height: 1.6;
   padding: 11px 12px;
 }
-.maple-survey-textarea-label textarea:focus {
+.maple-survey-textarea-label :is(textarea, input[type='email']):focus {
   outline: 2px solid rgba(129, 140, 248, 0.55);
   outline-offset: 1px;
 }
@@ -289,7 +291,7 @@ html:not(.dark) .maple-survey-page-card {
   background: linear-gradient(135deg, rgba(248, 250, 255, 0.98), rgba(239, 246, 255, 0.97));
   box-shadow: 0 16px 36px rgba(45, 55, 90, 0.12);
 }
-html:not(.dark) .maple-survey-textarea-label textarea {
+html:not(.dark) .maple-survey-textarea-label :is(textarea, input[type='email']) {
   border-color: rgba(67, 56, 202, 0.22);
   background: rgba(255, 255, 255, 0.85);
   color: #243654;
@@ -341,7 +343,7 @@ html:not(.dark) body:is(.theme-coretower, .theme-gravityfield) .maple-survey-pri
   color: #8292aa !important;
 }
 
-html:not(.dark) body:is(.theme-coretower, .theme-gravityfield) .maple-survey-textarea-label textarea {
+html:not(.dark) body:is(.theme-coretower, .theme-gravityfield) .maple-survey-textarea-label :is(textarea, input[type='email']) {
   border-color: rgba(129, 140, 248, 0.28) !important;
   background: rgba(15, 23, 42, 0.72) !important;
   color: #e2e8f0 !important;

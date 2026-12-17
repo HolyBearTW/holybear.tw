@@ -1,6 +1,7 @@
 import type { AppPagesFunction } from '../../_shared/env';
 import { errorResponse, json, methodNotAllowed, HttpError } from '../../_shared/http';
 import {
+  classifySurveyFeedback,
   createSurveyIpFingerprint,
   deriveSurveyRiskFlags,
   parseSurveySubmission,
@@ -36,6 +37,7 @@ export const onRequestPost: AppPagesFunction = async ({ env, request }) => {
     const cooldownSince = surveyCooldownSince();
     const signals = await readSurveyAbuseSignals(env.SURVEY_DB, ipFingerprint, cooldownSince);
     const riskFlags = deriveSurveyRiskFlags(signals);
+    const content = classifySurveyFeedback(submission.improvementFeedback, submission.otherFeedback);
     const result = await env.SURVEY_DB.prepare(`
       INSERT OR IGNORE INTO survey_responses (
         anonymous_id,
@@ -47,13 +49,17 @@ export const onRequestPost: AppPagesFunction = async ({ env, request }) => {
         other_feedback,
         ip_fingerprint,
         risk_flags,
-        is_suspicious
+        is_suspicious,
+        contact_email,
+        content_status,
+        content_reason,
+        source
       )
-      SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10
+      SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14
       WHERE NOT EXISTS (
         SELECT 1 FROM survey_responses
-        WHERE anonymous_id = ?11
-          OR (ip_fingerprint = ?12 AND created_at >= ?13)
+        WHERE anonymous_id = ?1
+          OR (ip_fingerprint = ?8 AND created_at >= ?15)
       )
     `).bind(
       submission.anonymousId,
@@ -66,8 +72,10 @@ export const onRequestPost: AppPagesFunction = async ({ env, request }) => {
       ipFingerprint,
       riskFlags.join(','),
       riskFlags.length ? 1 : 0,
-      submission.anonymousId,
-      ipFingerprint,
+      submission.contactEmail,
+      content.status,
+      content.reason,
+      submission.source,
       cooldownSince,
     ).run();
 

@@ -25,8 +25,11 @@
             <button type="button" :class="{ active: feedbackFilter === 'all' }" @click="setFeedbackFilter('all')">全部</button>
             <button type="button" :class="{ active: feedbackFilter === 'normal' }" @click="setFeedbackFilter('normal')">正常</button>
             <button type="button" :class="{ active: feedbackFilter === 'suspicious' }" @click="setFeedbackFilter('suspicious')">可疑</button>
+            <button type="button" :class="{ active: feedbackFilter === 'review' }" @click="setFeedbackFilter('review')">待審核 {{ stats.reviewResponses }}</button>
+            <button type="button" :class="{ active: feedbackFilter === 'invalid' }" @click="setFeedbackFilter('invalid')">無效 {{ stats.invalidResponses }}</button>
           </div>
         </div>
+        <span class="survey-admin-muted">可信統計排除可疑和無效問卷，待審核仍計入。</span>
         <div class="survey-admin-scope-summary">
           <span>可信 <strong>{{ stats.trustedResponses }}</strong></span>
           <span>可疑 <strong class="is-suspicious">{{ stats.suspiciousResponses }}</strong></span>
@@ -39,6 +42,44 @@
         <article class="survey-admin-metric-card metric-cyan"><div class="survey-admin-metric-icon" aria-hidden="true">★</div><div><span>平均滿意度</span><strong>{{ stats.averageSatisfaction.toFixed(2) }}<em>/ 5</em></strong><small>整體評分</small></div></article>
         <article class="survey-admin-metric-card metric-violet"><div class="survey-admin-metric-icon" aria-hidden="true">♥</div><div><span>支持繼續開發</span><strong>{{ supportRate }}</strong><small>選擇「支持」</small></div></article>
         <article class="survey-admin-metric-card metric-blue"><div class="survey-admin-metric-icon" aria-hidden="true">→</div><div><span>未來願意使用</span><strong>{{ futureUseRate }}</strong><small>選擇「會」</small></div></article>
+      </section>
+
+      <section v-if="stats?.funnel" class="survey-admin-panel survey-admin-funnel" aria-labelledby="survey-admin-funnel-title">
+        <h2 id="survey-admin-funnel-title">問卷入口成效</h2>
+        <p class="survey-admin-muted">自啟用追蹤起累計，獨立於上方的統計檢視和回覆篩選。這些數字是約略的事件次數，同一人可能重複計入。可信回覆排除無效與可疑回覆。</p>
+        <div class="survey-admin-funnel-scroll" role="region" aria-label="各入口統計" tabindex="0">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">入口</th>
+                <th scope="col">曝光</th>
+                <th scope="col">點擊</th>
+                <th scope="col">開始填答</th>
+                <th scope="col">完成送出</th>
+                <th scope="col">可信回覆</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="row in stats.funnel" :key="row.source">
+                <th scope="row">{{ funnelSourceLabels[row.source] }}</th>
+                <td>{{ row.source === 'direct' ? '—' : numberFormatter.format(row.impressions) }}</td>
+                <td>
+                  {{ row.source === 'direct' ? '—' : numberFormatter.format(row.clicks) }}
+                  <small v-if="row.source !== 'direct'">點擊率 {{ row.impressions ? percent(row.clicks, row.impressions) : '—' }}</small>
+                </td>
+                <td>{{ numberFormatter.format(row.starts) }}</td>
+                <td>
+                  {{ numberFormatter.format(row.completed) }}
+                  <small>完成率 {{ row.starts ? percent(row.completed, row.starts) : '—' }}</small>
+                </td>
+                <td>
+                  {{ numberFormatter.format(row.trusted) }}
+                  <small>占送出 {{ row.completed ? percent(row.trusted, row.completed) : '—' }}</small>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </section>
 
       <section v-if="stats" class="survey-admin-content-grid">
@@ -57,7 +98,16 @@
         <div class="survey-admin-panel-heading"><div><p class="survey-admin-panel-kicker">FEEDBACK INBOX / {{ statsView === 'trusted' ? 'TRUSTED' : 'ALL' }}</p><h3>自由文字回覆</h3></div><span class="survey-admin-panel-badge">顯示 {{ stats.feedback.length }} 筆</span></div>
         <p v-if="!stats.feedback.length" class="survey-admin-muted">目前沒有文字回覆。</p>
         <article v-for="item in stats.feedback" :key="item.id" class="survey-admin-feedback-item">
-          <div class="survey-admin-feedback-meta"><span class="survey-admin-feedback-id">#{{ item.id }}</span><span :class="['survey-admin-risk-badge', item.isSuspicious ? 'suspicious' : 'normal']">{{ item.isSuspicious ? '可疑' : '正常' }}</span><time :datetime="item.submittedAt">{{ formatDate(item.submittedAt) }}</time><span v-if="item.fingerprintPreview" class="survey-admin-fingerprint" title="匿名網路指紋">指紋 {{ item.fingerprintPreview }}</span><button type="button" class="danger" @click="deleteResponse(item.id)">刪除回覆</button></div>
+          <div class="survey-admin-feedback-meta"><span class="survey-admin-feedback-id">#{{ item.id }}</span>
+            <span :class="['survey-admin-risk-badge', item.contentStatus]">{{ contentLabels[item.contentStatus] }}</span>
+            <span v-if="item.contentReason">{{ item.contentReason }}</span>
+            <span v-if="item.isSuspicious" class="survey-admin-risk-badge suspicious">技術可疑</span>
+            <time :datetime="item.submittedAt">{{ formatDate(item.submittedAt) }}</time><span v-if="item.fingerprintPreview" class="survey-admin-fingerprint" title="匿名網路指紋">指紋 {{ item.fingerprintPreview }}</span><button type="button" class="danger" :disabled="loading" @click="manageResponse(item.id, 'delete')">刪除回覆</button></div>
+          <div class="survey-admin-actions">
+            <button v-if="item.contentStatus !== 'valid'" type="button" :disabled="loading" @click="manageResponse(item.id, 'valid')">標記有效</button>
+            <button v-if="item.contentStatus !== 'invalid'" type="button" :disabled="loading" @click="manageResponse(item.id, 'invalid')">標記無效</button>
+            <button type="button" :disabled="loading" @click="manageResponse(item.id, 'recheck')">重新判定</button>
+          </div>
           <p v-if="item.riskFlags.length" class="survey-admin-risk-flags">技術標記：{{ riskText(item.riskFlags) }}</p>
           <dl class="survey-admin-vote-summary" aria-label="此筆問卷的選項回答">
             <div><dt>使用頻率</dt><dd>{{ answerLabel(item.usageFrequency) }}</dd></div>
@@ -65,7 +115,11 @@
             <div><dt>支持開發</dt><dd>{{ answerLabel(item.supportContinue) }}</dd></div>
             <div><dt>未來使用</dt><dd>{{ answerLabel(item.futureUseIntent) }}</dd></div>
           </dl>
-          <div class="survey-admin-feedback-copy"><p><strong>改善或新增</strong><span>{{ item.improvementFeedback || '（未填寫）' }}</span></p><p><strong>其他留言</strong><span>{{ item.otherFeedback || '（未填寫）' }}</span></p></div>
+          <div class="survey-admin-feedback-copy">
+            <p v-if="item.contactEmail"><strong>回覆信箱</strong><span>{{ item.contactEmail }}</span></p>
+            <p><strong>改善或新增</strong><span>{{ item.improvementFeedback || '（未填寫）' }}</span></p>
+            <p><strong>其他留言</strong><span>{{ item.otherFeedback || '（未填寫）' }}</span></p>
+          </div>
         </article>
         <div v-if="stats.feedbackHasMore || stats.feedbackOffset > 0" class="survey-admin-pagination">
           <button type="button" :disabled="loading || stats.feedbackOffset === 0" @click="loadDashboard(Math.max(0, stats.feedbackOffset - stats.feedbackLimit))">上一頁</button>
@@ -84,7 +138,7 @@ import AdminLoginForm from './AdminLoginForm.vue';
 import { useAdminSession } from '../composables/useAdminSession';
 
 type StatsView = 'trusted' | 'all';
-type FeedbackFilter = 'all' | 'normal' | 'suspicious';
+type FeedbackFilter = 'all' | 'normal' | 'suspicious' | 'review' | 'invalid';
 type Feedback = {
   id: number;
   submittedAt: string;
@@ -94,6 +148,9 @@ type Feedback = {
   futureUseIntent: string;
   improvementFeedback: string;
   otherFeedback: string;
+  contactEmail: string | null;
+  contentStatus: 'valid' | 'review' | 'invalid';
+  contentReason: string;
   isSuspicious: boolean;
   riskFlags: string[];
   fingerprintPreview: string;
@@ -107,6 +164,14 @@ type SurveyStatsSet = {
     supportContinue: Record<string, number>;
     futureUseIntent: Record<string, number>;
   };
+};
+type SurveyFunnelRow = {
+  source: 'home' | 'result' | 'direct';
+  impressions: number;
+  clicks: number;
+  starts: number;
+  completed: number;
+  trusted: number;
 };
 type SurveyStats = {
   totalResponses: number;
@@ -125,9 +190,12 @@ type SurveyStats = {
   filter: FeedbackFilter;
   trustedResponses: number;
   suspiciousResponses: number;
+  reviewResponses: number;
+  invalidResponses: number;
   cooldownBlocked24h: number;
   trustedStats: SurveyStatsSet;
   allStats: SurveyStatsSet;
+  funnel: SurveyFunnelRow[];
 };
 
 const { authenticated, logout, request: api } = useAdminSession();
@@ -137,6 +205,9 @@ const stats = ref<SurveyStats | null>(null);
 const statsView = ref<StatsView>('trusted');
 const feedbackFilter = ref<FeedbackFilter>('all');
 
+const funnelSourceLabels = { home: '首頁', result: '分析結果頁', direct: '直接開啟' };
+const numberFormatter = new Intl.NumberFormat('zh-TW');
+const contentLabels = { valid: '有效', review: '待審核', invalid: '無效' };
 const labels: Record<string, string> = {
   '1': '1 分', '2': '2 分', '3': '3 分', '4': '4 分', '5': '5 分',
   frequent: '經常使用', occasional: '偶爾使用', rare: '很少使用', stopped: '已停止使用',
@@ -218,15 +289,17 @@ const percent = (count: number, total: number) => `${ratioValue(count, total)}%`
 const dateFormatter = new Intl.DateTimeFormat('zh-TW', { timeZone: 'Asia/Taipei', dateStyle: 'medium', timeStyle: 'short', hourCycle: 'h23' });
 const formatDate = (value: string) => dateFormatter.format(new Date(value));
 
-const deleteResponse = async (id: number) => {
-  if (!window.confirm(`確定刪除第 ${id} 筆回覆？此操作無法復原。`)) return;
+const manageResponse = async (id: number, action: 'valid' | 'invalid' | 'recheck' | 'delete') => {
+  if (action === 'delete' && !window.confirm(`確定刪除第 ${id} 筆回覆？此操作無法復原。`)) return;
   loading.value = true;
   errorMessage.value = '';
   try {
-    await api(`/api/admin/survey/${encodeURIComponent(String(id))}`, { method: 'DELETE' });
+    const path = `/api/admin/survey/${id}`;
+    if (action === 'delete') await api(path, { method: 'DELETE' });
+    else await api(`${path}?action=${action}`, { method: 'PATCH' });
     await loadDashboard(stats.value?.feedbackOffset || 0);
   } catch (error) {
-    errorMessage.value = error instanceof Error ? error.message : '刪除失敗';
+    errorMessage.value = error instanceof Error ? error.message : '更新回覆失敗';
     loading.value = false;
   }
 };
@@ -264,7 +337,7 @@ const downloadCsv = async () => {
 .survey-admin-scope-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 16px 22px; margin-bottom: 18px; padding: 13px 15px; border: 1px solid rgba(129, 140, 248, .18); border-radius: 13px; background: rgba(16, 25, 52, .52); }
 .survey-admin-scope-group { display: flex; align-items: center; gap: 9px; }
 .survey-admin-scope-label { color: #8193b2; font-size: .69rem; font-weight: 750; letter-spacing: .04em; white-space: nowrap; }
-.survey-admin-segmented-control { display: inline-flex; gap: 3px; padding: 3px; border: 1px solid rgba(129, 140, 248, .22); border-radius: 9px; background: rgba(7, 14, 31, .48); }
+.survey-admin-segmented-control { display: inline-flex; flex-wrap: wrap; gap: 3px; padding: 3px; border: 1px solid rgba(129, 140, 248, .22); border-radius: 9px; background: rgba(7, 14, 31, .48); }
 .survey-admin-segmented-control button { border: 0; border-radius: 6px; padding: 6px 9px; background: transparent; color: #8fa0bb; font-size: .7rem; }
 .survey-admin-segmented-control button:hover:not(:disabled) { border: 0; background: rgba(99, 102, 241, .13); transform: none; }
 .survey-admin-segmented-control button.active { border: 1px solid rgba(165, 180, 252, .45); background: linear-gradient(100deg, rgba(79, 70, 229, .55), rgba(59, 130, 246, .3)); color: #eef2ff; box-shadow: 0 0 12px rgba(99, 102, 241, .12); }
@@ -292,6 +365,19 @@ const downloadCsv = async () => {
 .survey-admin-panel-kicker { margin: 0; font-weight: 800; color: #7184a8; font-size: .6rem; letter-spacing: .14em; }
 .survey-admin-panel h3 { margin: 4px 0 0; color: #e7edff; font-size: .96rem; font-weight: 720; }
 .survey-admin-panel-badge { border: 1px solid rgba(129, 140, 248, .22); border-radius: 999px; padding: 5px 8px; background: rgba(99, 102, 241, .1); color: #a5b4fc; font-size: .64rem; white-space: nowrap; }
+.survey-admin-funnel { margin-bottom: 14px; padding: 17px 19px; }
+.survey-admin-funnel h2 { margin: 0; color: #e7edff; font-size: .96rem; font-weight: 720; }
+.survey-admin-funnel p { margin: 6px 0 13px; line-height: 1.55; }
+.survey-admin-funnel-scroll { overflow-x: auto; border: 1px solid rgba(129, 140, 248, .16); border-radius: 10px; }
+.survey-admin-funnel-scroll:focus-visible { outline: 2px solid #a5b4fc; outline-offset: 2px; }
+.survey-admin-funnel table { width: 100%; border-collapse: collapse; font-size: .78rem; font-variant-numeric: tabular-nums; }
+.survey-admin-funnel th, .survey-admin-funnel td { padding: 8px 12px; text-align: right; white-space: nowrap; }
+.survey-admin-funnel th:first-child { text-align: left; }
+.survey-admin-funnel thead { background: rgba(30, 41, 82, .45); color: #aab9d0; font-size: .72rem; }
+.survey-admin-funnel tbody tr { border-top: 1px solid rgba(129, 140, 248, .14); }
+.survey-admin-funnel tbody { color: #e1e9ff; }
+.survey-admin-funnel td { vertical-align: top; }
+.survey-admin-funnel td small { display: block; color: #a5b4fc; font-size: .68rem; }
 .survey-admin-distribution-list { display: grid; gap: 14px; margin: 21px 0 0; }
 .survey-admin-distribution-list > div { display: grid; gap: 7px; }
 .survey-admin-distribution-label { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; color: #aab9d0; font-size: .76rem; }
@@ -304,13 +390,14 @@ const downloadCsv = async () => {
 .survey-admin-feedback { padding: 20px; }
 .survey-admin-feedback-item { padding: 17px 0 2px; border-top: 1px solid rgba(148, 163, 184, .13); }
 .survey-admin-feedback-item:first-of-type { margin-top: 18px; }
-.survey-admin-feedback-meta { display: flex; align-items: center; gap: 10px; color: #8092b1; font-size: .72rem; }
+.survey-admin-feedback-meta { display: flex; flex-wrap: wrap; margin-bottom: 10px; align-items: center; gap: 10px; color: #8092b1; font-size: .72rem; }
 .survey-admin-feedback-id { border: 1px solid rgba(129, 140, 248, .32); border-radius: 6px; padding: 3px 6px; background: rgba(99, 102, 241, .13); color: #b8c1ff; font-size: .65rem; font-weight: 750; }
 .survey-admin-feedback-meta time { color: #7f90ac; }
 .survey-admin-feedback-meta .danger { margin-left: auto; border-color: rgba(251, 113, 133, .28); background: rgba(159, 18, 57, .15); color: #fda4af; font-size: .7rem; }
 .survey-admin-risk-badge { border-radius: 999px; padding: 3px 7px; font-size: .62rem; font-weight: 750; }
-.survey-admin-risk-badge.normal { border: 1px solid rgba(74, 222, 128, .24); background: rgba(22, 101, 52, .13); color: #86efac; }
-.survey-admin-risk-badge.suspicious { border: 1px solid rgba(251, 113, 133, .32); background: rgba(159, 18, 57, .16); color: #fda4af; }
+.survey-admin-risk-badge.valid { border: 1px solid rgba(74, 222, 128, .24); background: rgba(22, 101, 52, .13); color: #86efac; }
+.survey-admin-risk-badge.review { background: rgba(245, 158, 11, .14); color: #fbbf24; }
+.survey-admin-risk-badge.invalid, .survey-admin-risk-badge.suspicious { border: 1px solid rgba(251, 113, 133, .32); background: rgba(159, 18, 57, .16); color: #fda4af; }
 .survey-admin-fingerprint { color: #7184a8; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: .65rem; }
 .survey-admin-risk-flags { margin: 8px 0 0; color: #f0b5c2; font-size: .68rem; }
 .survey-admin-vote-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; margin: 14px 0 0; }
@@ -338,6 +425,8 @@ const downloadCsv = async () => {
   .survey-admin-segmented-control { width: 100%; }
   .survey-admin-segmented-control button { flex: 1 1 0; }
   .survey-admin-scope-summary { margin-left: 0; }
+  .survey-admin-funnel { padding: 14px; }
+  .survey-admin-funnel th, .survey-admin-funnel td { padding-inline: 9px; }
   .survey-admin-feedback-meta { flex-wrap: wrap; }
   .survey-admin-feedback-meta .danger { margin-left: auto; }
   .survey-admin-vote-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }

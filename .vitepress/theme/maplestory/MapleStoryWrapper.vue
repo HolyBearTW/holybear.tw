@@ -3080,6 +3080,67 @@ html:not(.dark) .maple-calculator-scroll::-webkit-scrollbar-thumb:hover {
   opacity: 0.5;
 }
 
+#maplestory-root .maple-survey-card-header {
+  position: relative;
+  align-items: center;
+  padding-right: 42px;
+}
+#maplestory-root .maple-survey-close,
+#maplestory-root .maple-survey-stars button {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  border: 0;
+  cursor: pointer;
+}
+#maplestory-root .maple-survey-card-header .maple-survey-close {
+  position: absolute;
+  top: 0;
+  right: 0;
+}
+#maplestory-root .maple-survey-stars { display: flex; flex: none; color: #fbbf24; }
+#maplestory-root .maple-survey-dialog {
+  width: min(640px, calc(100% - 20px));
+  max-width: none;
+  max-height: 90dvh;
+  margin: auto;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 18px;
+  border: 1px solid #42517c;
+  background: #111b33;
+  color: #e2e8f0;
+  box-shadow: 0 22px 80px #0006;
+}
+#maplestory-root .maple-survey-dialog::backdrop { background: #020617ac; }
+#maplestory-root .maple-survey-dialog header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 12px 6px 20px;
+  background: inherit;
+}
+#maplestory-root .maple-survey-dialog fieldset { min-width: 0; }
+#maplestory-root .maple-survey-dialog .maple-survey-submit,
+#maplestory-root .maple-survey-card .maple-survey-toggle {
+  background: #4f46e5;
+  color: white;
+  min-height: 40px;
+}
+html:not(.dark) #maplestory-root .maple-survey-dialog { background: #f8faff; color: #1e2b4a; }
+html:not(.dark) #maplestory-root .maple-survey-stars { color: #b45309; }
+html:not(.dark) #maplestory-root .maple-survey-success { color: #047857; }
+html:not(.dark) #maplestory-root .maple-survey-error { color: #be123c; }
+html:not(.dark) #maplestory-root .maple-survey-privacy { color: #526784; }
+
 #maplestory-root .maple-survey-form {
   display: grid;
   gap: 18px;
@@ -3167,7 +3228,7 @@ html:not(.dark) .maple-calculator-scroll::-webkit-scrollbar-thumb:hover {
   gap: 7px;
 }
 
-#maplestory-root .maple-survey-textarea-label textarea {
+#maplestory-root .maple-survey-textarea-label :is(textarea, input[type='email']) {
   width: 100%;
   resize: vertical;
   border: 1px solid rgba(129, 140, 248, 0.28);
@@ -3180,7 +3241,7 @@ html:not(.dark) .maple-calculator-scroll::-webkit-scrollbar-thumb:hover {
   padding: 10px 12px;
 }
 
-#maplestory-root .maple-survey-textarea-label textarea:focus {
+#maplestory-root .maple-survey-textarea-label :is(textarea, input[type='email']):focus {
   outline: 2px solid rgba(129, 140, 248, 0.55);
   outline-offset: 1px;
 }
@@ -3244,7 +3305,7 @@ html:not(.dark) #maplestory-root .maple-survey-toggle {
   border-color: rgba(67, 56, 202, 0.36);
 }
 
-html:not(.dark) #maplestory-root .maple-survey-textarea-label textarea {
+html:not(.dark) #maplestory-root .maple-survey-textarea-label :is(textarea, input[type='email']) {
   border-color: rgba(67, 56, 202, 0.22);
   background: rgba(255, 255, 255, 0.85);
   color: #243654;
@@ -3257,7 +3318,7 @@ html:not(.dark) #maplestory-root .maple-survey-textarea-label textarea {
 
   #maplestory-root .maple-survey-card-header {
     display: block;
-    padding: 14px;
+    padding: 14px 36px 14px 14px;
   }
 
   #maplestory-root .maple-survey-card h2 { font-size: 0.96rem; }

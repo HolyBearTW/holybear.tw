@@ -7098,13 +7098,13 @@ html:not(.dark) body.theme-uponthesky .maple-survey-score-options input:checked 
   border-color: var(--hb-upon-light-accent-hover) !important;
 }
 
-html:not(.dark) body.theme-uponthesky .maple-survey-textarea-label textarea {
+html:not(.dark) body.theme-uponthesky .maple-survey-textarea-label :is(textarea, input[type='email']) {
   color: var(--hb-upon-light-text) !important;
   background: rgba(255, 255, 255, 0.84) !important;
   border-color: var(--hb-upon-light-border) !important;
 }
 
-html:not(.dark) body.theme-uponthesky .maple-survey-textarea-label textarea::placeholder {
+html:not(.dark) body.theme-uponthesky .maple-survey-textarea-label :is(textarea, input[type='email'])::placeholder {
   color: var(--hb-upon-light-text-faint) !important;
 }
 

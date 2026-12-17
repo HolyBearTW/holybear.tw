@@ -1,19 +1,77 @@
 import React from 'react';
+import { Star, X } from 'lucide-react';
+import { rememberSurvey, surveyHidden, trackSurvey } from '../surveyInvitation';
 
-const SurveyCard: React.FC = () => {
+const SurveyForm = React.lazy(() => import('./SurveyForm'));
+
+const SurveyCard = ({ source }: { source: 'home' | 'result' }) => {
+  const [hidden, setHidden] = React.useState(surveyHidden);
+  const [score, setScore] = React.useState<string | null>(null);
+  const [highlight, setHighlight] = React.useState(0);
+  const card = React.useRef<HTMLElement>(null);
+  const dialog = React.useRef<HTMLDialogElement>(null);
+  const result = source === 'result';
+
+  React.useEffect(() => {
+    if (!card.current) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.intersectionRatio >= 0.5) {
+        trackSurvey(source, 'impression');
+        observer.disconnect();
+      }
+    }, { threshold: 0.5 });
+    observer.observe(card.current);
+    const sync = () => setHidden(surveyHidden());
+    window.addEventListener('storage', sync);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('storage', sync);
+    };
+  }, [source, hidden]);
+
+  const open = (value: string) => {
+    trackSurvey(source, 'click');
+    setScore(value);
+    dialog.current?.showModal();
+  };
+
+  if (hidden && score === null) return null;
   return (
-    <section className="maple-survey-card" aria-labelledby="maple-survey-title">
-      <a className="maple-survey-card-link" href="/survey/">
+    <>
+      <section ref={card} className="maple-survey-card" aria-labelledby="maple-survey-title">
         <div className="maple-survey-card-header">
-        <div>
-          <p className="maple-survey-eyebrow">HOLYBEARTW FEEDBACK</p>
-          <h2 id="maple-survey-title">HolyBearTW 戰力分析滿意度與未來開發意願調查</h2>
-          <p className="maple-survey-description">想了解大家目前對 HolyBearTW 戰力分析的使用感受，以及未來是否希望本站持續維護與開發。問卷約 1 分鐘，回覆僅用於網站功能規劃與服務改善。</p>
+          <div>
+            <p className="maple-survey-eyebrow">約 1 分鐘 · 免登入 · 可匿名填寫</p>
+            <h2 id="maple-survey-title">{result ? '這次的戰力分析，您滿意嗎？' : '戰力分析，您最想改善哪裡？'}</h2>
+            <p className="maple-survey-description">{result ? '點星星開始填寫，送出前還能修改評分。' : '告訴我們您的使用體驗，幫助我們決定下一步要做什麼。'}</p>
+          </div>
+          {result ? (
+            <div className="maple-survey-stars" role="group" aria-label="整體滿意度" onMouseLeave={() => setHighlight(0)}>
+              {[1, 2, 3, 4, 5].map((n) => (
+                <button type="button" key={n} aria-label={`評 ${n} 分並開啟問卷`} aria-haspopup="dialog"
+                  onMouseEnter={() => setHighlight(n)} onFocus={() => setHighlight(n)} onBlur={() => setHighlight(0)}
+                  onClick={() => open(String(n))}>
+                  <Star size={25} fill={n <= highlight ? 'currentColor' : 'none'} />
+                </button>
+              ))}
+            </div>
+          ) : <button type="button" className="maple-survey-toggle" aria-haspopup="dialog" onClick={() => open('')}>填寫問卷 →</button>}
+          <button className="maple-survey-close" type="button" aria-label="7 天內不再提醒" title="7 天內不再提醒"
+            onClick={() => { rememberSurvey('later'); setHidden(true); }}><X size={18} /></button>
         </div>
-        <span className="maple-survey-toggle">填寫問卷 <span aria-hidden="true">→</span></span>
-        </div>
-      </a>
-    </section>
+      </section>
+      <dialog ref={dialog} className="maple-survey-dialog" aria-labelledby="survey-dialog-title" onClose={() => setScore(null)}>
+        <header>
+          <strong id="survey-dialog-title">戰力分析使用體驗問卷</strong>
+          <button type="button" className="maple-survey-close" aria-label="關閉問卷" onClick={() => dialog.current?.close()}><X size={20} /></button>
+        </header>
+        {score !== null && (
+          <React.Suspense fallback={<p role="status">正在載入問卷…</p>}>
+            <SurveyForm source={source} initialScore={score} onCompleted={() => setHidden(true)} />
+          </React.Suspense>
+        )}
+      </dialog>
+    </>
   );
 };
 

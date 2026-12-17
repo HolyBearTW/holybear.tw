@@ -2,9 +2,9 @@ import { DatabaseSync } from 'node:sqlite';
 import { readFileSync, readdirSync } from 'node:fs';
 
 // Executes the real migration/production SQL locally; never connects to Cloudflare.
-export const createTestD1 = () => {
+export const createTestD1 = (directory = 'migrations') => {
   const sqlite = new DatabaseSync(':memory:');
-  const migrations = new URL('../../migrations/', import.meta.url);
+  const migrations = new URL(`../../${directory}/`, import.meta.url);
   for (const name of readdirSync(migrations).filter((name) => name.endsWith('.sql')).sort()) {
     sqlite.exec(readFileSync(new URL(name, migrations), 'utf8'));
   }
