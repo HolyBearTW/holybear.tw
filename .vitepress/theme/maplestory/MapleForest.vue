@@ -33,13 +33,22 @@ const junction = computed(() => walk.z >= -.3 && walk.z <= .55 ? 'village' : wal
 const climbing = ref(0)
 const nearLeftLadder = computed(() => walk.path === 0 && walk.height < 0 && walk.across >= LEFT_LADDER_MIN && walk.across <= LEFT_LADDER_MAX)
 const nearShortLadder = computed(() => walk.path === 2 && walk.height === 0)
-const nearHighLogLadder = computed(() => walk.path === 4 && walk.height === 1 && Math.abs(walk.across) <= .35)
+const nearHighLogLadder = computed(() => walk.path === 4 && walk.height === 1 && Math.abs(walk.across) <= .6)
+const nearBridgeLeft = computed(() => walk.path === 'bridge' && walk.across <= -4.2)
+const nearBridgeRight = computed(() => walk.path === 'bridge' && walk.across >= -.8)
 const atLadder = computed(() =>
   nearLeftLadder.value
   || nearHighLogLadder.value
-  || (walk.path === 'bridge' && (walk.across === 0 || walk.across === -5))
+  || nearBridgeLeft.value
+  || nearBridgeRight.value
   || (walk.across === 0 && walk.path !== null && walk.height >= 0)
 )
+const facingLadder = computed(() =>
+  (typeof walk.path === 'number' && walk.height === 0 && (walk.path === 1 || walk.path === 2 || walk.path === 3 || walk.path === 4))
+  || (typeof walk.path === 'number' && walk.height > 0 && walk.height < 1)
+  || (walk.path === 'bridge' && !level.value)
+)
+const canTurnLeave = computed(() => (walk.path === 'bridge' && !walk.height && !walk.across) || ((walk.path === 2 || walk.path === 4) && !walk.height))
 const canClimbUp = computed(() =>
   walk.path === 'bridge' ? level.value !== 'upper'
     : nearLeftLadder.value || (typeof walk.path === 'number' && walk.height >= 0 && walk.height < 1)
@@ -106,7 +115,7 @@ function step(seconds: number) {
       walk.height = -1
       // 路線起點朝外側偏，先補上與目前側轉的差距，再隨步伐轉過去。
       walk.pan = walk.sway*.04-Math.sign(moveX)*.14
-      if ((forward || (path === 0 ? -horizontal : horizontal)) < 0) stop()
+      if (forward < 0 || (Math.abs(x) > Math.PI / 2 && (path === 0 ? horizontal > 0 : horizontal < 0))) stop()
       return
     }
   }
@@ -221,10 +230,11 @@ function visit(index: number) {
 function draw(now: number) {
   const elapsed = now-last
   if (!last || elapsed >= (innerWidth < 768 ? 32 : exploring.value ? 14 : 32)) {
-    if (last && !paused.value) time += Math.min(80,elapsed)/1000
-    if (last && exploring.value) step(Math.min(80,elapsed)/1000)
+    const dt = last ? Math.min(80, elapsed) : 0
+    if (dt && !paused.value) time += dt / 1000
+    if (dt && exploring.value) step(dt / 1000)
     last = now
-    const follow = exploring.value ? (paused.value ? 1 : 1-Math.exp(-elapsed/48)) : .09
+    const follow = exploring.value ? (paused.value ? 1 : 1 - Math.exp(-dt / (drag ? 48 : 140))) : .09
     x += (targetX-x)*follow
     y += (targetY-y)*follow
     const boss = scene!.draw(time,x,y,exploring.value,walk,weather.value,paused.value)
@@ -322,26 +332,68 @@ onUnmounted(() => {
     </div>
     <div v-if="junction || walk.path !== null" class="forest-controls forest-routes">
       <template v-if="walk.path !== null">
-        <span v-if="level && walk.across === -5">{{ level === 'upper' ? (en ? 'Canopy · Page Down Left ladder · ↓ Back' : '橫橋 · Page Down 左繩梯下層 · ↓ 原路返回') : (en ? 'Lower deck · Page Up Left ladder · ↓ Back' : '下層棧道 · Page Up 左繩梯上橋 · ↓ 原路返回') }}</span>
-        <span v-else-if="level && walk.across === 0">{{ level === 'upper' ? (en ? 'Canopy · ↑ Forward · Page Down Trail' : '橫橋 · ↑ 前進 · Page Down 回主路') : (en ? 'Lower deck · ↑ Forward · Page Up Trail' : '下層棧道 · ↑ 前進 · Page Up 回主路') }}</span>
-        <span v-else-if="level">{{ level === 'upper' ? (en ? 'Canopy' : '橫橋') : (en ? 'Lower deck' : '下層棧道') }} · ↑ {{ en ? 'Forward' : '前進' }} ↓ {{ en ? 'Back' : '原路返回' }}</span>
-        <span v-else-if="walk.path === 'bridge' && !walk.height">← {{ en ? 'Trail' : '主路' }} · Page Up {{ en ? 'Canopy' : '橫橋' }} · Page Down {{ en ? 'Lower' : '下層' }}</span>
-        <span v-else-if="walk.path === 'bridge' && walk.across === -5">{{ en ? 'Left rope ladder · ↑ Canopy ↓ Lower deck' : '左繩梯 · ↑ 橫橋 ↓ 下層棧道' }}</span>
-        <span v-else-if="walk.path === 'bridge'">{{ en ? 'Rope ladder · ↑ Canopy ↓ Lower / Trail' : '林間繩梯 · ↑ 橫橋 ↓ 下層／回主路' }}</span>
-        <span v-else-if="walk.path === 4 && walk.height === 1">{{ en ? 'Canopy log bridge · ← → / Look & walk' : '高空圓木道 · ← →／轉向走動' }}{{ nearHighLogLadder ? (en ? ' · Page Down Descend' : ' · Page Down 爬下') : '' }}</span>
-        <span v-else-if="walk.path === 4 && !walk.height">{{ en ? 'Canopy log ladder · Page Up Climb · ← Balcony' : '高空圓木梯 · Page Up 爬上 · ← 回左陽台' }}</span>
-        <span v-else-if="walk.path === 0 && walk.height === 1 && walk.across > 0">← ↓ {{ en ? 'Left ladder' : '左樹屋梯' }} · ↑ → {{ en ? 'Canopy log ladder' : '高空圓木梯' }}</span>
-        <span v-else-if="walk.path === 0 && walk.height === 1">{{ en ? 'Left balcony · ↑ → Canopy log ladder · Page Down Descend' : '左樹屋陽台 · ↑ → 高空圓木梯 · Page Down 爬下' }}</span>
-        <span v-else-if="walk.path === 0 && walk.height < 0">
-          {{ nearLeftLadder ? (en ? '↑ Garnet house · Page Up Left ladder' : '↑ 石榴紅樹屋 · Page Up 左樹屋梯') : walk.across >= .99 ? (en ? 'Garnet house balcony' : '石榴紅樹屋陽台') : (en ? '↑ Garnet house' : '↑ 石榴紅樹屋') }} · ↓ {{ en ? 'Back' : '原路返回' }}
-        </span>
-        <span v-else-if="walk.path === 3 && walk.height === 1">← {{ en ? 'Sky ladder' : '空中木梯' }} · Page Down {{ en ? 'Descend rope ladder' : '爬下長繩梯' }}</span>
-        <span v-else-if="walk.path === 2 && walk.across > 0">← ↓ {{ en ? 'Sky ladder' : '空中木梯' }} · ↑ → {{ en ? 'Rope ladder' : '長繩梯' }}</span>
-        <span v-else-if="walk.path === 2 && walk.height === 1">↑ → {{ en ? 'Rope ladder' : '長繩梯' }} · Page Down {{ en ? 'Descend sky ladder' : '爬下空中木梯' }}</span>
-        <span v-else-if="nearShortLadder">Page Up {{ en ? 'Sky ladder' : '空中木梯' }} · Page Down {{ en ? 'Short ladder' : '右短梯' }} · ↓ {{ en ? 'Back' : '原路返回' }}</span>
-        <span v-else-if="walk.path === 2 && walk.height < 0">↑ {{ en ? ladders[2].en : ladders[2].zh }} · ↓ {{ en ? 'Back' : '原路返回' }}</span>
-        <span v-else-if="walk.path === 1 || walk.path === 3">{{ en ? ladders[walk.path].en : ladders[walk.path].zh }} · {{ !walk.height ? (en ? 'Page Up Climb to balcony' : 'Page Up 爬上陽台') : (en ? '↑ Balcony ↓ Descend' : '↑ 回陽台 ↓ 爬下') }}</span>
-        <span v-else>{{ en ? '↑ Climb up · ↓ Climb down' : '↑ 爬上 · ↓ 爬下' }}</span>
+        <template v-if="level === 'upper' && nearBridgeLeft">
+          <span>{{ en ? 'Canopy left' : '橫橋左端' }}</span>
+          <button class="forest-climb-cta" :aria-pressed="climbing === -1" @click="climb(-1)">{{ en ? '↓ Left ladder' : '↓ 爬下左繩梯' }}</button>
+        </template>
+        <template v-else-if="level === 'upper' && nearBridgeRight">
+          <span>{{ en ? 'Canopy' : '橫橋' }}</span>
+          <button class="forest-climb-cta" :aria-pressed="climbing === -1" @click="climb(-1)">{{ en ? '↓ Climb to trail' : '↓ 爬回主路' }}</button>
+        </template>
+        <template v-else-if="level === 'lower' && nearBridgeLeft">
+          <span>{{ en ? 'Lower left' : '下層左端' }}</span>
+          <button class="forest-climb-cta" :aria-pressed="climbing === 1" @click="climb(1)">{{ en ? '↑ Canopy' : '↑ 爬上橫橋' }}</button>
+        </template>
+        <template v-else-if="level === 'lower' && nearBridgeRight">
+          <span>{{ en ? 'Lower deck' : '下層棧道' }}</span>
+          <button class="forest-climb-cta" :aria-pressed="climbing === 1" @click="climb(1)">{{ en ? '↑ Climb to trail' : '↑ 爬回主路' }}</button>
+        </template>
+        <span v-else-if="level">{{ level === 'upper' ? (en ? 'Canopy · Look & walk' : '橫橋 · 拖曳轉向後前進') : (en ? 'Lower deck · Look & walk' : '下層棧道 · 拖曳轉向後前進') }}</span>
+        <template v-else-if="walk.path === 'bridge' && !walk.height && !walk.across">
+          <span>{{ en ? 'Rope ladder' : '林間繩梯' }}</span>
+          <button class="forest-climb-cta" :aria-pressed="climbing === 1" @click="climb(1)">{{ en ? '↑ Canopy' : '↑ 橫橋' }}</button>
+          <button class="forest-climb-cta" :aria-pressed="climbing === -1" @click="climb(-1)">{{ en ? '↓ Lower' : '↓ 下層' }}</button>
+        </template>
+        <span v-else-if="walk.path === 'bridge' && nearBridgeLeft">{{ en ? 'Left rope ladder · Canopy / lower' : '左繩梯 · 往橫橋或下層' }}</span>
+        <span v-else-if="walk.path === 'bridge'">{{ en ? 'Rope ladder · Canopy / lower' : '林間繩梯 · 往橫橋或下層' }}</span>
+        <template v-else-if="walk.path === 4 && walk.height === 1">
+          <span>{{ en ? 'Canopy log bridge' : '高空圓木道' }}</span>
+          <button v-if="nearHighLogLadder" class="forest-climb-cta" :aria-pressed="climbing === -1" @click="climb(-1)">{{ en ? '↓ Descend' : '↓ 爬下' }}</button>
+        </template>
+        <template v-else-if="walk.path === 4 && !walk.height">
+          <span>{{ en ? 'Canopy log ladder' : '高空圓木梯' }}</span>
+          <button class="forest-climb-cta" :aria-pressed="climbing === 1" @click="climb(1)">{{ en ? '↑ Climb up' : '↑ 爬上圓木道' }}</button>
+        </template>
+        <span v-else-if="walk.path === 0 && walk.height === 1 && walk.across > 0">{{ en ? 'Upper-left balcony · Toward log ladder' : '左上陽台 · 往高空圓木梯' }}</span>
+        <template v-else-if="walk.path === 0 && walk.height === 1">
+          <span>{{ en ? 'Left balcony' : '左樹屋陽台' }}</span>
+          <button class="forest-climb-cta" :aria-pressed="climbing === -1" @click="climb(-1)">{{ en ? '↓ Descend' : '↓ 爬下左梯' }}</button>
+        </template>
+        <template v-else-if="nearLeftLadder">
+          <span>{{ en ? 'Left bridge' : '左橋頭' }}</span>
+          <button class="forest-climb-cta" :aria-pressed="climbing === 1" @click="climb(1)">{{ en ? '↑ Left ladder' : '↑ 左樹屋梯' }}</button>
+        </template>
+        <span v-else-if="walk.path === 0 && walk.height < 0">{{ walk.across >= .99 ? (en ? 'Garnet balcony' : '石榴紅樹屋陽台') : (en ? 'Garnet path' : '石榴紅樹屋步道') }}</span>
+        <template v-else-if="walk.path === 3 && walk.height === 1">
+          <span>{{ en ? 'Rope ladder top' : '長繩梯頂' }}</span>
+          <button class="forest-climb-cta" :aria-pressed="climbing === -1" @click="climb(-1)">{{ en ? '↓ Descend' : '↓ 爬下' }}</button>
+        </template>
+        <span v-else-if="walk.path === 2 && walk.across > 0">{{ en ? 'Upper-right balcony · Between ladders' : '右上陽台 · 連通兩梯' }}</span>
+        <template v-else-if="walk.path === 2 && walk.height === 1">
+          <span>{{ en ? 'Sky ladder top' : '空中木梯頂' }}</span>
+          <button class="forest-climb-cta" :aria-pressed="climbing === -1" @click="climb(-1)">{{ en ? '↓ Descend' : '↓ 爬下' }}</button>
+        </template>
+        <template v-else-if="nearShortLadder">
+          <button class="forest-climb-cta" :aria-pressed="climbing === 1" @click="climb(1)">{{ en ? '↑ Sky ladder' : '↑ 空中木梯' }}</button>
+          <button class="forest-climb-cta" :aria-pressed="climbing === -1" @click="climb(-1)">{{ en ? '↓ Short ladder' : '↓ 右短梯' }}</button>
+        </template>
+        <span v-else-if="walk.path === 2 && walk.height < 0">{{ en ? 'Sky ladder path' : '空中木梯步道' }}</span>
+        <template v-else-if="(walk.path === 1 || walk.path === 3) && !walk.height">
+          <span>{{ en ? ladders[walk.path].en : ladders[walk.path].zh }}</span>
+          <button class="forest-climb-cta" :aria-pressed="climbing === 1" @click="climb(1)">{{ en ? '↑ Balcony' : '↑ 爬上陽台' }}</button>
+        </template>
+        <span v-else-if="walk.path === 1 || walk.path === 3">{{ en ? `${ladders[walk.path].en} · Climbing` : `${ladders[walk.path].zh} · 攀爬中` }}</span>
+        <span v-else>{{ typeof walk.path === 'number' && ladders[walk.path] ? (en ? `${ladders[walk.path].en} · Climbing` : `${ladders[walk.path].zh} · 攀爬中`) : (en ? 'Climbing ladder' : '攀爬梯子') }}</span>
         <button @click="enterPath(null)">{{ en ? 'Back to trail' : '回主路' }}</button>
       </template>
       <template v-else-if="junction === 'bridge'">
@@ -363,9 +415,12 @@ onUnmounted(() => {
       <button v-for="(place,i) in (en ? ['My cabin','Ladders','Bridge','Village'] : ['我的小屋','林間木梯','林間吊橋','樹屋村落'])" :key="place" :aria-pressed="destination === i" @click="visit(i)">{{ place }}</button>
       <button :aria-label="en ? 'Close' : '返回頁面'" @click="viewer?.close()"><X :size="18" /></button>
     </div>
-    <p class="forest-hint keyboard">{{ atLadder ? (en ? 'Page Up / Page Down to climb · Press again to stop' : 'Page Up 爬上 · Page Down 爬下 · 再按一次停下')
-      : (en ? 'WASD / Arrows to walk · Shift to run · Drag to look · R to reset' : 'WASD / 方向鍵走動 · Shift 奔跑 · 拖曳環視 · R 回正') }}</p>
-    <p class="forest-hint touch">{{ atLadder ? (en ? 'Tap Climb up / down · Tap again to stop' : '點一下爬上／爬下 · 再點停下')
+    <p class="forest-hint keyboard">{{ facingLadder ? (canTurnLeave
+      ? (en ? 'W/S, ↑/↓ or Page Up/Down to climb · Turn to leave' : 'W/S・↑/↓ 或 Page Up/Down 爬梯 · 轉向可離開')
+      : (en ? 'W/S, ↑/↓ or Page Up/Down to climb · Press again to stop' : 'W/S・↑/↓ 或 Page Up/Down 爬梯 · 再按停下'))
+      : atLadder ? (en ? 'Click Climb or Page Up/Down · WASD/Arrows to walk' : '點上方／右側按鈕或 Page Up/Down 爬梯 · WASD／方向鍵續走')
+      : (en ? 'WASD / Arrows walk where you look · Shift run · Drag look · R reset' : 'WASD / 方向鍵朝畫面方向走動 · Shift 奔跑 · 拖曳環視 · R 回正') }}</p>
+    <p class="forest-hint touch">{{ atLadder ? (en ? 'Tap Climb above or right · Arrows to walk' : '點上方／右側爬上爬下 · 方向鍵走動')
       : (en ? 'Hold arrows to walk · Drag to look · Double-tap to reset' : '按住方向鍵走動 · 拖曳環視 · 雙擊回正') }}</p>
     <div v-if="atLadder" class="forest-controls forest-climb">
       <button :disabled="!canClimbUp" :aria-pressed="climbing === 1" aria-keyshortcuts="PageUp" title="Page Up" @click="climb(1)">
@@ -506,10 +561,11 @@ body:has(.VPNavScreen) .global-forest { visibility: hidden }
   white-space: nowrap;
   color: inherit;
 }
-.forest-controls button:is(:active,:focus-visible,[aria-pressed="true"]) { background: var(--vp-c-brand); color: #172c3b }
+.forest-controls button.forest-climb-cta { background: color-mix(in srgb, var(--vp-c-brand) 22%, transparent); border: 1px solid color-mix(in srgb, var(--vp-c-brand) 65%, transparent) }
+.forest-controls button:is(:active,:focus-visible,[aria-pressed="true"]) { background: var(--vp-c-brand); border-color: var(--vp-c-brand); color: #172c3b }
 /* 觸控放開後 :hover 會殘留，只給滑鼠使用。 */
 @media (hover: hover) {
-  .forest-controls button:hover { background: var(--vp-c-brand); color: #172c3b }
+  .forest-controls button:hover { background: var(--vp-c-brand); border-color: var(--vp-c-brand); color: #172c3b }
 }
 .forest-controls button:disabled { opacity: .42; cursor: default; background: transparent; color: inherit }
 .forest-controls button svg { pointer-events: none }
@@ -577,12 +633,18 @@ body:has(.VPNavScreen) .global-forest { visibility: hidden }
   .forest-controls button { justify-content: center; min-width: 36px; font-size: 12px; padding: 0 8px; min-height: 42px }
   .forest-controls.places { max-width: calc(100vw - 12px) }
   .forest-controls.places button { padding: 0 7px; font-size: 11.5px; min-width: 34px }
+  .forest-controls.forest-routes { gap: 4px; padding: 4px 6px; font-size: 12px }
+  .forest-routes span { padding-inline: 6px; line-height: 1.3 }
+  .forest-routes button { min-height: 32px; padding: 0 9px; font-size: 12px }
   /* 小螢幕展開六顆選梯鈕時收斂高度，避免碰觸左側工具列。 */
   .forest-routes:has([aria-expanded="true"]) { gap: 3px; padding: 4px }
   .forest-routes:has([aria-expanded="true"]) button { min-height: 30px; padding: 0 6px; font-size: 11px }
 }
 @media (max-width: 380px) {
   .forest-controls.places button { padding: 0 5.5px; font-size: 11px; min-width: 30px }
+  .forest-controls.forest-routes { max-width: calc(100vw - 16px); gap: 3px; padding: 4px; font-size: 11.5px }
+  .forest-routes span { padding-inline: 4px }
+  .forest-routes button { min-height: 30px; padding: 0 7px; font-size: 11px }
   .forest-routes:has([aria-expanded="true"]) button { min-height: 28px; padding: 0 5px; font-size: 10.5px }
 }
 @media (max-width: 1199px) {

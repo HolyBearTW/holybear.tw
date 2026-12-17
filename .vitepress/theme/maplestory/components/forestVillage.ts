@@ -498,6 +498,7 @@ function route(keys: Pose[]) {
     : (keys[i + 1][axis] - keys[i - 1][axis]) / (at[i + 1] - at[i - 1])
   return {
     length,
+    progressOf: (index: number) => at[index] / length,
     pose(progress: number): Pose {
       const d = progress * length
       let i = 0
@@ -513,18 +514,18 @@ function route(keys: Pose[]) {
 
 // 左右陽台與左橋頭共用交會點，換梯時鏡頭不跳動。
 export const leftLadderFoot: Pose = [-4.55, .2, .35, -1.6, -.22]
-export const LEFT_LADDER_STOP = .4176
-export const LEFT_LADDER_MIN = .374
-export const LEFT_LADDER_MAX = .526
 export const leftHouseWalk = route([
   [-.95, -.38, .35, -.14, -.14], [-1.65, -.26, .35, -.8, -.18],
   [-2.4, -.17, .35, -1.45, -.24], [-3.5, .02, .35, -1.57, -.24],
   leftLadderFoot, [-5.35, .2, .35, -1.62, -.2],
   [-6.2, .19, .4, -1.78, -.18], [-6.88, .17, .58, -1.96, -.16],
   [-7.248, .15, .832, -2.28, -.15], [-7.61, .14, 1.214, -2.58, -.15],
-  [-8.056, .14, 1.442, -2.88, -.15], [-8.55, .14, 1.53, -3.35, -.16],
-  [-9.038, .15, 1.423, -4.15, -.18],
+  [-8.056, .14, 1.442, -2.3, -.15], [-8.55, .14, 1.53, -1.98, -.15],
+  [-9.038, .15, 1.423, -1.72, -.14],
 ])
+export const LEFT_LADDER_STOP = leftHouseWalk.progressOf(4)
+export const LEFT_LADDER_MIN = LEFT_LADDER_STOP - .095
+export const LEFT_LADDER_MAX = LEFT_LADDER_STOP + .115
 const leftBalconyStart: Pose = [-4.5, 2.95, 1.5, 1.48, -.19]
 const leftTop: Pose = [-3.72, 2.95, 1.02, -.60, .15]
 export const leftBalcony = route([
