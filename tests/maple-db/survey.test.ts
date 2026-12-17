@@ -537,7 +537,9 @@ describe('survey funnel', () => {
     const record = (query: string, body?: string) => recordSurveyEvent({
       env, request: new Request('https://holybear.tw/api/survey/events?' + query, { method: 'POST', body }),
     } as never);
-    for (const event of ['impression', 'impression', 'click', 'start']) {
+    // Cloudflare Pages can expose a zero-byte POST as a non-null body stream.
+    expect((await record('source=home&event=impression', '')).status).toBe(204);
+    for (const event of ['impression', 'click', 'start']) {
       expect((await record('source=home&event=' + event)).status).toBe(204);
     }
     expect((await record('source=result&event=start')).status).toBe(204);

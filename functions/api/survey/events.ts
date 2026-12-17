@@ -11,7 +11,10 @@ export const onRequestPost: AppPagesFunction = async ({ env, request }) => {
     if (event !== 'impression' && event !== 'click' && event !== 'start') {
       throw new HttpError(400, 'invalid_survey_event', '問卷事件不正確');
     }
-    if (request.body !== null) throw new HttpError(400, 'unexpected_event_body', '問卷事件不接受內容');
+    // Pages may provide an empty stream for a zero-byte POST.
+    if (request.body && !(await request.body.getReader().read()).done) {
+      throw new HttpError(400, 'unexpected_event_body', '問卷事件不接受內容');
+    }
 
     const column = { impression: 'impressions', click: 'clicks', start: 'starts' }[event];
     await env.SURVEY_DB.prepare(`UPDATE survey_funnel SET ${column} = ${column} + 1 WHERE source = ?1`).bind(source).run();
