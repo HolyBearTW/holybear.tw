@@ -8,11 +8,15 @@ import {
   Points, Scene, ShaderMaterial, SphereGeometry, TextureLoader, WebGLRenderer
 } from 'three'
 import { addFoliage } from './forestFoliage'
-import { addTrailHouse, addVillage, upperBalcony, villageClimbs } from './forestVillage'
+import {
+  addTrailHouse, addVillage, leftBalcony, leftHouseWalk, LEFT_LADDER_MAX, LEFT_LADDER_MIN, LEFT_LADDER_STOP,
+  upperBalcony, villageClimbs
+} from './forestVillage'
 import { addMonsters } from './forestMonsters'
 import { addBossPortal } from './forestBoss'
 import { addForestSky } from './forestSky'
 import { addDeck, buildTrail, deckHeight } from './forestTrail'
+import { addHomeCabin } from './forestCabin'
 
 
 type Walk = {
@@ -50,7 +54,9 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
   sun.shadow.bias = -.00035
   const lamp = new PointLight(0xff9934, 9, 6)
   lamp.position.set(6, .7, 2)
-  scene.add(daylight, sun, lamp)
+  const cabinLamp = new PointLight(0xffb562, 0, 8, 1.4)
+  cabinLamp.position.set(0, .78, 5.15)
+  scene.add(daylight, sun, lamp, cabinLamp)
 
   const geometries = {
     plank: new BoxGeometry(), box: new BoxGeometry(), lightBox: new BoxGeometry(), log: new CylinderGeometry(.46,.5,1,12),
@@ -191,6 +197,13 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
   }
   assemble(valley)
 
+  // 聖小熊專屬起點小屋與門廊短橋，直接使用世界座標掛載於 scene（不放進旋轉 180° 的 back）。
+  const homeCabin = new Object3D()
+  homeCabin.visible = false
+  scene.add(homeCabin)
+  addHomeCabin(put)
+  assemble(homeCabin)
+
   // Shafts and low drifting wisps occupy separate depth planes between the trunks.
   const veil = new PlaneGeometry(1, 1)
   const haze = new ShaderMaterial({
@@ -308,9 +321,9 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
   drops.setAttribute('position', new Float32BufferAttribute(origins,3))
   const precipitation = new ShaderMaterial({
     transparent: true, depthWrite: false,
-    uniforms: { time: { value: 0 }, scale: spark.uniforms.scale, rain: { value: 0 }, snow: { value: 0 }, storm: { value: 0 }, wind: { value: 0 }, gust: { value: 0 }, box: { value: 14 }, count: { value: 0 } },
+    uniforms: { time: { value: 0 }, scale: spark.uniforms.scale, rain: { value: 0 }, snow: { value: 0 }, storm: { value: 0 }, wind: { value: 0 }, gust: { value: 0 }, box: { value: 14 }, count: { value: 0 }, shelter: { value: 0 } },
     vertexShader: `
-      uniform float time, scale, rain, snow, storm, wind, gust, box, count;
+      uniform float time, scale, rain, snow, storm, wind, gust, box, count, shelter;
       varying float alpha, blur;
       varying vec3 streak;
       void main() {
@@ -334,7 +347,9 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
         float d = length(offset);
         // 粒子數隨天氣增減，讓排在最後的一批淡入淡出，不會憑空出現。
         alpha = (rain*.68+snow*.94)*smoothstep(.5,1.6,d)*(1.-smoothstep(5./7.,1.,rim))*clamp((count-float(gl_VertexID))/300.,0.,1.);
-        vec4 view = viewMatrix*vec4(cameraPosition+offset,1.);
+        vec3 wp = cameraPosition+offset;
+        if (shelter > .5 && abs(wp.x) < 2.38 && wp.z > 2.95 && wp.z < 7.28 && wp.y < 2.1) alpha = 0.;
+        vec4 view = viewMatrix*vec4(wp,1.);
         gl_Position = projectionMatrix*view;
         // 雨絲與風雪沿速度在畫面上的投影拉長，迎著視線時縮成圓點。gl_PointCoord 的 y 朝下，所以反號。
         vec3 motion = (viewMatrix*vec4(normalize(velocity),0.)).xyz;
@@ -366,56 +381,147 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
   let windOffset = 0, lastTime = 0, rain = 0, snow = 0, storm = 0, clouds = 0
   return {
     villageClimbs,
-    moveOnLadder(walk: Walk, horizontal: number, forward: number, distance: number, vertical: number): 'upper' | 'lower' | 'balcony' | 'exit' | '' {
+    moveOnLadder(walk: Walk, horizontal: number, forward: number, distance: number, vertical: number, lookX = 0): 'upper' | 'lower' | 'balcony' | 'exit' | '' {
       // 張望後再前進時逐步轉回正面，不在一幀內甩頭。
       const settled = Math.sign(walk.pan)*Math.max(0,Math.abs(walk.pan)-distance*.6)
       if (typeof walk.path === 'number') {
-        // 木梯頂與繩梯頂之間沿陽台步行。抵達繩梯後需明確往下才會下降。
+        const ladder = villageClimbs[walk.path]
+        // 1. 左橋頭步行至石榴紅樹屋陽台；經過左繩梯旁按前進不開爬，僅按爬上才對齊梯口攀爬。
+        if (walk.path === 0 && walk.height < 0) {
+          const nearLeft = walk.across >= LEFT_LADDER_MIN && walk.across <= LEFT_LADDER_MAX
+          if (vertical > 0 && nearLeft) {
+            walk.pan = settled
+            const diff = LEFT_LADDER_STOP - walk.across
+            const step = distance * .68 / leftHouseWalk.length
+            if (Math.abs(diff) > step) {
+              walk.across += Math.sign(diff) * step
+              return ''
+            }
+            walk.across = 0
+            walk.height = Math.min(1, distance * .45 / ladder.length)
+            return ''
+          }
+          const along = forward || -horizontal
+          if (!walk.across && along < 0) return 'exit'
+          walk.across = MathUtils.clamp(walk.across + along * distance * .68 / leftHouseWalk.length, 0, 1)
+          walk.pan = settled
+          return ''
+        }
+        // 2. 左樹屋上層陽台 <-> 高空圓木梯腳（不自動開爬）。
+        if (!vertical && ((walk.path === 0 && walk.height === 1) || (walk.path === 4 && walk.height === 0))) {
+          const dir = horizontal || forward
+          if (walk.path === 4 && dir < 0) {
+            walk.path = 0
+            walk.height = 1
+            walk.across = 1
+          }
+          if (walk.path === 0 && (walk.across > 0 || dir > 0)) {
+            walk.pan = settled
+            walk.across = MathUtils.clamp(walk.across + dir * distance * .55 / leftBalcony.length, 0, 1)
+            if (walk.across === 1) {
+              walk.path = 4
+              walk.height = 0
+              walk.across = 0
+              return 'balcony'
+            }
+            if (!walk.across && dir < 0) return 'balcony'
+            return ''
+          }
+        }
+        // 3. 高空圓木道全長自由漫步（支援拖曳「看哪走哪」投影），回到梯口按爬下才下梯。
+        if (walk.path === 4 && walk.height === 1) {
+          if (vertical < 0 && Math.abs(walk.across) <= .35) {
+            walk.across = 0
+            walk.height = Math.max(0, 1 + vertical * distance * .45 / ladder.length)
+            walk.pan = settled
+            return ''
+          }
+          const stepX = horizontal * Math.cos(lookX) + forward * Math.sin(lookX)
+          walk.across = MathUtils.clamp(walk.across + stepX * distance * .75, -5.175, 7.8)
+          walk.pan = settled
+          return ''
+        }
+        // 4. 右上紅屋陽台（空中木梯頂 <-> 長繩梯頂），兩端按方向鍵不自動下梯。
         if (walk.height === 1 && !vertical && (walk.path === 2 || walk.path === 3)) {
-          const direction = horizontal || forward
+          const dir = horizontal || forward
           if (walk.path === 3 && horizontal < 0) {
             walk.path = 2
             walk.across = 1
           }
-          if (walk.path === 2 && (walk.across > 0 || direction > 0)) {
+          if (walk.path === 2 && (walk.across > 0 || dir > 0)) {
             walk.pan = settled
-            walk.across = MathUtils.clamp(walk.across+direction*distance*.55/upperBalcony.length,0,1)
+            walk.across = MathUtils.clamp(walk.across + dir * distance * .55 / upperBalcony.length, 0, 1)
             if (walk.across === 1) {
               walk.path = 3
               walk.across = 0
               return 'balcony'
             }
-            if (!walk.across && horizontal < 0) return 'balcony'
+            if (!walk.across && dir < 0) return 'balcony'
             return ''
           }
         }
-        const ladder = villageClimbs[walk.path]
-        const sideways = walk.path === 0 ? -horizontal : horizontal
-        const approach = walk.height < 0 || (!walk.height && !vertical && (forward || sideways) < 0) ? ladder.approach : undefined
-        const rate = approach ? .68/approach.length : .45/ladder.length
-        const along = vertical || forward || (approach ? sideways : 0)
-        walk.height = MathUtils.clamp(walk.height+along*distance*rate,approach ? -1 : 0,approach ? 0 : 1)
-        if (walk.height === -1 && along < 0) return 'exit'
-        // 先轉回正面再踏回陽台。
-        if (walk.path === 1 && walk.height === 1 && !settled && (along > 0 || horizontal < 0)) {
-          walk.height = walk.pan = 0
-          walk.path = 2
+        // 5. 右樹屋引道（主吊橋 <-> skyFoot），走到梯腳自動停住不開爬；梯腳按爬下直下右短梯。
+        if (walk.path === 2 && (walk.height < 0 || (!walk.height && !vertical && (forward < 0 || horizontal < 0)))) {
+          const along = forward || horizontal
+          if (walk.height === -1 && along < 0) return 'exit'
+          const next = MathUtils.clamp(walk.height + along * distance * .68 / ladder.approach!.length, -1, 0)
+          const arrived = walk.height < 0 && next === 0
+          walk.height = next
+          walk.pan = settled
+          return arrived ? 'balcony' : ''
+        }
+        if (walk.path === 2 && !walk.height && vertical < 0) {
+          walk.path = 1
+          walk.height = Math.max(0, 1 + vertical * distance * .45 / villageClimbs[1].length)
+          walk.pan = settled
+          return ''
+        }
+        // 6. 一般梯身攀爬：僅中段允許方向鍵上下折返，端點必須由顯式 vertical 啟動。
+        const inMid = walk.height > 0 && walk.height < 1
+        const along = vertical || (inMid ? forward : 0)
+        if (!along) {
+          walk.pan = walk.height > 0 ? MathUtils.clamp(walk.pan + horizontal * distance * .35, -1.45, 1.45) : settled
+          return ''
+        }
+        const next = MathUtils.clamp(walk.height + along * distance * .45 / ladder.length, 0, 1)
+        walk.height = next
+        walk.pan = settled
+        if (!next && along < 0) {
+          if (walk.path === 0) {
+            walk.height = -1
+            walk.across = LEFT_LADDER_STOP
+          }
           return 'balcony'
         }
-        walk.pan = walk.height > 0 && !along ? MathUtils.clamp(walk.pan+horizontal*distance*.35,-1.45,1.45) : settled
+        if (next === 1 && along > 0) {
+          if (walk.path === 1) {
+            walk.path = 2
+            walk.height = 0
+            walk.pan = 0
+          }
+          return 'balcony'
+        }
         return ''
       }
-      // 下層轉身後，後退原路爬回中間平台，不能再次向下爬。
+      // 雙層林間步道：右梯 (across=0) 連主路，左梯 (across=-5) 連通上下層成環；端點僅按爬上／爬下才離橋或上梯。
       const landing = walk.height === upper || walk.height === lower
-      if (landing && (walk.across < 0 || forward > 0 || horizontal < 0)) {
-        walk.across = MathUtils.clamp(walk.across+Math.sign(horizontal-forward)*distance*.7,-5,0)
-      } else {
-        if (!walk.height && horizontal < 0) return 'exit'
-        const climb = vertical || (walk.returning ? -forward : forward)
-        const next = walk.height+climb*distance*.45
-        if (walk.height && next*walk.height <= 0) return 'exit'
-        walk.height = MathUtils.clamp(next,lower,upper)
+      if (landing) {
+        const atEnd = walk.across === 0 || walk.across === -5
+        const climbOff = atEnd && ((walk.height === upper && vertical < 0) || (walk.height === lower && vertical > 0))
+        if (!climbOff) {
+          walk.across = MathUtils.clamp(walk.across + Math.sign(horizontal - forward) * distance * .7, -5, 0)
+          return walk.height === upper ? 'upper' : 'lower'
+        }
       }
+      if (!walk.across && !walk.height) {
+        if (horizontal < 0) return 'exit'
+        if (!vertical) return ''
+      }
+      const inMid = walk.height !== 0 && !landing
+      const climb = vertical || (inMid ? forward : 0)
+      const next = walk.height + climb * distance * .45
+      if (!walk.across && walk.height && next * walk.height <= 0) return 'exit'
+      walk.height = MathUtils.clamp(next, lower, upper)
       return walk.height === upper ? 'upper' : walk.height === lower ? 'lower' : ''
     },
     resize(w:number,h:number) {
@@ -440,6 +546,8 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
     },
     draw(t:number,x:number,y:number,exploring:boolean,walk:Walk,weather:Weather,paused:boolean) {
       valley.visible = exploring && walk.z > -99
+      homeCabin.visible = exploring && walk.z > -99
+      layers[2].visible = !exploring
       if (!exploring) {
         const center = MathUtils.clamp((1.5-camera.aspect)*1.8,0,1)*6.6
         camera.position.set(center+x*1.45,2.2+y*.68+Math.sin(t*.35)*.08,14.75)
@@ -452,22 +560,46 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
       } else if (walk.path === 'bridge') {
         const top = walk.height >= 0
         const point = top ? canopyPoint : lowerPoint
-        const [cx,cy,cz] = point((top ? .8 : .76)+walk.across/8.7)
-        // 上梯高過梯口立柱頂端再滑入橋面，避免轉身擦柱。
-        const landing = top ? MathUtils.smoothstep(walk.height,upper-.45,upper)
-          : 1-MathUtils.smoothstep(walk.height,lower,lower+.8)
-        const floor = walk.across === 0 ? .3+walk.height : cy
-        // 由平台鏡頭逐步靠上梯子。轉身比移位早開始，移位太早會穿過橋板。
-        const mount = MathUtils.smoothstep(Math.abs(walk.height),0,.7)
-        const turn = top ? MathUtils.smoothstep(walk.height,upper-1.8,upper)
-          : 1-MathUtils.smoothstep(walk.height,lower,lower+1.8)
-        camera.position.set(MathUtils.lerp(MathUtils.lerp(3.32,3.36,mount),cx,landing),floor+MathUtils.lerp(1.4,1.15,mount),
-          MathUtils.lerp(MathUtils.lerp(-10.15,-10.96,mount),cz+(top ? 0 : .34),landing))
-        const lookout = MathUtils.smoothstep(-walk.across,3,5)
-        camera.rotation.set(MathUtils.lerp(-.28,.38-.62*turn,mount),(1.7-.55*lookout)*turn-walk.sway*.04,-walk.sway*.011,'YXZ')
+        const [cx,cy,cz] = point(top ? .8+(walk.across/5)*(.8-5/26) : .76+(walk.across/5)*(.76-.165))
+        if (walk.across === -5) {
+          // 左端繩梯直連上下層；上下各留滑入區間避免擦柱與橫檔。
+          const topLand = MathUtils.smoothstep(walk.height,upper-.45,upper)
+          const botLand = 1-MathUtils.smoothstep(walk.height,lower,lower+.6)
+          const frac = MathUtils.clamp((walk.height-lower)/(upper-lower),0,1)
+          const [tx,ty,tz] = canopyPoint(5/26), [bx,by,bz] = lowerPoint(.165)
+          const floor = MathUtils.lerp(by,ty,frac)
+          const px = MathUtils.lerp(MathUtils.lerp(-1.8105,bx,botLand),tx,topLand)
+          const pz = MathUtils.lerp(MathUtils.lerp(-10.0879,bz+.34,botLand),tz,topLand)
+          const turn = Math.max(MathUtils.smoothstep(walk.height,upper-2.4,upper),1-MathUtils.smoothstep(walk.height,lower,lower+2.4))
+          camera.position.set(px,floor+1.15,pz)
+          camera.rotation.set(MathUtils.lerp(.28,-.24,turn),MathUtils.lerp(.1655,1.15,turn)-walk.sway*.04,-walk.sway*.011,'YXZ')
+        } else {
+          // 上梯高過梯口立柱頂端再滑入橋面，避免轉身擦柱。
+          const landing = top ? MathUtils.smoothstep(walk.height,upper-.45,upper)
+            : 1-MathUtils.smoothstep(walk.height,lower,lower+.8)
+          const floor = walk.across === 0 ? .3+walk.height : cy
+          // 由平台鏡頭逐步靠上梯子。轉身比移位早開始，移位太早會穿過橋板。
+          const mount = MathUtils.smoothstep(Math.abs(walk.height),0,.7)
+          const turn = top ? MathUtils.smoothstep(walk.height,upper-1.8,upper)
+            : 1-MathUtils.smoothstep(walk.height,lower,lower+1.8)
+          camera.position.set(MathUtils.lerp(MathUtils.lerp(3.32,3.36,mount),cx,landing),floor+MathUtils.lerp(1.4,1.15,mount),
+            MathUtils.lerp(MathUtils.lerp(-10.15,-10.96,mount),cz+(top ? 0 : .34),landing))
+          const lookout = MathUtils.smoothstep(-walk.across,3,5)
+          camera.rotation.set(MathUtils.lerp(-.28,.38-.62*turn,mount),(1.7-.55*lookout)*turn-walk.sway*.04,-walk.sway*.011,'YXZ')
+        }
+      } else if (walk.path === 4 && walk.height === 1) {
+        // 高空圓木道漫步：沿波浪平滑曲線移動，拖曳環視可 360 度俯瞰森林與專屬小屋。
+        const wx = -2.025 + walk.across
+        camera.position.set(wx, 5.74 + .58 * Math.sin(wx * .45) + 1.26, -1.15)
+        camera.rotation.set(-.2, -walk.pan, 0, 'YXZ')
+      } else if (walk.path === 0 && walk.height < 0) {
+        const [cx,cy,cz,yaw,pitch] = leftHouseWalk.pose(walk.across)
+        camera.position.set(cx,cy,cz)
+        camera.rotation.set(pitch,-yaw-walk.pan,0,'YXZ')
       } else {
         const ladder = villageClimbs[walk.path]
-        const [cx,cy,cz,yaw,pitch] = walk.across > 0 ? upperBalcony.pose(walk.across)
+        const [cx,cy,cz,yaw,pitch] = walk.across > 0
+          ? (walk.path === 0 ? leftBalcony : upperBalcony).pose(walk.across)
           : walk.height < 0 && ladder.approach ? ladder.approach.pose(1+walk.height) : ladder.pose(walk.height)
         camera.position.set(cx,cy,cz)
         camera.rotation.set(pitch-.14*MathUtils.smoothstep(-walk.height,0,.1),-yaw-walk.pan,0,'YXZ')
@@ -477,13 +609,14 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
       // BOSS 附近天光熄滅、濃霧收攏，只剩牠的光隨心跳照在棧道上。
       const boss = portal.dread(camera.position.z)
       const dread = exploring ? boss.level : 0
-      // 網頁背景與漫遊共用兩分鐘的天氣循環，先變天再降水。
-      const cycle = t%120
+      // 網頁背景與漫遊共用六分鐘的天氣循環，先變天再降水；非漫遊自動模式壓低風雪強度以免干擾閱讀。
+      const cycle = t%360
       const auto = weather === 'auto'
-      const rainTarget = auto ? MathUtils.smoothstep(cycle,18,27)*(1-MathUtils.smoothstep(cycle,40,50)) : Number(weather === 'rain')
-      const snowTarget = auto ? MathUtils.smoothstep(cycle,60,70)*(1-MathUtils.smoothstep(cycle,100,112)) : Number(weather === 'snow' || weather === 'blizzard')
-      const stormTarget = auto ? MathUtils.smoothstep(cycle,75,85)*(1-MathUtils.smoothstep(cycle,92,102)) : Number(weather === 'blizzard')
-      const cloudsTarget = auto ? MathUtils.smoothstep(cycle,10,22)*(1-MathUtils.smoothstep(cycle,44,56)) : Number(weather === 'rain')
+      const calm = auto && !exploring
+      const rainTarget = auto ? MathUtils.smoothstep(cycle,65,76)*(1-MathUtils.smoothstep(cycle,102,114)) : Number(weather === 'rain')
+      const snowTarget = auto ? MathUtils.smoothstep(cycle,210,224)*(1-MathUtils.smoothstep(cycle,286,304)) : Number(weather === 'snow' || weather === 'blizzard')
+      const stormTarget = auto ? MathUtils.smoothstep(cycle,248,254)*(1-MathUtils.smoothstep(cycle,269,275))*(calm ? .35 : 1) : Number(weather === 'blizzard')
+      const cloudsTarget = auto ? MathUtils.smoothstep(cycle,55,68)*(1-MathUtils.smoothstep(cycle,112,128)) : Number(weather === 'rain')
       // 線性漸變才會真正歸零。雨雪共用粒子，要等一方停了另一方才開始，所以各用一半時間。
       // 暫停時時間不前進，直接套用選定的天氣。
       const change = paused ? Infinity : (t-lastTime)/1.5
@@ -501,12 +634,13 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
       lastTime = t
       const uniforms = precipitation.uniforms
       uniforms.time.value = t
-      const intensity = exploring ? 1-.75*dread : .68
+      const intensity = calm ? .45 : 1-.75*dread
       uniforms.rain.value = rain*intensity
       uniforms.snow.value = snow*intensity
       uniforms.storm.value = storm
       uniforms.wind.value = windOffset
       uniforms.gust.value = gust
+      uniforms.shelter.value = homeCabin.visible ? 1 : 0
       weatherField.visible = rain+snow > 0
       const narrow = innerWidth < 768
       uniforms.box.value = rain > 0 ? 14 : narrow ? 5.2 : 7.2
@@ -555,12 +689,21 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
         lamp.color.copy(bossGlow)
         lamp.distance = 15
         lamp.intensity = dread*(34+42*beat)
+      } else if (exploring && walk.z < -2) {
+        // 走進林道中段時，移用閒置點光源照亮右側支平台與繩梯入口。
+        lamp.position.set(3.1,1.5,-10.5)
+        lamp.color.setHex(0xffb454)
+        lamp.distance = 7
+        lamp.intensity = 7+Math.sin(t*2)*.5
       } else {
         lamp.position.set(6,.7,2)
         lamp.color.setHex(0xff9934)
         lamp.distance = 6
         lamp.intensity = 9+Math.sin(t*2)*.65
       }
+      cabinLamp.intensity = homeCabin.visible && camera.position.z > -6
+        ? (night ? 5.2 : 3) + Math.sin(t * 3.1) * .25
+        : 0
       // 朝前不畫身後林谷。樹的世界 z 仍大於鏡頭時，看得到它的射線 z 分量必為正，鏡頭離開原點也不會先藏。
       const lookZ = -Math.cos(camera.rotation.y)*Math.cos(camera.rotation.x)
       const span = Math.atan(Math.tan(camera.fov*Math.PI/360)*Math.hypot(1,camera.aspect))

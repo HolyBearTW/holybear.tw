@@ -65,15 +65,15 @@ export function addFoliage(scene: Scene): () => void {
     for (let i = 0; i < 18; i++) {
       const x = side*(3.45+i*.43)
       for (const high of [true,false]) {
-        const y = high ? 5.86+.58*Math.sin(x*.45) : -3.35+.68*Math.sin(i*.45)
-        const z = high ? -.68 : 3.6
+        const y = high ? 5.58+.58*Math.sin(x*.45) : -3.35+.68*Math.sin(i*.45)
+        const z = high ? -.48 : 3.6
         const root = new Vector3(x,y,z)
         // Overlapping sprays, with broad shaded leaves behind the finer outer growth.
         for (let j = 0; j < (high ? 3 : 5); j++) {
           const angle = j*2.4 + random()*.55
           const dx = Math.cos(angle)*(.45+random()*.53)
-          const dy = Math.sin(angle)*(.38+random()*.39)
-          const dz = random()*1.2-.55
+          const dy = high ? -Math.abs(Math.sin(angle))*.34-.06 : Math.sin(angle)*(.38+random()*.39)
+          const dz = high ? random()*.68 : random()*1.2-.55
           const end = new Vector3(x+dx,y+dy,z+dz)
           stem(root,end,.044,0x31452a)
           const lit = dy + dz*.45 + random()*.35

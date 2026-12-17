@@ -80,13 +80,13 @@ export function addBridges(put: Put): void {
     if (k < 26 && k % 2 === 0) {
       const [rx, ry, rz] = canopyPoint((k + 2) / 26)
       for (const s of [-1, 1]) {
-        // 梯口只斷開前側護繩，板下承重索保持連續。
-        if (s !== 1 || k !== 20) span(ROPE, 0.044, bx + nx * s * 0.33, by + 0.54, bz + nz * s * 0.33, rx + nx * s * 0.33, ry + 0.54, rz + nz * s * 0.33)
+        // 左右梯口只斷開前側護繩，板下承重索保持連續。
+        if (s !== 1 || (k !== 4 && k !== 20)) span(ROPE, 0.044, bx + nx * s * 0.33, by + 0.54, bz + nz * s * 0.33, rx + nx * s * 0.33, ry + 0.54, rz + nz * s * 0.33)
         span(BARK, 0.085, bx + nx * s * 0.24, by - 0.07, bz + nz * s * 0.24, rx + nx * s * 0.24, ry - 0.07, rz + nz * s * 0.24)
       }
     }
-    if (k % 4 === 0 || k === 22 || k === 26) {
-      for (const s of k === 22 ? [1] : [-1, 1]) { put('log', AGED[0], bx + nx * s * 0.33, by + 0.22, bz + nz * s * 0.33, 0.1, 0.84, 0.1); put('log', LASH, bx + nx * s * 0.33, by + 0.52, bz + nz * s * 0.33, 0.14, 0.06, 0.14) }
+    if (k % 4 === 0 || k === 6 || k === 22 || k === 26) {
+      for (const s of k === 6 || k === 22 ? [1] : [-1, 1]) { put('log', AGED[0], bx + nx * s * 0.33, by + 0.22, bz + nz * s * 0.33, 0.1, 0.84, 0.1); put('log', LASH, bx + nx * s * 0.33, by + 0.52, bz + nz * s * 0.33, 0.14, 0.06, 0.14) }
       if (k === 0 || k === 26) span(AGED[1], 0.15, bx, by - 0.1, bz, bx + (k ? 0.5 : -0.5), by - 1.1, bz)
     }
   }
@@ -96,6 +96,8 @@ export function addBridges(put: Put): void {
   }
   const [lx, ly, lz] = canopyPoint(0.54), [tx, ty, tz] = canopyPoint(0.8), lx0 = tx + nx * 0.37, lz0 = tz + nz * 0.37
   lantern(lx + nx * 0.37, ly + 0.58, lz + nz * 0.37, 0, 0.88)
+  const [kx, ky, kz] = canopyPoint(22 / 26)
+  lantern(kx + nx * 0.33, ky + 0.56, kz + nz * 0.33, 0, 0.78)
   // 橫橋抬高六階，繩梯下端仍接在原本的下層棧道。
   const ladderBase = ty - 5.96
   for (const s of [-1, 1]) span(ROPE, 0.046, lx0 + dx / len * s * 0.28, ty + 0.5, lz0 + dz / len * s * 0.28, lx0 + dx / len * s * 0.28, ladderBase, lz0 + dz / len * s * 0.28)
@@ -106,6 +108,17 @@ export function addBridges(put: Put): void {
     const ry = ty + 0.24 - r * 0.31
     put('box', pick(WOOD, r + 110), lx0, ry, lz0, 0.64, 0.065, 0.07, (rand(r + 120) - 0.5) * 0.06, yaw)
     if (r % 3 === 0) for (const s of [-1, 1]) put('log', LASH, lx0 + dx / len * s * 0.28, ry, lz0 + dz / len * s * 0.28, 0.075, 0.055, 0.075)
+  }
+  // 左端森林繩梯：從橫橋 k=4..6 中央直連下層棧道，讓上下層構成雙向立體環路。
+  const [tlx, tly, tlz] = canopyPoint(5 / 26), lxL = tlx + nx * 0.37, lzL = tlz + nz * 0.37
+  const ladderBaseL = lowerPoint(0.232)[1] + 0.025
+  for (const s of [-1, 1]) span(ROPE, 0.046, lxL + dx / len * s * 0.28, tly + 0.5, lzL + dz / len * s * 0.28, lxL + dx / len * s * 0.28, ladderBaseL, lzL + dz / len * s * 0.28)
+  const [alx, , alz] = canopyPoint(4 / 26), [blx, , blz] = canopyPoint(6 / 26)
+  span(AGED[0], 0.06, alx + nx * 0.35, tly + 0.24, alz + nz * 0.35, blx + nx * 0.35, tly + 0.24, blz + nz * 0.35)
+  for (let r = 0; r < 22; r++) {
+    const ry = tly + 0.24 - r * 0.312
+    put('box', pick(WOOD, r + 132), lxL, ry, lzL, 0.64, 0.065, 0.07, (rand(r + 142) - 0.5) * 0.06, yaw)
+    if (r % 3 === 0) for (const s of [-1, 1]) put('log', LASH, lxL + dx / len * s * 0.28, ry, lzL + dz / len * s * 0.28, 0.075, 0.055, 0.075)
   }
 
   // 下層青苔圓木棧道（承接中遠景繩梯底部，並以圓木平台與斜撐銜接左右巨樹）
@@ -126,6 +139,8 @@ export function addBridges(put: Put): void {
   for (const s of [-1, 1]) {
     put('log', AGED[0], lx0 + dx / len * s * 0.28, ladderBase + .08, lz0 + dz / len * s * 0.28, 0.11, 0.42, 0.11)
     put('log', LASH, lx0 + dx / len * s * 0.28, ladderBase + .2, lz0 + dz / len * s * 0.28, 0.14, 0.07, 0.14)
+    put('log', AGED[0], lxL + dx / len * s * 0.28, ladderBaseL + .08, lzL + dz / len * s * 0.28, 0.11, 0.42, 0.11)
+    put('log', LASH, lxL + dx / len * s * 0.28, ladderBaseL + .2, lzL + dz / len * s * 0.28, 0.14, 0.07, 0.14)
   }
   for (const [px, py, pz, tx0, tz0, w] of [[-5.05, -2.02, -10.55, -5.2, -11, 2.05], [5.25, -1.38, -11.75, 5.6, -12.5, 2.2]] as const) {
     put('log', AGED[1], px, py - 0.09, pz, w, 0.26, w * 0.92)

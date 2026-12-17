@@ -375,7 +375,7 @@ function buildHouse(put: Put, cx: number, cy: number, cz: number, scale: number,
 
 /** 吊橋兩端的樹屋，上下層錯開以留出屋頂和登梯空間。 */
 export function addVillage(put: Put): void {
-  buildHouse(put, -5.38, 2.02, .45, .72, { ...BLUE_HOUSE, doorAngle: .24, gapAngles: [.9] }, false)
+  buildHouse(put, -5.38, 2.02, .45, .72, { ...BLUE_HOUSE, doorAngle: .24, gapAngles: [.9, 1.32] }, false)
   buildHouse(put, -8.55, -.76, -.08, .84, { ...GARNET_HOUSE, doorAngle: .32, gapAngles: [1.05] }, false)
   for (let i = 0; i < 15; i++) {
     put('log', i % 2 ? WOOD : CEDAR, -7.53 + i * .2, -.91, .35, .21, 1.45, .21, 0, 0, Math.PI / 2)
@@ -387,6 +387,36 @@ export function addVillage(put: Put): void {
   for (const side of [-1,1]) {
     const x = -4.2+side*.15, z = 1.38-side*.19
     putSegment(put, WOOD, x,2.02,z, x-.31,2.02,z-.25,.12)
+  }
+
+  // 左樹屋右前陽台通往高空圓木道（i = -9 承重橫樑）的 12 階森林繩梯與雙端支撐。
+  addLadder(put, -3.75, 2.04, .68, -2.025, 5.42, -.45, .48, 12, true)
+  const canopyHoriz = Math.hypot(-2.025 - -3.75, -.45 - .68)
+  const canopySx = (.68 - -.45) / canopyHoriz
+  const canopySz = (-2.025 - -3.75) / canopyHoriz
+  putSegment(
+    put, WOOD,
+    -3.75 - canopySx * .31, 2.02, .68 - canopySz * .31,
+    -3.75 + canopySx * .31, 2.02, .68 + canopySz * .31,
+    .14,
+  )
+  for (const side of [-1, 1]) {
+    const bx = -3.75 + canopySx * side * .21
+    const bz = .68 + canopySz * side * .21
+    putSegment(put, WOOD, bx, 2.02, bz, -4.18, 2.02, side < 0 ? .48 : .72, .12)
+    putSegment(put, WOOD, bx, 1.98, bz, -4.804, 1.826, side < 0 ? .36 : .78, .1)
+  }
+  putSegment(
+    put, WOOD,
+    -2.025 - canopySx * .3, 5.4, -.45 - canopySz * .3,
+    -2.025 + canopySx * .3, 5.4, -.45 + canopySz * .3,
+    .12,
+  )
+  for (const side of [-1, 1]) {
+    const tx = -2.025 + canopySx * side * .22
+    const tz = -.45 + canopySz * side * .22
+    putSegment(put, WOOD, tx, 5.38, tz, tx, side < 0 ? 5.26 : 5.32, side < 0 ? -.95 : -.78, .11)
+    putSegment(put, WOOD, tx, 5.36, tz, -2.025, 5.13, side < 0 ? -.65 : -.28, .1)
   }
 
   buildHouse(put, 6.4, -.64, 1.25, .9, { ...BLUE_HOUSE, lanternOffsets: [-1.22] }, true)
@@ -481,7 +511,26 @@ function route(keys: Pose[]) {
   }
 }
 
-// 右側兩座陽台各有一把向下的梯子，共用交會點，換梯時鏡頭不跳動。
+// 左右陽台與左橋頭共用交會點，換梯時鏡頭不跳動。
+export const leftLadderFoot: Pose = [-4.55, .2, .35, -1.6, -.22]
+export const LEFT_LADDER_STOP = .4176
+export const LEFT_LADDER_MIN = .374
+export const LEFT_LADDER_MAX = .526
+export const leftHouseWalk = route([
+  [-.95, -.38, .35, -.14, -.14], [-1.65, -.26, .35, -.8, -.18],
+  [-2.4, -.17, .35, -1.45, -.24], [-3.5, .02, .35, -1.57, -.24],
+  leftLadderFoot, [-5.35, .2, .35, -1.62, -.2],
+  [-6.2, .19, .4, -1.78, -.18], [-6.88, .17, .58, -1.96, -.16],
+  [-7.248, .15, .832, -2.28, -.15], [-7.61, .14, 1.214, -2.58, -.15],
+  [-8.056, .14, 1.442, -2.88, -.15], [-8.55, .14, 1.53, -3.35, -.16],
+  [-9.038, .15, 1.423, -4.15, -.18],
+])
+const leftBalconyStart: Pose = [-4.5, 2.95, 1.5, 1.48, -.19]
+const leftTop: Pose = [-3.72, 2.95, 1.02, -.60, .15]
+export const leftBalcony = route([
+  leftBalconyStart, [-4.22, 2.95, 1.54, 1.2, -.16], [-3.95, 2.95, 1.44, .65, -.12],
+  [-3.76, 2.95, 1.24, -.1, 0], leftTop,
+])
 const skyFoot: Pose = [7.72,.4,2.55,.95,.1]
 const skyTop: Pose = [8.98,3.26,2.46,1.62,-.28]
 const ropeTop: Pose = [10.54,3.26,2.26,1.72,-.32]
@@ -490,15 +539,13 @@ export const upperBalcony = route([
   [10,3.26,2.57,1.58,-.31], [10.3,3.26,2.43,1.66,-.32], ropeTop,
 ])
 
-/** 入口四把梯子的第一人稱視角：梯前、攀爬、在簷外轉身，再走進陽台眺望。 */
+/** 入口五把梯子的第一人稱視角：梯前、攀爬、在簷外轉身，再走進陽台眺望。 */
 export const villageClimbs = [
-  { zh: '左樹屋梯', en: 'Left treehouse ladder', approach: route([
-    [-.95,-.38,.35,-.14,0], [-1.65,-.26,.35,-.8,-.04], [-2.4,-.17,.35,-1.45,-.12], [-3.5,.02,.35,-1.57,-.14],
-    [-4.55,.2,.35,-1.75,-.14], [-4.35,.25,.92,-1.05,-.04], [-4.52,.28,1.32,-.82,.08],
-  ]), ...route([
-    [-4.52,.28,1.32,-.82,.08], [-4.5,.5,1.42,-.88,.25], [-4.23, 1.1, 1.58, -.9, .25],
+  { zh: '左樹屋梯', en: 'Left treehouse ladder', approach: undefined, ...route([
+    leftLadderFoot, [-4.35, .25, .92, -1.05, -.06], [-4.52, .28, 1.32, -.82, .08],
+    [-4.5,.5,1.42,-.88,.25], [-4.23, 1.1, 1.58, -.9, .25],
     [-3.76, 1.95, 1.82, -.9, .12], [-3.88, 2.78, 1.68, -.9, -.24], [-4.1, 2.95, 1.56, -.1, -.2],
-    [-4.3, 2.95, 1.5, .78, -.19], [-4.5, 2.95, 1.5, 1.48, -.19],
+    [-4.3, 2.95, 1.5, .78, -.19], leftBalconyStart,
   ]) },
   { zh: '右短梯', en: 'Short ladder', approach: undefined, ...route([
     [7.22, -1.14, 4.18, .04, .12], [7.18, -.96, 3.8, -.02, .22], [7.16, -.68, 3.58, -.06, .16],
@@ -518,6 +565,11 @@ export const villageClimbs = [
   { zh: '長繩梯', en: 'Rope ladder', approach: undefined, ...route([
     [11.45, -.4, 3.4, -.65, .1], [10.99, -.2, 2.81, -.65, .25], [10.99, 1.2, 2.81, -.65, .25],
     [11.08, 2.5, 2.92, -.65, .08], [10.99, 3.1, 2.81, -.35, -.3], [10.81,3.26,2.56,.75,-.34], ropeTop,
+  ]) },
+  { zh: '高空圓木梯', en: 'Canopy log ladder', approach: undefined, ...route([
+    leftTop, [-3.42, 3.42, .88, .12, .24], [-3.04, 4.16, .56, .58, .26],
+    [-2.6, 4.96, .24, .58, .22], [-2.22, 5.78, -.02, .46, .02], [-2.04, 6.36, -.4, .18, -.16],
+    [-2.025, 5.74 + .58 * Math.sin(-2.025 * .45) + 1.26, -1.15, 0, -.2],
   ]) },
 ]
 

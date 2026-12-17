@@ -66,6 +66,11 @@ export function addDeck(put: Put, from: number, to: number, height: (z: number) 
           put('log', 0xc9a36a, 2.155, y + rise, end, .05, .99, .05, Math.PI / 2)
           along(0xc9a36a, 4.12, rise, z, end, .05)
         }
+        // 右側支平台入口前柱補一盞暖燈，從主路中段即可望見入口與繩梯動線。
+        put('log', 0x664436, 4.12, y + 1.3, z, .11, 1.1, .11)
+        put('box', 0x543227, 4, y + 1.8, z, .34, .07, .07)
+        put('cone', 0xd99b43, 3.88, y + 1.68, z, .3, .15, .3)
+        put('glow', 0xffdc7a, 3.88, y + 1.5, z, .2, .27, .2)
       } else if (from === 0 && i === 6) {
         along(0x543227, side * 3.7, -.2, z, end, .2)
         for (const rise of [.45, .78]) along(0xc9a36a, side * 3.85, rise, z, end, .05)
