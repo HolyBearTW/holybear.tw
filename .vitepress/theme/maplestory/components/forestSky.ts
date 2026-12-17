@@ -31,31 +31,48 @@ function paintClouds() {
 }
 
 export const skyShader = `
-uniform float time, daylight;
+uniform float time, daylight, overcast, snow;
 uniform sampler2D clouds;
 vec4 forestSky(vec3 ray) {
   vec3 dir = normalize(ray);
   // 地平線附近略壓扁，樹縫只有幾度寬，雲絮仍要能分開。
-  vec2 plane = dir.xz/(dir.y+.4);
+  vec2 plane = dir.xz/(max(dir.y,0.)+.4);
   vec2 drift = vec2(time*.006,time*.002);
-  vec2 uv = plane*vec2(1.05,1.3)+drift;
+  vec2 scale = vec2(1.05,1.3);
+  vec2 uv = plane*scale+drift;
   float puff = texture2D(clouds,uv).r;
   float grain = texture2D(clouds,uv*2.6+.2).r;
-  float above = texture2D(clouds,uv+vec2(0.,.03)).r;
-  float cloud = smoothstep(.43,.57,puff*.8+grain*.2);
+  // 往天頂方向取樣，環視一圈時雲都是上緣受光。
+  float above = texture2D(clouds,plane*.985*scale+drift).r;
+  float cloud = smoothstep(.43,.57,puff*.8+grain*.2+overcast*(.16+.1*snow));
   float light = clamp(.6+(puff-above)*4.5,0.,1.);
   vec3 sky = mix(vec3(.55,.78,.92),vec3(.38,.64,.9),smoothstep(0.,.45,dir.y));
   sky = mix(sky,mix(vec3(.76,.86,.92),vec3(.98,.99,.98),light),cloud);
-  return vec4(sky,daylight*smoothstep(.04,.16,dir.y));
+  // 用連續方向取樣遠山，繞一圈也不會在方位角接縫跳動。
+  vec2 ridgeUV = dir.xz*.58;
+  float ridge = texture2D(clouds,ridgeUV).r*.34 + texture2D(clouds,ridgeUV*4.).r*.08;
+  float farHill = 1.-smoothstep(ridge-.17,ridge-.155,dir.y);
+  // 近山另取一段起伏，才不會像遠山的等距外框。
+  float nearRidge = texture2D(clouds,dir.xz*.83+.37).r*.34 + texture2D(clouds,dir.zx*2.9).r*.08;
+  float nearHill = 1.-smoothstep(nearRidge-.25,nearRidge-.24,dir.y);
+  sky = mix(sky,vec3(.49,.72,.74),farHill);
+  sky = mix(sky,vec3(.24,.51,.49),nearHill);
+  // 雨雲壓暗，雪雲則被雪地映成灰白，遠山才會隱入同樣明亮的雪霧。
+  vec3 gloom = mix(sky*.58+vec3(.09,.12,.16),sky*.2+vec3(.65,.69,.72),snow);
+  sky = mix(sky,gloom,overcast);
+  // 前方在樹縫上緣收入霧中，轉向後方時逐漸降到谷底。
+  float valley = smoothstep(-.7,.25,dir.z);
+  float horizon = smoothstep(mix(.04,-.42,valley),mix(.16,-.08,valley),dir.y);
+  return vec4(sky,daylight*horizon);
 }`
 
-/** 白天的雲空，只畫地平線以上；夜晚隱藏，保留原本的背景色。 */
+/** 白天的雲空與地平線下的林谷；夜晚隱藏，保留原本的背景色。 */
 export function addForestSky(scene: Scene) {
   const clouds = paintClouds()
-  const dome = new SphereGeometry(10, 32, 8, 0, Math.PI * 2, 0, Math.PI / 2)
+  const dome = new SphereGeometry(10, 32, 16)
   const material = new ShaderMaterial({
     side: BackSide, transparent: true, depthWrite: false,
-    uniforms: { time: { value: 0 }, daylight: { value: 1 }, clouds: { value: clouds } },
+    uniforms: { time: { value: 0 }, daylight: { value: 1 }, overcast: { value: 0 }, snow: { value: 0 }, clouds: { value: clouds } },
     // 只取鏡頭旋轉並貼齊遠平面，因此走多遠天空都跟著，也永遠在景物後方。
     vertexShader: `
       varying vec3 ray;

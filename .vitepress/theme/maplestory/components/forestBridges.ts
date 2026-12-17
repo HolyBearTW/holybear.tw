@@ -8,11 +8,12 @@ const pick = (a: number[], n: number) => a[Math.floor(rand(n) * a.length)]
 const mainY = (x: number) => Math.cosh(x * 0.25) - 2.78
 const sagY = (i: number) => mainY((i - 18) * 0.26) - Math.sin((i % 6) / 6 * Math.PI) * 0.085
 
-const dx = 10.4, dz = -1.4
-export const canopyPoint = (t: number): [number, number, number] => [-5 + dx * t, 5.21 - 0.4 * t - 0.75 * (1 - 4 * (t - 0.5) ** 2), -10.8 + dz * t]
+// 橋端收在兩側巨樹外緣，避開左樹根貫穿與右樹切過梯口橋板，同時對齊繩梯與遠景樹屋。
+const dx = 8.62, dz = -1.44
+export const canopyPoint = (t: number): [number, number, number] => [-3.6 + dx * t, 5.21 - 0.4 * t - 0.75 * (1 - 4 * (t - 0.5) ** 2), -10.6 + dz * t]
 
-const ldx = 10.1, ldz = -1.3
-export const lowerPoint = (t: number): [number, number, number] => [-4.9 + ldx * t, -2.02 + 0.64 * t - 0.16 * (1 - 4 * (t - 0.5) ** 2), -10.5 + ldz * t]
+const ldx = 8.78, ldz = -1.1
+export const lowerPoint = (t: number): [number, number, number] => [-3.95 + ldx * t, -2.02 + 0.64 * t - 0.16 * (1 - 4 * (t - 0.5) ** 2), -10.5 + ldz * t]
 
 /** 主林間懸索木板吊橋，與遠景高空樹冠步道及垂掛梯子。 */
 export function addBridges(put: Put): void {
@@ -56,7 +57,6 @@ export function addBridges(put: Put): void {
         for (const ly of [y - 0.04, y + 0.7]) put('log', LASH, x, ly, z, r + 0.05, 0.075, r + 0.05, s * 0.16)
         if (end) {
           put('log', ROPE, x, y + 0.77, z, r + 0.045, 0.055, r + 0.045, -s * 0.18)
-          span(AGED[1], 0.16, x, y - 0.16, z, x + (i ? 0.65 : -0.65), y - 0.95, z + s * 0.08)
           if (i === 0) span(ROPE, 0.042, x, y + 0.72, z, x - 0.78, y - 0.06, z + s * 0.22)
         }
       }
@@ -66,7 +66,8 @@ export function addBridges(put: Put): void {
   // 主橋中段垂掛青苔藤蔓與苔叢（兩端留白給樹葉纏繞）
   for (let k = 0; k < 8; k++) {
     const x = -2.35 + k * 0.67 + (rand(k + 41) - 0.5) * 0.16, s = k % 2 ? 1 : -1, z = 0.35 + s * (0.56 + rand(k + 5) * 0.14)
-    vine(x, mainY(x) - (k % 3 === 0 ? 0.08 : -0.34), z, 4 + (k % 3), k * 7)
+    // 林道口沒有護繩，藤蔓改從橋面垂下。
+    vine(x, mainY(x) - (k % 3 === 0 || Math.abs(x) < 1.56 ? 0.08 : -0.34), z, 4 + (k % 3), k * 7)
     put('rock', pick(MOSS, k + 17), x, mainY(x) + (k % 2 ? 0.05 : -0.1), z, 0.26 + rand(k) * 0.14, 0.15, 0.24, k)
     if (Math.abs(x+.18) > 1.56) put('rock', pick(MOSS, k + 31), x + 0.18, mainY(x) + 0.66, 0.35 - s * 0.58, 0.2, 0.14, 0.18, k + 2)
   }
@@ -98,6 +99,9 @@ export function addBridges(put: Put): void {
   // 橫橋抬高六階，繩梯下端仍接在原本的下層棧道。
   const ladderBase = ty - 5.96
   for (const s of [-1, 1]) span(ROPE, 0.046, lx0 + dx / len * s * 0.28, ty + 0.5, lz0 + dz / len * s * 0.28, lx0 + dx / len * s * 0.28, ladderBase, lz0 + dz / len * s * 0.28)
+  // 兩側橋柱間的細橫木承掛雙繩，與最上階同高，不擋上梯視線。
+  const [ax, , az] = canopyPoint(20 / 26), [bx, , bz] = canopyPoint(22 / 26)
+  span(AGED[0], 0.06, ax + nx * 0.35, ty + 0.24, az + nz * 0.35, bx + nx * 0.35, ty + 0.24, bz + nz * 0.35)
   for (let r = 0; r < 20; r++) {
     const ry = ty + 0.24 - r * 0.31
     put('box', pick(WOOD, r + 110), lx0, ry, lz0, 0.64, 0.065, 0.07, (rand(r + 120) - 0.5) * 0.06, yaw)

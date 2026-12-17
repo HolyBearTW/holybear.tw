@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, inject, onMounted, onUnmounted, ref, shallowReactive, watch, type Ref } from 'vue'
 import { useData, useRoute } from 'vitepress'
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Maximize2, Pause, Play, X } from 'lucide-vue-next'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CloudSun, Compass, Maximize2, Pause, Play, X } from 'lucide-vue-next'
+import type { Weather } from './components/forestScene'
 
 // 工具頁提供的控制列位置；其他頁面為空，控制列固定在左下角。
 const controlsSlot = inject<Ref<HTMLElement | null>>('mapleForestControls')!
@@ -10,73 +11,117 @@ const { isDark, lang } = useData()
 const en = computed(() => lang.value.startsWith('en'))
 const canvas = ref<HTMLCanvasElement>()
 const viewer = ref<HTMLDialogElement>()
+const viewTools = ref<HTMLElement>()
 const exploring = ref(false)
+const weather = ref<Weather>('auto')
 const destination = ref(0)
 const encounter = ref('')
-const junction = ref<'village' | 'bridge' | ''>('village')
 const choosing = ref(false)
 const level = ref<'upper' | 'lower' | ''>('')
-const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
-const paused = ref(motion.matches)
+let motion: MediaQueryList
+const paused = ref(false)
 const available = ref(false)
 let scene: ReturnType<typeof import('./components/forestScene').buildForest> | undefined
 const ladders = computed(() => available.value ? scene!.villageClimbs : [])
 let context: WebGL2RenderingContext | null = null
 const arrows = [['ArrowLeft', ArrowLeft, '往左', 'Left'], ['ArrowUp', ArrowUp, '前進', 'Forward'], ['ArrowDown', ArrowDown, '後退', 'Back'], ['ArrowRight', ArrowRight, '往右', 'Right']] as const
 const held = new Set<string>()
-const walk = shallowReactive({ x: 0, z: 0, vx: 0, vz: 0, bob: 0, path: null as number | 'bridge' | null, height: 0, across: 0, pan: 0 })
+const walk = shallowReactive({ x: 0, z: .35, vx: 0, vz: 0, sway: 0, bob: 0, path: null as number | 'bridge' | null, height: 0, across: 0, pan: 0, returning: false })
+const junction = computed(() => walk.z >= -.3 ? 'village' : walk.z < -3 && walk.z > -13 ? 'bridge' : '')
+const climbing = ref(0)
+const nearShortLadder = computed(() => walk.path === 2 && walk.height === 0)
+const atLadder = computed(() => walk.across === 0 && (walk.path === 'bridge' || (walk.path !== null && walk.height >= 0)))
 let running = false, stride = 0
-let frame = 0, time = 0, last = 0, x = 0, y = 0, targetX = 0, targetY = 0, view = 0
+let frame = 0, time = 0, last = 0, x = 0, y = 0, targetX = 0, targetY = 0
+let drag: { id: number; x: number; y: number } | null = null
+let weatherPointer = false
 
 function step(seconds: number) {
   const speed = running ? 8.5 : 4.8
   const ease = Math.min(1,seconds*5)
   const horizontal = Number(held.has('ArrowRight'))-Number(held.has('ArrowLeft'))
   const forward = Number(held.has('ArrowUp'))-Number(held.has('ArrowDown'))
+  // 撞欄杆或抓住梯子時 vx 立即歸零，鏡頭側傾另外緩動才不會跳一下。
+  walk.sway = paused.value ? 0 : walk.sway+(walk.vx-walk.sway)*ease
   if (walk.path !== null) {
-    level.value = scene!.moveOnLadder(walk, horizontal, forward, seconds*speed)
+    const result = scene!.moveOnLadder(walk, horizontal, forward, seconds*speed, climbing.value)
+    if (climbing.value && (result || (walk.path !== 'bridge' && (walk.height === 0 || walk.height === 1)))) climbing.value = 0
+    if (result === 'balcony') stop()
+    else if (result === 'exit') {
+      // 從岔路按鈕直接上梯時仍停在主路座標，爬回平台要以梯口為準。
+      if (walk.path === 'bridge') {
+        walk.x = 3.32
+        walk.z = -10.15
+      } else if (!paused.value) walk.sway = walk.path === 0 ? -3.5 : 3.5
+      // 走回來時保留拖曳中的視角，只有 E 鍵與按鈕才回正。
+      stop()
+      enterPath(null, true)
+    }
+    else {
+      if (result === 'lower' && !walk.returning) {
+        held.delete('ArrowDown')
+        walk.returning = true
+      }
+      level.value = result
+    }
     return
   }
   walk.vx += (horizontal*speed*.75-walk.vx)*ease
   walk.vz += (forward*speed-walk.vz)*ease
-  const side = view*6.85, start = 14.75-Math.abs(view)*3.4
-  // 從觀景區進入橋頭前先收回路中央。繩欄在 ±1.66，內側提燈在 ±1.34。
-  let depth = Math.min(15.5,start-walk.z-walk.vz*seconds)
-  // 右側平台越靠近繩梯越窄，往右走時沿木板繞過後方的梯井。
-  const platform = side+walk.x > .951 && start-walk.z < -9
+  // 漫遊從吊橋中央起步，直接使用橋面座標。抵達欄杆時只停止該方向。
+  let depth = Math.min(.35,walk.z-walk.vz*seconds)
+  const platform = walk.x > .95 && walk.z < -9
   if (platform) {
-    const far = -10.4-1.4*Math.max(0,1-(side+walk.x-.95)/1.25)
-    depth = Math.max(far,Math.min(-9.7,depth))
-    if (depth === far || depth === -9.7) walk.vz = 0
+    const far = -10.4-1.4*Math.max(0,1-(walk.x-.95)/1.25)
+    depth = Math.max(far,Math.min(-9.76,depth))
+    if (depth === far || depth === -9.76) walk.vz = 0
   }
-  const open = Math.max(0,Math.min(1,(depth-5)/6))
-  const width = .95+open*open*(3-2*open)*6.55
-  const nextX = side+walk.x+walk.vx*seconds
-  walk.z = start-depth
-  junction.value = depth > 2 ? 'village' : depth < -3 && depth > -13 ? 'bridge' : ''
+  const nextX = walk.x+walk.vx*seconds
+  if (!forward && horizontal && junction.value === 'village') {
+    // 先沿橋走到梯口再上梯，不直接瞬移過去。
+    depth = Math.min(.35,walk.z+seconds*speed*.75)
+    walk.vz = 0
+    if (depth === .35 && horizontal*nextX >= .95) {
+      enterPath(horizontal < 0 ? 0 : 2, true)
+      walk.height = -1
+      // 路線起點朝外側偏，先補上與目前側轉的差距，再隨步伐轉過去。
+      walk.pan = walk.sway*.04-Math.sign(horizontal)*.14
+      return
+    }
+  }
+  walk.z = depth
   if (junction.value !== 'village') choosing.value = false
-  // 貼著護繩前進或後退時直接通過平台口，單獨往右才走上平台。
-  const right = platform || (!forward && depth >= -11.8 && depth <= -9.7) ? 3.36 : width
-  walk.x = Math.max(-width,Math.min(right,nextX))-side
-  if (nextX >= 3.36 && depth < -9) {
-    walk.x = .9-side
-    enterPath('bridge')
+  const right = platform || (!forward && depth >= -11.8 && depth <= -9.76) ? 3.32 : .95
+  walk.x = Math.max(-.95,Math.min(right,nextX))
+  if (walk.x === 3.32 && horizontal > 0) {
+    // 先沿平台邊走到梯口再抓梯，不在一幀內側移。
+    const glide = seconds*speed*.75
+    walk.z = walk.z < -10.15 ? Math.min(-10.15,walk.z+glide) : Math.max(-10.15,walk.z-glide)
+    walk.vx = walk.vz = 0
+    if (walk.z === -10.15) enterPath('bridge', true)
     return
   }
-  if ((nextX > right && walk.vx > 0) || (nextX < -width && walk.vx < 0)) walk.vx = 0
-  if (depth === 15.5) walk.vz = 0
+  if (nextX !== walk.x) walk.vx = 0
+  if (depth === .35) walk.vz = 0
   const pace = Math.hypot(walk.vx,walk.vz)
   stride += pace*seconds*1.9
   walk.bob = paused.value ? 0 : Math.sin(stride)*Math.min(1,pace/5)*.075
 }
-function walking() { return exploring.value && (held.size > 0 || Math.hypot(walk.vx,walk.vz) > .02) }
+function walking() { return exploring.value && (climbing.value !== 0 || held.size > 0 || Math.hypot(walk.vx,walk.vz) > .02) }
 function press(event: KeyboardEvent) {
   if (!exploring.value) return
+  if (event.target instanceof HTMLSelectElement) return
   running = event.shiftKey
+  if (event.code === 'KeyR' && !event.ctrlKey && !event.metaKey) resetLook()
   if (event.code === 'KeyE' && !event.repeat) {
     if (walk.path !== null) enterPath(null)
     else if (junction.value === 'bridge') enterPath('bridge')
     else if (junction.value === 'village') choosing.value = !choosing.value
+  }
+  if (atLadder.value && (event.key === 'PageUp' || event.key === 'PageDown')) {
+    event.preventDefault()
+    if (!event.repeat) climb(event.key === 'PageUp' ? 1 : -1)
+    return
   }
   if (!event.key.startsWith('Arrow')) return
   event.preventDefault()
@@ -87,28 +132,51 @@ function release(event: KeyboardEvent) {
   running = event.shiftKey
   held.delete(event.key)
 }
+function climb(direction: number) {
+  held.clear()
+  climbing.value = climbing.value === direction ? 0 : direction
+  if (paused.value) refresh()
+}
 function go(key: string) {
+  // 走到梯腳後再按一次右鍵才選短梯，長按走橋不會自動換梯。
+  if (key === 'ArrowRight' && nearShortLadder.value && !held.has('ArrowUp')) {
+    stop()
+    walk.path = 1
+    walk.height = 1
+    return
+  }
+  climbing.value = 0
   const idle = paused.value && !walking()
   held.add(key)
   if (idle) refresh()
 }
 function stop() {
+  climbing.value = 0
   held.clear()
   running = false
 }
-function enterPath(path: typeof walk.path) {
-  stop()
-  x = y = targetX = targetY = 0
+function enterPath(path: typeof walk.path, walkingIn = false) {
+  if (!walkingIn) stop()
+  if (typeof path === 'number') {
+    walk.x = path === 0 ? -.95 : .95
+    walk.z = .35
+  }
+  if (!walkingIn) {
+    walk.sway = 0
+    resetLook()
+  }
   choosing.value = false
+  walk.returning = false
   walk.path = path
   level.value = ''
   walk.vx = walk.vz = walk.bob = walk.height = walk.across = walk.pan = 0
 }
 function visit(index: number) {
-  walk.x = walk.z = 0
-  junction.value = 'village'
+  walk.x = 0
+  walk.z = .35
   destination.value = index
-  enterPath(null)
+  enterPath(index === 0 ? null : index < 0 ? 0 : 2)
+  if (index !== 0) walk.height = index < 0 ? -.6 : -.8
   refresh()
 }
 
@@ -116,12 +184,12 @@ function draw(now: number) {
   const elapsed = now-last
   if (!last || elapsed >= (innerWidth < 768 ? 32 : exploring.value ? 14 : 32)) {
     if (last && !paused.value) time += Math.min(80,elapsed)/1000
-    view += (destination.value-view)*(paused.value ? 1 : .085)
     if (last && exploring.value) step(Math.min(80,elapsed)/1000)
     last = now
-    x += (targetX-x)*.09
-    y += (targetY-y)*.09
-    const boss = scene!.draw(time,x,y,view,exploring.value,walk)
+    const follow = exploring.value ? (paused.value ? 1 : 1-Math.exp(-elapsed/48)) : .09
+    x += (targetX-x)*follow
+    y += (targetY-y)*follow
+    const boss = scene!.draw(time,x,y,exploring.value,walk,weather.value,paused.value)
     encounter.value = boss ? (en.value ? boss.en : boss.zh) : ''
   }
   if (!paused.value || walking()) frame = requestAnimationFrame(draw)
@@ -137,19 +205,42 @@ function resize() {
   scene?.resize(innerWidth,innerHeight)
   refresh()
 }
+function resetLook() {
+  walk.pan = x = y = targetX = targetY = 0
+  if (paused.value) refresh()
+}
+function startLook(event: PointerEvent) {
+  // 另一手按著方向鍵時，拖曳的手指不是主要指標。
+  if (drag || event.button !== 0) return
+  viewer.value!.setPointerCapture(event.pointerId)
+  drag = { id: event.pointerId, x: event.clientX, y: event.clientY }
+}
 function move(event: PointerEvent) {
-  if (paused.value || (event.pointerType === 'touch' && !exploring.value)) return
-  if (event.target instanceof Element && event.target.closest('.forest-controls')) return
+  if (exploring.value) {
+    if (drag?.id !== event.pointerId) return
+    targetX += (event.clientX-drag.x)*Math.PI*2/innerWidth
+    targetY = Math.max(-1.35,Math.min(1.35,targetY+(event.clientY-drag.y)*Math.PI/innerHeight))
+    drag.x = event.clientX
+    drag.y = event.clientY
+    if (paused.value && !walking()) refresh()
+    return
+  }
+  if (paused.value || event.pointerType === 'touch') return
   targetX = event.clientX/innerWidth*2-1
   targetY = event.clientY/innerHeight*2-1
 }
 function setMotion() { paused.value = motion.matches }
 
-watch([isDark,paused,exploring,() => walk.path], refresh)
+watch([isDark,paused,exploring,weather,() => walk.path], refresh)
 const announceWalk = (walking: boolean) => window.dispatchEvent(new CustomEvent('holybear-forest-walk', { detail: walking }))
 watch(exploring, announceWalk)
 watch(() => route.path, () => viewer.value?.close())
+// 部分頁面間是整頁重載，天氣存在分頁裡才能延續。
+watch(weather, value => sessionStorage.setItem('hb-forest-weather',value))
 onMounted(async () => {
+  motion = window.matchMedia('(prefers-reduced-motion: reduce)')
+  setMotion()
+  weather.value = sessionStorage.getItem('hb-forest-weather') as Weather ?? 'auto'
   const surface = canvas.value!
   context = surface.getContext('webgl2', { antialias: true, alpha: false })
   if (!context) return
@@ -180,19 +271,35 @@ onUnmounted(() => {
   scene?.dispose()
   scene = undefined
   context?.getExtension('WEBGL_lose_context')?.loseContext()
+  context = null
 })
 </script>
 
 <template>
-  <dialog ref="viewer" class="forest-viewer" :class="{ 'boss-near': encounter }" :aria-label="en ? 'Forest walk' : '森林漫遊'" @close="exploring = false; visit(0)">
+  <dialog ref="viewer" class="forest-viewer" :class="{ 'boss-near': encounter }" :aria-label="en ? 'Forest walk' : '森林漫遊'"
+    @pointerdown.self="startLook" @lostpointercapture.self="drag = null" @dblclick.self="resetLook"
+    @close="drag = null; exploring = false; visit(0)">
+    <div ref="viewTools" class="forest-controls forest-view-tools">
+      <button :aria-label="en ? 'Reset view' : '視角回正'" title="R" @click="resetLook"><Compass :size="18" /></button>
+    </div>
     <div v-if="junction || walk.path !== null" class="forest-controls forest-routes">
       <template v-if="walk.path !== null">
-        <span v-if="level">{{ level === 'upper' ? (en ? 'Canopy' : '樹冠橫橋') : (en ? 'Lower deck' : '下層棧道') }} · ← →</span>
-        <span v-else>↑ {{ en ? 'Climb' : '往上' }}　↓ {{ en ? 'Descend' : '往下' }}</span>
+        <span v-if="level">{{ level === 'upper' ? (en ? 'Canopy' : '橫橋') : (en ? 'Lower deck' : '下層棧道') }} · {{ walk.across > -5 ? (en ? '↑ Forward ' : '↑ 前進 ') : '' }}↓ {{ en ? 'Back' : '原路返回' }}</span>
+        <span v-else-if="walk.path === 'bridge' && !walk.height">← {{ en ? 'Trail' : '主路' }} · ↑ {{ en ? 'Canopy' : '橫橋' }} ↓ {{ en ? 'Lower deck' : '下層棧道' }}</span>
+        <span v-else-if="walk.returning">↑ {{ en ? 'Lower deck' : '下層棧道' }} · ↓ {{ en ? 'Trail' : '回主路' }}</span>
+        <span v-else-if="walk.path === 3 && walk.height === 1">← {{ en ? 'Sky ladder' : '空中木梯' }} · ↓ {{ en ? 'Descend rope ladder' : '爬下長繩梯' }}</span>
+        <span v-else-if="walk.path === 2 && walk.across > 0">← ↓ {{ en ? 'Sky ladder' : '空中木梯' }} · ↑ → {{ en ? 'Rope ladder' : '長繩梯' }}</span>
+        <span v-else-if="nearShortLadder || (walk.path === 2 && walk.height === 1)">
+          {{ nearShortLadder ? (en ? '↑ Sky ladder · → Short ladder' : '↑ 空中木梯 · → 右短梯') : (en ? '↑ → Rope ladder' : '↑ → 長繩梯') }} · ↓ {{ en ? 'Back' : '原路返回' }}
+        </span>
+        <span v-else-if="typeof walk.path === 'number' && (walk.height < 0 || (walk.path === 0 && !walk.height))">↑ {{ en ? ladders[walk.path].en : ladders[walk.path].zh }} · ↓ {{ en ? 'Back' : '原路返回' }}</span>
+        <span v-else-if="walk.path === 1 || walk.path === 3">{{ en ? ladders[walk.path].en : ladders[walk.path].zh }} · {{ walk.path === 1 && walk.height === 1 ? '← ' : '' }}↑ {{ en ? 'Balcony' : '回陽台' }}{{ walk.height ? (en ? ' ↓ Descend' : ' ↓ 爬下') : '' }}</span>
+        <span v-else>{{ walk.path === 0 && walk.height === 1 ? '' : (en ? '↑ Climb up · ' : '↑ 爬上 · ') }}↓ {{ en ? 'Climb down' : '爬下' }}</span>
         <button @click="enterPath(null)">{{ en ? 'Back to trail' : '回主路' }}</button>
       </template>
-      <button v-else-if="junction === 'bridge'" @click="enterPath('bridge')">{{ en ? 'Rope ladder · Upper / lower decks' : '攀繩梯 · 上橫橋／下棧道' }}</button>
+      <button v-else-if="junction === 'bridge'" @click="enterPath('bridge')">{{ en ? 'Rope ladder · Canopy / lower deck' : '攀繩梯 · 橫橋／下層棧道' }}</button>
       <template v-else>
+        <span v-if="!choosing">← {{ en ? 'Left house' : '左樹屋' }} · {{ en ? 'Right house' : '右樹屋' }} →</span>
         <button :aria-expanded="choosing" @click="choosing = !choosing">{{ en ? 'Climb a treehouse' : '爬樹屋梯' }} {{ choosing ? '−' : '+' }}</button>
         <button v-for="(ladder,i) in choosing ? ladders : []" :key="ladder.zh" @click="enterPath(i)">{{ en ? ladder.en : ladder.zh }}</button>
       </template>
@@ -204,7 +311,18 @@ onUnmounted(() => {
       <button v-for="(place,i) in (en ? ['Ladders','Bridge','Village'] : ['林間木梯','林間吊橋','樹屋村落'])" :key="place" :aria-pressed="destination === i-1" @click="visit(i-1)">{{ place }}</button>
       <button :aria-label="en ? 'Close' : '返回頁面'" @click="viewer?.close()"><X :size="18" /></button>
     </div>
-    <p class="forest-hint">{{ en ? 'Arrow keys to walk, Shift to run' : '方向鍵走動，按住 Shift 奔跑' }}<template v-if="!paused">{{ en ? ', mouse to look around' : '，移動滑鼠環顧四周' }}</template></p>
+    <p class="forest-hint keyboard">{{ atLadder ? (en ? 'Page Up / Page Down to climb · Press again to stop' : 'Page Up 爬上 · Page Down 爬下 · 再按一次停下')
+      : (en ? 'Arrows to walk · Shift to run · Drag to look around · R to reset view' : '方向鍵走動 · Shift 奔跑 · 拖曳環視 · R 回正') }}</p>
+    <p class="forest-hint touch">{{ atLadder ? (en ? 'Tap Climb up / down · Tap again to stop' : '點一下爬上／爬下 · 再點停下')
+      : (en ? 'Hold arrows to walk · Drag to look · Double-tap to reset' : '按住方向鍵走動 · 拖曳環視 · 雙擊回正') }}</p>
+    <div v-if="atLadder" class="forest-controls forest-climb">
+      <button :disabled="walk.path === 'bridge' ? level === 'upper' : walk.height === 1" :aria-pressed="climbing === 1" aria-keyshortcuts="PageUp" title="Page Up" @click="climb(1)">
+        <ArrowUp :size="17" />{{ en ? 'Climb up' : '爬上' }}
+      </button>
+      <button :disabled="walk.path === 'bridge' ? level === 'lower' : walk.height === 0" :aria-pressed="climbing === -1" aria-keyshortcuts="PageDown" title="Page Down" @click="climb(-1)">
+        <ArrowDown :size="17" />{{ en ? 'Climb down' : '爬下' }}
+      </button>
+    </div>
     <div class="forest-controls forest-pad">
       <button v-for="[key,icon,zh,label] in arrows" :key="key" :aria-label="en ? label : zh"
         @pointerdown.prevent="($event.target as Element).releasePointerCapture($event.pointerId); go(key)"
@@ -219,7 +337,19 @@ onUnmounted(() => {
   <Teleport :to="controlsSlot" :disabled="!controlsSlot">
   <div v-if="available" class="forest-controls" :class="{ 'global-forest': !controlsSlot }">
     <button @click="x = y = targetX = targetY = 0; exploring = true; viewer?.showModal()"><Maximize2 :size="15" />{{ en ? 'Forest walk' : '森林漫遊' }}</button>
-    <button :aria-label="paused ? (en ? 'Play' : '播放場景動畫') : (en ? 'Pause' : '暫停場景動畫')" @click="paused = !paused"><component :is="paused ? Play : Pause" :size="16" /></button>
+    <Teleport :to="viewTools!" :disabled="!exploring">
+      <label class="forest-weather">
+        <CloudSun :size="17" aria-hidden="true" />
+        <select v-model="weather" :aria-label="en ? 'Weather' : '天氣'" @pointerdown="weatherPointer = true" @keydown="weatherPointer = false" @change="if (exploring && weatherPointer) { weatherPointer = false; ($event.target as HTMLSelectElement).blur(); viewer?.focus() }">
+          <option value="auto">{{ en ? 'Auto weather' : '自動天氣' }}</option>
+          <option value="clear">{{ en ? 'Clear' : '晴天' }}</option>
+          <option value="rain">{{ en ? 'Rain' : '下雨' }}</option>
+          <option value="snow">{{ en ? 'Snow' : '下雪' }}</option>
+          <option value="blizzard">{{ en ? 'Blizzard' : '暴風雪' }}</option>
+        </select>
+      </label>
+    </Teleport>
+    <button :aria-label="paused ? (en ? 'Play animation' : '播放場景動畫') : (en ? 'Pause animation' : '暫停場景動畫')" @click="paused = !paused"><component :is="paused ? Play : Pause" :size="16" /></button>
   </div>
   </Teleport>
 </template>
@@ -240,7 +370,8 @@ onUnmounted(() => {
 .forest-controls-slot { display: flow-root }
 .theme-mapleforest .forest-controls-slot { min-height: 64px }
 .forest-world { z-index: -1; pointer-events: none }
-.forest-viewer[open] { touch-action: none; isolation: isolate }
+.forest-viewer[open] { touch-action: none; isolation: isolate; cursor: grab }
+.forest-viewer:active { cursor: grabbing }
 /* 暗角只蓋住場景，控制列維持清楚。 */
 .forest-viewer::after {
   content: "";
@@ -323,7 +454,40 @@ body:has(.VPNavScreen) .global-forest { visibility: hidden }
   white-space: nowrap;
   color: inherit;
 }
-.forest-controls button:is(:hover,:focus-visible,[aria-pressed="true"]) { background: var(--vp-c-brand); color: #172c3b }
+.forest-controls button:is(:active,:focus-visible,[aria-pressed="true"]) { background: var(--vp-c-brand); color: #172c3b }
+/* 觸控放開後 :hover 會殘留，只給滑鼠使用。 */
+@media (hover: hover) {
+  .forest-controls button:hover { background: var(--vp-c-brand); color: #172c3b }
+}
+.forest-controls button:disabled { opacity: .42; cursor: default; background: transparent; color: inherit }
+.forest-controls button svg { pointer-events: none }
+.forest-controls.forest-view-tools {
+  position: fixed;
+  top: max(12px, env(safe-area-inset-top));
+  left: max(12px, env(safe-area-inset-left));
+  margin: 0;
+  align-items: center;
+  cursor: auto;
+}
+.forest-weather { display: flex; align-items: center; justify-content: center; padding-inline: 5px; position: relative }
+.forest-weather select {
+  appearance: auto;
+  background: transparent;
+  color: inherit;
+  padding: 0 5px;
+  font: 600 13px var(--vp-font-family-base);
+  min-height: 38px;
+  cursor: pointer;
+}
+.forest-weather select:focus-visible { outline: 2px solid currentColor; border-radius: 10px }
+.forest-weather option { background: var(--vp-c-bg); color: var(--vp-c-text-1) }
+/* 窄螢幕與手機橫向時移至左側，避開頂部路線列。 */
+@media (max-width: 800px), (max-height: 500px) {
+  .forest-controls.forest-view-tools { top: 50%; transform: translateY(-50%); flex-direction: column }
+  .forest-view-tools .forest-weather { padding-inline: 2px }
+  .forest-view-tools select { max-width: 112px; font-size: 12px }
+  .forest-view-tools .forest-weather svg { display: none }
+}
 .forest-hint {
   position: fixed;
   z-index: 31;
@@ -339,18 +503,37 @@ body:has(.VPNavScreen) .global-forest { visibility: hidden }
   text-shadow: 0 1px 3px #021522, 0 0 10px #021522;
   pointer-events: none;
 }
-.forest-controls.forest-pad { display: none }
+.forest-controls.forest-climb {
+  position: fixed;
+  right: max(12px, env(safe-area-inset-right));
+  top: 50%;
+  transform: translateY(-50%);
+  flex-direction: column;
+  margin: 0;
+}
+.forest-controls.forest-pad, .forest-hint.touch { display: none }
 @media (pointer: coarse) {
-  .forest-hint { display: none }
+  .forest-hint.keyboard { display: none }
+  .forest-hint.touch { display: block; bottom: calc(max(12px, env(safe-area-inset-bottom)) + 134px) }
   .forest-controls.forest-pad { position: fixed; display: flex; left: 50%; bottom: calc(max(12px, env(safe-area-inset-bottom)) + 64px); transform: translateX(-50%) }
   .forest-controls.forest-pad button { justify-content: center; width: 56px; min-height: 52px; touch-action: none; user-select: none }
 }
 @media (max-width: 600px) {
   .forest-controls { margin-top: 12px }
-  .forest-controls button { font-size: 12px; padding: 0 8px; min-height: 42px }
+  .forest-controls button { justify-content: center; min-width: 36px; font-size: 12px; padding: 0 8px; min-height: 42px }
+  /* 小螢幕展開五顆選梯鈕時收斂高度，避免碰觸左側工具列。 */
+  .forest-routes:has([aria-expanded="true"]) button { min-height: 38px }
 }
 @media (max-width: 1199px) {
-  .forest-controls.global-forest {
+  .global-forest .forest-weather,
+  body:has([data-maple-result="true"]) .forest-controls-slot > .forest-controls .forest-weather { width: 42px; height: 40px; padding-inline: 0 }
+  .global-forest .forest-weather select,
+  body:has([data-maple-result="true"]) .forest-controls-slot > .forest-controls .forest-weather select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0 }
+  .global-forest .forest-weather:focus-within,
+  body:has([data-maple-result="true"]) .forest-controls-slot > .forest-controls .forest-weather:focus-within { outline: 2px solid currentColor; border-radius: 12px }
+  .forest-controls.global-forest,
+  body:has([data-maple-result="true"]) .forest-controls-slot > .forest-controls {
+    position: fixed;
     left: var(--hb-floating-control-right, 10px);
     bottom: max(var(--hb-floating-music-bottom, 24px), calc(12px + env(safe-area-inset-bottom)));
     flex-direction: column;
@@ -362,12 +545,13 @@ body:has(.VPNavScreen) .global-forest { visibility: hidden }
     gap: 4px;
     border-radius: 16px;
   }
-  .forest-controls.global-forest button {
+  .forest-controls.global-forest button,
+  body:has([data-maple-result="true"]) .forest-controls-slot > .forest-controls button {
     justify-content: center;
     width: 42px;
     min-width: 42px;
-    height: 48px;
-    min-height: 42px;
+    height: 40px;
+    min-height: 38px;
     padding: 0;
     gap: 0;
     border-radius: 13px;

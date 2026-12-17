@@ -209,11 +209,12 @@ export function addAncientTrees(scene: Scene, sky: ReturnType<typeof addForestSk
         #include <fog_fragment>
         gl_FragColor.rgb = mix(unfogged, gl_FragColor.rgb, mix(.87, 1., smoothstep(38., 44., vFogDepth)));
         // 段切換時樹已在濃霧外。先換成畫面上的雲空色，走近才顯出樹冠。
-        float cover = smoothstep(26.,44.,vFogDepth);
+        float cover = smoothstep(fogFar*.7,fogFar,vFogDepth);
         if (cover > 0.) {
           vec4 sky = forestSky(vForest-cameraPosition);
-          vec3 shown = mix(sRGBTransferOETF(vec4(fogColor,1.)).rgb,sky.rgb,sky.a);
-          gl_FragColor.rgb = mix(gl_FragColor.rgb,sRGBTransferEOTF(vec4(shown,1.)).rgb,cover);
+          // fog_fragment 在 colorspace_fragment 之後，與天空使用相同的輸出色彩空間。
+          vec3 shown = mix(fogColor,sky.rgb,sky.a);
+          gl_FragColor.rgb = mix(gl_FragColor.rgb,shown,cover);
         }`)
   }
   const trees = TREES.map((tree, index) => {

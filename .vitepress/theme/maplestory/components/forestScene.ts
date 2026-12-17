@@ -8,7 +8,7 @@ import {
   Points, Scene, ShaderMaterial, SphereGeometry, TextureLoader, WebGLRenderer
 } from 'three'
 import { addFoliage } from './forestFoliage'
-import { addVillage, villageClimbs } from './forestVillage'
+import { addTrailHouse, addVillage, upperBalcony, villageClimbs } from './forestVillage'
 import { addMonsters } from './forestMonsters'
 import { addBossPortal } from './forestBoss'
 import { addForestSky } from './forestSky'
@@ -16,11 +16,12 @@ import { addDeck, buildTrail, deckHeight } from './forestTrail'
 
 
 type Walk = {
-  x: number; z: number; vx: number; vz: number; bob: number
-  path: number | 'bridge' | null; height: number; across: number; pan: number
+  x: number; z: number; vx: number; vz: number; sway: number; bob: number
+  path: number | 'bridge' | null; height: number; across: number; pan: number; returning: boolean
 }
 const upper = canopyPoint(.8)[1] - .3, lower = lowerPoint(.76)[1] - .3
 type Shape = 'plank' | 'box' | 'log' | 'cone' | 'rock' | 'ball' | 'glow' | 'lightBox'
+export type Weather = 'auto' | 'clear' | 'rain' | 'snow' | 'blizzard'
 export type Put = (shape: Shape, color: number, x: number, y: number, z: number,
   w: number, h: number, d: number, rz?: number, ry?: number, rx?: number) => void
 
@@ -84,15 +85,18 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
     put('log',0x75462c,x,y,-1.15,.23,1.25,.23,0,0,Math.PI/2)
     put('plank',0xcdca91,x,y+.116,-1.15,.22,.04,1.26)
     if (i%9===0) put('log',0x764a33,x,y-.13,-1.15,.16,1.9,.16,0,0,Math.PI/2)
+    // 左端離樹幹較遠，以兩根細橫木插入樹身承重。
+    if (i===-34 || i===-30) put('log',0x764a33,x,y-.13,-2,.16,2.2,.16,0,0,Math.PI/2)
   }
   const disposeFoliage = addFoliage(scene)
   addBridges((shape, color, ...args) => put(shape === 'box' ? 'plank' : shape,
     shape === 'box' ? 0xeac98e : color, ...args))
   // More distant dwellings frame the upper walkway and recede into the mist.
-  for (const [x,y,z,r,roof] of [
-    [-4.95,3.35,-10.75,.86,0x963e35], [5.5,2.95,-12.2,.88,0x217372],
-    [-7.5,5.2,-3.2,.64,0x2962a1], [3.5,6.4,-10,.95,0xb5672e],
-    [-4.5,-2.3,-9,.78,0x1b626f], [5,-1.3,-10,1,0x862c3a]
+  // 最後一欄是斜撐朝向樹幹的前後方向。
+  for (const [x,y,z,r,roof,toward] of [
+    [-4.95,3.35,-10.75,.86,0x963e35,-1], [5.5,2.95,-12.2,.88,0x217372,-1],
+    [-7.5,5.2,-3.2,.64,0x2962a1,-1], [3.55,6.4,-7.4,.95,0xb5672e,1],
+    [-4.4,-2.3,-8.5,.78,0x1b626f,1], [6.65,-1.36,-12,.9,0x862c3a,-1]
   ]) {
     put('log',0x714530,x,y-.13,z,3.15*r,.26,3.15*r)
     put('log',0xe2c58f,x,y+.85*r,z,1.9*r,1.7*r,1.9*r)
@@ -106,7 +110,7 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
       put('box',0x563429,x+.91*r*Math.sin(a),y+.82*r,z+.91*r*Math.cos(a),.56*r,.92*r,.19*r,0,a)
       put('lightBox',0xffcf78,x+1.02*r*Math.sin(a),y+.82*r,z+1.02*r*Math.cos(a),.39*r,.72*r,.02*r,0,a)
     }
-    for (const side of [-1,1]) put('log',0x523927,x+side*.48*r,y-.64*r,z-.4*r,.17*r,1.75*r,.17*r,-side*.83)
+    for (const side of [-1,1]) put('log',0x523927,x+side*.48*r,y-.64*r,z+toward*.4*r,.17*r,1.75*r,.17*r,-side*.83)
   }
   addDeck(put,-.3,-30,deckHeight)
   const meshes: InstancedMesh[] = []
@@ -127,24 +131,88 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
     }
   })
 
+  // 從陽台回望的林谷。整組轉向村落，沿用林道巨木和樹屋，不遮住網頁背景的取景位置。
+  // 區域 z<0 轉正後在世界 +z，朝前看不見，另組以便整組跳過。
+  const valley = new Object3D()
+  const back = new Object3D()
+  valley.rotation.y = back.rotation.y = Math.PI
+  scene.add(valley, back)
+  for (const [x,z,index,turn] of [
+    [-16,-5,8,.7], [14,-6,9,2], [-11,-13,7,.3], [8,-12,6,3.8],
+    [-2,-18,10,1.4], [18,-17,11,1], [-22,-18,12,.9],
+    [-15,-24,16,2], [4,-25,17,3], [13,-27,14,.4], [-8,-29,18,1.8],
+    [-26,-9,19,1], [25,-8,18,2], [26,-23,17,1],
+    [-21,1,10,1.8], [-29,5,18,2], [-34,-3,15,1],
+    [19,2,12,.8], [27,6,10,2.4], [33,-2,13,1]
+  ]) {
+    const tree = ancient.trees[index].clone()
+    tree.position.set(x,2,z)
+    tree.rotation.y = turn
+    tree.scale.y = 1.6
+    tree.castShadow = tree.receiveShadow = false
+    if (z < 0) back.add(tree)
+    else valley.add(tree)
+  }
+  addTrailHouse(put,-11,-13,-.6,.86,true)
+  addTrailHouse(put,8,-12,1.35,.83,false)
+  addTrailHouse(put,-2,-18,3.4,.76,false)
+  // 近景蕨叢下的岩壁，往谷底收成一片起伏的林冠。
+  for (const side of [-1,1]) {
+    for (let i=0; i<9; i++) {
+      const x = side*(3.8+i*.9), y = -3.15+.18*Math.sin(i*.9)
+      put('rock',0x394438,x,y-3.6,-4.15,2.65,8.2,3.1,i*.04,i)
+      put('rock',i%2 ? 0x537837 : 0x385933,x,y,-4,2.35,1.6,2.45,0,i)
+    }
+  }
+  const greens = [0x164739,0x235943,0x397344,0x346451]
+  // 後方林冠沿區域 -z 鋪開，轉正後才是身後那一側。
+  for (let i=0; i<180; i++) {
+    const x = (i%18-8.5)*3.6+Math.sin(i*23), z = -2-Math.floor(i/18)*3.3+Math.cos(i*11)
+    const y = -10+Math.sin(x*.45)*1.3+Math.cos(z*.67)+Math.sin(i*13)-z*.23
+    put('rock',greens[i%4],x,y-3,z,7,10,7,i*.05,i*.8)
+    for (let k=0; k<6; k++) {
+      const a=i+k*2.4
+      put('rock',greens[(i+k)%4],x+1.8*Math.sin(a),y+Math.cos(a*3),z+1.8*Math.cos(a),3.6,2.9,3.4,a,i)
+    }
+    if (i%3 === 0) put('glow',i%2 ? 0xe1ff90 : 0x8bffed,x,y+3.2+Math.sin(i)*2,z,.065,.065,.065)
+  }
+  assemble(back)
+  addTrailHouse(put,-21,1,1.2,.85,true)
+  // 谷底邊界延伸至霧外，側看時也有連續的林冠。
+  put('box',0x123d39,0,-14,0,128,6,112)
+  // 側邊林冠再往前鋪兩列，主路左後看才不會在霧前被切成直崖。
+  for (let row=0; row<10; row++) {
+    for (let col=-8; col<=8; col++) {
+      const x = col*5+Math.sin(row*5+col), z = row*5+Math.cos(col*7)
+      const y = -10+Math.min(12,Math.max(0,Math.abs(x)-12)*.55)+Math.sin(x+z)*1.4
+      put('rock',greens[(row+col+8)%4],x,y-3,z,11,10,11,row,col)
+      put('rock',greens[(row-col+9)%4],x+2,y,z+1,6,4,6,col,row)
+    }
+  }
+  assemble(valley)
+
   // Shafts and low drifting wisps occupy separate depth planes between the trunks.
   const veil = new PlaneGeometry(1, 1)
   const haze = new ShaderMaterial({
     transparent: true, depthWrite: false,
-    uniforms: { time: { value: 0 }, night: { value: 0 } },
+    uniforms: { time: { value: 0 }, night: { value: 0 }, snow: { value: 0 }, far: { value: 43 } },
     vertexShader: `
       varying vec3 p;
       varying vec2 edge;
+      varying float depth;
       void main() {
         edge = uv;
         vec4 world = modelMatrix * vec4(position,1.);
         p = world.xyz;
-        gl_Position = projectionMatrix * viewMatrix * world;
+        vec4 view = viewMatrix * world;
+        depth = -view.z;
+        gl_Position = projectionMatrix * view;
       }`,
     fragmentShader: `
-      uniform float time, night;
+      uniform float time, night, snow, far;
       varying vec3 p;
       varying vec2 edge;
+      varying float depth;
       float hash(vec2 v) {
         vec3 q = fract(v.xyx*vec3(.1031,.1030,.0973));
         q += dot(q, q.yzx + 33.33);
@@ -162,15 +230,25 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
         float fog = smoothstep(.39,.74,cloud)*exp(-abs(p.y+1.+max(p.z,-20.)*.2)*.57);
         float x = p.x-.48*p.y+p.z*.6;
         float ray = noise(vec2(x*.8,p.z))*.65 + noise(vec2(x*3.,0.))*.35;
-        float sun = smoothstep(.43,.79,ray)*smoothstep(-5.,8.,p.y);
+        float sun = smoothstep(.43,.79,ray)*smoothstep(-5.,8.,p.y)*(1.-.8*snow);
         float alpha = (.83*fog+.29*sun)*(p.z > 0. ? .36 : 1.);
+        if (p.z > 5.) alpha += (.06+.2*cloud)*(1.-smoothstep(-7.,2.,p.y));
         vec2 fade = 1. - smoothstep(vec2(.36),vec2(.49),abs(edge-.5));
         alpha *= fade.x*fade.y;
         alpha *= smoothstep(.4,4.,distance(cameraPosition,p));
-        alpha *= 1.-smoothstep(32.,43.,cameraPosition.z-p.z);
-        gl_FragColor = vec4(mix(vec3(1.,1.,.83),vec3(.35,.8,1.),night),alpha*(1.-.46*night));
+        // 與場景濃霧同樣依鏡頭深度淡出，霧片不會浮在濃霧外被樹幹切出剪影。
+        alpha *= 1.-smoothstep(far*.75,far,depth);
+        // 白天的雪霧是灰白色，光束也隨雲層變淡；夜色與 BOSS 區仍用原本的藍綠。
+        vec3 day = mix(vec3(1.,1.,.83),vec3(.87,.91,.93),snow);
+        gl_FragColor = vec4(mix(day,vec3(.35,.8,1.),night),alpha*(1.-.46*max(night,snow)));
       }`
   })
+  for (const z of [11,22]) {
+    const wisps = new Mesh(veil,haze)
+    wisps.position.set(0,0,-z)
+    wisps.scale.set(64,40,1)
+    back.add(wisps)
+  }
   // 這些深度避開樹幹正面，霧不會在可見樹皮上留下交切線；移動樹木或樹屋時需重新確認。
   const layers = [-19.2,-4.9,3.6].map(z => {
     const layer = new Mesh(veil,haze)
@@ -222,22 +300,121 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
   const motes = new Points(dust,spark)
   motes.frustumCulled = false
   scene.add(motes)
+
+  // 雨雪共用同一批世界座標，只有移出鏡頭附近的粒子才繞回另一端。
+  const drops = new BufferGeometry()
+  const origins = new Float32Array(4800*3)
+  for (let i=0; i<origins.length; i++) origins[i] = Math.random()*14
+  drops.setAttribute('position', new Float32BufferAttribute(origins,3))
+  const precipitation = new ShaderMaterial({
+    transparent: true, depthWrite: false,
+    uniforms: { time: { value: 0 }, scale: spark.uniforms.scale, rain: { value: 0 }, snow: { value: 0 }, storm: { value: 0 }, wind: { value: 0 }, gust: { value: 0 }, box: { value: 14 }, count: { value: 0 } },
+    vertexShader: `
+      uniform float time, scale, rain, snow, storm, wind, gust, box, count;
+      varying float alpha, blur;
+      varying vec3 streak;
+      void main() {
+        float seed = position.z;
+        float fall = .85+.3*fract(seed);
+        vec3 velocity = rain>0. ? vec3(2.4,-11.*fall,0.) : vec3(.6,-1.35*fall,0.);
+        vec3 p = position+time*velocity;
+        if (rain<=0.) {
+          p.x += .6*sin(time+seed);
+          p.z += .26*sin(time*1.6+seed*.2);
+          vec3 gale = (.75+.5*fract(seed*4.37))*vec3(1.,-.16,.16);
+          p += wind*gale;
+          velocity += gust*gale;
+        }
+        // 雪集中在鏡頭前才夠密。盒子前移只會換掉邊緣已淡出的粒子，轉頭時看得見的都留在原地。
+        float reach = box*.5;
+        vec3 ahead = rain>0. ? vec3(0.) : -.62*reach*vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2]);
+        vec3 offset = mod(p-cameraPosition-ahead+reach,box)-reach;
+        float rim = length(offset)/reach;
+        offset += ahead;
+        float d = length(offset);
+        // 粒子數隨天氣增減，讓排在最後的一批淡入淡出，不會憑空出現。
+        alpha = (rain*.68+snow*.94)*smoothstep(.5,1.6,d)*(1.-smoothstep(5./7.,1.,rim))*clamp((count-float(gl_VertexID))/300.,0.,1.);
+        vec4 view = viewMatrix*vec4(cameraPosition+offset,1.);
+        gl_Position = projectionMatrix*view;
+        // 雨絲與風雪沿速度在畫面上的投影拉長，迎著視線時縮成圓點。gl_PointCoord 的 y 朝下，所以反號。
+        vec3 motion = (viewMatrix*vec4(normalize(velocity),0.)).xyz;
+        vec2 path = motion.xy-view.xy*motion.z/view.z;
+        float stretch = max(length(path),.001);
+        streak = vec3(path.x/stretch,-path.y/stretch,rain>0. ? clamp(12.*stretch,1.,12.) : 1.+.4*gust*min(stretch,1.15));
+        float size = rain>0. ? 110.*streak.z/12. : mix(29.,19.,storm)*(.15+.85*streak.z);
+        // 少數貼近鏡頭的雪絮失焦放大，壓低透明度才不會擋住小怪。
+        blur = (rain>0. ? 0. : storm)*step(.92,fract(position.x*3.17+position.y*1.73))*(1.-smoothstep(1.2,3.6,d));
+        alpha *= 1.-.6*blur;
+        gl_PointSize = clamp(scale*size*(1.+1.45*blur)/max(d,1.8),2.,96.*scale);
+      }`,
+    fragmentShader: `
+      uniform float rain;
+      varying float alpha, blur;
+      varying vec3 streak;
+      void main() {
+        vec2 p = gl_PointCoord-.5;
+        p = vec2(dot(p,vec2(streak.y,-streak.x))*streak.z,dot(p,streak.xy));
+        float edge = 1.-smoothstep(.12*(1.-blur),.5,length(p));
+        gl_FragColor = vec4(rain>0. ? vec3(.68,.86,1.) : vec3(.96,.99,1.),alpha*edge);
+      }`
+  })
+  const weatherField = new Points(drops,precipitation)
+  weatherField.frustumCulled = false
+  weatherField.renderOrder = 2
+  scene.add(weatherField)
+  const rainMist = new Color(0x698297), snowMist = new Color(0xc4dfef), nightMist = new Color(0x2e3c60), weatherMist = new Color()
+  let windOffset = 0, lastTime = 0, rain = 0, snow = 0, storm = 0, clouds = 0
   return {
     villageClimbs,
-    moveOnLadder(walk: Walk, horizontal: number, forward: number, distance: number): 'upper' | 'lower' | '' {
+    moveOnLadder(walk: Walk, horizontal: number, forward: number, distance: number, vertical: number): 'upper' | 'lower' | 'balcony' | 'exit' | '' {
+      // 張望後再前進時逐步轉回正面，不在一幀內甩頭。
+      const settled = Math.sign(walk.pan)*Math.max(0,Math.abs(walk.pan)-distance*.6)
       if (typeof walk.path === 'number') {
+        // 木梯頂與繩梯頂之間沿陽台步行。抵達繩梯後需明確往下才會下降。
+        if (walk.height === 1 && !vertical && (walk.path === 2 || walk.path === 3)) {
+          const direction = horizontal || forward
+          if (walk.path === 3 && horizontal < 0) {
+            walk.path = 2
+            walk.across = 1
+          }
+          if (walk.path === 2 && (walk.across > 0 || direction > 0)) {
+            walk.pan = settled
+            walk.across = MathUtils.clamp(walk.across+direction*distance*.55/upperBalcony.length,0,1)
+            if (walk.across === 1) {
+              walk.path = 3
+              walk.across = 0
+              return 'balcony'
+            }
+            if (!walk.across && horizontal < 0) return 'balcony'
+            return ''
+          }
+        }
         const ladder = villageClimbs[walk.path]
-        walk.height = MathUtils.clamp(walk.height+forward*distance*.45/ladder.length,0,1)
-        walk.pan = MathUtils.clamp(walk.pan+horizontal*distance*.35,-1.45,1.45)
+        const sideways = walk.path === 0 ? -horizontal : horizontal
+        const approach = walk.height < 0 || (!walk.height && !vertical && (forward || sideways) < 0) ? ladder.approach : undefined
+        const rate = approach ? .68/approach.length : .45/ladder.length
+        const along = vertical || forward || (approach ? sideways : 0)
+        walk.height = MathUtils.clamp(walk.height+along*distance*rate,approach ? -1 : 0,approach ? 0 : 1)
+        if (walk.height === -1 && along < 0) return 'exit'
+        // 先轉回正面再踏回陽台。
+        if (walk.path === 1 && walk.height === 1 && !settled && (along > 0 || horizontal < 0)) {
+          walk.height = walk.pan = 0
+          walk.path = 2
+          return 'balcony'
+        }
+        walk.pan = walk.height > 0 && !along ? MathUtils.clamp(walk.pan+horizontal*distance*.35,-1.45,1.45) : settled
         return ''
       }
-      // 橫橋與下層棧道都從右側梯口進出。離開梯口時，先沿橋回到梯邊才能上下。
-      if (forward && walk.across < 0) {
-        walk.across = Math.min(0,walk.across+distance*.7)
-      } else if (forward) {
-        walk.height = MathUtils.clamp(walk.height+forward*distance*.45,lower,upper)
-      } else if (walk.height === upper || walk.height === lower) {
-        walk.across = MathUtils.clamp(walk.across+horizontal*distance*.7,-6,0)
+      // 下層轉身後，後退原路爬回中間平台，不能再次向下爬。
+      const landing = walk.height === upper || walk.height === lower
+      if (landing && (walk.across < 0 || forward > 0 || horizontal < 0)) {
+        walk.across = MathUtils.clamp(walk.across+Math.sign(horizontal-forward)*distance*.7,-5,0)
+      } else {
+        if (!walk.height && horizontal < 0) return 'exit'
+        const climb = vertical || (walk.returning ? -forward : forward)
+        const next = walk.height+climb*distance*.45
+        if (walk.height && next*walk.height <= 0) return 'exit'
+        walk.height = MathUtils.clamp(next,lower,upper)
       }
       return walk.height === upper ? 'upper' : walk.height === lower ? 'lower' : ''
     },
@@ -261,63 +438,117 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
       sunlight.setHex(dark ? 0x91c1ff : 0xffe1aa)
       monsters.light(dark)
     },
-    draw(t:number,x:number,y:number,view:number,exploring:boolean,walk:Walk) {
-      const narrow = Math.max(0, Math.min(1,(1.5-camera.aspect)*1.8))
-      const center = view*6.85 + (exploring ? 0 : narrow)*(1-Math.abs(view))*6.6
-      const ground = 14.75-Math.abs(view)*3.4
-      const z = ground-walk.z
-      const onPath = exploring ? 1-MathUtils.smoothstep(z,0,9) : 0
-      const eye = 2.2+(deckHeight(z)-.3)*onPath
-      // 漫遊時滑鼠只旋轉視線，不再把相機推過繩欄。
-      camera.position.set(center+walk.x+(exploring ? 0 : x*1.45), eye+y*(exploring ? .16 : .68)+Math.sin(t*.35)*.08+walk.bob,z)
-      // Turn with the mouse while walking, and lean into sideways steps.
-      const turn = MathUtils.clamp(walk.z/6,0,1)
-      camera.lookAt(center+walk.x+x*(.36+turn*6)+walk.vx*.55, 2.45-y*(.48+turn*2.1), -walk.z)
-      camera.rotateZ(-walk.vx*.011)
-      if (walk.path === 'bridge') {
+    draw(t:number,x:number,y:number,exploring:boolean,walk:Walk,weather:Weather,paused:boolean) {
+      valley.visible = exploring && walk.z > -99
+      if (!exploring) {
+        const center = MathUtils.clamp((1.5-camera.aspect)*1.8,0,1)*6.6
+        camera.position.set(center+x*1.45,2.2+y*.68+Math.sin(t*.35)*.08,14.75)
+        camera.lookAt(center+x*.36,2.45-y*.48,0)
+      } else if (walk.path === null) {
+        // 以腳下棧道為基準，保留近處木板與兩側護繩。
+        camera.position.set(walk.x,deckHeight(walk.z)+1.4+walk.bob,walk.z)
+        const slope = MathUtils.smoothstep(walk.z,-10,-7)
+        camera.rotation.set(-.28+slope*.14,-walk.sway*.04,-walk.sway*.011,'YXZ')
+      } else if (walk.path === 'bridge') {
         const top = walk.height >= 0
         const point = top ? canopyPoint : lowerPoint
-        const [cx,cy,cz] = point((top ? .8 : .76)+walk.across/10.4)
-        const landing = top ? MathUtils.smoothstep(walk.height,upper-.85,upper)
+        const [cx,cy,cz] = point((top ? .8 : .76)+walk.across/8.7)
+        // 上梯高過梯口立柱頂端再滑入橋面，避免轉身擦柱。
+        const landing = top ? MathUtils.smoothstep(walk.height,upper-.45,upper)
           : 1-MathUtils.smoothstep(walk.height,lower,lower+.8)
         const floor = walk.across === 0 ? .3+walk.height : cy
-        camera.position.set(MathUtils.lerp(3.36,cx,landing),floor+1.15,MathUtils.lerp(-10.92,cz+(top ? 0 : .12),landing))
-        const lookout = MathUtils.smoothstep(-walk.across,3.6,6)
-        camera.rotation.set(.38-.62*landing-y*.55,(1.7-1.95*lookout)*landing-x*.9,0,'YXZ')
-      } else if (typeof walk.path === 'number') {
-        const [cx,cy,cz,yaw,pitch] = villageClimbs[walk.path].pose(walk.height)
+        // 由平台鏡頭逐步靠上梯子。轉身比移位早開始，移位太早會穿過橋板。
+        const mount = MathUtils.smoothstep(Math.abs(walk.height),0,.7)
+        const turn = top ? MathUtils.smoothstep(walk.height,upper-1.8,upper)
+          : 1-MathUtils.smoothstep(walk.height,lower,lower+1.8)
+        camera.position.set(MathUtils.lerp(MathUtils.lerp(3.32,3.36,mount),cx,landing),floor+MathUtils.lerp(1.4,1.15,mount),
+          MathUtils.lerp(MathUtils.lerp(-10.15,-10.96,mount),cz+(top ? 0 : .34),landing))
+        const lookout = MathUtils.smoothstep(-walk.across,3,5)
+        camera.rotation.set(MathUtils.lerp(-.28,.38-.62*turn,mount),(1.7-.55*lookout)*turn-walk.sway*.04,-walk.sway*.011,'YXZ')
+      } else {
+        const ladder = villageClimbs[walk.path]
+        const [cx,cy,cz,yaw,pitch] = walk.across > 0 ? upperBalcony.pose(walk.across)
+          : walk.height < 0 && ladder.approach ? ladder.approach.pose(1+walk.height) : ladder.pose(walk.height)
         camera.position.set(cx,cy,cz)
-        camera.rotation.set(pitch-y*.55,-yaw-walk.pan-x*.9,0,'YXZ')
+        camera.rotation.set(pitch-.14*MathUtils.smoothstep(-walk.height,0,.1),-yaw-walk.pan,0,'YXZ')
       }
       // 以世界座標控制光線，沿原路折返時也會逐漸走出暮色。
       const dusk = MathUtils.smoothstep(-camera.position.z, 4, 62)
       // BOSS 附近天光熄滅、濃霧收攏，只剩牠的光隨心跳照在棧道上。
       const boss = portal.dread(camera.position.z)
       const dread = exploring ? boss.level : 0
+      // 網頁背景與漫遊共用兩分鐘的天氣循環，先變天再降水。
+      const cycle = t%120
+      const auto = weather === 'auto'
+      const rainTarget = auto ? MathUtils.smoothstep(cycle,18,27)*(1-MathUtils.smoothstep(cycle,40,50)) : Number(weather === 'rain')
+      const snowTarget = auto ? MathUtils.smoothstep(cycle,60,70)*(1-MathUtils.smoothstep(cycle,100,112)) : Number(weather === 'snow' || weather === 'blizzard')
+      const stormTarget = auto ? MathUtils.smoothstep(cycle,75,85)*(1-MathUtils.smoothstep(cycle,92,102)) : Number(weather === 'blizzard')
+      const cloudsTarget = auto ? MathUtils.smoothstep(cycle,10,22)*(1-MathUtils.smoothstep(cycle,44,56)) : Number(weather === 'rain')
+      // 線性漸變才會真正歸零。雨雪共用粒子，要等一方停了另一方才開始，所以各用一半時間。
+      // 暫停時時間不前進，直接套用選定的天氣。
+      const change = paused ? Infinity : (t-lastTime)/1.5
+      const approach = (value:number,target:number,limit:number) => value+MathUtils.clamp(target-value,-limit,limit)
+      rain = approach(rain,!paused && snow > 0 ? 0 : rainTarget,change*2)
+      snow = approach(snow,!paused && rain > 0 ? 0 : snowTarget,change*2)
+      storm = approach(storm,stormTarget,change)
+      clouds = approach(clouds,cloudsTarget,change)
+      // 白天下雪要有滿天雲；越入夜色越回到原本的淡雲，夜景不變。
+      const gloom = night ? 1 : dusk
+      const cover = MathUtils.lerp(.8,.42,gloom)
+      const overcast = Math.max(clouds,cover*snow+(1-cover)*storm)
+      const gust = storm*(9.25+2.6*Math.sin(t*1.15)+1.15*Math.sin(t*2.7+1.1))
+      windOffset += (t-lastTime)*gust
+      lastTime = t
+      const uniforms = precipitation.uniforms
+      uniforms.time.value = t
+      const intensity = exploring ? 1-.75*dread : .68
+      uniforms.rain.value = rain*intensity
+      uniforms.snow.value = snow*intensity
+      uniforms.storm.value = storm
+      uniforms.wind.value = windOffset
+      uniforms.gust.value = gust
+      weatherField.visible = rain+snow > 0
+      const narrow = innerWidth < 768
+      uniforms.box.value = rain > 0 ? 14 : narrow ? 5.2 : 7.2
+      const count = (narrow ? 3600 : 4800)*(.5+.5*Math.max(storm,rain))
+      uniforms.count.value = count
+      drops.setDrawRange(0,Math.ceil(count))
+      sky.uniforms.overcast.value = overcast
+      sky.uniforms.snow.value = snow
+      if (dread > 0) camera.rotateX(dread*.22)
+      if (exploring) {
+        camera.rotation.y -= x
+        camera.rotation.x = MathUtils.clamp(camera.rotation.x-y,-1.5,1.5)
+      }
       const beat = Math.max(0,Math.sin(t*3.1))**8+.6*Math.max(0,Math.sin(t*3.1-.85))**8
       bossGlow.setHex(boss.color)
-      mist.copy(entrance).lerp(twilight, dusk).lerp(abyss, dread*.93).lerp(bossGlow, dread*(.035+.03*beat))
+      weatherMist.lerpColors(rainMist,snowMist,snow).lerp(nightMist,night ? 1 : dusk)
+      mist.copy(entrance).lerp(twilight, dusk)
+        .lerp(weatherMist,overcast*.78)
+        .lerp(abyss, dread*.93).lerp(bossGlow, dread*(.035+.03*beat))
       const fog = scene.fog as Fog
       fog.color.copy(mist)
-      fog.near = 13-8*dread
-      fog.far = 43-15*dread
-      daylight.intensity = (night ? .68-.24*dusk : 1.18-.58*dusk)*(1-.72*dread)
-      sun.intensity = (night ? .75-.3*dusk : 2.65-1.9*dusk)*(1-.9*dread)
+      fog.near = 13-8*dread-7*overcast*(1-dread)
+      fog.far = 43-15*dread-(10*overcast+12*storm)*(1-dread)
+      daylight.intensity = (night ? .68-.24*dusk : 1.18-.58*dusk+.4*snow*(1-dusk))*(1-.72*dread)
+      sun.intensity = (night ? .75-.3*dusk : 2.65-1.9*dusk)*(1-.9*dread)*(1-.65*overcast-.15*snow*(1-gloom))
       sun.color.copy(sunlight).lerp(moonlight,dusk)
-      haze.uniforms.night.value = night ? 1 : Math.max(dusk,dread)
+      haze.uniforms.night.value = Math.max(gloom,dread,overcast*(1-snow))
+      haze.uniforms.snow.value = snow*(1-Math.max(gloom,dread))
+      haze.uniforms.far.value = fog.far
       sky.draw(t,night ? 0 : (1-dusk)*(1-dread))
       dust.setDrawRange(0,240+Math.min(480,Math.ceil(480*dusk/.85)))
       spark.uniforms.dusk.value = dusk
       spark.uniforms.dread.value = dread
-      monsters.light(night,dread)
       // 燈火像被風壓住般忽明忽暗。
       lit.color.setScalar(1-dread*(.42+.3*Math.sin(t*11)*Math.sin(t*4.7)))
-      const fov = 52+Math.hypot(walk.vx,walk.vz)*1.5-dread*(4+1.1*beat)
+      const fov = (exploring ? 65 : 52)+Math.hypot(walk.vx,walk.vz)*.6-dread*(4+1.1*beat)
       if (Math.abs(camera.fov-fov) > .01) { camera.fov = fov; camera.updateProjectionMatrix() }
       haze.uniforms.time.value=t
       spark.uniforms.time.value=t
       trail.follow(camera.position.z)
-      monsters.move(t)
+      // BOSS 在距離 24 開始顯形，此時 dread 已超過 .5。折返時沿同一曲線恢復。
+      monsters.move(t, 1-MathUtils.smoothstep(dread,.1,.5), exploring ? camera.position : undefined)
       const encounter = portal.move(t,camera.position.z)
       if (dread > 0) {
         lamp.position.set(0,2.2,boss.z+1.6)
@@ -330,6 +561,10 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
         lamp.distance = 6
         lamp.intensity = 9+Math.sin(t*2)*.65
       }
+      // 朝前不畫身後林谷。樹的世界 z 仍大於鏡頭時，看得到它的射線 z 分量必為正，鏡頭離開原點也不會先藏。
+      const lookZ = -Math.cos(camera.rotation.y)*Math.cos(camera.rotation.x)
+      const span = Math.atan(Math.tan(camera.fov*Math.PI/360)*Math.hypot(1,camera.aspect))
+      back.visible = valley.visible && (walk.path !== null || lookZ > -Math.sin(span))
       renderer.render(scene,camera)
       return encounter
     },
@@ -342,7 +577,7 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
       disposeFoliage()
       sun.shadow.dispose()
       for (const mesh of meshes) { mesh.geometry.dispose(); mesh.dispose() }
-      for (const item of [matte,lit,grain,planks,spark,dust,haze,veil,renderer]) item.dispose()
+      for (const item of [matte,lit,grain,planks,spark,dust,precipitation,drops,haze,veil,renderer]) item.dispose()
     }
   }
 }

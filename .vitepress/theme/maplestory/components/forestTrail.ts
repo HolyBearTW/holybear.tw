@@ -7,7 +7,7 @@ const WOOD = [0x8b5036, 0x76422d, 0xa86b42, 0x6f5544, 0x965d3b]
 const MOSS = [0x3d7443, 0x4f8a45, 0x6ba34f]
 const rand = (n: number) => Math.abs(Math.sin(n * 127.1 + 31.7) * 43758.5453) % 1
 /** 棧道高度：自主吊橋緩緩上坡，進入林道後維持水平。 */
-export const deckHeight = (z: number) => .3 - 2.08 * Math.max(0, Math.min(1, (z + 9) / 8.7))
+export const deckHeight = (z: number) => .3 - 2.03 * Math.max(0, Math.min(1, (z + 9) / 8.7))
 
 // x, z, 沿用的巨木編號, 旋轉。-17 到 -23 之間留空給霧層。
 const TREES = [
@@ -59,6 +59,8 @@ export function addDeck(put: Put, from: number, to: number, height: (z: number) 
         for (const pz of [z, z - 1.15]) {
           put('log', 0x543227, 2.7, y - .39, pz, .2, 3.1, .2, Math.PI / 2)
         }
+        put('log', 0x543227, 2.7, y - .39, end, .15, 3.1, .15, Math.PI / 2)
+        for (const pz of [z, end]) put('log', 0x664436, 2.75, y - 1.3, pz, .15, 2.9, .15, -.86)
         for (const rise of [.45, .78]) {
           put('log', 0xc9a36a, 2.89, y + rise, z, .05, 2.46, .05, Math.PI / 2)
           put('log', 0xc9a36a, 2.155, y + rise, end, .05, .99, .05, Math.PI / 2)
@@ -79,8 +81,8 @@ export function addDeck(put: Put, from: number, to: number, height: (z: number) 
       }
       put('log', 0x664436, side * 1.66, y + .36, z, .15, 1.2, .15)
       put('log', 0xb38a52, side * 1.66, y + .78, z, .2, .09, .2)
-      // 支柱延伸到谷底視線之外，並以斜撐相連。
-      if (i % 2 === 0) {
+      // 支柱延伸到谷底視線之外，並以斜撐相連。加寬平台的斜撐也要落在支柱上。
+      if (i % 2 === 0 || i === (from === 0 ? 7 : 3)) {
         put('log', 0x543227, side * 1.75, y - 9.4, z - .2, .34, 18, .34)
         put('log', 0x664436, 0, y - 2.1, z - .2, .15, 4.7, .15, side * .86)
         put('rock', MOSS[i % 3], side * 1.75, y - .7, z - .05, .55, .4, .5, i)
@@ -88,17 +90,17 @@ export function addDeck(put: Put, from: number, to: number, height: (z: number) 
       put('rock', MOSS[i % 3], side * 1.5, height(z - .5) + .04, z - .5, .42, .2, .5, i)
       if ((i + (side > 0 ? 1 : 0)) % 2) continue
       put('log', 0x664436, side * 1.66, y + 1.3, z, .11, 1.1, .11)
-      put('box', 0x543227, side * 1.5, y + 1.8, z, .42, .07, .07)
-      put('cone', 0xd99b43, side * 1.34, y + 1.68, z, .3, .15, .3)
-      put('glow', 0xffdc7a, side * 1.34, y + 1.5, z, .2, .27, .2)
+      put('box', 0x543227, side * 1.54, y + 1.8, z, .34, .07, .07)
+      put('cone', 0xd99b43, side * 1.42, y + 1.68, z, .3, .15, .3)
+      put('glow', 0xffdc7a, side * 1.42, y + 1.5, z, .2, .27, .2)
     }
   }
 }
 
-/** 三段林道輪流接到前方，走多遠都有路；奇數段左右鏡像。 */
+/** 保留腳下與前後各兩段林道，轉身時霧內的路不會被移到前方。 */
 export function buildTrail(scene: Scene, section: Object3D, ancient: Mesh[], veil: () => Mesh) {
   const veils: Mesh[] = []
-  const sections = [0, 1, 2].map(() => {
+  const sections = [0, 1, 2, 3, 4].map(() => {
     const group = new Group()
     group.add(section.clone())
     for (const [x, z, index, turn] of TREES) {
@@ -117,13 +119,13 @@ export function buildTrail(scene: Scene, section: Object3D, ancient: Mesh[], vei
   return {
     sections, veils,
     follow(camera: number) {
-      const first = Math.max(0, Math.floor((START - camera) / LENGTH))
-      for (let n = first; n < first + 3; n++) {
-        const group = sections[n % 3]
+      const first = Math.max(0, Math.floor((START - camera) / LENGTH) - 2)
+      for (let n = first; n < first + sections.length; n++) {
+        const group = sections[n % sections.length]
         group.position.z = START - n * LENGTH
         group.scale.x = n % 2 ? -1 : 1
         // 濃霧距離之外不繪製。
-        group.visible = camera - group.position.z < 44
+        group.visible = Math.abs(camera - group.position.z + LENGTH/2) < 44 + LENGTH/2
       }
     },
     dispose() {

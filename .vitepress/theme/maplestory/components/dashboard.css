@@ -214,36 +214,15 @@
   & .maple-sync-notice { width: 100%; max-width: none; min-height: 44px; margin: 0; padding: 8px 18px }
   & p { margin: 0 }
 }
-/* The scene controls step aside for the result. */
-body:has([data-maple-result="true"]) .forest-controls:not(.places, .forest-pad) {
-  position: fixed;
-  bottom: max(12px, env(safe-area-inset-bottom));
-  left: 12px;
-  margin: 0;
-}
-body:has([data-maple-result="true"]) .forest-controls:not(.places, .forest-pad) button { gap: 0; font-size: 0 }
-@media (max-width: 1199px) {
-  body:has([data-maple-result="true"]) .forest-controls:not(.places, .forest-pad) {
-    left: var(--hb-floating-control-right, 10px);
-    bottom: max(var(--hb-floating-music-bottom, 24px), calc(12px + env(safe-area-inset-bottom)));
-    flex-direction: column;
-    align-items: center;
-    box-sizing: border-box;
-    width: 46px;
-    padding: 4px 1px;
-    gap: 4px;
-    border-radius: 16px;
+/* 桌機顯示查詢結果時將主控制列退到左下角；1199px 以下改由 MapleForest.vue 統一收合為側邊直列。 */
+@media (min-width: 1200px) {
+  body:has([data-maple-result="true"]) .forest-controls-slot > .forest-controls {
+    position: fixed;
+    bottom: max(12px, env(safe-area-inset-bottom));
+    left: 12px;
+    margin: 0;
   }
-  body:has([data-maple-result="true"]) .forest-controls:not(.places, .forest-pad) button {
-    justify-content: center;
-    width: 42px;
-    min-width: 42px;
-    height: 48px;
-    min-height: 42px;
-    padding: 0;
-    border-radius: 13px;
-    line-height: 0;
-  }
+  body:has([data-maple-result="true"]) .forest-controls-slot > .forest-controls button { gap: 0; font-size: 0 }
 }
 
 /* Headline numbers first, across the full width. */

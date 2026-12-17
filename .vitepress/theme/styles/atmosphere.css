@@ -193,14 +193,14 @@ html[data-background-theme] body #app .BlogVPFooter .footer-host img {
     padding-bottom: calc(12px + max(env(safe-area-inset-bottom), var(--player-space, 0px)));
   }
   /* The open player spans the width, so the scene controls wait behind it. */
-  body:has(.music-container:not(.info-hidden)) .forest-controls:not(.places, .forest-pad) { visibility: hidden }
+  body:has(.music-container:not(.info-hidden)) :is(.forest-controls.global-forest, .forest-controls-slot > .forest-controls) { visibility: hidden }
 }
 /* Phones: the scene controls float like the music button on the opposite edge, at the same width. */
 @media (max-width: 767px) {
   html body #app .forest-controls.global-forest,
-  html body:has([data-maple-result="true"]) #app .forest-controls:not(.places, .forest-pad) { width: 38px; padding-inline: 0 }
-  html body #app .forest-controls.global-forest button,
-  html body:has([data-maple-result="true"]) #app .forest-controls:not(.places, .forest-pad) button { width: 36px; min-width: 36px }
+  html body:has([data-maple-result="true"]) #app .forest-controls-slot > .forest-controls { width: 38px; padding-inline: 0 }
+  html body #app .forest-controls.global-forest :is(button, .forest-weather),
+  html body:has([data-maple-result="true"]) #app .forest-controls-slot > .forest-controls :is(button, .forest-weather) { width: 36px; min-width: 36px; padding-inline: 0 }
 }
 body:has(.VPNavBarHamburger[aria-expanded="true"]) :is(#christmas-snowflakes, #christmas-present) { visibility: hidden }
 @media (max-width: 380px) {
@@ -324,8 +324,12 @@ html:not(.dark) .forest-controls {
   color: #173746;
   box-shadow: 0 8px 22px rgb(4 30 36 / 16%);
 }
-html:not(.dark) .forest-controls button:is(:hover, :focus-visible, [aria-pressed="true"]) { background: #d1f2f5; color: #005e70 }
-html.dark .forest-controls button:is(:hover, :focus-visible, [aria-pressed="true"]) { background: #133e49; color: #76fff4 }
+html:not(.dark) .forest-controls button:is(:active, :focus-visible, [aria-pressed="true"]) { background: #d1f2f5; color: #005e70 }
+html.dark .forest-controls button:is(:active, :focus-visible, [aria-pressed="true"]) { background: #133e49; color: #76fff4 }
+@media (hover: hover) {
+  html:not(.dark) .forest-controls button:hover { background: #d1f2f5; color: #005e70 }
+  html.dark .forest-controls button:hover { background: #133e49; color: #76fff4 }
+}
 /* The result page uses the same glass as the search page. */
 html[data-background-theme] body:has(.forest-world) #maplestory-root .maple-result-surface {
   border: 1px solid var(--forest-line) !important;
