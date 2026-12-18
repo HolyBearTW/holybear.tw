@@ -26,6 +26,11 @@ const FOREST_FIELD_MUSIC = {
   title: '楓之谷 - 魔法森林郊外'
 }
 
+const TREE_HOLLOW_MUSIC = {
+  src: '/music/MapleStory_MissingYou.mp3',
+  title: '楓之谷 - 魔法森林樹洞'
+}
+
 const musicList = ref([
   SKY_CITY_MUSIC,
   { src: '/music/MapleStory_SilentProtocol.mp3', title: '楓之谷 - 核心塔' },
@@ -63,7 +68,7 @@ const musicList = ref([
   { src: '/music/MapleStory_Sunshine_blurring_the_Unknown.mp3', title: '楓之谷 - 陽光灑落的實驗室' },
   { src: '/music/MapleStory_CashShop.mp3', title: '楓之谷 - 新購物商城' },
   { src: '/music/MapleStoryM_TheGuardianOfTheStars.mp3', title: '楓之谷M - 星之守護者' },
-  { src: '/music/MapleStory_MissingYou.mp3', title: '楓之谷 - 魔法森林樹洞' },
+  TREE_HOLLOW_MUSIC,
   { src: '/music/MapleStory_WhereStarsRest.mp3', title: '楓之谷 - 賽拉斯' },
   { src: '/music/MapleStory_WhaleBelly.mp3', title: '楓之谷 - 星星被吞噬的深海' },
   { src: '/music/MapleStory_Suu2phase.mp3', title: '楓之谷 - 決戰史烏' },
@@ -171,6 +176,8 @@ let trackAdvanceUnlockTimer = null
 let playbackRecoveryTimer = null
 let intendedToPlay = false
 let forestWalking = false
+let insideTreehouse = false
+const FOREST_THEME_TRACKS = [FOREST_TOWN_MUSIC.src, FOREST_FIELD_MUSIC.src, TREE_HOLLOW_MUSIC.src]
 let resumeOnVisibilityReturn = false
 let mediaSessionSeekEnabled = false
 let initialPlaybackPending = false
@@ -183,6 +190,7 @@ function clearAutoplayOnInteraction() {
 }
 
 function getThemeMusic(theme = currentBackgroundTheme) {
+  if (theme === 'mapleforest' && insideTreehouse) return TREE_HOLLOW_MUSIC
   if (forestWalking && theme === 'mapleforest') return FOREST_FIELD_MUSIC
   return THEME_MUSIC[theme] || null
 }
@@ -429,7 +437,13 @@ const progressPercent = computed(() => {
 // 漫遊時換成郊外音樂，離開換回來；正在聽其他歌或沒有播放時不打斷。
 const forestWalkHandler = (e) => {
   forestWalking = e.detail
-  if (intendedToPlay && [FOREST_TOWN_MUSIC.src, FOREST_FIELD_MUSIC.src].includes(currentSong.value.src)) playCurrentThemeMusic()
+  if (insideTreehouse) return
+  if (intendedToPlay && FOREST_THEME_TRACKS.includes(currentSong.value.src)) playCurrentThemeMusic()
+}
+
+const treehouseHandler = (e) => {
+  insideTreehouse = Boolean(e.detail)
+  if (intendedToPlay && FOREST_THEME_TRACKS.includes(currentSong.value.src)) playCurrentThemeMusic()
 }
 
 const themeHandler = (e) => {
@@ -475,6 +489,7 @@ onMounted(async () => {
   // 主題事件
   window.addEventListener(THEME_CHANGE_EVENT, themeHandler)
   window.addEventListener('holybear-forest-walk', forestWalkHandler)
+  window.addEventListener('holybear-treehouse', treehouseHandler)
   window.addEventListener('pointerdown', handlePointerOutside, true)
   window.addEventListener('click', handleClickOutside)
   window.addEventListener('pageshow', handlePageShow)
@@ -558,6 +573,7 @@ onUnmounted(() => {
   window.removeEventListener('holybear-loading-complete', handleLoadingComplete)
   window.removeEventListener(THEME_CHANGE_EVENT, themeHandler)
   window.removeEventListener('holybear-forest-walk', forestWalkHandler)
+  window.removeEventListener('holybear-treehouse', treehouseHandler)
   window.removeEventListener('pointerdown', handlePointerOutside, true)
   window.removeEventListener('click', handleClickOutside)
   window.removeEventListener('pageshow', handlePageShow)

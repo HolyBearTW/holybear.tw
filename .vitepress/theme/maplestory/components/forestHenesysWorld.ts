@@ -176,6 +176,16 @@ function bridgeLandingY(x: number, z: number, ground: number) {
   return ground
 }
 
+const park = HENESYS_BUILDINGS.park
+export const parkFront = park.yaw
+export const parkBack = park.yaw + park.sideExitLocalYaw
+export const parkRadius = 2.95
+export function parkPose(angle: number): Pose {
+  // 面向沿弧前進的切線。相機 yaw = -pose[3]，視線要等於 (cos θ, -sin θ)。
+  return [park.x - .2 * Math.sin(park.yaw) + parkRadius * Math.sin(angle),
+    park.y + HENESYS_EYE_HEIGHT, park.z - .2 * Math.cos(park.yaw) + parkRadius * Math.cos(angle),
+    Math.PI / 2 - angle, -.14]
+}
 export const HENESYS_POSES: Pose[] = [
   [-0.88, -0.33, HENESYS_ENTRY_Z, -Math.PI / 2, -0.14],
   [-1.5, -0.33, 1.28, -1.7127, -0.13],
@@ -189,11 +199,7 @@ export const HENESYS_POSES: Pose[] = [
   [-8.95, 0.24, 8.4, -2.6435, -0.06],
   [-9.3661, 0.28, 10.0042, -2.6692, -0.06],
   [-9.5261, 0.3, 10.6542, -2.6854, -0.06],
-  [-9.117, 0.3, 12.6884, -2.7004, -0.04],
-  [-8.467, 0.3, 14.7384, -2.7154, -0.02],
-  [-9.067, 0.3, 16.8384, -2.7304, -0.02],
-  [-10.517, 0.3, 17.7384, -2.7454, -0.02],
-  [-11.917, 0.3, 17.9884, -2.7604, -0.04],
+  ...[0, 1, 2, 3, 4].map((i): Pose => parkPose(parkFront + (parkBack - parkFront) * i / 4)),
   [-12.6921, 0.3, 18.4746, -2.7754, -0.05],
   [-12.9321, 0.3, 18.9746, -2.7904, -0.06],
   [-12.842, 0.34, 20.789, -2.8054, -0.04],
@@ -282,6 +288,7 @@ function buildConnector(start: Pose, joinIndex: number) {
 }
 // The low log walk and the village path use different eye heights.
 export const westLink = buildConnector(leftHouseWalk.pose(LEFT_FORK), 5)
+export const eastLink = buildConnector([7.72, .4, 2.55, 0, 0], 54)
 const ropeConn = buildConnector([11.45, -0.4, 3.4, 0, 0], 52)
 const shortConn = buildConnector([7.22, -1.14, 4.18, 0, 0], 55)
 export const HENESYS_ROPE_U = ropeConn.joinU
@@ -472,14 +479,14 @@ export interface HenesysWorldHandle {
 function pushQuad(pos: number[], nrm: number[], uv: number[], idx: number[], ax: number, ay: number, az: number, bx: number, by: number, bz: number, cx: number, cy: number, cz: number, dx: number, dy: number, dz: number) {
   const base = pos.length / 3
   pos.push(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz)
+  // 法線必須跟三角形 0-1-2 同一個方向。以前用對角點去算法線，頂面朝下，所以路心是黑的、只有側面發白。
   const ux = bx - ax, uy = by - ay, uz = bz - az
-  const vx = dx - ax, vy = dy - ay, vz = dz - az
+  const vx = cx - ax, vy = cy - ay, vz = cz - az
   let nx = uy * vz - uz * vy
   let ny = uz * vx - ux * vz
   let nz = ux * vy - uy * vx
   const len = Math.hypot(nx, ny, nz) || 1
   nx /= len; ny /= len; nz /= len
-
   for (let i = 0; i < 4; i++) nrm.push(nx, ny, nz)
   uv.push(0, 0, 1, 0, 1, 1, 0, 1)
   idx.push(base, base + 1, base + 2, base, base + 2, base + 3)
@@ -683,7 +690,7 @@ export function addHenesysWorld(parent: Object3D, pbr?: PbrLike): HenesysWorldHa
       const [bx,,bz] = henesysLoop.pose(Math.min(1, u + .006))
       const underPorch = z < 2.5 ? 1 - smoothstep(1.9, 2.32, Math.abs(x)) : 0
       const top = sampleHenesysGroundY(x,z) + PATH_LIFT - underPorch * .07
-      section(x, top, z, bx - ax, bz - az, PATH_HALF_WIDTH)
+      section(x, top, z, bx - ax, bz - az, PATH_HALF_WIDTH, top - 0.05)
     }
   }
   function bridgeDeck(b: HenesysBridgeSpec) {

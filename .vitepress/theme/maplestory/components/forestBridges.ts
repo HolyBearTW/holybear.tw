@@ -117,10 +117,10 @@ export function addBridges(put: Put, tag?: BridgeTagFn, parent?: Object3D) {
   }
 
   // ── 主吊橋：逐塊木板（生圖木紋 PBR）、板下雙縱樑、雙層垂弧護繩＋斜吊繩 ──
-  for (let i = 0; i <= 36; i++) {
+  for (let i = 0; i <= 33; i++) {
     const x = (i - 18) * 0.26, y = mainY(x), tilt = Math.atan(0.25 * Math.sinh(x * 0.25))
     plank('plank', pick(WOOD, i + 2), x, y + (rand(i + 19) - 0.5) * 0.02, 0.35 + (rand(i + 23) - 0.5) * 0.03, 0.225 + rand(i) * 0.02, 0.1 + rand(i + 7) * 0.025, 1.3 + (rand(i + 13) - 0.5) * 0.1, tilt + (rand(i + 29) - 0.5) * 0.03)
-    if (i < 36 && i % 2 === 0) {
+    if (i < 32 && i % 2 === 0) {
       const nx = (i - 16) * 0.26, ny = mainY(nx), sy0 = sagY(i), sy1 = sagY(i + 2)
       for (const s of [-1, 1]) {
         const z = 0.35 + s * 0.58
@@ -135,8 +135,8 @@ export function addBridges(put: Put, tag?: BridgeTagFn, parent?: Object3D) {
         ropeSpan(ROPE, 0.026, mx, my + 0.74, z, nx - 0.06, ny + 0.02, z)
       }
     }
-    if (i % 6 === 0 && i !== 18) {
-      const end = i === 0 || i === 36
+    if ((i % 6 === 0 && i !== 18 && i !== 30) || i === 32) {
+      const end = i === 0 || i === 32
       timber('log', pick(AGED, i), x, y - 0.16, 0.35, 0.19, 1.62, 0.19, 0, 0, Math.PI / 2)
       for (const s of [-1, 1]) {
         const z = 0.35 + s * 0.58, r = end ? 0.21 : 0.145, h = end ? 1.24 : 1.08 + rand(i + s * 5) * 0.12
@@ -148,7 +148,7 @@ export function addBridges(put: Put, tag?: BridgeTagFn, parent?: Object3D) {
     }
   }
   // 橋端樹幹錨座：兩側分岔樹幹（不擋中央步道／左側圓木道／右側短階），繩索由柱頭斜拉錨定。
-  for (const endX of [-4.68, 4.68]) {
+  for (const endX of [-4.68, 3.64]) {
     const ey = mainY(endX), out = Math.sign(endX)
     for (const s of [-1, 1]) {
       const ax = endX + out * 0.18, az = 0.35 + s * 0.98

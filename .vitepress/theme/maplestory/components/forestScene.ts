@@ -36,13 +36,13 @@ import { addWindmillCottages } from './forestWindmillCottages'
 import { addHenesysNature, type HenesysNatureHandle } from './forestHenesysNature'
 import {
   addHenesysWorld, henesysLoop, HENESYS_BUILDINGS, HENESYS_ENTRY_Z, HENESYS_LAYOUT, HENESYS_ROPE_U, HENESYS_SHORT_U, HENESYS_STOPS,
-  ROPE_BRIDGE_DIR, SHORT_BRIDGE_DIR, westLink, ropeBridge, shortBridge, type HenesysStop, type HenesysWorldHandle,
+  ROPE_BRIDGE_DIR, SHORT_BRIDGE_DIR, eastLink, parkPose, parkFront, parkBack, parkRadius, westLink, ropeBridge, shortBridge, type HenesysStop, type HenesysWorldHandle,
 } from './forestHenesysWorld'
 
 
 type Walk = {
   x: number; z: number; vx: number; vz: number; sway: number; bob: number
-  path: number | 'bridge' | 'henesys' | 'shortBridge' | 'ropeBridge' | 'westLink' | null; height: number; across: number; pan: number; returning: boolean; frontClimb: boolean; logOffset: number
+  path: number | 'bridge' | 'henesys' | 'shortBridge' | 'ropeBridge' | 'eastLink' | 'westLink' | null; height: number; across: number; pan: number; returning: boolean; frontClimb: boolean; logOffset: number; parkAngle: number | null; room: number; entry: number
 }
 const highLogEye = (x: number) => 5.74 + .58 * Math.sin(x * .45) + 1.26
 
@@ -85,6 +85,8 @@ function canopyJump(across: number, yaw: number, offset: number) {
 }
 
 const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
+const ringStart = henesysLoop.progressOf(11)
+const ringEnd = henesysLoop.progressOf(15)
 const SUN_DIR = new Vector3(5, 12, 5).normalize()
 const AFTERNOON_DIR = new Vector3(-.52, .48, 1).normalize()
 const SUNSET_DIR = new Vector3(-.64, .092, 1).normalize()
@@ -264,6 +266,20 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
       const sx = x + side * wz * .47, sz = z - side * wx * .47
       westWood('box', 0x68412d, sx, top - .19, sz, .11, .16, .31, 0, westYaw)
       if (i === 1 || i === 5) westWood('log', 0x75462c, sx, top - 2.1, sz, .13, 4.05, .13)
+    }
+  }
+  // Upper landing to the weapon shop road. Keep the lower ladder clear.
+  const [ex, ez] = eastLink.dir
+  const eastYaw = Math.atan2(ex, ez)
+  for (let i = 0; i < 10; i++) {
+    const u = (i + .5) / 10
+    const [px,,pz] = eastLink.route.pose(u)
+    const top = -.57 - i * .059
+    put('plank', 0xbc8253, px, top - .06, pz, 1.12, .12, .303, 0, eastYaw)
+    for (const side of [-1, 1]) {
+      const sx = px + side * ez * .51, sz = pz - side * ex * .51
+      westWood('box', 0x75462c, sx, top - .175, sz, .1, .17, .325, 0, eastYaw)
+      if (i === 2 || i === 7) westWood('log', 0x75462c, sx, top - 1.14, sz, .13, 2.1, .13)
     }
   }
   const sky = addForestSky(scene, {
@@ -589,7 +605,7 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
   let shadowInit = false, prevCabinVis = false, prevHenesysVis = false, prevSouthView = false
   let climbPhase = 0, climbBias = 0, climbBlend = 0, climbMoved = false
   let aligningLeft: 'front' | 'back' | null = null
-  let aligningConnector: 'shortBridge' | 'ropeBridge' | 'westLink' | null = null
+  let aligningConnector: 'shortBridge' | 'ropeBridge' | 'eastLink' | 'westLink' | null = null
   let prevDeckState: 'none' | 'trail' | 'leftDeck' = 'none', prevCamX = 0, prevCamY = 0, prevCamZ = 0
   let camOffX = 0, camOffY = 0, camOffZ = 0
   function applyResize(w: number, h: number) {
@@ -617,6 +633,14 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
     canopyJump,
     lethalAt: portal.lethalAt,
     LEFT_DECK_H,
+    nearbyDoor(walk: Walk) {
+      if (walk.path === 0 && walk.height === 1) return 0
+      if (walk.path === 0 && walk.height < 0 && walk.across >= .78) return 1
+      if (walk.path === 2 && walk.height <= 0 && walk.height >= -.32) return 2
+      if ((walk.path === 2 || walk.path === 3) && walk.height === 1) return 3
+      return -1
+    },
+    EAST_JOIN: eastLink.joinU,
     WEST_JOIN: westLink.joinU,
     HENESYS_ENTRY_Z,
     HENESYS_ROPE_U,
@@ -637,12 +661,13 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
       if (walk.path !== 'henesys') aligningConnector = null
       if ((!vertical && forward <= 0) || horizontal || steer ||
         (walk.path !== 'westLink' && !(walk.path === 0 && walk.height < 0))) aligningLeft = null
-      if (walk.path === 'shortBridge' || walk.path === 'ropeBridge' || walk.path === 'westLink') {
+      if (walk.path === 'eastLink' || walk.path === 'shortBridge' || walk.path === 'ropeBridge' || walk.path === 'westLink') {
         const isShort = walk.path === 'shortBridge'
+        const east = walk.path === 'eastLink'
         const west = walk.path === 'westLink'
-        const bridge = west ? westLink.route : isShort ? shortBridge : ropeBridge
-        const joinU = west ? westLink.joinU : isShort ? HENESYS_SHORT_U : HENESYS_ROPE_U
-        const climbIdx = isShort ? 1 : 3
+        const bridge = east ? eastLink.route : west ? westLink.route : isShort ? shortBridge : ropeBridge
+        const joinU = east ? eastLink.joinU : west ? westLink.joinU : isShort ? HENESYS_SHORT_U : HENESYS_ROPE_U
+        const climbIdx = east ? 2 : isShort ? 1 : 3
         const pos = bridge.pose(walk.across)
         const camYaw = -pos[3] - walk.pan - lookX
         const [tx, tz] = routeTangent(bridge, walk.across)
@@ -694,12 +719,47 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
         return ''
       }
       if (walk.path === 'henesys') {
+        const park = HENESYS_BUILDINGS.park
+        const ringCx = park.x - .2 * Math.sin(park.yaw)
+        const ringCz = park.z - .2 * Math.cos(park.yaw)
+        if (walk.parkAngle === null && walk.across >= ringStart && walk.across <= ringEnd) {
+          const base = henesysLoop.pose(walk.across)
+          const angle = Math.atan2(base[0] - ringCx, base[2] - ringCz)
+          walk.pan = wrapAngle(walk.pan + base[3] - parkPose(angle)[3])
+          walk.parkAngle = angle
+        }
+        if (walk.parkAngle !== null) {
+          const angle = walk.parkAngle
+          const ring = parkPose(angle)
+          const camYaw = -ring[3] - walk.pan - lookX
+          // 看向左邊就沿左邊石環走，看向另一邊就走另一邊。步速與村道相同。
+          const alongDot = routeDot(horizontal, forward, camYaw, Math.cos(angle), -Math.sin(angle))
+          const along = Math.abs(alongDot) < .2 ? 0 : Math.sign(alongDot)
+          if (along) walk.parkAngle = wrapAngle(angle + along * distance * .78 / parkRadius)
+          const next = walk.parkAngle
+          const passed = (gate: number) => {
+            const a = wrapAngle(gate - angle), b = wrapAngle(gate - next)
+            return a * b < 0 && Math.abs(a) < .6 && Math.abs(b) < .6
+          }
+          const leave = along > 0 && passed(parkBack) ? 1
+            : along < 0 && passed(parkBack) ? 1
+            : along < 0 && passed(parkFront) ? -1
+            : 0
+          if (leave) {
+            walk.parkAngle = null
+            walk.across = leave < 0 ? Math.max(0, ringStart - .002) : Math.min(1, ringEnd + .002)
+            walk.pan = wrapAngle(walk.pan + parkPose(next)[3] - henesysLoop.pose(walk.across)[3])
+          }
+          walk.vx = walk.vz = 0
+          return ''
+        }
         const pos = henesysLoop.pose(walk.across)
         const camYaw = -pos[3] - walk.pan - lookX
         const [tx, tz] = routeTangent(henesysLoop, walk.across)
         // 純前後移動在偏離橋面超過 60° 時自動停下，並補償軌道 yaw 增量保持玩家世界朝向不偷轉。
         const along = routeStep(horizontal, forward, camYaw, tx, tz, !horizontal && forward !== 0 ? .5 : .2)
         const connectors = [
+          ['eastLink', eastLink.joinU, eastLink.dir, eastLink.route],
           ['westLink', westLink.joinU, westLink.dir, westLink.route],
           ['shortBridge', HENESYS_SHORT_U, SHORT_BRIDGE_DIR, shortBridge],
           ['ropeBridge', HENESYS_ROPE_U, ROPE_BRIDGE_DIR, ropeBridge],
@@ -912,6 +972,19 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
           const [tx, tz] = routeTangent(approach, u)
           const camYaw = -approach.pose(u)[3] - walk.pan - lookX
           const along = routeStep(horizontal, forward, camYaw, tx, tz, !horizontal && forward !== 0 ? .45 : .2)
+          if (!vertical && !steer && walk.height >= -.075 && forward > 0 &&
+              routeDot(horizontal, forward, camYaw, ...eastLink.dir) > .76) {
+            if (walk.height < 0) {
+              const next = Math.min(0, walk.height + distance * .68 / approach.length)
+              walk.pan += approach.pose(u)[3] - approach.pose(1 + next)[3]
+              walk.height = next
+            } else {
+              walk.pan += approach.pose(1)[3] - eastLink.route.pose(0)[3]
+              walk.path = 'eastLink'
+              walk.across = 0
+            }
+            return ''
+          }
           footDir = along
           camYaw2 = camYaw
           const wantDownShort = !walk.height && (vertical < 0 || (!steer && !vertical && !horizontal && forward < 0
@@ -929,7 +1002,10 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
             if (walk.height === -1 && along < 0) return 'exit'
             const next = MathUtils.clamp(walk.height + along * distance * .68 / approach.length, -1, 0)
             const arrived = walk.height < 0 && next === 0
-            if (next !== walk.height) walk.pan += approach.pose(u)[3] - approach.pose(1 + next)[3]
+            if (next !== walk.height) {
+              const turn = approach.pose(u)[3] - approach.pose(1 + next)[3]
+              if (horizontal || steer || u < approach.progressOf(3)) walk.pan += turn
+            }
             walk.height = next
             return arrived ? 'balcony' : ''
           }
@@ -1082,11 +1158,11 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
         const slope = MathUtils.smoothstep(walk.z,-10,-7)
         camera.rotation.set(-.28+slope*.14,-walk.sway*.04,-walk.sway*.011,'YXZ')
       } else if (walk.path === 'henesys') {
-        const [cx, cy, cz, yaw] = henesysLoop.pose(walk.across)
-        camera.position.set(cx, cy, cz)
-        camera.rotation.set(-.14, -yaw - walk.pan, 0, 'YXZ')
-      } else if (walk.path === 'shortBridge' || walk.path === 'ropeBridge' || walk.path === 'westLink') {
-        const [cx, cy, cz, yaw, pitch] = (walk.path === 'westLink' ? westLink.route : walk.path === 'shortBridge' ? shortBridge : ropeBridge).pose(walk.across)
+        const pose = walk.parkAngle === null ? henesysLoop.pose(walk.across) : parkPose(walk.parkAngle)
+        camera.position.set(pose[0], pose[1], pose[2])
+        camera.rotation.set(-.14, -pose[3] - walk.pan, 0, 'YXZ')
+      } else if (walk.path === 'eastLink' || walk.path === 'shortBridge' || walk.path === 'ropeBridge' || walk.path === 'westLink') {
+        const [cx, cy, cz, yaw, pitch] = (walk.path === 'eastLink' ? eastLink.route : walk.path === 'westLink' ? westLink.route : walk.path === 'shortBridge' ? shortBridge : ropeBridge).pose(walk.across)
         camera.position.set(cx, cy, cz)
         camera.rotation.set(pitch, -yaw - walk.pan, 0, 'YXZ')
       } else if (walk.path === 'bridge') {
@@ -1143,6 +1219,22 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
           : walk.height < 0 && ladder.approach ? ladder.approach.pose(1+walk.height) : ladder.pose(walk.height)
         camera.position.set(cx,cy,cz)
         camera.rotation.set(pitch-.14*MathUtils.smoothstep(-walk.height,0,.1),-yaw-walk.pan,0,'YXZ')
+      }
+      // First align on the porch, then pass straight through the open door.
+      for (const [i, door] of village.doors.entries()) {
+        const u = exploring && walk.room === i ? walk.entry : 0
+        door.hinge.rotation.y = -1.53 * MathUtils.smoothstep(u, 0, .4)
+        if (!u) continue
+        const align = MathUtils.smoothstep(u, 0, .44)
+        const enter = MathUtils.smoothstep(u, .44, 1)
+        const radius = door.scale * (1.78 - enter * 1.44)
+        const pos = camera.position
+        const start = Math.atan2(pos.x - door.x, pos.z - door.z)
+        const angle = start + wrapAngle(door.angle - start) * align
+        const r = MathUtils.lerp(Math.hypot(pos.x - door.x, pos.z - door.z), radius, align)
+        pos.set(door.x + r * Math.sin(angle), MathUtils.lerp(pos.y, door.y + door.scale * 1.12, align), door.z + r * Math.cos(angle))
+        camera.rotation.y += wrapAngle(door.angle - camera.rotation.y) * align
+        camera.rotation.x = MathUtils.lerp(camera.rotation.x, -.24, align)
       }
       const stepDt = Math.min(.08, Math.max(0, t - lastTime))
       // 以世界座標控制光線，沿原路折返時也會逐漸走出暮色。
@@ -1260,7 +1352,7 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
       bossGlow.setHex(boss.color)
       const inCabin = exploring && homeCabin.visible && Math.hypot(camera.position.x, camera.position.z - 5.55) < 3.45 && camera.position.y < 3.4
       if (t === strikeTime) sky.uniforms.boltYaw.value = Math.PI + camera.rotation.y + (Math.random() - .5) * 1.2
-      const inHenesys = southView || (exploring && (walk.path === 'henesys' || walk.path === 'shortBridge' || walk.path === 'ropeBridge' || walk.path === 'westLink' || (!inCabin && camera.position.z > 2.2)))
+      const inHenesys = southView || (exploring && (walk.path === 'henesys' || walk.path === 'eastLink' || walk.path === 'shortBridge' || walk.path === 'ropeBridge' || walk.path === 'westLink' || (!inCabin && camera.position.z > 2.2)))
       weatherMist.lerpColors(rainMist,snowMist,snow).lerp(nightMist,night ? 1 : dusk)
       mist.copy(entrance).lerp(twilight, dusk)
       if (!night && inHenesys) mist.lerp(henesysMist, .38 * (1 - dusk))

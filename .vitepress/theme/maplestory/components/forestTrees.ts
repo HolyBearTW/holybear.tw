@@ -241,7 +241,7 @@ export function addAncientTrees(scene: Scene, sky: ReturnType<typeof addForestSk
   canopyTex.colorSpace = SRGBColorSpace
   canopyTex.wrapS = canopyTex.wrapT = RepeatWrapping
   canopyTex.repeat.set(3, 2)
-  const canopyMat = new MeshStandardMaterial({ map: canopyTex, roughness: .95, flatShading: true })
+  const canopyMat = new MeshStandardMaterial({ map: canopyTex, roughness: .95 })
   const vinesTex = new TextureLoader().load(vinesUrl)
   vinesTex.colorSpace = SRGBColorSpace
   const vineMat = new MeshStandardMaterial({ map: vinesTex, transparent: true, alphaTest: .18, side: 2, roughness: .95 })
@@ -257,6 +257,7 @@ export function addAncientTrees(scene: Scene, sky: ReturnType<typeof addForestSk
   const vineGeo = new PlaneGeometry(1.6, 3.2)
   const bridgeCrown = new Group()
   scene.add(bridgeCrown)
+  const bridgeBlobs: Mesh[] = []
   TREES.forEach((tree, index) => {
     const canopy = index < 2 ? bridgeCrown : crown
     const [x, z, girth] = tree
@@ -270,7 +271,10 @@ export function addAncientTrees(scene: Scene, sky: ReturnType<typeof addForestSk
       blob.position.set(x + Math.cos(a) * girth * 1.15, topY + (b % 2) * girth * .5, z + Math.sin(a) * girth * .9)
       blob.scale.set(r, r * .72, r)
       blob.rotation.y = a
+      blob.userData.baseScaleY = blob.scale.y
+      blob.userData.basePosY = blob.position.y
       canopy.add(blob)
+      if (index < 2) bridgeBlobs.push(blob)
     }
     // 垂藤：掛在林冠邊緣與樹幹上半部，底端離地與步道淨空。
     for (let vI = 0; vI < 3; vI++) {
@@ -293,10 +297,17 @@ export function addAncientTrees(scene: Scene, sky: ReturnType<typeof addForestSk
     if (active === village) return
     village = active
     crown.visible = !active
-    // The first pair holds up the bridge. Keep its canopy just above the deck.
+    // 村裡把樹幹壓矮。樹冠若跟著壓 Y，會變成一塊扁蓋；改把樹冠墊高成圓頂，底緣仍留在原來的位置。
     const height = active ? .41 : 1
+    const plump = active ? 2.6 : 1
     bridgeCrown.scale.y = height
     bridgeCrown.position.y = 2 * (1 - height)
+    for (const blob of bridgeBlobs) {
+      const baseY = blob.userData.baseScaleY as number
+      const basePosY = blob.userData.basePosY as number
+      blob.scale.y = baseY * plump
+      blob.position.y = basePosY + 0.62 * (blob.scale.y - baseY)
+    }
     trees.forEach((tree, index) => {
       tree.visible = !active || index < 2
       if (index < 2) tree.scale.y = height

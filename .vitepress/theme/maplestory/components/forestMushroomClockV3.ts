@@ -2191,13 +2191,14 @@ export function addMushroomClockV3(
   const flagH = flagW * (352 / 256)
   const flagGeo = new PlaneGeometry(flagW, flagH, 4, 6)
   flagGeo.translate(0, -flagH / 2, 0)
-  // 旗面輕微自然垂墜弧度，增加立體布感
+  // 布面停在橫桿外側。波紋只往外鼓，不會倒捲穿進旗桿。
   const fPos = flagGeo.getAttribute('position')
   for (let i = 0; i < fPos.count; i++) {
     const fx = fPos.getX(i)
     const fy = fPos.getY(i)
     const v = clamp(-fy / flagH, 0, 1)
-    fPos.setZ(i, Math.sin((fx / flagW) * Math.PI * 2) * 0.008 * v + v * v * 0.012)
+    const ripple = Math.sin((fx / flagW) * Math.PI * 2)
+    fPos.setZ(i, 0.022 + v * (0.008 + 0.005 * ripple) + v * v * 0.01)
   }
   flagGeo.computeVertexNormals()
   const bannerInst = markDynamic(new InstancedMesh(trackGeo(flagGeo), matBanner, bannerSpecs.length), 'dyn_banners')
@@ -2278,7 +2279,9 @@ export function addMushroomClockV3(
       const sinY = Math.sin(bs.yaw)
       const cosY = Math.cos(bs.yaw)
       aPos.set(bs.x + sinY * crossBarLocalZ, poleBaseY + crossBarLocalY, bs.z + cosY * crossBarLocalZ)
-      const sway = 0.062 * Math.sin(t * 1.85 + bs.phase) + 0.016 * Math.sin(t * 3.7 + bs.phase * 1.3)
+      // 只向桿外擺。正角會把布甩回旗桿裡。
+      const gust = 0.5 + 0.5 * Math.sin(t * 1.85 + bs.phase)
+      const sway = 0.01 - gust * 0.07 - 0.012 * (0.5 + 0.5 * Math.sin(t * 3.7 + bs.phase * 1.3))
       aQuat.setFromAxisAngle(axisY, bs.yaw)
       aQuatB.setFromAxisAngle(axisX, sway)
       aQuat.multiply(aQuatB)

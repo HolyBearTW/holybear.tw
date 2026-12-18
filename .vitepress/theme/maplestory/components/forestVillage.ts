@@ -13,6 +13,9 @@ import greenBarkUrl from '../assets/trees-bark-green.webp?url'
 import roofUrl from '../assets/grove-roof-shingle.webp?url'
 import capUrl from '../assets/treehouse-cap.webp?url'
 import bannerUrl from '../assets/treehouse-banner.webp?url'
+import shelfUrl from '../assets/atlas-bookshelf.webp?url'
+import quiltUrl from '../assets/atlas-blanket.webp?url'
+import rugUrl from '../assets/atlas-rug.webp?url'
 import doorUrl from '../assets/grove-door.webp?url'
 import flowersUrl from '../assets/village-flowers.webp?url'
 import vermilionUrl from '../assets/northgate2-cap.webp?url'
@@ -217,10 +220,9 @@ function villageMaterials(): { mats: VillageMats; textures: Texture[] } {
     flowersWarm: new MeshStandardMaterial({ map: flowers, color: 0xffe6b8, alphaTest: .42, alphaToCoverage: true, side: DoubleSide, roughness: 1 }),
     fabricBlue: std(banner, 0x9fc4e8, .95),
     fabricGarnet: std(banner, 0xe8a49c, .95),
-    bookRed: std(plaster, 0xc94f3d, .9),
-    bookBlue: std(plaster, 0x3a7ca5, .9),
-    bookGold: std(plaster, 0xe0a83c, .9),
-    bookGreen: std(plaster, 0x5fa152, .9),
+    shelf: std(load(shelfUrl), 0xffffff, .86),
+    quilt: std(load(quiltUrl), 0xffffff, .97),
+    rug: std(load(rugUrl), 0xffffff, .97),
     smoke: new MeshStandardMaterial({ color: SMOKE, roughness: 1, transparent: true, opacity: .55, depthWrite: false }),
     glass: new MeshStandardMaterial({
       color: 0xbfe3f2, transparent: true, opacity: .18, depthWrite: false,
@@ -312,10 +314,12 @@ function segmentMatrix(x0: number, y0: number, z0: number, x1: number, y1: numbe
 }
 
 /** 建立一座童話圓形樹屋（座標以陽台地板中心為原點，尺寸沿用舊版）。 */
+type TreeDoor = { x: number; y: number; z: number; angle: number; scale: number; hinge: Object3D; parts: Collector }
+
 function buildHouse(
   col: Collector, mats: VillageMats,
   cx: number, cy: number, cz: number, scale: number, theme: HouseTheme, isMain: boolean,
-  trunkX = cx < 0 ? -8 : 7.6, trunkZ = cx < 0 ? -4 : -2.7,
+  trunkX = cx < 0 ? -8 : 7.6, trunkZ = cx < 0 ? -4 : -2.7, doors?: TreeDoor[],
 ) {
   const blue = theme === BLUE_HOUSE || theme.roofTiers[0] === BLUE_HOUSE.roofTiers[0]
   const roofMat = blue ? mats.roofBlue : mats.roofGarnet
@@ -356,13 +360,14 @@ function buildHouse(
     braceTies[1][0], braceTies[1][1], braceTies[1][2], .12 * scale)
 
   // 圓木陽台平台：樹皮底盤、木板面、邊緣圓木端面。
-  P(mats.bark, 'cyl', 0, -0.17, 0, 3.68, 0.24, 3.68)
-  P(mats.woodDark, 'cyl', 0, -0.04, 0, 3.84, 0.12, 3.84)
-  P(mats.deck, 'cyl', 0, 0.04, 0, 3.74, 0.08, 3.74)
+  const extra = isMain ? .56 : 0
+  P(mats.bark, 'cyl', 0, -0.17, 0, 3.68 + 2 * extra, 0.24, 3.68 + 2 * extra)
+  P(mats.woodDark, 'cyl', 0, -0.04, 0, 3.84 + 2 * extra, 0.12, 3.84 + 2 * extra)
+  P(mats.deck, 'cyl', 0, 0.04, 0, 3.74 + 2 * extra, 0.08, 3.74 + 2 * extra)
   for (let i = -4; i <= 4; i++) {
     const a = i * 0.34
     P(i % 2 === 0 ? mats.wood : mats.woodDark, 'cyl',
-      Math.sin(a) * 1.88, -0.12, Math.cos(a) * 1.88, 0.17, 0.34, 0.17, Math.PI / 2, a + Math.PI / 2)
+      Math.sin(a) * (1.88 + extra), -0.12, Math.cos(a) * (1.88 + extra), 0.17, 0.34, 0.17, Math.PI / 2, a + Math.PI / 2)
   }
 
   // 環繞陽台欄杆（梯口缺口沿用 theme.gapAngles），欄杆上花箱避開缺口。
@@ -374,33 +379,35 @@ function buildHouse(
     postAngles.push(a)
     const s = Math.sin(a), c = Math.cos(a)
     const isMajor = Math.abs(i) % 3 === 0
-    P(isMajor ? mats.bark : mats.woodDark, 'cyl', s * 1.82, 0.35, c * 1.82,
+    P(isMajor ? mats.bark : mats.woodDark, 'cyl', s * (1.82 + extra), 0.35, c * (1.82 + extra),
       isMajor ? 0.095 : 0.072, 0.64, isMajor ? 0.095 : 0.072)
-    if (isMajor) P(mats.brass, 'ball', s * 1.82, 0.72, c * 1.82, 0.14, 0.14, 0.14)
+    if (isMajor) P(mats.brass, 'ball', s * (1.82 + extra), 0.72, c * (1.82 + extra), 0.14, 0.14, 0.14)
   }
   for (let i = 0; i < postAngles.length - 1; i++) {
     const a0 = postAngles[i], a1 = postAngles[i + 1]
     if (a1 - a0 > 0.35) continue
     const mid = (a0 + a1) / 2
-    const chord = 2 * 1.81 * Math.sin((a1 - a0) / 2) + 0.06
-    P(mats.wood, 'box', Math.sin(mid) * 1.81, 0.65, Math.cos(mid) * 1.81, chord, 0.085, 0.11, 0, mid)
-    P(mats.woodDark, 'box', Math.sin(mid) * 1.81, 0.34, Math.cos(mid) * 1.81, chord, 0.06, 0.08, 0, mid)
+    const chord = 2 * (1.81 + extra) * Math.sin((a1 - a0) / 2) + 0.06
+    P(mats.wood, 'box', Math.sin(mid) * (1.81 + extra), 0.65, Math.cos(mid) * (1.81 + extra), chord, 0.085, 0.11, 0, mid)
+    P(mats.woodDark, 'box', Math.sin(mid) * (1.81 + extra), 0.34, Math.cos(mid) * (1.81 + extra), chord, 0.06, 0.08, 0, mid)
   }
-  for (const a of [-2.4, -1.3, 2.2]) {
+  for (const a of isMain ? [2.2] : [-2.4, -1.3, 2.2]) {
     if (theme.gapAngles.some(gap => Math.abs(a - gap) < .4)) continue
     const s = Math.sin(a), c = Math.cos(a)
-    P(mats.woodDark, 'box', s * 1.88, 0.74, c * 1.88, 0.62, 0.16, 0.24, 0, a)
-    P(mats.moss, 'ball', s * 1.9, 0.85, c * 1.9, 0.52, 0.18, 0.22, 0, a)
+    P(mats.woodDark, 'box', s * (1.88 + extra), 0.74, c * (1.88 + extra), 0.62, 0.16, 0.24, 0, a)
+    P(mats.moss, 'ball', s * (1.9 + extra), 0.85, c * (1.9 + extra), 0.52, 0.18, 0.22, 0, a)
     for (const off of [-.18, .05, .24])
-      flowerCluster(s * 1.92 + c * off, 0.96, c * 1.92 - s * off, .27, a)
+      flowerCluster(s * (1.92 + extra) + c * off, 0.96, c * (1.92 + extra) - s * off, .27, a)
   }
   // 陽台邊苔叢與小橘菇（避開梯口與步行圈）。
   for (const [a, r, s] of [[-1.32, 1.56, 1], [1.46, 1.55, 0.85], [0.42, 1.56, 0.78]] as const) {
-    if (theme.gapAngles.some(gap => Math.abs(a - gap) < .25)) continue
+    if (isMain || theme.gapAngles.some(gap => Math.abs(a - gap) < .25)) continue
     const x = Math.sin(a) * r, z = Math.cos(a) * r
     P(mats.moss, 'ball', x, 0.14, z, 0.38 * s, 0.2 * s, 0.34 * s, 0, a)
     flowerCluster(x + Math.sin(a) * 0.08, 0.27 * s, z + Math.cos(a) * 0.08, .24 * s, a)
   }
+  // Set the wall back from the bridge turn while keeping the ladder landings fixed.
+  if (isMain) { cx += .32; cz -= .38 }
   const mushA = theme.doorAngle + 2.35
   for (const [off, ms] of [[0, 1], [.22, .7], [-.2, .55]] as const) {
     const a = mushA + off
@@ -445,7 +452,7 @@ function buildHouse(
   const local = (lx: number, lz: number): [number, number] => [tx * lx + nx * lz, tz * lx + nz * lz]
   P(mats.deck, 'cyl', 0, .1, 0, 2.44, .09, 2.44)
   const [rugX, rugZ] = local(.05, .3)
-  P(fabricMat, 'box', rugX, .16, rugZ, 1.05, .035, .8, 0, da)
+  P(mats.rug, 'box', rugX, .16, rugZ, 1.05, .035, .8, 0, da)
   const [tabX, tabZ] = local(-.42, -.15)
   P(mats.wood, 'cyl', tabX, .62, tabZ, .66, .07, .66)
   for (const [lx, lz] of [[-.2, -.2], [.2, -.2], [0, .22]] as const) {
@@ -459,16 +466,13 @@ function buildHouse(
   P(mats.wood, 'cyl', stoolX, .44, stoolZ, .4, .08, .4)
   P(mats.bark, 'cyl', stoolX, .27, stoolZ, .12, .3, .12)
   P(fabricMat, 'ball', stoolX, .54, stoolZ, .3, .12, .3)
-  const [shelfX, shelfZ] = local(.6, -.9)
-  P(mats.woodDark, 'box', shelfX, .98, shelfZ, .74, 1.16, .15, 0, da)
-  const bookMats = [mats.bookRed, mats.bookBlue, mats.bookGold, mats.bookGreen]
-  for (let i = 0; i < 4; i++) {
-    const [bx, bz] = local(.4 + i * .14, -.8)
-    P(bookMats[i], 'box', bx, .8 + (i % 2) * .36, bz, .1, .3, .1, 0, da)
-  }
+  const [shelfX, shelfZ] = local(.63, -.76)
+  P(mats.woodDark, 'box', shelfX, .82, shelfZ, .65, 1.34, .21, 0, da)
+  const [frontX, frontZ] = local(.63, -.65)
+  P(mats.shelf, 'plane', frontX, .82, frontZ, .62, 1.3, 1, 0, da)
   const [bedX, bedZ] = local(-.68, -.72)
   P(mats.woodDark, 'box', bedX, .3, bedZ, .78, .3, 1.05, 0, da)
-  P(fabricMat, 'box', bedX, .5, bedZ, .7, .14, .95, 0, da)
+  P(mats.quilt, 'box', bedX, .5, bedZ, .7, .14, .95, 0, da)
   const [pilX, pilZ] = local(-.68, -1.05)
   P(mats.cream, 'ball', pilX, .58, pilZ, .44, .16, .3, 0, da)
   P(mats.bark, 'cyl', 0, 1.68, 0, .035, .42, .035)
@@ -485,8 +489,15 @@ function buildHouse(
   P(mats.bark, 'box', headX, 1.58, headZ, .95, .2, .35, 0, da)
   const [sillX, sillZ] = local(0, 1.27)
   P(mats.bark, 'box', sillX, .07, sillZ, .94, .14, .34, 0, da)
-  const ajar = .55
+  const ajar = doors ? 0 : .55
   const [hingeX, hingeZ] = local(-.26, 1.27)
+  const walls = col
+  if (doors) {
+    col = new Map()
+    const hinge = new Object3D()
+    hinge.position.set(cx + hingeX * scale, cy, cz + hingeZ * scale)
+    doors.push({ x: cx, y: cy, z: cz, angle: da, scale, hinge, parts: col })
+  }
   const dirX = Math.cos(da - ajar), dirZ = -Math.sin(da - ajar)
   const norX = Math.sin(da - ajar), norZ = Math.cos(da - ajar)
   const onDoor = (u: number, v: number): [number, number] =>
@@ -517,6 +528,7 @@ function buildHouse(
   const [knobInX, knobInZ] = onDoor(.44, -.075)
   seg(mats.brass, stemX0, .8, stemZ0, knobInX, .8, knobInZ, .035)
   P(mats.brass, 'ball', knobInX, .8, knobInZ, .08, .08, .08)
+  col = walls
   const [stepX, stepZ] = local(0, 1.52)
   P(mats.wood, 'box', stepX, .07, stepZ, .88, .12, .36, 0, da)
   // 曲面菇帽門簷：單一圓頂菇帽（非平板）＋奶油菌褶底＋斑點，雙木托架接回牆面。
@@ -657,9 +669,10 @@ export function addVillage(put: Put, tag?: HouseTagFn, parent?: Object3D) {
   const col: Collector = new Map()
   const { mats, textures } = villageMaterials()
   const houses: Mesh[] = []
+  const doors: TreeDoor[] = []
 
-  buildHouse(col, mats, -5.38, 2.02, .45, .72, { ...BLUE_HOUSE, doorAngle: .24, gapAngles: [.9, 1.32] }, false)
-  buildHouse(col, mats, -8.55, -.76, -.08, .84, { ...GARNET_HOUSE, doorAngle: .32, gapAngles: [1.05] }, false)
+  buildHouse(col, mats, -5.38, 2.02, .45, .72, { ...BLUE_HOUSE, doorAngle: .24, gapAngles: [.9, 1.32] }, false, undefined, undefined, doors)
+  buildHouse(col, mats, -8.55, -.76, -.08, .84, { ...GARNET_HOUSE, doorAngle: .32, gapAngles: [1.05] }, false, undefined, undefined, doors)
   for (let i = 0; i < 15; i++) {
     timber('log', i % 2 ? WOOD : CEDAR, -7.53 + i * .2, -.91, .35, .21, 1.45, .21, 0, 0, Math.PI / 2)
   }
@@ -704,14 +717,14 @@ export function addVillage(put: Put, tag?: HouseTagFn, parent?: Object3D) {
     putSegment(timber, WOOD, tx, 5.36, tz, -2.025, 5.13, side < 0 ? -.65 : -.28, .1)
   }
 
-  buildHouse(col, mats, 6.4, -.64, 1.25, .9, { ...BLUE_HOUSE, lanternOffsets: [-1.22] }, true)
-  buildHouse(col, mats, 9.65, 2.34, 1.05, .82, { ...GARNET_HOUSE, gapAngles: [-.68, .654], lanternOffsets: [-1.85, 1.3] }, false)
+  buildHouse(col, mats, 6.4, -.64, 1.25, .9, { ...BLUE_HOUSE, lanternOffsets: [-1.22] }, true, undefined, undefined, doors)
+  buildHouse(col, mats, 9.65, 2.34, 1.05, .82, { ...GARNET_HOUSE, gapAngles: [-.68, .654], lanternOffsets: [-1.85, 1.3] }, false, undefined, undefined, doors)
 
   // 右橋頭以短階銜接主屋陽台。
   for (let i = 0; i < 3; i++) {
-    wood('plank', HONEY, 4.84 + i * .22, -.94 + i * .14, .35, .24, .12, 1.2)
+    wood('plank', HONEY, 4.12 + i * .195, -1.12 + i * .205, .35, .196, .21, 1.42)
   }
-  putSegment(timber, WOOD, 4.75, -1.07, .35, 5.45, -.72, .35, .18)
+  putSegment(timber, WOOD, 4.12, -1.29, .35, 5.12, -.89, .35, .18)
   // 短階西端斜撐接回吊橋樹幹，不讓端頭懸空。
   putSegment(timber, WOOD, 4.8, -1.05, .35, 4.86, -1.55, 1.2, .16)
 
@@ -788,7 +801,15 @@ export function addVillage(put: Put, tag?: HouseTagFn, parent?: Object3D) {
       target.add(mesh)
     }
   }
-  if (parent) mount(parent, col)
+  if (parent) {
+    mount(parent, col)
+    for (const { hinge, parts } of doors) {
+      parent.add(hinge)
+      mount(hinge, parts)
+      for (const child of hinge.children) child.position.copy(hinge.position).multiplyScalar(-1)
+      parts.clear()
+    }
+  }
 
   function addTrailDetails(target: Object3D) {
     const batch: Collector = new Map()
@@ -828,6 +849,7 @@ export function addVillage(put: Put, tag?: HouseTagFn, parent?: Object3D) {
   }
 
   function dispose() {
+    for (const door of doors) door.hinge.removeFromParent()
     for (const house of houses) {
       house.removeFromParent()
       house.geometry.dispose()
@@ -835,7 +857,7 @@ export function addVillage(put: Put, tag?: HouseTagFn, parent?: Object3D) {
     for (const mat of Object.values(mats)) mat.dispose()
     for (const tex of textures) tex.dispose()
   }
-  return { addTrailDetails, dispose }
+  return { addTrailDetails, doors, dispose }
 }
 
 export type TrailDetails = ReturnType<ReturnType<typeof addVillage>['addTrailDetails']>
@@ -921,8 +943,8 @@ export const villageClimbs = [
   ]) },
   { zh: '空中木梯', en: 'Sky ladder', approach: route([
     [.95,-.38,.35,.14,0], [1.65,-.26,.35,.8,-.04], [2.4,-.17,.35,1.45,-.12], [3.5,.02,.35,1.57,-.14],
-    [4.7,.3,.35,2.15,-.16], [4.78,.36,.85,2.55,-.18], [4.82,.36,1.5,2.7,-.18],
-    [5.16,.35,2.24,2.4,-.18], [5.7,.35,2.8,1.95,-.18], [6.4,.35,2.96,1.57,-.18],
+    [4.4,.29,.4,2.08,-.16], [4.6,.36,.86,2.81,-.18], [4.61,.36,1.55,2.96,-.18],
+    [4.92,.35,2.31,2.47,-.18], [5.62,.35,2.91,2.02,-.18], [6.4,.35,3.08,1.57,-.18],
     [7.08,.36,2.78,1.27,-.15], [7.38,.38,2.68,1.07,-.1], skyFoot,
   ]), ...route([
     skyFoot, [7.93,.65,2.65,.75,.25], [8.1, 1.6, 2.72, .68, .2],
