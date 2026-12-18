@@ -17,15 +17,31 @@ import { addBossPortal } from './forestBoss'
 import { addForestSky } from './forestSky'
 import { addDeck, buildTrail, deckHeight } from './forestTrail'
 import { addHomeCabin } from './forestCabin'
+import { addCabinAppliances } from './forestCabinAppliances'
+import { addCabinChristmas } from './forestCabinChristmas'
+import { addCabinNewYear } from './forestCabinNewYear'
+import { addCabinLunarNewYear } from './forestCabinLunarNewYear'
+import { addBanners } from './forestBanners'
+import { addMushroomClock } from './forestMushroomClock'
+import { addWeaponShop } from './forestWeaponShop'
+import { addHenesysVista } from './forestHenesysVista'
+import { addHenesysRiver } from './forestHenesysRiver'
+import {
+  addHenesysPaths, henesysLoop, HENESYS_ENTRY_Z, HENESYS_ROPE_U, HENESYS_SHORT_U, HENESYS_STOPS,
+  ROPE_BRIDGE_DIR, SHORT_BRIDGE_DIR, ropeBridge, shortBridge, type HenesysStop
+} from './forestHenesysPaths'
 
 
 type Walk = {
   x: number; z: number; vx: number; vz: number; sway: number; bob: number
-  path: number | 'bridge' | null; height: number; across: number; pan: number; returning: boolean
+  path: number | 'bridge' | 'henesys' | 'shortBridge' | 'ropeBridge' | null; height: number; across: number; pan: number; returning: boolean
 }
+const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 const upper = canopyPoint(.8)[1] - .3, lower = lowerPoint(.76)[1] - .3
 const LEFT_TOP_T = 5.4 / 26, LEFT_LOW_T = .33
 const LEFT_TOP_YAW = 2.4, LEFT_LOW_YAW = 1.62
+// 停靠眼高落在 1.63（接近主路 1.70 且避開左繩梯 r=10/11 橫檔正切視線）。
+const LEFT_DECK_H = lower + (.48 - lowerPoint(LEFT_LOW_T)[1]) / (canopyPoint(LEFT_TOP_T)[1] - lowerPoint(LEFT_LOW_T)[1]) * (upper - lower)
 type Route = { pose: (u: number) => readonly number[] }
 function unitXZ(a: readonly number[], b: readonly number[]): [number, number] {
   const dx = b[0] - a[0], dz = b[2] - a[2], len = Math.hypot(dx, dz) || 1
@@ -33,6 +49,13 @@ function unitXZ(a: readonly number[], b: readonly number[]): [number, number] {
 }
 const canopyDir = unitXZ(canopyPoint(LEFT_TOP_T), canopyPoint(.8))
 const lowerDir = unitXZ(lowerPoint(LEFT_LOW_T), lowerPoint(.76))
+const LEFT_LADDER_FOOT = [-5.45, 0, .8] as const
+const LEFT_LADDER_MID = [-4.95, 0, 1.03] as const
+const LEFT_LADDER_TOP = [-4.2, 0, 1.38] as const
+const HIGH_LOG_LADDER_DIR = unitXZ([-3.75, 0, .68], [-2.025, 0, -.45])
+// 空中木梯實體底點位於 skyFoot 東北側 [8.22, -.62, 2.19]（villageClimbs[2] 的 z≈2.75 為相機退後視距軌跡）。
+const SKY_LADDER_DIR = unitXZ([7.72, 0, 2.55], [8.22, 0, 2.19])
+const SKY_SHORT_DIR = unitXZ([7.72, 0, 2.55], [7.16, 0, 3.23])
 function routeTangent(r: Route, u: number): [number, number] {
   return unitXZ(r.pose(Math.max(0, u - .01)), r.pose(Math.min(1, u + .01)))
 }
@@ -43,13 +66,15 @@ function routeDot(horizontal: number, forward: number, camYaw: number, tx: numbe
   const sin = Math.sin(camYaw), cos = Math.cos(camYaw)
   return (-f * sin + r * cos) * tx + (-f * cos - r * sin) * tz
 }
-function routeStep(horizontal: number, forward: number, camYaw: number, tx: number, tz: number) {
+function routeStep(horizontal: number, forward: number, camYaw: number, tx: number, tz: number, dead = .2) {
   const dot = routeDot(horizontal, forward, camYaw, tx, tz)
-  if (Math.abs(dot) < .2) return 0
+  if (Math.abs(dot) < dead) return 0
   return Math.sign(dot) * Math.min(1, Math.abs(dot) * 1.25)
 }
 type Shape = 'plank' | 'box' | 'log' | 'cone' | 'rock' | 'ball' | 'glow' | 'lightBox'
 export type Weather = 'auto' | 'clear' | 'rain' | 'snow' | 'blizzard'
+export type Backdrop = 'henesys' | 'forest'
+export type { HenesysStop }
 export type Put = (shape: Shape, color: number, x: number, y: number, z: number,
   w: number, h: number, d: number, rz?: number, ry?: number, rx?: number) => void
 
@@ -78,8 +103,8 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
   sun.shadow.bias = -.00035
   const lamp = new PointLight(0xff9934, 9, 6)
   lamp.position.set(6, .7, 2)
-  const cabinLamp = new PointLight(0xffb562, 0, 8, 1.4)
-  cabinLamp.position.set(0, .78, 5.15)
+  const cabinLamp = new PointLight(0xffbc6e, 0, 10.5, 1.35)
+  cabinLamp.position.set(0, 1.15, 5.55)
   scene.add(daylight, sun, lamp, cabinLamp)
 
   const geometries = {
@@ -143,6 +168,7 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
     for (const side of [-1,1]) put('log',0x523927,x+side*.48*r,y-.64*r,z+toward*.4*r,.17*r,1.75*r,.17*r,-side*.83)
   }
   addDeck(put,-.3,-30,deckHeight)
+  const banners = addBanners(scene, put)
   const meshes: InstancedMesh[] = []
   const assemble = (parent: Object3D) => {
     for (const [shape, items] of pieces) {
@@ -155,7 +181,7 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
   }
   assemble(scene)
   scene.traverse(object => {
-    if (object instanceof Mesh && object.material !== lit && !object.material.transparent) {
+    if (object instanceof Mesh && object.material !== lit && !object.material.transparent && !object.userData.noShadow) {
       object.receiveShadow = true
       object.castShadow = true
     }
@@ -168,9 +194,10 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
   valley.rotation.y = back.rotation.y = Math.PI
   scene.add(valley, back)
   for (const [x,z,index,turn] of [
-    [-16,-5,8,.7], [14,-6,9,2], [-11,-13,7,.3], [8,-12,6,3.8],
-    [-2,-18,10,1.4], [18,-17,11,1], [-22,-18,12,.9],
-    [-15,-24,16,2], [4,-25,17,3], [13,-27,14,.4], [-8,-29,18,1.8],
+    // 南側 (z<0，轉正後世界 +z) 巨樹往外圍推開成天然畫框，留出陽光弓箭手村視野。
+    [-21,-7,8,.7], [20,-8,9,2], [-23,-15,7,.3], [24,-14,6,3.8],
+    [-19,-25,10,1.4], [24,-21,11,1], [-22,-18,12,.9],
+    [-15,-24,16,2], [12,-29,17,3], [16,-29,14,.4], [-8,-29,18,1.8],
     [-26,-9,19,1], [25,-8,18,2], [26,-23,17,1],
     [-21,1,10,1.8], [-29,5,18,2], [-34,-3,15,1],
     [19,2,12,.8], [27,6,10,2.4], [33,-2,13,1]
@@ -183,9 +210,6 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
     if (z < 0) back.add(tree)
     else valley.add(tree)
   }
-  addTrailHouse(put,-11,-13,-.6,.86,true)
-  addTrailHouse(put,8,-12,1.35,.83,false)
-  addTrailHouse(put,-2,-18,3.4,.76,false)
   // 近景蕨叢下的岩壁，往谷底收成一片起伏的林冠。
   for (const side of [-1,1]) {
     for (let i=0; i<9; i++) {
@@ -195,9 +219,10 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
     }
   }
   const greens = [0x164739,0x235943,0x397344,0x346451]
-  // 後方林冠沿區域 -z 鋪開，轉正後才是身後那一側。
+  // 後方林冠沿區域 -z 鋪開，轉正後才是身後那一側；略過南側弓箭手村陽光草地與河道範圍避免穿出。
   for (let i=0; i<180; i++) {
     const x = (i%18-8.5)*3.6+Math.sin(i*23), z = -2-Math.floor(i/18)*3.3+Math.cos(i*11)
+    if (-z >= 2.5 && -z <= 34 && Math.abs(x) < 26) continue
     const y = -10+Math.sin(x*.45)*1.3+Math.cos(z*.67)+Math.sin(i*13)-z*.23
     put('rock',greens[i%4],x,y-3,z,7,10,7,i*.05,i*.8)
     for (let k=0; k<6; k++) {
@@ -225,8 +250,35 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
   const homeCabin = new Object3D()
   homeCabin.visible = false
   scene.add(homeCabin)
-  addHomeCabin(put)
+  const disposeCabin = addHomeCabin(put, homeCabin)
+  const cabinAppliances = addCabinAppliances(homeCabin)
+  // 依台灣時間自動掛載節慶限定裝飾（非檔期 0 Mesh / 0 記憶體）；可透過 ?season=christmas|newyear|lunar|normal 預覽。
+  const season = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('season') : null
+  const cabinSeason = [
+    season === null ? addCabinChristmas(homeCabin) : season === 'christmas' ? addCabinChristmas(homeCabin, true) : null,
+    season === null ? addCabinNewYear(homeCabin) : season === 'newyear' ? addCabinNewYear(homeCabin, true) : null,
+    season === null ? addCabinLunarNewYear(homeCabin) : season === 'lunar' ? addCabinLunarNewYear(homeCabin, true) : null,
+  ].filter((item): item is NonNullable<typeof item> => item !== null)
   assemble(homeCabin)
+  // 南側弓箭手村觀景群組（世界座標，隨 back.visible 視錐剔除，非漫遊首頁自動隱藏）。
+  const henesys = new Object3D()
+  henesys.visible = false
+  scene.add(henesys)
+  const henesysRiver = addHenesysRiver(henesys)
+  const disposeHenesysPaths = addHenesysPaths(henesys)
+  const mushroomClock = addMushroomClock(henesys, { x: -5.6, y: -1.55, z: 2.5, yaw: 1.92, scale: 1 })
+  const weaponShop = addWeaponShop(henesys, { x: 9.8, y: -1.15, z: 9.4, yaw: -2.316 })
+  const henesysVista = addHenesysVista(henesys, {
+    park: { x: -11.4, y: -1, z: 10.6, yaw: 2.303 },
+    windmill: { x: -7.2, y: .6, z: 20.6, yaw: 2.8 },
+    houses: [
+      { variant: 'orange', x: 2.4, y: .4, z: 20.8, yaw: -3.025 },
+      { variant: 'yellow', x: -16.8, y: -.2, z: 18.2, yaw: 2.386 },
+      { variant: 'blue', x: 15.2, y: -.2, z: 12.8, yaw: -2.257 },
+      { variant: 'halfTimber', x: 11.4, y: .2, z: 19.6, yaw: -2.607 },
+    ],
+    rainbow: { x: 0, y: -1, z: 28, innerR: 12.8, outerR: 16.2, yaw: 0 },
+  })
 
   // Shafts and low drifting wisps occupy separate depth planes between the trunks.
   const veil = new PlaneGeometry(1, 1)
@@ -372,7 +424,8 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
         // 粒子數隨天氣增減，讓排在最後的一批淡入淡出，不會憑空出現。
         alpha = (rain*.68+snow*.94)*smoothstep(.5,1.6,d)*(1.-smoothstep(5./7.,1.,rim))*clamp((count-float(gl_VertexID))/300.,0.,1.);
         vec3 wp = cameraPosition+offset;
-        if (shelter > .5 && abs(wp.x) < 2.38 && wp.z > 2.95 && wp.z < 7.28 && wp.y < 2.1) alpha = 0.;
+        // 略大於外牆半徑 3.48 以避免大尺寸雪花點精靈半徑透入室內左／右牆。
+        if (shelter > .5 && length(wp.xz - vec2(0., 5.55)) < 3.52 && wp.y < 3.25) alpha = 0.;
         vec4 view = viewMatrix*vec4(wp,1.);
         gl_Position = projectionMatrix*view;
         // 雨絲與風雪沿速度在畫面上的投影拉長，迎著視線時縮成圓點。gl_PointCoord 的 y 朝下，所以反號。
@@ -403,18 +456,132 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
   scene.add(weatherField)
   const rainMist = new Color(0x698297), snowMist = new Color(0xc4dfef), nightMist = new Color(0x2e3c60), weatherMist = new Color()
   let windOffset = 0, lastTime = 0, rain = 0, snow = 0, storm = 0, clouds = 0
+  let climbPhase = 0, climbBias = 0, climbBlend = 0, climbMoved = false, aligningLeft = false
+  let aligningConnector: 'shortBridge' | 'ropeBridge' | null = null
+  let prevDeckState: 'none' | 'trail' | 'leftDeck' = 'none', prevCamX = 0, prevCamY = 0, prevCamZ = 0
+  let camOffX = 0, camOffY = 0, camOffZ = 0
   return {
     villageClimbs,
-    moveOnLadder(walk: Walk, horizontal: number, forward: number, distance: number, vertical: number, lookX = 0): 'upper' | 'lower' | 'balcony' | 'exit' | '' {
+    LEFT_DECK_H,
+    HENESYS_ENTRY_Z,
+    HENESYS_ROPE_U,
+    HENESYS_SHORT_U,
+    HENESYS_STOPS,
+    henesysYaw: (u: number) => -henesysLoop.pose(MathUtils.clamp(u, 0, 1))[3],
+    pathYaw: (path: number) => -(path === 0 ? leftHouseWalk : villageClimbs[2].approach!).pose(0)[3],
+    moveOnLadder(walk: Walk, horizontal: number, forward: number, distance: number, vertical: number, lookX = 0, steer = false): 'upper' | 'lower' | 'balcony' | 'exit' | '' {
       // 張望後再前進時逐步轉回正面，不在一幀內甩頭。
       const settled = Math.sign(walk.pan)*Math.max(0,Math.abs(walk.pan)-distance*.6)
+      const cadence = () => 1 + .24 * Math.sin(climbPhase * 2)
+      const recordClimb = (deltaY: number) => {
+        if (Math.abs(deltaY) <= 1e-5) return
+        climbPhase += Math.abs(deltaY) / .33 * Math.PI
+        climbBias += (Math.sign(deltaY) - climbBias) * Math.min(1, distance * 3)
+        climbMoved = true
+      }
+      if (walk.path !== 'henesys') aligningConnector = null
+      if (walk.path === 'shortBridge' || walk.path === 'ropeBridge') {
+        const isShort = walk.path === 'shortBridge'
+        const bridge = isShort ? shortBridge : ropeBridge
+        const joinU = isShort ? HENESYS_SHORT_U : HENESYS_ROPE_U
+        const climbIdx = isShort ? 1 : 3
+        const pos = bridge.pose(walk.across)
+        const camYaw = -pos[3] - walk.pan - lookX
+        const [tx, tz] = routeTangent(bridge, walk.across)
+        const along = routeStep(horizontal, forward, camYaw, tx, tz, !horizontal && forward !== 0 ? .5 : .2)
+        if (!walk.across && along < 0) {
+          walk.pan = wrapAngle(walk.pan + pos[3] - villageClimbs[climbIdx].pose(0)[3])
+          walk.path = climbIdx
+          walk.x = .95
+          walk.z = .35
+          walk.height = walk.across = 0
+          return 'balcony'
+        }
+        if (walk.across === 1 && along > 0) {
+          walk.pan = wrapAngle(walk.pan + pos[3] - henesysLoop.pose(joinU)[3])
+          walk.path = 'henesys'
+          walk.across = joinU
+          walk.vx = walk.vz = 0
+          return ''
+        }
+        const next = MathUtils.clamp(walk.across + along * distance * .65 / bridge.length, 0, 1)
+        if (next !== walk.across) walk.pan += pos[3] - bridge.pose(next)[3]
+        walk.across = next
+        walk.vx = walk.vz = 0
+        return ''
+      }
+      if (walk.path === 'henesys') {
+        const pos = henesysLoop.pose(walk.across)
+        const camYaw = -pos[3] - walk.pan - lookX
+        const [tx, tz] = routeTangent(henesysLoop, walk.across)
+        // 純前後移動在偏離橋面超過 60° 時自動停下，並補償軌道 yaw 增量保持玩家世界朝向不偷轉。
+        const along = routeStep(horizontal, forward, camYaw, tx, tz, !horizontal && forward !== 0 ? .5 : .2)
+        const connectors = [
+          ['shortBridge', HENESYS_SHORT_U, SHORT_BRIDGE_DIR, shortBridge],
+          ['ropeBridge', HENESYS_ROPE_U, ROPE_BRIDGE_DIR, ropeBridge],
+        ] as const
+        if (steer || (horizontal === 0 && forward === 0)) aligningConnector = null
+        else {
+          for (const [key, joinU, [bx, bz], bridge] of connectors) {
+            const downDot = routeDot(horizontal, forward, camYaw, -bx, -bz)
+            const inWindow = Math.abs(walk.across - joinU) <= (aligningConnector === key ? .016 : .015)
+            if (aligningConnector === key && (!inWindow || downDot <= .4)) aligningConnector = null
+            if (!inWindow) continue
+            const start = !aligningConnector && !horizontal && forward > 0 && downDot > .55 && !along
+            if (aligningConnector === key || start) {
+              aligningConnector = key
+              const diff = joinU - walk.across
+              const step = distance * .78 / henesysLoop.length
+              if (Math.abs(diff) > step) {
+                const nextU = walk.across + Math.sign(diff) * step
+                walk.pan += pos[3] - henesysLoop.pose(nextU)[3]
+                walk.across = nextU
+                return ''
+              }
+              const p1 = bridge.pose(1)
+              walk.pan = wrapAngle(walk.pan + pos[3] - p1[3])
+              walk.path = key
+              const next = Math.max(0, 1 - distance * .65 / bridge.length)
+              walk.pan += p1[3] - bridge.pose(next)[3]
+              walk.across = next
+              walk.height = walk.vx = walk.vz = 0
+              aligningConnector = null
+              return ''
+            }
+          }
+        }
+        if (!walk.across && along < 0) return 'exit'
+        if (walk.across === 1 && along > 0) return 'exit'
+        const next = MathUtils.clamp(walk.across + along * distance * .78 / henesysLoop.length, 0, 1)
+        if (next !== walk.across) walk.pan += pos[3] - henesysLoop.pose(next)[3]
+        walk.across = next
+        walk.vx = walk.vz = 0
+        return ''
+      }
       if (typeof walk.path === 'number') {
         const ladder = villageClimbs[walk.path]
-        let footDir = 0
-        // 1. 左橋頭步行至石榴紅樹屋陽台；經過左繩梯旁按前進不開爬，僅按爬上才對齊梯口攀爬。
+        let footDir = 0, camYaw2 = 0, camYaw4 = 0, canClimbDownBalcony = false
+        // 1. 左橋頭步行至石榴紅樹屋陽台；面向走道前進不吸梯，按爬上或轉頭對準左樹屋梯按前進才對齊攀爬。
         if (walk.path === 0 && walk.height < 0) {
           const nearLeft = walk.across >= LEFT_LADDER_MIN && walk.across <= LEFT_LADDER_MAX
-          if (vertical > 0 && nearLeft) {
+          const pos = leftHouseWalk.pose(walk.across)
+          const camYaw = -pos[3] - walk.pan - lookX
+          const [tx, tz] = routeTangent(leftHouseWalk, walk.across)
+          const fx = -Math.sin(camYaw), fz = -Math.cos(camYaw)
+          const aim = (target: readonly number[]) => {
+            const [ux, uz] = unitXZ(pos, target)
+            return fx * ux + fz * uz
+          }
+          const facingLeftLadder = Math.abs(fx * tx + fz * tz) < .9
+            && fz > (fx > 0 ? .3 : .52)
+            && (walk.across > LEFT_LADDER_STOP
+              ? Math.max(aim(LEFT_LADDER_MID), aim(LEFT_LADDER_FOOT))
+              : Math.max(aim(LEFT_LADDER_MID), aim(LEFT_LADDER_TOP))) > .6
+          const holdFwd = nearLeft && !vertical && !horizontal && forward > 0 && !steer
+          if (!holdFwd || fz <= .15) aligningLeft = false
+          else if (facingLeftLadder) aligningLeft = true
+          const wantUp = vertical > 0 || (holdFwd && aligningLeft)
+          if (wantUp && nearLeft) {
             walk.pan = settled
             const diff = LEFT_LADDER_STOP - walk.across
             const step = distance * .68 / leftHouseWalk.length
@@ -422,28 +589,30 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
               walk.across += Math.sign(diff) * step
               return ''
             }
+            const next = Math.min(1, distance * .45 * cadence() / ladder.length)
+            recordClimb(ladder.pose(next)[1] - ladder.pose(0)[1])
             walk.across = 0
-            walk.height = Math.min(1, distance * .45 / ladder.length)
+            walk.height = next
+            aligningLeft = false
             return ''
           }
-          const [tx, tz] = routeTangent(leftHouseWalk, walk.across)
-          const camYaw = -leftHouseWalk.pose(walk.across)[3] - walk.pan - lookX
-          let along = routeStep(horizontal, forward, camYaw, tx, tz)
-          if (walk.across < .08 && Math.cos(lookX) > .98 && forward > 0 && !horizontal
-            && routeDot(horizontal, forward, camYaw, tx, tz) > .05) {
-            along = Math.max(along, .55)
-          }
+          const along = routeStep(horizontal, forward, camYaw, tx, tz, !horizontal && forward !== 0 ? .45 : .2)
           if (!walk.across && along < 0) return 'exit'
-          walk.across = MathUtils.clamp(walk.across + along * distance * .68 / leftHouseWalk.length, 0, 1)
-          walk.pan = settled
+          const next = MathUtils.clamp(walk.across + along * distance * .68 / leftHouseWalk.length, 0, 1)
+          if (next !== walk.across) walk.pan += pos[3] - leftHouseWalk.pose(next)[3]
+          walk.across = next
           return ''
         }
-        // 2. 左樹屋上層陽台 <-> 高空圓木梯腳（依相機朝向投影；左陽台端不自動開爬）。
+        // 2. 左樹屋上層陽台 <-> 高空圓木梯腳（抵達端點先煞停；停住後按後退撞盡頭可下左梯，對梯按前進可上圓木梯）。
         if ((walk.path === 0 && walk.height === 1) || (walk.path === 4 && !walk.height)) {
           const u = walk.path === 4 ? 1 : walk.across
           const [tx, tz] = routeTangent(leftBalcony, u)
-          const dir = routeStep(horizontal, forward, -leftBalcony.pose(u)[3] - walk.pan - lookX, tx, tz)
-          if (walk.path === 4) footDir = dir
+          const camYaw = -leftBalcony.pose(u)[3] - walk.pan - lookX
+          const dir = routeStep(horizontal, forward, camYaw, tx, tz, !horizontal && forward !== 0 ? .45 : .2)
+          if (walk.path === 4) {
+            footDir = dir
+            camYaw4 = camYaw
+          }
           if (!vertical) {
             if (walk.path === 4 && dir < -.25) {
               walk.path = 0
@@ -451,8 +620,10 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
               walk.across = 1
             }
             if (walk.path === 0 && (walk.across > 0 || dir > 0)) {
-              walk.pan = settled
-              walk.across = MathUtils.clamp(walk.across + dir * distance * .55 / leftBalcony.length, 0, 1)
+              const prevYaw = leftBalcony.pose(walk.across)[3]
+              const next = MathUtils.clamp(walk.across + dir * distance * .55 / leftBalcony.length, 0, 1)
+              if (next !== walk.across) walk.pan += prevYaw - leftBalcony.pose(next)[3]
+              walk.across = next
               if (walk.across === 1) {
                 walk.path = 4
                 walk.height = 0
@@ -462,38 +633,47 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
               if (!walk.across && dir < 0) return 'balcony'
               return ''
             }
+            if (!steer && walk.path === 0 && !walk.across && !horizontal && forward < 0 && (dir <= 0 || Math.abs(dir) < .25)) {
+              canClimbDownBalcony = true
+            }
           }
         }
-        // 3. 高空圓木道全長自由漫步（支援拖曳「看哪走哪」投影），回到梯口按爬下先平滑對齊再下梯。
+        // 3. 高空圓木道全長自由漫步（支援拖曳「看哪走哪」投影），回到梯口按爬下或垂直／面向梯側按後退先平滑對齊再下梯。
         if (walk.path === 4 && walk.height === 1) {
-          if (vertical < 0 && Math.abs(walk.across) <= .6) {
+          const camYaw = -walk.pan - lookX
+          const stepX = routeStep(horizontal, forward, camYaw, 1, 0, !horizontal && forward !== 0 ? .45 : .2)
+          const wantDown = vertical < 0 || (!steer && !vertical && !horizontal && forward < 0
+            && (Math.abs(stepX) < .25 || routeDot(0, 1, camYaw, 0, 1) > .45))
+          if (wantDown && Math.abs(walk.across) <= .6) {
             walk.pan = settled
             const step = distance * .75
             if (Math.abs(walk.across) > step) {
               walk.across -= Math.sign(walk.across) * step
               return ''
             }
+            const next = Math.max(0, 1 - distance * .45 * cadence() / ladder.length)
+            recordClimb(ladder.pose(next)[1] - ladder.pose(1)[1])
             walk.across = 0
-            walk.height = Math.max(0, 1 + vertical * distance * .45 / ladder.length)
+            walk.height = next
             return ''
           }
-          const stepX = routeStep(horizontal, forward, -walk.pan - lookX, 1, 0)
           walk.across = MathUtils.clamp(walk.across + stepX * distance * .75, -5.175, 7.8)
-          walk.pan = settled
           return ''
         }
-        // 4. 右上紅屋陽台（空中木梯頂 <-> 長繩梯頂），兩端按方向鍵不自動下梯。
+        // 4. 右上紅屋陽台（空中木梯頂 <-> 長繩梯頂），抵達兩端先煞停；停住後按後退撞盡頭可下梯。
         if (walk.height === 1 && !vertical && (walk.path === 2 || walk.path === 3)) {
           const u = walk.path === 3 ? 1 : walk.across
           const [tx, tz] = routeTangent(upperBalcony, u)
-          const dir = routeStep(horizontal, forward, -upperBalcony.pose(u)[3] - walk.pan - lookX, tx, tz)
+          const dir = routeStep(horizontal, forward, -upperBalcony.pose(u)[3] - walk.pan - lookX, tx, tz, !horizontal && forward !== 0 ? .45 : .2)
           if (walk.path === 3 && dir < 0) {
             walk.path = 2
             walk.across = 1
           }
           if (walk.path === 2 && (walk.across > 0 || dir > 0)) {
-            walk.pan = settled
-            walk.across = MathUtils.clamp(walk.across + dir * distance * .55 / upperBalcony.length, 0, 1)
+            const prevYaw = upperBalcony.pose(walk.across)[3]
+            const next = MathUtils.clamp(walk.across + dir * distance * .55 / upperBalcony.length, 0, 1)
+            if (next !== walk.across) walk.pan += prevYaw - upperBalcony.pose(next)[3]
+            walk.across = next
             if (walk.across === 1) {
               walk.path = 3
               walk.across = 0
@@ -502,46 +682,77 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
             if (!walk.across && dir < 0) return 'balcony'
             return ''
           }
+          if (!steer && !horizontal && forward < 0 && (
+            (walk.path === 2 && !walk.across && (dir <= 0 || Math.abs(dir) < .25))
+            || (walk.path === 3 && (dir >= 0 || Math.abs(dir) < .25))
+          )) {
+            canClimbDownBalcony = true
+          }
         }
-        // 5. 右樹屋引道（主吊橋 <-> skyFoot），走到梯腳自動停住不開爬；梯腳按爬下直下右短梯。
+        // 5. 右樹屋引道（主吊橋 <-> skyFoot），走到梯腳自動停住；梯腳按爬下或轉頭對準右短梯按後退直下右短梯。
         if (walk.path === 2 && (walk.height < 0 || !walk.height)) {
           const approach = ladder.approach!
           const u = 1 + walk.height
           const [tx, tz] = routeTangent(approach, u)
           const camYaw = -approach.pose(u)[3] - walk.pan - lookX
-          let along = routeStep(horizontal, forward, camYaw, tx, tz)
-          if (walk.height < -.92 && Math.cos(lookX) > .98 && forward > 0 && !horizontal
-            && routeDot(horizontal, forward, camYaw, tx, tz) > .05) {
-            along = Math.max(along, .55)
-          }
+          const along = routeStep(horizontal, forward, camYaw, tx, tz, !horizontal && forward !== 0 ? .45 : .2)
           footDir = along
+          camYaw2 = camYaw
+          const wantDownShort = !walk.height && (vertical < 0 || (!steer && !vertical && !horizontal && forward < 0
+            && routeDot(0, 1, camYaw, SKY_SHORT_DIR[0], SKY_SHORT_DIR[1]) > .5 && footDir > -.55))
+          if (wantDownShort) {
+            const shortLadder = villageClimbs[1]
+            const next = Math.max(0, 1 - distance * .45 * cadence() / shortLadder.length)
+            recordClimb(shortLadder.pose(next)[1] - shortLadder.pose(1)[1])
+            walk.path = 1
+            walk.height = next
+            walk.pan = settled
+            return ''
+          }
           if (walk.height < 0 || (!vertical && along < -.25)) {
             if (walk.height === -1 && along < 0) return 'exit'
             const next = MathUtils.clamp(walk.height + along * distance * .68 / approach.length, -1, 0)
             const arrived = walk.height < 0 && next === 0
+            if (next !== walk.height) walk.pan += approach.pose(u)[3] - approach.pose(1 + next)[3]
             walk.height = next
-            walk.pan = settled
             return arrived ? 'balcony' : ''
           }
         }
-        if (walk.path === 2 && !walk.height && vertical < 0) {
-          walk.path = 1
-          walk.height = Math.max(0, 1 + vertical * distance * .45 / villageClimbs[1].length)
-          walk.pan = settled
-          return ''
+        // 梯底面向南側灰石支橋按前進即步上支橋；與 canClimbForward (cos > .25) 嚴格互斥，零干擾 2.7 測試。
+        if ((walk.path === 1 || walk.path === 3) && !walk.height && !vertical && !steer && forward > 0 && !horizontal) {
+          const isShort = walk.path === 1
+          const bridge = isShort ? shortBridge : ropeBridge
+          const basePose = ladder.pose(0)
+          const camYaw = -basePose[3] - walk.pan - lookX
+          const [bx, bz] = routeTangent(bridge, 0)
+          if (Math.cos(lookX + walk.pan) <= .25 && routeDot(0, forward, camYaw, bx, bz) > .5) {
+            const p0 = bridge.pose(0)
+            walk.pan = wrapAngle(walk.pan + basePose[3] - p0[3])
+            walk.path = isShort ? 'shortBridge' : 'ropeBridge'
+            const next = MathUtils.clamp(distance * .65 / bridge.length, 0, 1)
+            walk.pan += p0[3] - bridge.pose(next)[3]
+            walk.across = next
+            walk.height = 0
+            return ''
+          }
         }
-        // 6. 一般梯身攀爬：中段支援方向鍵上下折返；正對梯底煞停後也允許前進上梯，其餘端點僅吃 vertical。
+        // 6. 一般梯身攀爬：中段支援方向鍵上下折返；梯底對準梯子允許前進上梯，陽台盡頭煞停後允許後退下梯。
         const inMid = walk.height > 0 && walk.height < 1
-        const canClimbForward = !walk.height && (
-          ((walk.path === 1 || walk.path === 3) && Math.cos(lookX + walk.pan) > .5)
-          || ((walk.path === 2 || walk.path === 4) && footDir > .5)
+        const canClimbForward = !steer && !walk.height && !horizontal && (
+          ((walk.path === 1 || walk.path === 3) && Math.cos(lookX + walk.pan) > .25)
+          || (walk.path === 2 && footDir >= -.25 && (footDir > .25 || routeDot(0, 1, camYaw2, SKY_LADDER_DIR[0], SKY_LADDER_DIR[1]) > .35))
+          || (walk.path === 4 && footDir >= -.25 && (Math.cos(lookX + walk.pan) > .25 || routeDot(0, 1, camYaw4, HIGH_LOG_LADDER_DIR[0], HIGH_LOG_LADDER_DIR[1]) > .35))
         )
-        const along = vertical || (inMid ? forward : canClimbForward && forward > 0 ? forward : 0)
+        const along = vertical || (inMid ? forward : canClimbForward && forward > 0 ? forward : canClimbDownBalcony && forward < 0 ? forward : 0)
         if (!along) {
-          walk.pan = walk.height > 0 ? MathUtils.clamp(walk.pan + horizontal * distance * .35, -1.45, 1.45) : settled
+          if (walk.height > 0 && horizontal) {
+            walk.pan = MathUtils.clamp(walk.pan + horizontal * distance * .35, Math.min(-1.45, walk.pan), Math.max(1.45, walk.pan))
+          }
           return ''
         }
-        const next = MathUtils.clamp(walk.height + along * distance * .45 / ladder.length, 0, 1)
+        const prev = walk.height
+        const next = MathUtils.clamp(prev + along * distance * .45 * cadence() / ladder.length, 0, 1)
+        recordClimb(ladder.pose(next)[1] - ladder.pose(prev)[1])
         walk.height = next
         walk.pan = settled
         if (!next && along < 0) {
@@ -555,20 +766,30 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
           if (walk.path === 1) {
             walk.path = 2
             walk.height = 0
-            walk.pan = 0
           }
           return 'balcony'
         }
         return ''
       }
-      // 雙層林間步道：右梯 (across=0) 連主路，左梯 (across=-5) 連通上下層成環；端點僅按爬上／爬下才離橋或上梯。
+      // 雙層林間步道：右梯 (across=0) 連主路，左梯 (across=-5) 連通上下層成環；抵端先煞停，再按方向或對準缺口即可離橋上／下梯。
       const landing = walk.height === upper || walk.height === lower
+      let climbDir = 0
       if (landing) {
         const top = walk.height === upper
         const level = top ? 'upper' : 'lower'
         const nearRight = walk.across >= -.8
         const nearLeft = walk.across <= -4.2
-        if ((nearRight || nearLeft) && ((top && vertical < 0) || (!top && vertical > 0))) {
+        const [tx, tz] = top ? canopyDir : lowerDir
+        const bridgeYaw = (a: number) => 1.7 + ((top ? LEFT_TOP_YAW : LEFT_LOW_YAW) - 1.7) * MathUtils.smoothstep(-a, 2.5, 5)
+        const camYaw = bridgeYaw(walk.across) - walk.pan - walk.sway * .04 - lookX
+        const along = routeStep(horizontal, forward, camYaw, tx, tz, !horizontal && forward !== 0 ? .45 : .2)
+        const facingGap = routeDot(0, 1, camYaw, 0, 1) > .45 && Math.abs(routeDot(0, 1, camYaw, tx, tz)) < .65
+        const atBlockedEnd = (walk.across === 0 && along >= 0) || (walk.across === -5 && along <= 0)
+        const wantClimb = top
+          ? vertical < 0 || (!steer && !vertical && !horizontal && forward < 0 && (facingGap || atBlockedEnd || (walk.across === -5 && routeDot(0, 1, camYaw, 0, 1) > .45)))
+          : vertical > 0 || (!steer && !vertical && !horizontal && forward > 0 && (facingGap || atBlockedEnd))
+        if ((nearRight || nearLeft) && wantClimb) {
+          walk.pan = settled
           const targetAcross = nearRight ? 0 : -5
           const diff = targetAcross - walk.across
           const step = distance * .85
@@ -577,26 +798,39 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
             return level
           }
           walk.across = targetAcross
+          climbDir = top ? -1 : 1
         } else {
-          const [tx, tz] = top ? canopyDir : lowerDir
-          const lookout = MathUtils.smoothstep(-walk.across, 2.5, 5)
-          const camYaw = (1.7 + ((top ? LEFT_TOP_YAW : LEFT_LOW_YAW) - 1.7) * lookout) - walk.sway * .04 - lookX
-          const along = routeStep(horizontal, forward, camYaw, tx, tz)
-          walk.across = MathUtils.clamp(walk.across + along * distance * .75, -5, 0)
-          return level
+          const next = MathUtils.clamp(walk.across + along * distance * .75, -5, 0)
+          const arrived = (walk.across > -5 && next === -5) || (walk.across < 0 && next === 0)
+          if (next !== walk.across) walk.pan += bridgeYaw(next) - bridgeYaw(walk.across)
+          walk.across = next
+          return arrived ? 'balcony' : level
         }
       }
-      const camYaw = -walk.sway * .04 - lookX
-      if (!walk.across && !walk.height) {
-        if (routeDot(horizontal, forward, camYaw, -1, 0) > .55) return 'exit'
+      const atRightMouth = !walk.across && !walk.height
+      const atLeftDeck = walk.across === -5 && !landing && Math.abs(walk.height - LEFT_DECK_H) < 1e-4
+      const camYaw = (walk.across === -5 ? .1655 : 0) - walk.sway * .04 - lookX
+      if (atRightMouth || atLeftDeck) {
+        // 右梯往 -X 回右側支平台，左梯往 +X 下到主路橋面；斜偏看梯時按 S 優先下爬而非誤退。
+        const exitDot = routeDot(horizontal, forward, camYaw, atLeftDeck ? 1 : -1, 0)
+        if (exitDot > .55 && (horizontal !== 0 || forward > 0 || exitDot > .9)) return 'exit'
         if (!vertical && !forward) return ''
       }
-      const inMid = !landing && (walk.height !== 0 || walk.across !== 0)
-      const atMouth = !walk.across && !walk.height && routeDot(0, 1, camYaw, 0, -1) > .71
-      const climb = vertical || (inMid || atMouth ? forward : 0)
-      const next = walk.height + climb * distance * .45
-      if (!walk.across && walk.height && next * walk.height <= 0) return 'exit'
-      walk.height = MathUtils.clamp(next, lower, upper)
+      const inMid = !landing && !atRightMouth && !atLeftDeck
+      const atMouth = (atRightMouth && routeDot(0, 1, camYaw, 0, -1) > .25)
+        || (atLeftDeck && Math.cos(walk.sway * .04 + lookX) > .25)
+      const climb = landing ? climbDir : (vertical || (inMid || atMouth ? forward : 0))
+      const prev = walk.height
+      const next = prev + climb * distance * .45 * cadence()
+      if (!walk.across && prev && next * prev <= 0) return 'exit'
+      if (walk.across === -5 && Math.abs(prev - LEFT_DECK_H) >= 1e-4 && (prev - LEFT_DECK_H) * (next - LEFT_DECK_H) <= 0) {
+        walk.height = LEFT_DECK_H
+        return 'balcony'
+      }
+      const clamped = MathUtils.clamp(next, lower, upper)
+      recordClimb(clamped - prev)
+      if (climb) walk.pan = settled
+      walk.height = clamped
       return walk.height === upper ? 'upper' : walk.height === lower ? 'lower' : ''
     },
     resize(w:number,h:number) {
@@ -619,19 +853,35 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
       sunlight.setHex(dark ? 0x91c1ff : 0xffe1aa)
       monsters.light(dark)
     },
-    draw(t:number,x:number,y:number,exploring:boolean,walk:Walk,weather:Weather,paused:boolean) {
-      valley.visible = exploring && walk.z > -99
+    draw(t:number,x:number,y:number,exploring:boolean,walk:Walk,weather:Weather,paused:boolean,backdrop:Backdrop='forest') {
+      const southView = !exploring && backdrop === 'henesys'
+      valley.visible = southView || (exploring && walk.z > -99)
       homeCabin.visible = exploring && walk.z > -99
-      layers[2].visible = !exploring
+      layers[2].visible = !exploring && !southView
       if (!exploring) {
-        const center = MathUtils.clamp((1.5-camera.aspect)*1.8,0,1)*6.6
-        camera.position.set(center+x*1.45,2.2+y*.68+Math.sin(t*.35)*.08,14.75)
-        camera.lookAt(center+x*.36,2.45-y*.48,0)
+        if (southView) {
+          // 自高空鳥瞰整座弓箭手村全景（隱藏自家蘑菇屋以免搶眼，讓正下方展現陽光草地與蜿蜒小河；點「森林漫遊」再回到屋內出發）。
+          const wide = MathUtils.clamp((camera.aspect - .9) / .8, 0, 1)
+          camera.position.set(wide * 1.1 - x * 1.4, 7.6 + y * .55 + Math.sin(t * .35) * .08, -.25)
+          camera.lookAt(wide * -.2 - x * .5, 1.85 - y * .45, 19.5)
+        } else {
+          const center = MathUtils.clamp((1.5-camera.aspect)*1.8,0,1)*6.6
+          camera.position.set(center+x*1.45,2.2+y*.68+Math.sin(t*.35)*.08,14.75)
+          camera.lookAt(center+x*.36,2.45-y*.48,0)
+        }
       } else if (walk.path === null) {
         // 以腳下棧道為基準，保留近處木板與兩側護繩。
         camera.position.set(walk.x,deckHeight(walk.z)+1.4+walk.bob,walk.z)
         const slope = MathUtils.smoothstep(walk.z,-10,-7)
         camera.rotation.set(-.28+slope*.14,-walk.sway*.04,-walk.sway*.011,'YXZ')
+      } else if (walk.path === 'henesys') {
+        const [cx, cy, cz, yaw] = henesysLoop.pose(walk.across)
+        camera.position.set(cx, cy, cz)
+        camera.rotation.set(-.14, -yaw - walk.pan, 0, 'YXZ')
+      } else if (walk.path === 'shortBridge' || walk.path === 'ropeBridge') {
+        const [cx, cy, cz, yaw, pitch] = (walk.path === 'shortBridge' ? shortBridge : ropeBridge).pose(walk.across)
+        camera.position.set(cx, cy, cz)
+        camera.rotation.set(pitch, -yaw - walk.pan, 0, 'YXZ')
       } else if (walk.path === 'bridge') {
         const top = walk.height >= 0
         const endYaw = top ? LEFT_TOP_YAW : LEFT_LOW_YAW
@@ -639,33 +889,35 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
         const [cx,cy,cz] = point(top ? .8+(walk.across/5)*(.8-LEFT_TOP_T) : .76+(walk.across/5)*(.76-LEFT_LOW_T))
         if (walk.across === -5) {
           // 左端繩梯直連上下層；上下各留滑入區間避免擦柱與橫檔，轉向拆為上下兩段以免跨過 height = 0 跳動。
-          const topLand = MathUtils.smoothstep(walk.height,upper-.45,upper)
-          const botLand = 1-MathUtils.smoothstep(walk.height,lower,lower+.6)
+          const topLand = MathUtils.smoothstep(walk.height,upper-.85,upper)
+          const botLand = 1-MathUtils.smoothstep(walk.height,lower,lower+.9)
           const frac = MathUtils.clamp((walk.height-lower)/(upper-lower),0,1)
           const [tx,ty,tz] = canopyPoint(LEFT_TOP_T), [bx,by,bz] = lowerPoint(LEFT_LOW_T)
           const floor = MathUtils.lerp(by,ty,frac)
           const px = MathUtils.lerp(MathUtils.lerp(-1.8105,bx,botLand),tx,topLand)
           const pz = MathUtils.lerp(MathUtils.lerp(-10.0879,bz+.34,botLand),tz,topLand)
-          const topTurn = MathUtils.smoothstep(walk.height,upper-2.4,upper)
-          const botTurn = 1-MathUtils.smoothstep(walk.height,lower,lower+2.4)
-          const pitch = MathUtils.lerp(MathUtils.lerp(.28,-.22,botTurn),-.35,topTurn)
+          const topTurn = MathUtils.smoothstep(walk.height,upper-1.25,upper)
+          const botTurn = 1-MathUtils.smoothstep(walk.height,lower,lower+1.05)
+          const deckPitch = 1 - MathUtils.smoothstep(Math.abs(walk.height - LEFT_DECK_H), 0, .55)
+          const pitch = MathUtils.lerp(MathUtils.lerp(MathUtils.lerp(.28,-.22,botTurn),-.35,topTurn), -.05, deckPitch)
           const yaw = MathUtils.lerp(MathUtils.lerp(.1655,LEFT_LOW_YAW,botTurn),LEFT_TOP_YAW,topTurn)
           camera.position.set(px,floor+1.15,pz)
-          camera.rotation.set(pitch,yaw-walk.sway*.04,-walk.sway*.011,'YXZ')
+          camera.rotation.set(pitch,yaw-walk.pan*Math.max(topLand,botLand)-walk.sway*.04,-walk.sway*.011,'YXZ')
         } else {
           // 上梯高過梯口立柱頂端再滑入橋面，避免轉身擦柱。
-          const landing = top ? MathUtils.smoothstep(walk.height,upper-.45,upper)
+          const landing = top ? MathUtils.smoothstep(walk.height,upper-.75,upper)
             : 1-MathUtils.smoothstep(walk.height,lower,lower+.8)
           const floor = walk.across === 0 ? .3+walk.height : cy
           // 由平台鏡頭逐步靠上梯子。轉身比移位早開始，移位太早會穿過橋板。
           const mount = MathUtils.smoothstep(Math.abs(walk.height),0,.7)
-          const turn = top ? MathUtils.smoothstep(walk.height,upper-1.8,upper)
-            : 1-MathUtils.smoothstep(walk.height,lower,lower+1.8)
-          camera.position.set(MathUtils.lerp(MathUtils.lerp(3.32,3.36,mount),cx,landing),floor+MathUtils.lerp(1.4,1.15,mount),
+          const turn = top ? MathUtils.smoothstep(walk.height,upper-1.25,upper)
+            : 1-MathUtils.smoothstep(walk.height,lower,lower+1.25)
+          camera.position.set(MathUtils.lerp(MathUtils.lerp(3.32,3.36,mount),cx,landing),
+            MathUtils.lerp(.3+1.4,floor+MathUtils.lerp(1.4,1.15,mount),MathUtils.smoothstep(Math.abs(walk.height),0,1.35)),
             MathUtils.lerp(MathUtils.lerp(-10.15,-10.96,mount),cz+(top ? 0 : .34),landing))
           const lookout = MathUtils.smoothstep(-walk.across,2.5,5)
           const endPitch = top ? -.24-.11*lookout : -.24+.02*lookout
-          camera.rotation.set(MathUtils.lerp(-.28,MathUtils.lerp(.38,endPitch,turn),mount),(1.7+(endYaw-1.7)*lookout)*turn-walk.sway*.04,-walk.sway*.011,'YXZ')
+          camera.rotation.set(MathUtils.lerp(-.28,MathUtils.lerp(.38,endPitch,turn),mount),(1.7+(endYaw-1.7)*lookout-walk.pan)*turn-walk.sway*.04,-walk.sway*.011,'YXZ')
         }
       } else if (walk.path === 4 && walk.height === 1) {
         // 高空圓木道漫步：沿波浪平滑曲線移動，拖曳環視可 360 度俯瞰森林與專屬小屋。
@@ -684,6 +936,7 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
         camera.position.set(cx,cy,cz)
         camera.rotation.set(pitch-.14*MathUtils.smoothstep(-walk.height,0,.1),-yaw-walk.pan,0,'YXZ')
       }
+      const stepDt = Math.min(.08, Math.max(0, t - lastTime))
       // 以世界座標控制光線，沿原路折返時也會逐漸走出暮色。
       const dusk = MathUtils.smoothstep(-camera.position.z, 4, 62)
       // BOSS 附近天光熄滅、濃霧收攏，只剩牠的光隨心跳照在棧道上。
@@ -730,6 +983,49 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
       sky.uniforms.overcast.value = overcast
       sky.uniforms.snow.value = snow
       if (dread > 0) camera.rotateX(dread*.22)
+      const onShaft = exploring && (
+        (typeof walk.path === 'number' && !walk.across && walk.height > 0 && walk.height < 1)
+        || (walk.path === 'bridge' && walk.height !== upper && walk.height !== lower && !(walk.across === 0 && !walk.height) && !(walk.across === -5 && Math.abs(walk.height - LEFT_DECK_H) < 1e-4))
+      )
+      if (paused || !onShaft) {
+        climbBlend = 0
+        climbMoved = false
+      } else {
+        climbBlend += ((climbMoved ? 1 : 0) - climbBlend) * Math.min(1, stepDt * 9)
+        climbMoved = false
+        const edgeFade = typeof walk.path === 'number'
+          ? MathUtils.smoothstep(Math.min(walk.height, 1 - walk.height), 0, .09)
+          : MathUtils.smoothstep(Math.min(upper - walk.height, walk.height - lower), 0, .38)
+            * (walk.across === 0 ? MathUtils.smoothstep(Math.abs(walk.height), 0, .32)
+              : walk.across === -5 ? MathUtils.smoothstep(Math.abs(walk.height - LEFT_DECK_H), 0, .28) : 1)
+        const w = climbBlend * edgeFade
+        if (w > .001) {
+          const swing = Math.sin(climbPhase), pull = Math.sin(climbPhase * 2), nod = Math.cos(climbPhase * 2)
+          const ry = camera.rotation.y, fx = -Math.sin(ry), fz = -Math.cos(ry), rx = Math.cos(ry), rz = -Math.sin(ry)
+          camera.position.x += rx * swing * .036 * w + fx * (nod - 1) * .018 * w
+          camera.position.z += rz * swing * .036 * w + fz * (nod - 1) * .018 * w
+          camera.position.y += pull * .026 * w
+          camera.rotation.z += swing * .028 * w
+          const down = Math.max(0, -climbBias), up = Math.max(0, climbBias)
+          camera.rotation.x = MathUtils.lerp(camera.rotation.x, -.34, down * w * .85) + up * .14 * w + nod * .028 * w
+        }
+      }
+      const curDeckState = !exploring ? 'none'
+        : walk.path === null ? 'trail'
+        : walk.path === 'bridge' && walk.across === -5 && Math.abs(walk.height - LEFT_DECK_H) < 1e-4 ? 'leftDeck' : 'none'
+      if (paused || curDeckState === 'none') {
+        camOffX = camOffY = camOffZ = 0
+      } else {
+        if ((prevDeckState === 'trail' && curDeckState === 'leftDeck') || (prevDeckState === 'leftDeck' && curDeckState === 'trail')) {
+          const dx = prevCamX - camera.position.x, dy = prevCamY - camera.position.y, dz = prevCamZ - camera.position.z
+          if (Math.hypot(dx, dy, dz) < 2.8) { camOffX += dx; camOffY += dy; camOffZ += dz }
+        }
+        const decay = Math.exp(-stepDt / .11)
+        camOffX *= decay; camOffY *= decay; camOffZ *= decay
+        camera.position.x += camOffX; camera.position.y += camOffY; camera.position.z += camOffZ
+      }
+      prevDeckState = curDeckState
+      prevCamX = camera.position.x; prevCamY = camera.position.y; prevCamZ = camera.position.z
       if (exploring) {
         camera.rotation.y -= x
         camera.rotation.x = MathUtils.clamp(camera.rotation.x-y,-1.5,1.5)
@@ -744,6 +1040,15 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
       fog.color.copy(mist)
       fog.near = 13-8*dread-7*overcast*(1-dread)
       fog.far = 43-15*dread-(10*overcast+12*storm)*(1-dread)
+      banners.update(t, storm, gust, night, dusk, dread, fog.color, fog.near, fog.far, exploring)
+      if (homeCabin.visible) {
+        cabinAppliances.update(t, paused)
+        for (const decor of cabinSeason) decor.update(t, paused)
+      }
+      mushroomClock.update(t, paused)
+      weaponShop.update(t, paused)
+      henesysRiver.update(t, night, dusk, dread, fog.color, fog.near, fog.far, paused)
+      henesysVista.update(t, storm, gust, night, dusk, dread, overcast, fog.color, fog.near, fog.far, paused)
       daylight.intensity = (night ? .68-.24*dusk : 1.18-.58*dusk+.4*snow*(1-dusk))*(1-.72*dread)
       sun.intensity = (night ? .75-.3*dusk : 2.65-1.9*dusk)*(1-.9*dread)*(1-.65*overcast-.15*snow*(1-gloom))
       sun.color.copy(sunlight).lerp(moonlight,dusk)
@@ -756,7 +1061,7 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
       spark.uniforms.dread.value = dread
       // 燈火像被風壓住般忽明忽暗。
       lit.color.setScalar(1-dread*(.42+.3*Math.sin(t*11)*Math.sin(t*4.7)))
-      const fov = (exploring ? 65 : 52)+Math.hypot(walk.vx,walk.vz)*.6-dread*(4+1.1*beat)
+      const fov = (exploring ? 65 : southView ? 62 : 52)+Math.hypot(walk.vx,walk.vz)*.6-dread*(4+1.1*beat)
       if (Math.abs(camera.fov-fov) > .01) { camera.fov = fov; camera.updateProjectionMatrix() }
       haze.uniforms.time.value=t
       spark.uniforms.time.value=t
@@ -781,13 +1086,14 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
         lamp.distance = 6
         lamp.intensity = 9+Math.sin(t*2)*.65
       }
-      cabinLamp.intensity = homeCabin.visible && camera.position.z > -6
+      cabinLamp.intensity = homeCabin.visible && (southView || camera.position.z > -6)
         ? (night ? 5.2 : 3) + Math.sin(t * 3.1) * .25
         : 0
       // 朝前不畫身後林谷。樹的世界 z 仍大於鏡頭時，看得到它的射線 z 分量必為正，鏡頭離開原點也不會先藏。
       const lookZ = -Math.cos(camera.rotation.y)*Math.cos(camera.rotation.x)
       const span = Math.atan(Math.tan(camera.fov*Math.PI/360)*Math.hypot(1,camera.aspect))
-      back.visible = valley.visible && (walk.path !== null || lookZ > -Math.sin(span))
+      back.visible = southView || (valley.visible && (walk.path !== null || lookZ > -Math.sin(span)))
+      henesys.visible = back.visible
       renderer.render(scene,camera)
       return encounter
     },
@@ -798,6 +1104,15 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
       portal.dispose()
       sky.dispose()
       disposeFoliage()
+      for (const decor of cabinSeason) decor.dispose()
+      cabinAppliances.dispose()
+      disposeCabin()
+      banners.dispose()
+      mushroomClock.dispose()
+      weaponShop.dispose()
+      disposeHenesysPaths()
+      henesysRiver.dispose()
+      henesysVista.dispose()
       sun.shadow.dispose()
       for (const mesh of meshes) { mesh.geometry.dispose(); mesh.dispose() }
       for (const item of [matte,lit,grain,planks,spark,dust,precipitation,drops,haze,veil,renderer]) item.dispose()

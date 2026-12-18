@@ -34,8 +34,9 @@ export function addDeck(put: Put, from: number, to: number, height: (z: number) 
     const z = from - i * .3
     // 入口段右側延伸到繩梯，從 z=-10.8 起留出上下梯的空間。
     if (from !== 0 && i >= 30 && i <= 40) {
+      const left = i >= 33 && i <= 35 ? -1.5 : -1.7
       const right = i < 35 ? 4.3 : 2.78
-      put('plank', WOOD[i % 5], (right - 1.7) / 2, .25, z, right + 1.7, .1, .27)
+      put('plank', WOOD[i % 5], (right + left) / 2, .25, z, right - left, .1, .27)
       if (i >= 35) put('plank', WOOD[i % 5], 4.12, .25, z, .36, .1, .27)
       continue
     }
@@ -71,6 +72,16 @@ export function addDeck(put: Put, from: number, to: number, height: (z: number) 
         put('box', 0x543227, 4, y + 1.8, z, .34, .07, .07)
         put('cone', 0xd99b43, 3.88, y + 1.68, z, .3, .15, .3)
         put('glow', 0xffdc7a, 3.88, y + 1.5, z, .2, .27, .2)
+      } else if (from !== 0 && i === 3 && side === -1) {
+        // 左側對齊左林間繩梯開缺口並補立柱（南柱置於 -9.90 避開停靠點下方 0.1m 近裁面），讓護繩不攔腰切穿。
+        for (const pz of [-9.9, -11.06]) {
+          put('log', 0x664436, -1.66, y + .36, pz, .15, 1.2, .15)
+          put('log', 0xb38a52, -1.66, y + .78, pz, .2, .09, .2)
+        }
+        for (const rise of [.45, .78]) {
+          along(0xc9a36a, -1.66, rise, z, -9.9, .05)
+          along(0xc9a36a, -1.66, rise, -11.06, end, .05)
+        }
       } else if (from === 0 && i === 6) {
         along(0x543227, side * 3.7, -.2, z, end, .2)
         for (const rise of [.45, .78]) along(0xc9a36a, side * 3.85, rise, z, end, .05)
@@ -92,7 +103,9 @@ export function addDeck(put: Put, from: number, to: number, height: (z: number) 
         put('log', 0x664436, 0, y - 2.1, z - .2, .15, 4.7, .15, side * .86)
         put('rock', MOSS[i % 3], side * 1.75, y - .7, z - .05, .55, .4, .5, i)
       }
-      put('rock', MOSS[i % 3], side * 1.5, height(z - .5) + .04, z - .5, .42, .2, .5, i)
+      const leftGapMoss = from !== 0 && i === 3 && side === -1
+      const mossZ = leftGapMoss ? z - .28 : z - .5
+      put('rock', MOSS[i % 3], side * 1.5, height(mossZ) + .04, mossZ, .42, .2, leftGapMoss ? .42 : .5, i)
       if ((i + (side > 0 ? 1 : 0)) % 2) continue
       put('log', 0x664436, side * 1.66, y + 1.3, z, .11, 1.1, .11)
       put('box', 0x543227, side * 1.54, y + 1.8, z, .34, .07, .07)

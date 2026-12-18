@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, inject, onMounted, onUnmounted, ref, shallowReactive, watch, type Ref } from 'vue'
 import { useData, useRoute } from 'vitepress'
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CloudSun, Compass, Maximize2, Pause, Play, X } from 'lucide-vue-next'
-import type { Weather } from './components/forestScene'
+import { ArrowDown, ArrowLeft, ArrowLeftRight, ArrowRight, ArrowUp, CloudSun, Compass, Maximize2, Pause, Play, X } from 'lucide-vue-next'
+import type { Backdrop, Weather } from './components/forestScene'
 import { LEFT_LADDER_MAX, LEFT_LADDER_MIN, LEFT_LADDER_STOP } from './components/forestVillage'
 
 // 工具頁提供的控制列位置；其他頁面為空，控制列固定在左下角。
@@ -15,6 +15,7 @@ const viewer = ref<HTMLDialogElement>()
 const viewTools = ref<HTMLElement>()
 const exploring = ref(false)
 const weather = ref<Weather>('auto')
+const backdrop = ref<Backdrop>('forest')
 const destination = ref(0)
 const encounter = ref('')
 const choosing = ref(false)
@@ -28,27 +29,40 @@ let context: WebGL2RenderingContext | null = null
 const arrows = [['ArrowLeft', ArrowLeft, '往左', 'Left'], ['ArrowUp', ArrowUp, '前進', 'Forward'], ['ArrowDown', ArrowDown, '後退', 'Back'], ['ArrowRight', ArrowRight, '往右', 'Right']] as const
 const moveKeys = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyS', 'KeyA', 'KeyD'])
 const held = new Set<string>()
-const walk = shallowReactive({ x: 0, z: 4.9, vx: 0, vz: 0, sway: 0, bob: 0, path: null as number | 'bridge' | null, height: 0, across: 0, pan: 0, returning: false })
-const junction = computed(() => walk.z >= -.3 && walk.z <= .55 ? 'village' : walk.z < -3 && walk.z > -13.8 ? 'bridge' : '')
+const walk = shallowReactive({ x: 0, z: 4.9, vx: 0, vz: 0, sway: 0, bob: 0, path: null as number | 'bridge' | 'henesys' | 'shortBridge' | 'ropeBridge' | null, height: 0, across: 0, pan: 0, returning: false })
+const junction = computed(() => walk.z >= -.3 && walk.z <= .55 ? 'village' : walk.z >= .85 && walk.z <= 2.3 ? 'porch' : walk.z < -3 && walk.z > -13.8 ? 'bridge' : '')
+const henesysStops = computed(() => available.value ? scene!.HENESYS_STOPS : [])
+const currentHenesysIdx = computed(() => {
+  const list = henesysStops.value
+  if (!list.length) return -1
+  const i = list.findIndex(stop => walk.across >= stop.from && walk.across <= stop.to)
+  return i >= 0 ? i : list.length - 1
+})
+const currentHenesysStop = computed(() => currentHenesysIdx.value >= 0 ? henesysStops.value[currentHenesysIdx.value] : null)
+const nearHenesysShort = computed(() => walk.path === 'henesys' && available.value && Math.abs(walk.across - scene!.HENESYS_SHORT_U) <= .015)
+const nearHenesysRope = computed(() => walk.path === 'henesys' && available.value && Math.abs(walk.across - scene!.HENESYS_ROPE_U) <= .015)
 const climbing = ref(0)
 const nearLeftLadder = computed(() => walk.path === 0 && walk.height < 0 && walk.across >= LEFT_LADDER_MIN && walk.across <= LEFT_LADDER_MAX)
 const nearShortLadder = computed(() => walk.path === 2 && walk.height === 0)
 const nearHighLogLadder = computed(() => walk.path === 4 && walk.height === 1 && Math.abs(walk.across) <= .6)
 const nearBridgeLeft = computed(() => walk.path === 'bridge' && walk.across <= -4.2)
 const nearBridgeRight = computed(() => walk.path === 'bridge' && walk.across >= -.8)
+const LEFT_DECK_Z_MIN = -11.2, LEFT_DECK_Z_MAX = -9.85
+const atLeftDeck = computed(() => walk.path === 'bridge' && walk.across === -5 && !level.value && available.value && Math.abs(walk.height - scene!.LEFT_DECK_H) < 1e-4)
+const nearLeftDeckEntry = computed(() => walk.path === null && walk.x <= 0 && walk.z >= LEFT_DECK_Z_MIN && walk.z <= LEFT_DECK_Z_MAX)
 const atLadder = computed(() =>
   nearLeftLadder.value
   || nearHighLogLadder.value
   || nearBridgeLeft.value
   || nearBridgeRight.value
-  || (walk.across === 0 && walk.path !== null && walk.height >= 0)
+  || (walk.across === 0 && typeof walk.path === 'number' && walk.height >= 0)
 )
 const facingLadder = computed(() =>
   (typeof walk.path === 'number' && walk.height === 0 && (walk.path === 1 || walk.path === 2 || walk.path === 3 || walk.path === 4))
   || (typeof walk.path === 'number' && walk.height > 0 && walk.height < 1)
   || (walk.path === 'bridge' && !level.value)
 )
-const canTurnLeave = computed(() => (walk.path === 'bridge' && !walk.height && !walk.across) || ((walk.path === 2 || walk.path === 4) && !walk.height))
+const canTurnLeave = computed(() => (walk.path === 'bridge' && !walk.height && !walk.across) || atLeftDeck.value || (typeof walk.path === 'number' && !walk.height))
 const canClimbUp = computed(() =>
   walk.path === 'bridge' ? level.value !== 'upper'
     : nearLeftLadder.value || (typeof walk.path === 'number' && walk.height >= 0 && walk.height < 1)
@@ -60,6 +74,7 @@ const canClimbDown = computed(() =>
 let running = false, stride = 0
 let frame = 0, time = 0, last = 0, x = 0, y = 0, targetX = 0, targetY = 0
 let drag: { id: number; x: number; y: number } | null = null
+let turning = false
 let weatherPointer = false
 
 function step(seconds: number) {
@@ -67,32 +82,72 @@ function step(seconds: number) {
   const ease = Math.min(1,seconds*5)
   const horizontal = Number(held.has('ArrowRight') || held.has('KeyD'))-Number(held.has('ArrowLeft') || held.has('KeyA'))
   const forward = Number(held.has('ArrowUp') || held.has('KeyW'))-Number(held.has('ArrowDown') || held.has('KeyS'))
+  const canSteer = !drag && forward > 0 && horizontal !== 0 && (!facingLadder.value || canTurnLeave.value)
+  turning = canSteer
+  if (turning) {
+    if (walk.pan) {
+      x += walk.pan
+      targetX += walk.pan
+      walk.pan = 0
+    }
+    const turnSpeed = running ? 2.8 : 2.1
+    targetX += horizontal * turnSpeed * seconds
+  }
   // 撞欄杆或抓住梯子時 vx 立即歸零，鏡頭側傾另外緩動才不會跳一下；自由行走以相機本地側移驅動，轉向直走不歪頭。
   const strafe = walk.path === null ? walk.vx*Math.cos(x)-walk.vz*Math.sin(x) : walk.vx
   walk.sway = paused.value ? 0 : walk.sway+(strafe-walk.sway)*ease
   if (walk.path !== null) {
-    const result = scene!.moveOnLadder(walk, horizontal, forward, seconds*speed, climbing.value, x)
+    const isShaft = () =>
+      (typeof walk.path === 'number' && !walk.across && walk.height > 0 && walk.height < 1)
+      || (walk.path === 'bridge' && !level.value && (walk.across !== 0 || walk.height !== 0) && !atLeftDeck.value)
+    const wasShaft = isShaft()
+    const moveH = turning ? 0 : horizontal
+    const moveF = turning ? (canTurnLeave.value ? 0 : forward * .6) : forward
+    const result = scene!.moveOnLadder(walk, moveH, moveF, seconds*speed, climbing.value, x, turning)
     if (result === 'balcony') stop()
     else if (result === 'exit') {
       // 從岔路按鈕直接上梯時仍停在主路座標，爬回平台要以梯口為準。
+      let preservedYaw: number | null = null
       if (walk.path === 'bridge') {
-        walk.x = 3.32
-        walk.z = -10.15
-      } else if (!paused.value) walk.sway = walk.path === 0 ? -3.5 : 3.5
+        if (walk.across === -5) {
+          walk.x = -.95
+          walk.z = -10.25
+          if (!paused.value) { x -= .1655; y -= .23 }
+        } else {
+          walk.x = 3.32
+          walk.z = -10.15
+        }
+      } else if (walk.path === 'henesys' && available.value) {
+        preservedYaw = scene!.henesysYaw(walk.across) - walk.pan - x
+        walk.x = walk.across > .5 ? .88 : -.88
+        walk.z = scene!.HENESYS_ENTRY_Z
+        walk.sway = 0
+      } else if ((walk.path === 0 || walk.path === 2) && available.value) {
+        preservedYaw = scene!.pathYaw(walk.path) - walk.pan - x
+        walk.x = walk.path === 0 ? -.95 : .95
+        walk.z = .35
+        walk.sway = 0
+      }
       // 走回來時保留拖曳中的視角，只有 E 鍵與按鈕才回正。
       stop()
       enterPath(null, true)
+      if (preservedYaw !== null) x = targetX = Math.atan2(Math.sin(-preservedYaw), Math.cos(-preservedYaw))
     }
     else if (result !== level.value) {
       if (result) stop()
       level.value = result
     }
+    if (!wasShaft && isShaft() && !drag) {
+      x = Math.atan2(Math.sin(x), Math.cos(x))
+      targetX = targetY = 0
+    }
     return
   }
   const cos = Math.cos(x), sin = Math.sin(x)
-  const lateral = horizontal*.75
-  const moveX = lateral*cos+forward*sin
-  const moveZ = forward*cos-lateral*sin
+  const lateral = turning ? 0 : horizontal*.75
+  const thrust = turning ? forward*.65 : forward
+  const moveX = lateral*cos+thrust*sin
+  const moveZ = thrust*cos-lateral*sin
   walk.vx += (moveX*speed-walk.vx)*ease
   walk.vz += (moveZ*speed-walk.vz)*ease
   const sideIntent = Math.abs(moveX) > .01 && Math.abs(moveX) >= Math.abs(moveZ)*.99
@@ -104,18 +159,24 @@ function step(seconds: number) {
   let depth = Math.max(minZ,Math.min(maxZ,walk.z-walk.vz*seconds))
   const hitZ = depth === maxZ || depth === minZ
   const nextX = walk.x+walk.vx*seconds
-  if (sideIntent && junction.value === 'village') {
+  if (!turning && sideIntent && junction.value === 'village') {
     // 先沿橋走到梯口再上梯，不直接瞬移過去。
     const glide = seconds*speed*.75
     depth = walk.z < .35 ? Math.min(.35,walk.z+glide) : Math.max(.35,walk.z-glide)
     walk.vz = 0
     if (depth === .35 && Math.sign(moveX)*nextX >= .95) {
       const path = moveX < 0 ? 0 : 2
+      const curYaw = -walk.sway * .04 - x
+      const shouldStop = forward < 0 || (Math.abs(Math.atan2(Math.sin(x), Math.cos(x))) > Math.PI / 2 && (path === 0 ? horizontal > 0 : horizontal < 0))
       enterPath(path, true)
+      walk.sway = 0
       walk.height = -1
-      // 路線起點朝外側偏，先補上與目前側轉的差距，再隨步伐轉過去。
-      walk.pan = walk.sway*.04-Math.sign(moveX)*.14
-      if (forward < 0 || (Math.abs(x) > Math.PI / 2 && (path === 0 ? horizontal > 0 : horizontal < 0))) stop()
+      // 保留玩家進入前的世界朝向，不強制拉正視角。
+      if (available.value) {
+        const pYaw = scene!.pathYaw(path)
+        x = targetX = Math.atan2(Math.sin(pYaw - curYaw), Math.cos(pYaw - curYaw))
+      }
+      if (shouldStop) stop()
       return
     }
   }
@@ -127,6 +188,17 @@ function step(seconds: number) {
   const right = inCabin ? 1.5 : onPorch ? .88
     : platform || (moveX > .01 && depth >= -11.8 && depth <= -9.76) ? 3.32 : .95
   walk.x = Math.max(left,Math.min(right,nextX))
+  if (!turning && sideIntent && onPorch && available.value) {
+    const entryZ = scene!.HENESYS_ENTRY_Z
+    if (Math.abs(walk.z - entryZ) <= .42 && ((walk.x === -.88 && moveX < 0) || (walk.x === .88 && moveX > 0))) {
+      const rightSide = walk.x > 0
+      const glide = seconds * speed * .75
+      walk.z = walk.z < entryZ ? Math.min(entryZ, walk.z + glide) : Math.max(entryZ, walk.z - glide)
+      walk.vx = walk.vz = 0
+      if (walk.z === entryZ) enterHenesys(rightSide ? 1 : 0, true)
+      return
+    }
+  }
   if (walk.x === 3.32 && moveX > 0) {
     // 先沿平台邊走到梯口再抓梯，不在一幀內側移。
     const glide = seconds*speed*.75
@@ -138,21 +210,37 @@ function step(seconds: number) {
     }
     return
   }
+  if (!turning && sideIntent && walk.x === -.95 && moveX < 0 && walk.z >= LEFT_DECK_Z_MIN && walk.z <= LEFT_DECK_Z_MAX && available.value) {
+    // 主路左側護繩缺口可直接抓上左林間繩梯，對齊後先停於橋面高度供選擇上下。
+    const glide = seconds*speed*.75
+    walk.z = walk.z < -10.25 ? Math.min(-10.25,walk.z+glide) : Math.max(-10.25,walk.z-glide)
+    walk.vx = walk.vz = 0
+    if (walk.z === -10.25) {
+      enterPath('bridge', true)
+      walk.across = -5
+      walk.height = scene!.LEFT_DECK_H
+      if (!paused.value) { x += .1655; y += .23 }
+      stop()
+    }
+    return
+  }
   if (nextX !== walk.x) walk.vx = 0
   if (hitZ) walk.vz = 0
   const pace = Math.hypot(walk.vx,walk.vz)
   stride += pace*seconds*1.9
   walk.bob = paused.value ? 0 : Math.sin(stride)*Math.min(1,pace/5)*.075
 }
-function walking() { return exploring.value && (climbing.value !== 0 || held.size > 0 || Math.hypot(walk.vx,walk.vz) > .02) }
+function walking() { return exploring.value && (climbing.value !== 0 || held.size > 0 || Math.hypot(walk.vx,walk.vz) > .02 || Math.abs(targetX - x) > .002 || Math.abs(targetY - y) > .002) }
 function press(event: KeyboardEvent) {
   if (!exploring.value) return
   if (event.target instanceof HTMLSelectElement) return
   running = event.shiftKey
   if (event.ctrlKey || event.metaKey || event.altKey) return
   if (event.code === 'KeyR') resetLook()
+  if (event.code === 'KeyQ' && !event.repeat) turnAround()
   if (event.code === 'KeyE' && !event.repeat) {
     if (walk.path !== null) enterPath(null)
+    else if (nearLeftDeckEntry.value) enterLeftLadder()
     else if (junction.value === 'bridge') enterPath('bridge')
     else if (junction.value === 'village') choosing.value = !choosing.value
   }
@@ -186,9 +274,59 @@ function stop() {
   climbing.value = 0
   held.clear()
   running = false
+  turning = false
+}
+function enterHenesys(progress: number, walkingIn = false, lookYaw?: number) {
+  if (!available.value) return
+  const curYaw = (walk.path === null ? -walk.sway * .04 : 0) - x
+  enterPath('henesys', walkingIn)
+  walk.across = progress
+  if (walkingIn) {
+    walk.sway = 0
+    const pYaw = scene!.henesysYaw(progress)
+    x = targetX = Math.atan2(Math.sin(pYaw - curYaw), Math.cos(pYaw - curYaw))
+    targetY = 0
+  } else if (lookYaw !== undefined) {
+    x = targetX = lookYaw
+  }
+  if (paused.value) refresh()
+}
+function stepHenesys(dir: -1 | 1) {
+  const list = henesysStops.value
+  if (!list.length) return
+  const next = (currentHenesysIdx.value + dir + list.length) % list.length
+  enterHenesys(list[next].progress, false, 0)
+}
+function enterConnector(target: 'shortBridge' | 'ropeBridge', startAcross: 0 | 1) {
+  if (!available.value) return
+  enterPath(target)
+  walk.across = startAcross
+  if (startAcross === 1) x = targetX = Math.PI
+  if (paused.value) refresh()
+}
+function enterLeftLadder() {
+  if (!available.value) return
+  enterPath('bridge')
+  walk.across = -5
+  walk.height = scene!.LEFT_DECK_H
+  if (!paused.value) { x += .1655; y += .23 }
+  if (paused.value) refresh()
 }
 function enterPath(path: typeof walk.path, walkingIn = false) {
   if (!walkingIn) stop()
+  const leavingLeftDeck = !walkingIn && path === null && atLeftDeck.value
+  if (!walkingIn && path === null && walk.path === 'henesys' && available.value) {
+    walk.x = 0
+    walk.z = scene!.HENESYS_ENTRY_Z
+  }
+  if (!walkingIn && path === null && (walk.path === 'shortBridge' || walk.path === 'ropeBridge')) {
+    walk.x = .95
+    walk.z = .35
+  }
+  if (!walkingIn && path === null && walk.path === 'bridge' && walk.across === -5) {
+    walk.x = -.95
+    walk.z = -10.25
+  }
   if (typeof path === 'number') {
     walk.x = path === 0 ? -.95 : .95
     walk.z = .35
@@ -196,6 +334,7 @@ function enterPath(path: typeof walk.path, walkingIn = false) {
   if (!walkingIn) {
     walk.sway = 0
     resetLook()
+    if (leavingLeftDeck && !paused.value) { x -= .1655; y -= .23 }
   } else if (path !== null) {
     x = Math.atan2(Math.sin(x), Math.cos(x))
     targetX = targetY = 0
@@ -212,11 +351,17 @@ function enterPath(path: typeof walk.path, walkingIn = false) {
   }
 }
 function visit(index: number) {
+  if (index === 4 && !available.value) return
   destination.value = index
   if (index === 0 || index === 2) {
+    enterPath(null)
     walk.x = 0
     walk.z = index === 0 ? 4.9 : .35
-    enterPath(null)
+  } else if (index === 4) {
+    walk.x = 0
+    walk.z = scene!.HENESYS_ENTRY_Z
+    const stop = henesysStops.value[1]
+    enterHenesys(stop ? stop.progress : 0, false, 0)
   } else {
     enterPath(index === 1 ? 0 : 2)
     if (index === 1) {
@@ -234,10 +379,15 @@ function draw(now: number) {
     if (dt && !paused.value) time += dt / 1000
     if (dt && exploring.value) step(dt / 1000)
     last = now
-    const follow = exploring.value ? (paused.value ? 1 : 1 - Math.exp(-dt / (drag ? 48 : 140))) : .09
-    x += (targetX-x)*follow
+    const follow = exploring.value ? (paused.value ? 1 : 1 - Math.exp(-dt / (drag ? 48 : turning ? 70 : Math.abs(targetX - x) > .6 ? 380 : 140))) : .09
+    let stepX = (targetX - x) * follow
+    if (exploring.value && !paused.value && !drag && !turning && facingLadder.value && Math.abs(targetX - x) > .6) {
+      const cap = 2.6 * dt / 1000
+      stepX = Math.max(-cap, Math.min(cap, stepX))
+    }
+    x += stepX
     y += (targetY-y)*follow
-    const boss = scene!.draw(time,x,y,exploring.value,walk,weather.value,paused.value)
+    const boss = scene!.draw(time,x,y,exploring.value,walk,weather.value,paused.value,backdrop.value)
     encounter.value = boss ? (en.value ? boss.en : boss.zh) : ''
   }
   if (!paused.value || walking()) frame = requestAnimationFrame(draw)
@@ -256,6 +406,14 @@ function resize() {
 function resetLook() {
   walk.pan = x = y = targetX = targetY = 0
   if (paused.value) refresh()
+}
+function turnAround() {
+  if (facingLadder.value && !canTurnLeave.value) return
+  if (walk.pan) { x += walk.pan; targetX += walk.pan; walk.pan = 0 }
+  const base = Math.atan2(Math.sin(targetX), Math.cos(targetX))
+  x += base - targetX
+  targetX = base + Math.PI
+  if (paused.value) { x = targetX; refresh() }
 }
 function startLook(event: PointerEvent) {
   // 另一手按著方向鍵時，拖曳的手指不是主要指標。
@@ -279,16 +437,19 @@ function move(event: PointerEvent) {
 }
 function setMotion() { paused.value = motion.matches }
 
-watch([isDark,paused,exploring,weather,() => walk.path], refresh)
+watch([isDark,paused,exploring,weather,backdrop,() => walk.path], refresh)
 const announceWalk = (walking: boolean) => window.dispatchEvent(new CustomEvent('holybear-forest-walk', { detail: walking }))
 watch(exploring, announceWalk)
 watch(() => route.path, () => viewer.value?.close())
-// 部分頁面間是整頁重載，天氣存在分頁裡才能延續。
+// 部分頁面間是整頁重載，天氣與背景視角存在分頁裡才能延續。
 watch(weather, value => sessionStorage.setItem('hb-forest-weather',value))
+watch(backdrop, value => sessionStorage.setItem('hb-forest-backdrop',value))
 onMounted(async () => {
   motion = window.matchMedia('(prefers-reduced-motion: reduce)')
   setMotion()
   weather.value = sessionStorage.getItem('hb-forest-weather') as Weather ?? 'auto'
+  const savedBackdrop = sessionStorage.getItem('hb-forest-backdrop')
+  if (savedBackdrop === 'forest' || savedBackdrop === 'henesys') backdrop.value = savedBackdrop
   const surface = canvas.value!
   context = surface.getContext('webgl2', { antialias: true, alpha: false })
   if (!context) return
@@ -332,7 +493,17 @@ onUnmounted(() => {
     </div>
     <div v-if="junction || walk.path !== null" class="forest-controls forest-routes">
       <template v-if="walk.path !== null">
-        <template v-if="level === 'upper' && nearBridgeLeft">
+        <template v-if="walk.path === 'henesys'">
+          <button @click="stepHenesys(-1)">← {{ en ? 'Prev' : '上一站' }}</button>
+          <span>{{ currentHenesysStop ? (en ? currentHenesysStop.en : currentHenesysStop.zh) : (en ? 'Henesys' : '弓箭手村') }}</span>
+          <button v-if="nearHenesysShort" class="forest-climb-cta" @click="enterConnector('shortBridge', 1)">{{ en ? '← Short ladder' : '← 下往右短梯' }}</button>
+          <button v-else-if="nearHenesysRope" class="forest-climb-cta" @click="enterConnector('ropeBridge', 1)">{{ en ? '← Rope ladder' : '← 下往長繩梯' }}</button>
+          <button @click="stepHenesys(1)">{{ en ? 'Next' : '下一站' }} →</button>
+        </template>
+        <template v-else-if="walk.path === 'shortBridge' || walk.path === 'ropeBridge'">
+          <span>{{ walk.path === 'shortBridge' ? (en ? 'Short ladder stairs' : '右短梯灰石階') : (en ? 'Rope ladder stairs' : '長繩梯灰石階') }}</span>
+        </template>
+        <template v-else-if="level === 'upper' && nearBridgeLeft">
           <span>{{ en ? 'Canopy left' : '橫橋左端' }}</span>
           <button class="forest-climb-cta" :aria-pressed="climbing === -1" @click="climb(-1)">{{ en ? '↓ Left ladder' : '↓ 爬下左繩梯' }}</button>
         </template>
@@ -351,6 +522,12 @@ onUnmounted(() => {
         <span v-else-if="level">{{ level === 'upper' ? (en ? 'Canopy · Look & walk' : '橫橋 · 拖曳轉向後前進') : (en ? 'Lower deck · Look & walk' : '下層棧道 · 拖曳轉向後前進') }}</span>
         <template v-else-if="walk.path === 'bridge' && !walk.height && !walk.across">
           <span>{{ en ? 'Rope ladder' : '林間繩梯' }}</span>
+          <button class="forest-climb-cta" :aria-pressed="climbing === 1" @click="climb(1)">{{ en ? '↑ Canopy' : '↑ 橫橋' }}</button>
+          <button class="forest-climb-cta" :aria-pressed="climbing === -1" @click="climb(-1)">{{ en ? '↓ Lower' : '↓ 下層' }}</button>
+        </template>
+        <template v-else-if="atLeftDeck">
+          <span>{{ en ? 'Left ladder · Trail' : '左繩梯 · 橋面' }}</span>
+          <button class="forest-climb-cta" @click="enterPath(null)">{{ en ? '→ Step to trail' : '→ 下到橋面' }}</button>
           <button class="forest-climb-cta" :aria-pressed="climbing === 1" @click="climb(1)">{{ en ? '↑ Canopy' : '↑ 橫橋' }}</button>
           <button class="forest-climb-cta" :aria-pressed="climbing === -1" @click="climb(-1)">{{ en ? '↓ Lower' : '↓ 下層' }}</button>
         </template>
@@ -391,15 +568,22 @@ onUnmounted(() => {
         <template v-else-if="(walk.path === 1 || walk.path === 3) && !walk.height">
           <span>{{ en ? ladders[walk.path].en : ladders[walk.path].zh }}</span>
           <button class="forest-climb-cta" :aria-pressed="climbing === 1" @click="climb(1)">{{ en ? '↑ Balcony' : '↑ 爬上陽台' }}</button>
+          <button class="forest-climb-cta" @click="enterConnector(walk.path === 1 ? 'shortBridge' : 'ropeBridge', 0)">{{ en ? '→ Henesys bridge' : '→ 弓箭手村石橋' }}</button>
         </template>
         <span v-else-if="walk.path === 1 || walk.path === 3">{{ en ? `${ladders[walk.path].en} · Climbing` : `${ladders[walk.path].zh} · 攀爬中` }}</span>
         <span v-else>{{ typeof walk.path === 'number' && ladders[walk.path] ? (en ? `${ladders[walk.path].en} · Climbing` : `${ladders[walk.path].zh} · 攀爬中`) : (en ? 'Climbing ladder' : '攀爬梯子') }}</span>
-        <button @click="enterPath(null)">{{ en ? 'Back to trail' : '回主路' }}</button>
+        <button v-if="!atLeftDeck" @click="enterPath(null)">{{ walk.path === 'henesys' ? (en ? 'Back to porch' : '回門廊') : (en ? 'Back to trail' : '回主路') }}</button>
+      </template>
+      <template v-else-if="junction === 'porch'">
+        <button @click="enterHenesys(0, false, 0)">← {{ en ? 'Clock · Park' : '菇菇鐘・公園' }}</button>
+        <button @click="enterHenesys(1, false, Math.PI)">{{ en ? 'Weapon Shop' : '武器商店' }} →</button>
       </template>
       <template v-else-if="junction === 'bridge'">
         <span>{{ walk.x > .95 ? (en ? '→ Keep going · E' : '→ 續走上梯 · E')
+          : nearLeftDeckEntry ? (en ? '← Left ladder · Right deck →' : '← 左繩梯 · 右支平台 →')
           : walk.z <= -9.76 && walk.z >= -11.8 ? (en ? 'Right to side deck → · E' : '往右走上支平台 → · E')
           : (en ? 'Side deck ahead →' : '前方右轉支平台 →') }}</span>
+        <button v-if="nearLeftDeckEntry" class="forest-climb-cta" @click="enterLeftLadder">{{ en ? '← Left ladder' : '← 攀左繩梯' }}</button>
         <button @click="enterPath('bridge')">{{ en ? 'Rope ladder · Canopy / lower deck' : '攀繩梯 · 橫橋／下層棧道' }}</button>
       </template>
       <template v-else>
@@ -412,14 +596,16 @@ onUnmounted(() => {
       <span>WARNING · BOSS</span>{{ encounter }}
     </p>
     <div class="forest-controls places">
-      <button v-for="(place,i) in (en ? ['My cabin','Ladders','Bridge','Village'] : ['我的小屋','林間木梯','林間吊橋','樹屋村落'])" :key="place" :aria-pressed="destination === i" @click="visit(i)">{{ place }}</button>
+      <button v-for="(place,i) in (en ? ['My cabin','Ladders','Bridge','Village','Henesys'] : ['我的小屋','林間木梯','林間吊橋','樹屋村落','弓箭手村'])" :key="place" :aria-pressed="destination === i" @click="visit(i)">{{ place }}</button>
       <button :aria-label="en ? 'Close' : '返回頁面'" @click="viewer?.close()"><X :size="18" /></button>
     </div>
-    <p class="forest-hint keyboard">{{ facingLadder ? (canTurnLeave
-      ? (en ? 'W/S, ↑/↓ or Page Up/Down to climb · Turn to leave' : 'W/S・↑/↓ 或 Page Up/Down 爬梯 · 轉向可離開')
+    <p class="forest-hint keyboard">{{ atLeftDeck
+      ? (en ? 'W/S climb · →/D/E step to trail · Up+L/R turn' : 'W/S 上下 · → / D / E 下到橋面 · 上+左/右轉向')
+      : facingLadder ? (canTurnLeave
+      ? (en ? 'W/S, ↑/↓ or Page Up/Down to climb · Up+L/R turn to leave' : 'W/S・↑/↓ 或 Page Up/Down 爬梯 · 上+左/右轉向離開')
       : (en ? 'W/S, ↑/↓ or Page Up/Down to climb · Press again to stop' : 'W/S・↑/↓ 或 Page Up/Down 爬梯 · 再按停下'))
-      : atLadder ? (en ? 'Click Climb or Page Up/Down · WASD/Arrows to walk' : '點上方／右側按鈕或 Page Up/Down 爬梯 · WASD／方向鍵續走')
-      : (en ? 'WASD / Arrows walk where you look · Shift run · Drag look · R reset' : 'WASD / 方向鍵朝畫面方向走動 · Shift 奔跑 · 拖曳環視 · R 回正') }}</p>
+      : atLadder ? (en ? 'Face ladder & press ↑/↓ or W/S, or click Climb' : '對準梯子按 ↑/↓・W/S 或點按鈕爬梯')
+      : (en ? 'WASD/Arrows walk · Up+L/R turn · Q 180° · R reset' : 'WASD / 方向鍵走動 · 上+左/右轉向 · Q 回頭 · R 回正') }}</p>
     <p class="forest-hint touch">{{ atLadder ? (en ? 'Tap Climb above or right · Arrows to walk' : '點上方／右側爬上爬下 · 方向鍵走動')
       : (en ? 'Hold arrows to walk · Drag to look · Double-tap to reset' : '按住方向鍵走動 · 拖曳環視 · 雙擊回正') }}</p>
     <div v-if="atLadder" class="forest-controls forest-climb">
@@ -444,6 +630,9 @@ onUnmounted(() => {
   <Teleport :to="controlsSlot" :disabled="!controlsSlot">
   <div v-if="available" class="forest-controls" :class="{ 'global-forest': !controlsSlot }">
     <button @click="x = y = targetX = targetY = 0; exploring = true; viewer?.showModal()"><Maximize2 :size="15" />{{ en ? 'Forest walk' : '森林漫遊' }}</button>
+    <button :aria-label="backdrop === 'henesys' ? (en ? 'Switch backdrop to Ellinia' : '目前：弓箭手村，點擊切換為魔法森林') : (en ? 'Switch backdrop to Henesys' : '目前：魔法森林，點擊切換為弓箭手村')"
+      :title="backdrop === 'henesys' ? (en ? 'Current: Henesys · Switch to Ellinia' : '目前：弓箭手村 · 點擊切至魔法森林') : (en ? 'Current: Ellinia · Switch to Henesys' : '目前：魔法森林 · 點擊切至弓箭手村')"
+      @click="backdrop = backdrop === 'henesys' ? 'forest' : 'henesys'"><ArrowLeftRight :size="15" />{{ backdrop === 'henesys' ? (en ? 'To Ellinia' : '切至魔法森林') : (en ? 'To Henesys' : '切至弓箭手村') }}</button>
     <Teleport :to="viewTools!" :disabled="!exploring">
       <label class="forest-weather">
         <CloudSun :size="17" aria-hidden="true" />
@@ -630,9 +819,10 @@ body:has(.VPNavScreen) .global-forest { visibility: hidden }
 @media (max-width: 600px) {
   .forest-hint { font-size: 12px }
   .forest-controls { margin-top: 12px }
+  .forest-controls-slot > .forest-controls { max-width: calc(100vw - 16px); flex-wrap: wrap; justify-content: center }
   .forest-controls button { justify-content: center; min-width: 36px; font-size: 12px; padding: 0 8px; min-height: 42px }
-  .forest-controls.places { max-width: calc(100vw - 12px) }
-  .forest-controls.places button { padding: 0 7px; font-size: 11.5px; min-width: 34px }
+  .forest-controls.places { max-width: calc(100vw - 12px); overflow-x: auto; scrollbar-width: none }
+  .forest-controls.places button { padding: 0 6.5px; font-size: 11px; min-width: 32px; flex: 0 0 auto }
   .forest-controls.forest-routes { gap: 4px; padding: 4px 6px; font-size: 12px }
   .forest-routes span { padding-inline: 6px; line-height: 1.3 }
   .forest-routes button { min-height: 32px; padding: 0 9px; font-size: 12px }
@@ -641,7 +831,8 @@ body:has(.VPNavScreen) .global-forest { visibility: hidden }
   .forest-routes:has([aria-expanded="true"]) button { min-height: 30px; padding: 0 6px; font-size: 11px }
 }
 @media (max-width: 380px) {
-  .forest-controls.places button { padding: 0 5.5px; font-size: 11px; min-width: 30px }
+  .forest-controls.places { gap: 2px; padding: 3px }
+  .forest-controls.places button { padding: 0 4.5px; font-size: 10.5px; min-width: 28px }
   .forest-controls.forest-routes { max-width: calc(100vw - 16px); gap: 3px; padding: 4px; font-size: 11.5px }
   .forest-routes span { padding-inline: 4px }
   .forest-routes button { min-height: 30px; padding: 0 7px; font-size: 11px }

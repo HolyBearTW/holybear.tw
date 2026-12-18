@@ -450,14 +450,18 @@ export function addVillage(put: Put): void {
     putSegment(put, WOOD, x,2.32,z, x-.23,2.32,z-.3,.12)
   }
 
-  // 梯底和退後一步的位置都落在同一塊苔岩上，岩腳延伸到林谷。
-  for (const [x,y,z] of [[7.2,-2.18,3.7], [11,-1.5,2.86]]) {
-    put('rock', 0x42493c, x,y-4,z, 3.25,8.1,3.25)
-    put('log', 0x46553a, x,y-.32,z, 2.5,.55,2.5)
-    put('log', MOSS_DARK, x,y-.08,z, 2.38,.18,2.38)
-    for (let i=0; i<12; i++) {
-      const a = i*Math.PI/6
-      put('rock', i%3 ? MOSS_DARK : MOSS_LIGHT, x+1.13*Math.sin(a),y-.05,z+1.13*Math.cos(a), .52,.24,.4,a)
+  // 梯底和退後一步的位置都落在同一塊苔岩上，岩腳延伸到林谷；支橋入口處跳過擋口小苔岩。
+  for (const [x, y, z, skip] of [
+    [7.2, -2.18, 3.7, [0, 1, 2, 3]],
+    [11, -1.5, 2.86, [0, 1, 2, 11]],
+  ] as [number, number, number, readonly number[]][]) {
+    put('rock', 0x42493c, x, y - 4, z, 3.25, 8.1, 3.25)
+    put('log', 0x46553a, x, y - .32, z, 2.5, .55, 2.5)
+    put('log', MOSS_DARK, x, y - .08, z, 2.38, .18, 2.38)
+    for (let i = 0; i < 12; i++) {
+      if (skip.includes(i)) continue
+      const a = i * Math.PI / 6
+      put('rock', i % 3 ? MOSS_DARK : MOSS_LIGHT, x + 1.13 * Math.sin(a), y - .05, z + 1.13 * Math.cos(a), .52, .24, .4, a)
     }
   }
 
@@ -483,10 +487,10 @@ export function addVillage(put: Put): void {
   }
 }
 
-type Pose = [x: number, y: number, z: number, yaw: number, pitch: number]
+export type Pose = [x: number, y: number, z: number, yaw: number, pitch: number]
 
 /** 以移動距離與轉頭幅度分配進度，平滑通過每個視角；起點與終點自然停下。 */
-function route(keys: Pose[]) {
+export function route(keys: Pose[]) {
   const at = [0]
   for (let i = 1; i < keys.length; i++) {
     const [a, b] = [keys[i - 1], keys[i]]
@@ -525,7 +529,7 @@ export const leftHouseWalk = route([
 ])
 export const LEFT_LADDER_STOP = leftHouseWalk.progressOf(4)
 export const LEFT_LADDER_MIN = LEFT_LADDER_STOP - .095
-export const LEFT_LADDER_MAX = LEFT_LADDER_STOP + .115
+export const LEFT_LADDER_MAX = LEFT_LADDER_STOP + .22
 const leftBalconyStart: Pose = [-4.5, 2.95, 1.5, 1.48, -.19]
 const leftTop: Pose = [-3.72, 2.95, 1.02, -.60, .15]
 export const leftBalcony = route([
@@ -543,14 +547,14 @@ export const upperBalcony = route([
 /** 入口五把梯子的第一人稱視角：梯前、攀爬、在簷外轉身，再走進陽台眺望。 */
 export const villageClimbs = [
   { zh: '左樹屋梯', en: 'Left treehouse ladder', approach: undefined, ...route([
-    leftLadderFoot, [-4.35, .25, .92, -1.05, -.06], [-4.52, .28, 1.32, -.82, .08],
+    leftLadderFoot, [-4.35, .23, .92, -1.42, -.06], [-4.52, .28, 1.32, -.82, .08],
     [-4.5,.5,1.42,-.88,.25], [-4.23, 1.1, 1.58, -.9, .25],
-    [-3.76, 1.95, 1.82, -.9, .12], [-3.88, 2.78, 1.68, -.9, -.24], [-4.1, 2.95, 1.56, -.1, -.2],
-    [-4.3, 2.95, 1.5, .78, -.19], leftBalconyStart,
+    [-3.76, 1.95, 1.82, -.9, .12], [-3.88, 2.63, 1.68, -.9, -.24], [-4.1, 2.83, 1.56, -.1, -.2],
+    [-4.3, 2.91, 1.5, .78, -.19], leftBalconyStart,
   ]) },
   { zh: '右短梯', en: 'Short ladder', approach: undefined, ...route([
-    [7.22, -1.14, 4.18, .04, .12], [7.18, -.96, 3.8, -.02, .22], [7.16, -.68, 3.58, -.06, .16],
-    [7.14,-.05,3.42,-.08,-.08], [7.06,.28,3.08,.15,-.12], [7.08,.34,2.88,.55,-.1],
+    [7.22, -1.14, 4.18, .04, .12], [7.18, -1.1, 3.8, -.02, .22], [7.16, -1, 3.34, -.06, .16],
+    [7.14,-.05,3.19,-.08,-.08], [7.06,.28,3.08,.15,-.12], [7.08,.34,2.88,.55,-.1],
     [7.42,.36,2.76,.82,-.08], skyFoot,
   ]) },
   { zh: '空中木梯', en: 'Sky ladder', approach: route([
@@ -565,11 +569,11 @@ export const villageClimbs = [
   ]) },
   { zh: '長繩梯', en: 'Rope ladder', approach: undefined, ...route([
     [11.45, -.4, 3.4, -.65, .1], [10.99, -.2, 2.81, -.65, .25], [10.99, 1.2, 2.81, -.65, .25],
-    [11.08, 2.5, 2.92, -.65, .08], [10.99, 3.1, 2.81, -.35, -.3], [10.81,3.26,2.56,.75,-.34], ropeTop,
+    [11.08, 2.5, 2.92, -.65, .08], [10.99, 3.1, 2.81, -.35, -.3], [10.55,3.23,2.52,.75,-.34], ropeTop,
   ]) },
   { zh: '高空圓木梯', en: 'Canopy log ladder', approach: undefined, ...route([
-    leftTop, [-3.42, 3.42, .88, .12, .24], [-3.04, 4.16, .56, .58, .26],
-    [-2.6, 4.96, .24, .58, .22], [-2.22, 5.78, -.02, .46, .02], [-2.04, 6.36, -.4, .18, -.16],
+    leftTop, [-3.58, 3.12, .85, .34, .24], [-3.10, 4.16, .43, .8, .26],
+    [-2.68, 4.96, .13, .8, .22], [-2.22, 5.78, -.02, .46, .02], [-2.04, 6.36, -.4, .18, -.16],
     [-2.025, 5.74 + .58 * Math.sin(-2.025 * .45) + 1.26, -1.15, 0, -.2],
   ]) },
 ]
