@@ -1,14 +1,38 @@
 import {
   BufferGeometry, Color, CylinderGeometry, DodecahedronGeometry, DoubleSide, ExtrudeGeometry,
-  Float32BufferAttribute, Group, InstancedMesh, MathUtils, Matrix4, Mesh, MeshLambertMaterial,
-  Object3D, PlaneGeometry, Quaternion, ShaderMaterial, Shape, SphereGeometry, SRGBColorSpace,
+  Float32BufferAttribute, Group, InstancedMesh, MathUtils, Matrix4, Mesh, MeshStandardMaterial,
+  Object3D, PlaneGeometry, Quaternion, ShaderMaterial, Shape, SphereGeometry,
   Vector2, Vector3, type Material,
 } from 'three'
+import { HENESYS_LANDINGS, henesysLoop } from './forestHenesysPaths'
+
+type PbrLike = { create(opts: Record<string, unknown>): MeshStandardMaterial }
+
+export type MeadowTreeCanopy = {
+  readonly x: number
+  readonly y: number
+  readonly z: number
+  readonly r: number
+}
+
+export type MeadowTree = {
+  readonly x: number
+  readonly y: number
+  readonly z: number
+  readonly scale: number
+  readonly canopies: readonly MeadowTreeCanopy[]
+}
+
+const STD_MAT_KEYS = new Set([
+  'color', 'roughness', 'metalness', 'envMapIntensity', 'flatShading', 'vertexColors',
+  'side', 'transparent', 'opacity', 'alphaTest', 'depthWrite', 'map', 'emissive',
+  'emissiveIntensity', 'toneMapped',
+])
 
 /** 弓箭手村蜿蜒小河的水平河面高度（世界座標 Y）。 */
 export const riverY = -4.75
 
-const { PI, sin, cos, abs, max, min, hypot, floor } = Math
+const { PI, sin, cos, abs, max, hypot, floor } = Math
 const TAU = PI * 2
 
 const TERRAIN_W = 64
@@ -20,18 +44,18 @@ const RIVER_Z_MAX = 35.5
 const RIVER_BED_Y = -5.65
 const NORTH_DIP_Y = -11.5
 
-// 9 座弓箭手村建築與草盤／石牆底面高度（世界座標），地形與樹木皆須嚴格留出淨空。
-type Building = { readonly name: string; readonly x: number; readonly z: number; readonly r: number; readonly bottom: number }
+// 建築地板高度（世界座標）。V3 底座約下探 0.35 m，草坡抬到 pad 就會把石基埋進土裡。
+type Building = { readonly name: string; readonly x: number; readonly z: number; readonly r: number; readonly pad: number }
 const BUILDINGS: readonly Building[] = [
-  { name: 'cabin', x: 0.0, z: 5.55, r: 4.2, bottom: -2.0 },
-  { name: 'clock', x: -5.6, z: 2.5, r: 0.9, bottom: -2.0 },
-  { name: 'park', x: -11.4, z: 10.6, r: 4.2, bottom: -2.58 },
-  { name: 'weaponShop', x: 9.8, z: 9.4, r: 2.9, bottom: -2.38 },
-  { name: 'windmill', x: -7.2, z: 20.6, r: 3.0, bottom: -0.98 },
-  { name: 'orange', x: 2.4, z: 20.8, r: 2.0, bottom: -1.18 },
-  { name: 'yellow', x: -16.8, z: 18.2, r: 2.0, bottom: -1.78 },
-  { name: 'blue', x: 15.2, z: 12.8, r: 2.0, bottom: -1.78 },
-  { name: 'halfTimber', x: 11.4, z: 19.6, r: 2.0, bottom: -1.38 },
+  { name: 'cabin', x: 0.0, z: 5.55, r: 4.6, pad: -1.82 },
+  { name: 'clock', x: -5.6, z: 2.5, r: 1.9, pad: -1.55 },
+  { name: 'park', x: -11.4, z: 10.6, r: 5.2, pad: -1.06 },
+  { name: 'weaponShop', x: 9.8, z: 9.4, r: 3.2, pad: -1.15 },
+  { name: 'windmill', x: -7.2, z: 20.6, r: 3.4, pad: 0.6 },
+  { name: 'orange', x: 2.4, z: 20.8, r: 2.6, pad: 0.4 },
+  { name: 'yellow', x: -16.8, z: 18.2, r: 2.6, pad: -0.2 },
+  { name: 'blue', x: 15.2, z: 12.8, r: 2.6, pad: -0.2 },
+  { name: 'halfTimber', x: 11.4, z: 19.6, r: 2.6, pad: 0.2 },
 ]
 
 // 預留環村灰石橋走廊（以 9 座建築之間的主要連線近似），避免小樹種進橋面淨空帶。
@@ -126,24 +150,61 @@ function landHeight(x: number, z: number) {
   const hill = outer * valleyMask * (2.4 + 0.9 * (0.5 + 0.5 * sin(x * 0.18 - z * 0.22 + 0.7)))
   let h = -4.3 + roll + hill
 
-  // 全部建築底座下方強制平滑壓平，確保至少保留 1.75m 淨空。
-  for (const b of BUILDINGS) {
-    const d = hypot(x - b.x, z - b.z)
-    if (d < b.r + 3.2) {
-      const w = 1 - smooth(d, b.r + 0.6, b.r + 3.2)
-      const cap = min(-3.85, b.bottom - 1.75)
-      if (h > cap) h = MathUtils.lerp(h, cap, w)
-    }
-  }
-
   const bed = 1 - smooth(dist, hw * 0.22, hw * 1.18)
   const bedY = RIVER_BED_Y + 0.07 * sin(x * 0.7 + z * 0.5)
   return MathUtils.lerp(h, bedY, bed)
 }
 
+const PATH_DECK: readonly { x: number; y: number; z: number }[] = Array.from({ length: 281 }, (_, i) => {
+  const [x, eye, z] = henesysLoop.pose(i / 280)
+  return { x, y: eye - 1.4, z }
+})
+
+function nearestDeck(x: number, z: number) {
+  let best = PATH_DECK[0]
+  let bestD = Infinity
+  for (let i = 0; i < PATH_DECK.length; i++) {
+    const p = PATH_DECK[i]
+    const d = (p.x - x) ** 2 + (p.z - z) ** 2
+    if (d < bestD) {
+      bestD = d
+      best = p
+    }
+  }
+  return { y: best.y, dist: Math.sqrt(bestD) }
+}
+
+/** 建物、石橋橋面、圓台都把草坡抬到石材底面，重疊時取較高的那一層。 */
+function liftGround(x: number, z: number, base: number) {
+  let h = base
+  const consider = (top: number, w: number) => {
+    if (w > 0) h = Math.max(h, MathUtils.lerp(base, top, w))
+  }
+  for (const b of BUILDINGS) {
+    const d = hypot(x - b.x, z - b.z)
+    const reach = b.r + 2.4
+    if (d >= reach) continue
+    consider(b.pad, 1 - smooth(d, b.r * 0.94, reach))
+  }
+  const deck = nearestDeck(x, z)
+  consider(deck.y - 0.08, 1 - smooth(deck.dist, 1.45, 3.8))
+  for (const [lx, ly, lz, lr] of HENESYS_LANDINGS) {
+    const d = hypot(x - lx, z - lz)
+    const reach = lr + 1.7
+    if (d >= reach) continue
+    consider(ly - 0.06, 1 - smooth(d, lr * 0.9, reach))
+  }
+  return h
+}
+
 function terrainY(x: number, z: number) {
   const north = smooth(z, Z_MIN, NORTH_END)
-  return MathUtils.lerp(NORTH_DIP_Y, landHeight(x, z), north)
+  return liftGround(x, z, MathUtils.lerp(NORTH_DIP_Y, landHeight(x, z), north))
+}
+
+/** 採樣弓箭手村草地平原與河床的世界座標高度 Y（供草叢與野花貼地鋪設）。 */
+export function sampleMeadowY(x: number, z: number): number {
+  return terrainY(x, z)
 }
 
 function riverSurfaceY(z: number) {
@@ -203,7 +264,7 @@ function computeCupidDrains(): [DrainSpec, DrainSpec] {
 }
 
 function buildTerrainGeometry() {
-  const geo = new PlaneGeometry(TERRAIN_W, Z_MAX - Z_MIN, 68, 48)
+  const geo = new PlaneGeometry(TERRAIN_W, Z_MAX - Z_MIN, 110, 78)
   geo.rotateX(-PI / 2)
   geo.translate(0, 0, (Z_MIN + Z_MAX) * 0.5)
   const pos = geo.attributes.position
@@ -219,21 +280,20 @@ function buildTerrainGeometry() {
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i)
     const z = pos.getZ(i)
-    const lh = landHeight(x, z)
-    const y = MathUtils.lerp(NORTH_DIP_Y, lh, smooth(z, Z_MIN, NORTH_END))
+    const y = terrainY(x, z)
     pos.setY(i, y)
 
     const outer = 1 - (1 - smooth(abs(x), 18.0, 30.5)) * (1 - smooth(z, 24.0, 35.0))
-    if (lh < -5.05) {
+    if (y < -5.05) {
       c.copy(sand)
-    } else if (lh < -4.52) {
-      c.copy(sand).lerp(shore, smooth(lh, -5.05, -4.52))
-    } else if (lh < -4.16) {
-      c.copy(shore).lerp(sprout, smooth(lh, -4.52, -4.16))
+    } else if (y < -4.52) {
+      c.copy(sand).lerp(shore, smooth(y, -5.05, -4.52))
+    } else if (y < -4.16) {
+      c.copy(shore).lerp(sprout, smooth(y, -4.52, -4.16))
     } else {
-      c.copy(sprout).lerp(meadow, smooth(lh, -4.16, -3.55))
+      c.copy(sprout).lerp(meadow, smooth(y, -4.16, -3.55))
     }
-    const hillTint = max(outer * 0.88, smooth(lh, -3.4, -1.6) * 0.82)
+    const hillTint = max(outer * 0.88, smooth(y, -3.4, -1.6) * 0.82)
     c.lerp(outerGreen, hillTint)
     // 北緣埋入魔法森林林冠的斜坡微調為柔和深綠，消除邊界反差。
     c.lerp(northMoss, (1 - smooth(z, 1.5, 4.2)) * 0.72)
@@ -389,10 +449,146 @@ function mergePetalCluster(rings: readonly (readonly [number, number, number, nu
   return geo
 }
 
+function softenPolyhedronNormals(geo: BufferGeometry, radialBlend: number): BufferGeometry {
+  geo.computeVertexNormals()
+  const pos = geo.attributes.position
+  const nor = geo.attributes.normal
+  const v = new Vector3()
+  const n = new Vector3()
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i).normalize()
+    n.fromBufferAttribute(nor, i).lerp(v, radialBlend).normalize()
+    nor.setXYZ(i, n.x, n.y, n.z)
+  }
+  nor.needsUpdate = true
+  return geo
+}
+
+function patchMeadowTerrainMaterial(mat: MeshStandardMaterial) {
+  if (mat.userData.__henesysMeadowPatched) return
+  mat.userData.__henesysMeadowPatched = true
+  const prevCompile = mat.onBeforeCompile
+  const prevCacheKey = mat.customProgramCacheKey !== MeshStandardMaterial.prototype.customProgramCacheKey
+    ? mat.customProgramCacheKey.bind(mat)
+    : null
+  mat.customProgramCacheKey = () => {
+    const prevKey = prevCacheKey ? prevCacheKey() : ''
+    return prevKey ? `${prevKey}:meadow-dual` : 'standard:meadow-dual'
+  }
+  mat.onBeforeCompile = (shader: { vertexShader: string; fragmentShader: string }, renderer: unknown) => {
+    if (typeof prevCompile === 'function') prevCompile.call(mat, shader, renderer)
+    if (!shader.vertexShader.includes('vMeadowWorldPos')) {
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+varying vec3 vMeadowWorldPos;`,
+        )
+        .replace(
+          '#include <project_vertex>',
+          `#include <project_vertex>
+vMeadowWorldPos = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;`,
+        )
+    }
+    if (!shader.fragmentShader.includes('vMeadowWorldPos')) {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <common>',
+        `#include <common>
+varying vec3 vMeadowWorldPos;
+float meadowHash21( vec2 p ) {
+  vec3 q = fract( p.xyx * vec3( 0.1031, 0.1030, 0.0973 ) );
+  q += dot( q, q.yzx + 33.33 );
+  return fract( ( q.x + q.y ) * q.z );
+}
+float meadowNoise2D( vec2 p ) {
+  vec2 i = floor( p );
+  vec2 f = fract( p );
+  f = f * f * ( 3.0 - 2.0 * f );
+  return mix(
+    mix( meadowHash21( i ), meadowHash21( i + vec2( 1.0, 0.0 ) ), f.x ),
+    mix( meadowHash21( i + vec2( 0.0, 1.0 ) ), meadowHash21( i + vec2( 1.0, 1.0 ) ), f.x ),
+    f.y
+  );
+}`,
+      )
+      // 主頻 0.42 + 旋轉 37° 次頻 0.17 混合，消除高空 southView 遠看重複條紋。
+      const dualSetup = `
+mat2 meadowRot37 = mat2( 0.7986355, -0.6018150, 0.6018150, 0.7986355 );
+vec2 meadowUvMain = vMeadowWorldPos.xz * 0.42;
+vec2 meadowUvSub = ( meadowRot37 * vMeadowWorldPos.xz ) * 0.17;
+float meadowFarMix = smoothstep( 10.0, 32.0, length( vViewPosition ) );
+float meadowGrassMask = smoothstep( -4.82, -4.55, vMeadowWorldPos.y );
+float meadowDual = mix( meadowNoise2D( meadowUvMain * 2.0 ), meadowNoise2D( meadowUvSub * 2.0 ), 0.38 + 0.44 * meadowFarMix );
+`
+      if (shader.fragmentShader.includes('#include <map_fragment>')) {
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <map_fragment>',
+          `${dualSetup}
+#ifdef USE_MAP
+  vec3 meadowTexMain = texture2D( map, meadowUvMain ).rgb;
+  vec3 meadowTexSub = texture2D( map, meadowUvSub ).rgb;
+  vec3 meadowTex = mix( meadowTexMain, meadowTexSub, 0.38 + 0.44 * meadowFarMix );
+  float meadowAvg = max( dot( meadowTex, vec3( 0.2126, 0.7152, 0.0722 ) ), 0.25 );
+  vec3 meadowMod = mix( vec3( 1.0 ), clamp( meadowTex / meadowAvg, 0.72, 1.28 ), 0.36 * meadowGrassMask );
+  diffuseColor.rgb *= meadowMod;
+#endif`,
+        )
+      }
+      if (shader.fragmentShader.includes('diffuseColor.rgb *= mix( vec3( 1.0 ), triA, uTriAlbedoStrength );') && shader.fragmentShader.includes('meadowGrassMask')) {
+        shader.fragmentShader = shader.fragmentShader.replace(
+          'diffuseColor.rgb *= mix( vec3( 1.0 ), triA, uTriAlbedoStrength );',
+          `vec3 meadowTriSubA = texture2D( uTriMap, meadowUvSub ).rgb;
+  triA = mix( triA, mix( triA, meadowTriSubA, triW.y ), 0.38 + 0.44 * meadowFarMix );
+  diffuseColor.rgb *= mix( vec3( 1.0 ), triA, uTriAlbedoStrength * meadowGrassMask );`,
+        )
+      }
+      if (shader.fragmentShader.includes('vec3 tnY = texture2D( uTriNormal, triUvY ).xyz * 2.0 - 1.0;') && shader.fragmentShader.includes('meadowGrassMask')) {
+        shader.fragmentShader = shader.fragmentShader.replace(
+          'vec3 tnY = texture2D( uTriNormal, triUvY ).xyz * 2.0 - 1.0;',
+          `vec3 tnY = texture2D( uTriNormal, triUvY ).xyz * 2.0 - 1.0;
+  vec3 meadowTnYSub = texture2D( uTriNormal, meadowUvSub ).xyz * 2.0 - 1.0;
+  meadowTnYSub.xy = mat2( 0.7986355, 0.6018150, -0.6018150, 0.7986355 ) * meadowTnYSub.xy;
+  tnY = mix( tnY, meadowTnYSub, 0.38 + 0.44 * meadowFarMix );`,
+        )
+      }
+      if (shader.fragmentShader.includes('#include <alphamap_fragment>')) {
+        const hasSetup = shader.fragmentShader.includes('meadowGrassMask')
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <alphamap_fragment>',
+          `${hasSetup ? '' : dualSetup}
+float meadowBreakup = mix( 1.0, 0.925 + 0.15 * meadowDual, meadowGrassMask );
+diffuseColor.rgb *= meadowBreakup;
+#include <alphamap_fragment>`,
+        )
+      }
+      if (shader.fragmentShader.includes('#include <metalnessmap_fragment>') && shader.fragmentShader.includes('meadowGrassMask')) {
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <metalnessmap_fragment>',
+          `roughnessFactor = mix( 0.86, clamp( roughnessFactor + ( meadowDual - 0.5 ) * 0.08, 0.72, 0.98 ), meadowGrassMask );
+#include <metalnessmap_fragment>`,
+        )
+      }
+      const normalAnchor = shader.fragmentShader.includes('#include <clearcoat_normal_fragment_begin>')
+        ? '#include <clearcoat_normal_fragment_begin>'
+        : '#include <lights_physical_fragment>'
+      if (shader.fragmentShader.includes(normalAnchor) && shader.fragmentShader.includes('meadowGrassMask')) {
+        // 河床沙岸低處（y < -4.55）柔和衰減草地法線強度轉為細沙感，遠距亦略柔化防閃爍。
+        shader.fragmentShader = shader.fragmentShader.replace(
+          normalAnchor,
+          `float meadowNormalKeep = mix( 0.28, mix( 1.0, 0.68, meadowFarMix ), meadowGrassMask );
+normal = normalize( mix( nonPerturbedNormal, normal, meadowNormalKeep ) + vec3( 0.0, 0.0, 1e-6 ) );
+${normalAnchor}`,
+        )
+      }
+    }
+  }
+}
+
 const RIVER_VERTEX = `
   attribute float aDepth;
   varying vec2 vUv;
   varying vec2 vWorldXZ;
+  varying vec3 vWorldPos;
   varying float vDepth;
   varying float vWaterDepth;
   void main() {
@@ -400,17 +596,19 @@ const RIVER_VERTEX = `
     vWaterDepth = aDepth;
     vec4 world = modelMatrix * vec4(position, 1.0);
     vWorldXZ = world.xz;
+    vWorldPos = world.xyz;
     vec4 view = viewMatrix * world;
     vDepth = -view.z;
     gl_Position = projectionMatrix * view;
   }`
 
 const RIVER_FRAGMENT = `
-  uniform float uTime, uNight, uDusk, uDread, uFogNear, uFogFar;
+  uniform float uTime, uNight, uDusk, uDread, uOvercast, uFogNear, uFogFar;
   uniform vec3 uShallow, uDeep, uNightShallow, uNightDeep, uDuskTint, uFogColor;
   uniform vec2 uRippleA, uRippleB;
   varying vec2 vUv;
   varying vec2 vWorldXZ;
+  varying vec3 vWorldPos;
   varying float vDepth;
   varying float vWaterDepth;
 
@@ -449,7 +647,8 @@ const RIVER_FRAGMENT = `
     float bankDist = abs(vUv.x - 0.5);
     float flow = vUv.y;
     float sway = sin(flow * 0.9 - uTime * 1.1) * 0.25;
-    float n1 = noise(vec2(vUv.x * 6.5 + sway, flow * 0.85 - uTime * 1.15));
+    vec2 flowUv = vec2(vUv.x * 6.5 + sway, flow * 0.85 - uTime * 1.15);
+    float n1 = noise(flowUv);
     float n2 = noise(vec2(vUv.x * 13.0 - sway * 1.4, flow * 1.65 - uTime * 1.85));
     float streak1 = smoothstep(0.58, 0.86, n1 * 0.65 + n2 * 0.35);
     float streak2 = smoothstep(0.66, 0.94, n2 * 0.72 + noise(vec2(vUv.x * 20.0, flow * 2.4 - uTime * 2.25)) * 0.28);
@@ -462,19 +661,33 @@ const RIVER_FRAGMENT = `
     base = mix(base, base * mix(vec3(1.0), uDuskTint, 0.42), uDusk * (1.0 - uNight));
 
     float foamNoise = noise(vec2(vUv.x * 11.0, flow * 1.9 - uTime * 0.85));
-    float depthFoam = (1.0 - smoothstep(0.0, 0.23, vWaterDepth - foamNoise * 0.09)) * smoothstep(-0.04, 0.04, vWaterDepth);
-    float sideFoam = smoothstep(0.36, 0.445, bankDist + (foamNoise - 0.5) * 0.06) * (1.0 - smoothstep(0.445, 0.495, bankDist));
+    float breath = 0.025 * sin(uTime * 1.4 + flow * 2.1);
+    float depthFoam = (1.0 - smoothstep(0.0, 0.23, vWaterDepth - foamNoise * 0.09 - breath)) * smoothstep(-0.04, 0.04, vWaterDepth);
+    float sideFoam = smoothstep(0.36, 0.445, bankDist + (foamNoise - 0.5) * 0.06 + breath * 0.5) * (1.0 - smoothstep(0.445, 0.495, bankDist));
     float foam = clamp(max(depthFoam, sideFoam * 0.65) * (0.55 + 0.45 * foamNoise), 0.0, 1.0);
 
     float rings = clamp(ripple(vWorldXZ, uRippleA, 0.0) + ripple(vWorldXZ, uRippleB, 0.37), 0.0, 1.0);
-    vec3 sheenCol = mix(vec3(0.95, 0.99, 1.0), vec3(0.72, 0.84, 0.98), uNight);
-    sheenCol = mix(sheenCol, vec3(1.0, 0.88, 0.72), uDusk * (1.0 - uNight) * 0.65);
+    // 線性空間光澤與泡沫色（避免接入 ACES + OutputPass 後夜間泡沫發白）。
+    vec3 sheenCol = mix(vec3(0.92, 0.98, 1.0), vec3(0.46, 0.66, 0.94), uNight);
+    sheenCol = mix(sheenCol, vec3(1.0, 0.75, 0.49), uDusk * (1.0 - uNight) * 0.65);
+
+    // Schlick Fresnel 冷藍天光反射（隨 uOvercast / uDread 柔和衰減）。
+    float n1x = noise(flowUv + vec2(0.08, 0.0)) - n1;
+    float n1z = noise(flowUv + vec2(0.0, 0.08)) - n1;
+    vec3 N = normalize(vec3(-n1x * 0.55 - (n2 - 0.5) * 0.04, 1.0, -n1z * 0.55));
+    vec3 V = normalize(cameraPosition - vWorldPos + vec3(0.0, 0.0, 1e-6));
+    float fresnel = 0.04 + 0.42 * pow(clamp(1.0 - dot(N, V), 0.0, 1.0), 4.0);
+    vec3 skyRefl = mix(vec3(0.42, 0.72, 0.98), vec3(0.10, 0.18, 0.36), uNight);
+    skyRefl = mix(skyRefl, vec3(0.76, 0.48, 0.28), uDusk * (1.0 - uNight) * 0.45);
+    float reflFade = (1.0 - 0.55 * uOvercast) * (1.0 - 0.78 * uDread);
 
     float glintAmt = mix(1.0, 0.42, uNight) * (1.0 - 0.35 * uDusk) * (1.0 - 0.65 * uDread);
     vec3 col = base;
+    col = mix(col, skyRefl, clamp(fresnel * reflFade, 0.0, 0.52));
     col = mix(col, sheenCol, clamp(streak1 * 0.24 + streak2 * 0.16, 0.0, 0.42) * glintAmt);
-    col += sheenCol * sparkle * mix(0.85, 0.48, uNight) * (1.0 - 0.7 * uDread);
-    col = mix(col, mix(vec3(0.96, 0.99, 1.0), vec3(0.68, 0.80, 0.92), uNight), clamp(foam * 0.72 + rings * 0.78, 0.0, 0.92));
+    col += sheenCol * sparkle * mix(0.72, 0.40, uNight) * (1.0 - 0.5 * uOvercast) * (1.0 - 0.7 * uDread);
+    vec3 foamCol = mix(vec3(0.92, 0.98, 1.0), vec3(0.40, 0.58, 0.82) * 0.72, uNight);
+    col = mix(col, foamCol, clamp(foam * 0.72 + rings * 0.78, 0.0, 0.92));
 
     float light = 1.0 - 0.26 * uDusk * (1.0 - uNight) - 0.45 * uDread;
     col *= light;
@@ -485,9 +698,12 @@ const RIVER_FRAGMENT = `
     alpha *= endFade * shoreFade;
     if (alpha < 0.005) discard;
 
+    // 與內建材質一致：先做 tonemapping / colorspace，再將線性霧色轉至輸出色域後混霧（RT 下三者皆為 no-op）。
+    float fogFactor = smoothstep(uFogNear, max(uFogNear + 0.001, uFogFar), vDepth);
     gl_FragColor = vec4(col, alpha);
+    #include <tonemapping_fragment>
     #include <colorspace_fragment>
-    gl_FragColor.rgb = mix(gl_FragColor.rgb, uFogColor, smoothstep(uFogNear, max(uFogNear + 0.001, uFogFar), vDepth));
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(uFogColor, 1.0)).rgb, fogFactor);
   }`
 
 const TRICKLE_VERTEX = `
@@ -513,12 +729,15 @@ const TRICKLE_FRAGMENT = `
     float splash = 1.0 - smoothstep(0.0, 0.22, vUv.y - 0.04 * wave);
     float topJoin = 1.0 - smoothstep(0.84, 1.0, vUv.y);
     float white = clamp(thread * 0.85 + splash, 0.0, 1.0);
-    vec3 col = mix(uShallow, vec3(0.97, 1.0, 1.0), white);
+    vec3 foamCol = mix(vec3(0.94, 0.99, 1.0), vec3(0.46, 0.66, 0.94) * 0.72, uNight);
     float light = 1.0 - 0.32 * max(uNight, uDusk) - 0.45 * uDread;
+    vec3 col = mix(uShallow, foamCol, white) * light;
+    float fogFactor = smoothstep(uFogNear, max(uFogNear + 0.001, uFogFar), vDepth);
     float alpha = (0.20 + 0.50 * white) * topJoin;
-    gl_FragColor = vec4(col * light, alpha);
+    gl_FragColor = vec4(col, alpha);
+    #include <tonemapping_fragment>
     #include <colorspace_fragment>
-    gl_FragColor.rgb = mix(gl_FragColor.rgb, uFogColor, smoothstep(uFogNear, max(uFogNear + 0.001, uFogFar), vDepth));
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(uFogColor, 1.0)).rgb, fogFactor);
   }`
 
 function clearOfBuildings(x: number, z: number, margin: number) {
@@ -558,19 +777,124 @@ const TREE_CANDIDATES: readonly (readonly [number, number, number])[] = [
   [23.6, 11.4, 3.1],
 ]
 
-export function addHenesysRiver(parent: Object3D): {
-  update(t: number, night: boolean, dusk: number, dread: number, fogColor: Color, fogNear: number, fogFar: number, paused: boolean): void
+const MEADOW_PUFFS: readonly (readonly [number, number, number, number, number])[] = [
+  [0.0, 0.72, 0.0, 0.34, 0.28],
+  [0.2, 0.58, 0.14, 0.24, 0.22],
+  [-0.21, 0.57, 0.12, 0.23, 0.21],
+  [0.02, 0.59, -0.22, 0.24, 0.21],
+]
+
+type MeadowTreeSpec = {
+  readonly x: number
+  readonly y: number
+  readonly z: number
+  readonly h: number
+  readonly yaw: number
+  readonly trunkR: number
+  readonly tiltX: number
+  readonly tiltZ: number
+  readonly canopies: readonly {
+    readonly x: number
+    readonly y: number
+    readonly z: number
+    readonly sx: number
+    readonly sy: number
+    readonly sz: number
+    readonly r: number
+  }[]
+}
+
+const MEADOW_TREE_SPECS: readonly MeadowTreeSpec[] = (() => {
+  const treeRng = mulberry32(20261219)
+  const specs: MeadowTreeSpec[] = []
+  for (const [x, z, h] of TREE_CANDIDATES) {
+    if (specs.length >= 12) break
+    const [sd, hw] = riverOffset(x, z)
+    if (abs(sd) < hw + 2.2) continue
+    if (!clearOfBuildings(x, z, 2.3)) continue
+    if (!clearOfCorridors(x, z, 2.3)) continue
+    if (!clearOfAncientTrees(x, z, 3.0)) continue
+    const y = terrainY(x, z)
+    const yaw = treeRng() * TAU
+    const trunkR = 0.82 + treeRng() * 0.26
+    const tiltX = (treeRng() - 0.5) * 0.06
+    const tiltZ = (treeRng() - 0.5) * 0.06
+    const cy = cos(yaw)
+    const syYaw = sin(yaw)
+    const canopies = MEADOW_PUFFS.map(([ox, oy, oz, rx, ry]) => {
+      const sx = rx * h
+      const sy = ry * h
+      const sz = rx * h * (0.94 + treeRng() * 0.12)
+      return {
+        x: x + (ox * cy + oz * syYaw) * h,
+        y: y + oy * h,
+        z: z + (-ox * syYaw + oz * cy) * h,
+        sx,
+        sy,
+        sz,
+        r: (sx + sy + sz) / 3,
+      }
+    })
+    specs.push({ x, y, z, h, yaw, trunkR, tiltX, tiltZ, canopies })
+  }
+  return specs
+})()
+
+/** 12 棵弓箭手村陽光小樹的中心與原始樹冠球座標（供植被升級模組包裹透光葉片）。 */
+export const MEADOW_TREES: readonly MeadowTree[] = MEADOW_TREE_SPECS.map(t => ({
+  x: t.x,
+  y: t.y,
+  z: t.z,
+  scale: t.h,
+  canopies: t.canopies.map(c => ({ x: c.x, y: c.y, z: c.z, r: c.r })),
+}))
+
+export function addHenesysRiver(
+  parent: Object3D,
+  pbr?: PbrLike,
+  opts?: { shrinkTrees?: boolean },
+): {
+  update(t: number, night: boolean, dusk: number, dread: number, fogColor: Color, fogNear: number, fogFar: number, paused: boolean, overcast?: number): void
   dispose(): void
 } {
+  const shrinkTrees = opts?.shrinkTrees ?? false
   const root = new Group()
   root.name = 'Henesys River'
   const rng = mulberry32(20261218)
   const drains = computeCupidDrains()
+  const ownedMaterials = new Set<Material>()
+
+  // 僅釋放本檔自行建立的材質；pbr.create() 回傳的材質由 pbr 統一 dispose，避免 double-dispose。
+  const createStd = (matOpts: Record<string, unknown>): MeshStandardMaterial => {
+    if (pbr) return pbr.create(matOpts)
+    const params: Record<string, unknown> = {}
+    for (const [key, value] of Object.entries(matOpts)) {
+      if (STD_MAT_KEYS.has(key) && value !== undefined) params[key] = value
+    }
+    const mat = new MeshStandardMaterial(params)
+    ownedMaterials.add(mat)
+    return mat
+  }
 
   const terrainGeo = buildTerrainGeometry()
-  const terrainMat = new MeshLambertMaterial({ vertexColors: true, flatShading: true })
+  terrainGeo.computeVertexNormals()
+  const terrainMat = createStd({
+    kind: 'meadow-grass',
+    vertexColors: true,
+    flatShading: false,
+    roughness: 0.90,
+    metalness: 0.0,
+    normalScale: 0.50,
+    tileScale: 0.42,
+    triplanar: true,
+    albedoStrength: 0.36,
+    envMapIntensity: 0.55,
+  })
+  patchMeadowTerrainMaterial(terrainMat)
   const terrain = new Mesh(terrainGeo, terrainMat)
   terrain.name = 'Henesys Meadow'
+  terrain.receiveShadow = true
+  terrain.castShadow = false
   root.add(terrain)
 
   const shared = {
@@ -578,6 +902,7 @@ export function addHenesysRiver(parent: Object3D): {
     uNight: { value: 0 },
     uDusk: { value: 0 },
     uDread: { value: 0 },
+    uOvercast: { value: 0 },
     uShallow: { value: new Color(0x7ee0fa) },
     uFogColor: { value: new Color() },
     uFogNear: { value: 13 },
@@ -599,9 +924,14 @@ export function addHenesysRiver(parent: Object3D): {
       uRippleB: { value: drains[1].splash.clone() },
     },
   })
+  ownedMaterials.add(waterMat)
   const water = new Mesh(waterGeo, waterMat)
   water.name = 'Henesys Stream'
   water.renderOrder = 1
+  water.castShadow = false
+  water.receiveShadow = false
+  water.userData.noShadow = true
+  water.userData.noAo = true
   root.add(water)
 
   const tricklesGeo = buildTricklesGeometry(drains)
@@ -613,12 +943,25 @@ export function addHenesysRiver(parent: Object3D): {
     fragmentShader: TRICKLE_FRAGMENT,
     uniforms: shared,
   })
+  ownedMaterials.add(tricklesMat)
   const trickles = new Mesh(tricklesGeo, tricklesMat)
   trickles.name = 'Cupid Drain Extensions'
   trickles.renderOrder = 2
+  trickles.castShadow = false
+  trickles.receiveShadow = false
+  trickles.userData.noShadow = true
+  trickles.userData.noAo = true
   root.add(trickles)
 
-  const propMat = new MeshLambertMaterial({ flatShading: true })
+  // 浮水荷葉與荷花會隨水起伏，嚴禁掛 world-space Triplanar 防紋理滑動。
+  const propMat = createStd({
+    kind: null,
+    flatShading: false,
+    roughness: 0.80,
+    metalness: 0.0,
+    envMapIntensity: 0.52,
+    triplanar: false,
+  })
   const dummy = new Object3D()
   const tint = new Color()
   const instanced: InstancedMesh[] = []
@@ -626,6 +969,8 @@ export function addHenesysRiver(parent: Object3D): {
   const makeInstanced = (name: string, geo: BufferGeometry, count: number) => {
     const mesh = new InstancedMesh(geo, propMat, count)
     mesh.name = name
+    mesh.receiveShadow = true
+    mesh.castShadow = false
     instanced.push(mesh)
     root.add(mesh)
     return mesh
@@ -633,7 +978,7 @@ export function addHenesysRiver(parent: Object3D): {
 
   // 1. 河岸兩側鵝卵石與淺灰圓石（48 顆）
   const pebblePalette = [0xc9c3b6, 0xb5b7bc, 0xd4cfc2, 0xa2a7ae, 0xc2b8a3]
-  const pebbleGeo = new DodecahedronGeometry(1, 0)
+  const pebbleGeo = softenPolyhedronNormals(new DodecahedronGeometry(1, 1), 0.78)
   const pebbleSpots: [number, number, number, number, number, number][] = []
   for (let attempt = 0; attempt < 420 && pebbleSpots.length < 48; attempt++) {
     const z = MathUtils.lerp(5.8, 32.8, rng())
@@ -714,7 +1059,7 @@ export function addHenesysRiver(parent: Object3D): {
 
   // 3. 草地矮灌木球（28 球）與粉白／暖黃／淡紫小花（72 朵）
   const shrubPalette = [0x559e40, 0x6ab547, 0x4b8f3c, 0x7bc252]
-  const shrubGeo = new DodecahedronGeometry(1, 1)
+  const shrubGeo = softenPolyhedronNormals(new DodecahedronGeometry(1, 1), 0.45)
   const shrubSpots: [number, number, number, number][] = []
   for (let attempt = 0; attempt < 500 && shrubSpots.length < 28; attempt++) {
     const x = (rng() * 2 - 1) * 26.5
@@ -782,54 +1127,33 @@ export function addHenesysRiver(parent: Object3D): {
     flowerCenters.setColorAt(i, tint)
   })
 
-  // 4. 12 棵弓箭手村陽光圓冠小樹（外圍與空曠緩丘）
-  const trees: [number, number, number, number][] = []
-  for (const [x, z, h] of TREE_CANDIDATES) {
-    if (trees.length >= 12) break
-    const [sd, hw] = riverOffset(x, z)
-    if (abs(sd) < hw + 2.2) continue
-    if (!clearOfBuildings(x, z, 2.3)) continue
-    if (!clearOfCorridors(x, z, 2.3)) continue
-    if (!clearOfAncientTrees(x, z, 3.0)) continue
-    trees.push([x, z, terrainY(x, z), h])
-  }
+  // 4. 12 棵弓箭手村陽光圓冠小樹（外圍與空曠緩丘，與匯出 MEADOW_TREES 完全同步）
   const trunkGeo = new CylinderGeometry(0.11, 0.21, 1, 7)
   trunkGeo.translate(0, 0.5, 0)
   const crownGeo = new SphereGeometry(1, 9, 7)
-  const treeTrunks = makeInstanced('Meadow Tree Trunks', trunkGeo, trees.length)
-  const treeCrowns = makeInstanced('Meadow Tree Crowns', crownGeo, trees.length * 4)
+  const treeTrunks = makeInstanced('Meadow Tree Trunks', trunkGeo, MEADOW_TREE_SPECS.length)
+  const treeCrowns = makeInstanced('Meadow Tree Crowns', crownGeo, MEADOW_TREE_SPECS.length * MEADOW_PUFFS.length)
   const barkPalette = [0x7c4e32, 0x6e432b, 0x8a5838]
   const leafPalette = [0x6cb844, 0x84c94b, 0x9bd654, 0x5ca63e, 0xa8dc5b]
-  const puffs: readonly (readonly [number, number, number, number, number])[] = [
-    [0.0, 0.72, 0.0, 0.34, 0.28],
-    [0.2, 0.58, 0.14, 0.24, 0.22],
-    [-0.21, 0.57, 0.12, 0.23, 0.21],
-    [0.02, 0.59, -0.22, 0.24, 0.21],
-  ]
-  trees.forEach(([x, z, y, h], i) => {
-    const yaw = rng() * TAU
-    const trunkH = h * 0.52
-    const trunkR = 0.82 + rng() * 0.26
-    dummy.position.set(x, y - 0.08, z)
-    dummy.rotation.set((rng() - 0.5) * 0.06, yaw, (rng() - 0.5) * 0.06)
-    dummy.scale.set(trunkR, trunkH, trunkR)
+  const crownScale = shrinkTrees ? 0.56 : 1
+  MEADOW_TREE_SPECS.forEach((tree, i) => {
+    dummy.position.set(tree.x, tree.y - 0.08, tree.z)
+    dummy.rotation.set(tree.tiltX, tree.yaw, tree.tiltZ)
+    dummy.scale.set(tree.trunkR, tree.h * 0.52, tree.trunkR)
     dummy.updateMatrix()
     treeTrunks.setMatrixAt(i, dummy.matrix)
     tint.setHex(barkPalette[i % barkPalette.length])
     treeTrunks.setColorAt(i, tint)
 
-    const cy = cos(yaw)
-    const sy = sin(yaw)
-    puffs.forEach(([ox, oy, oz, rx, ry], k) => {
-      const px = x + (ox * cy + oz * sy) * h
-      const pz = z + (-ox * sy + oz * cy) * h
-      dummy.position.set(px, y + oy * h, pz)
-      dummy.rotation.set(0, yaw + k * 1.1, 0)
-      dummy.scale.set(rx * h, ry * h, rx * h * (0.94 + rng() * 0.12))
+    tree.canopies.forEach((c, k) => {
+      dummy.position.set(c.x, c.y, c.z)
+      dummy.rotation.set(0, tree.yaw + k * 1.1, 0)
+      dummy.scale.set(c.sx * crownScale, c.sy * crownScale, c.sz * crownScale)
       dummy.updateMatrix()
-      treeCrowns.setMatrixAt(i * 4 + k, dummy.matrix)
+      treeCrowns.setMatrixAt(i * MEADOW_PUFFS.length + k, dummy.matrix)
       tint.setHex(leafPalette[(i + k) % leafPalette.length])
-      treeCrowns.setColorAt(i * 4 + k, tint)
+      if (shrinkTrees) tint.multiplyScalar(0.82)
+      treeCrowns.setColorAt(i * MEADOW_PUFFS.length + k, tint)
     })
   })
 
@@ -872,25 +1196,17 @@ export function addHenesysRiver(parent: Object3D): {
     mesh.computeBoundingSphere()
   }
 
-  const geometries = new Set<BufferGeometry>()
-  const materials = new Set<Material>()
-  root.traverse((node: Object3D) => {
-    node.castShadow = false
-    node.receiveShadow = false
-    node.userData.noShadow = true
-    if (node instanceof Mesh) {
-      geometries.add(node.geometry)
-      if (Array.isArray(node.material)) node.material.forEach((m: Material) => materials.add(m))
-      else materials.add(node.material)
-    }
-  })
+  const geometries = new Set<BufferGeometry>([
+    terrainGeo, waterGeo, tricklesGeo, pebbleGeo, padGeo, lotusPetalGeo, lotusCenterGeo,
+    shrubGeo, flowerPetalGeo, flowerCenterGeo, trunkGeo, crownGeo,
+  ])
   parent.add(root)
 
   let lastTime: number | null = null
   let animTime = 0
 
   return {
-    update(t, night, dusk, dread, fogColor, fogNear, fogFar, paused) {
+    update(t, night, dusk, dread, fogColor, fogNear, fogFar, paused, overcast = 0) {
       const dt = lastTime === null || paused ? 0 : MathUtils.clamp(t - lastTime, 0, 0.1)
       lastTime = t
       if (dt > 0) {
@@ -901,8 +1217,9 @@ export function addHenesysRiver(parent: Object3D): {
       shared.uNight.value = Number(night)
       shared.uDusk.value = dusk
       shared.uDread.value = dread
-      // 與 forestHenesysVista / forestBanners 一致：線性空間著色後，在 sRGB 輸出色域混霧。
-      fogColor.getRGB(shared.uFogColor.value, SRGBColorSpace)
+      shared.uOvercast.value = overcast
+      // 保持線性空間霧色，待 shader 完成 tonemapping / colorspace 後再轉至輸出色域混霧。
+      shared.uFogColor.value.copy(fogColor)
       shared.uFogNear.value = fogNear
       shared.uFogFar.value = fogFar
     },
@@ -910,10 +1227,10 @@ export function addHenesysRiver(parent: Object3D): {
       root.removeFromParent()
       for (const mesh of instanced) mesh.dispose()
       for (const geo of geometries) geo.dispose()
-      for (const mat of materials) mat.dispose()
+      for (const mat of ownedMaterials) mat.dispose()
       instanced.length = 0
       geometries.clear()
-      materials.clear()
+      ownedMaterials.clear()
       root.clear()
     },
   }

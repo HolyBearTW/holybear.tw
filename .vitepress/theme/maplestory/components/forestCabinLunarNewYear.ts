@@ -15,12 +15,14 @@ import {
   Matrix3,
   Matrix4,
   Mesh,
-  MeshLambertMaterial,
+  MeshStandardMaterial,
   Quaternion,
+  RepeatWrapping,
   Shape,
   ShapeGeometry,
   SphereGeometry,
   SRGBColorSpace,
+  TextureLoader,
   TorusGeometry,
   TubeGeometry,
   Vector2,
@@ -29,6 +31,14 @@ import {
   type Object3D,
   type Texture,
 } from 'three'
+import lunarKumquatUrl from '../assets/lunar-kumquat.webp?url'
+import lunarLanternUrl from '../assets/lunar-lantern.webp?url'
+import lunarRedPacketUrl from '../assets/lunar-redpacket.webp?url'
+import lunarCoupletPaperUrl from '../assets/lunar-coupletpaper.webp?url'
+import lunarKnotUrl from '../assets/lunar-knot.webp?url'
+import lunarCandyBoxUrl from '../assets/lunar-candybox.webp?url'
+import lunarPetalUrl from '../assets/lunar-petal.webp?url'
+import lunarBrocadeUrl from '../assets/lunar-brocade.webp?url'
 
 // 與 forestCabin.ts 對齊的世界座標常數
 const FLOOR_Y = -1.73
@@ -352,7 +362,7 @@ function buildPetalGeometry(): BufferGeometry {
 }
 
 /** 繪製 1024×1024 春聯橫批、左右直聯與倒貼「福」字斗方共用高解析貼圖。 */
-function createCoupletAtlasCanvas(): HTMLCanvasElement {
+function createCoupletAtlasCanvas(bgImage?: HTMLImageElement): HTMLCanvasElement {
   const size = 1024
   const canvas = document.createElement('canvas')
   canvas.width = size
@@ -362,10 +372,20 @@ function createCoupletAtlasCanvas(): HTMLCanvasElement {
 
   const drawPaper = (x: number, y: number, w: number, h: number, seedBase: number, border = 10) => {
     ctx.save()
+    // 生圖灑金梅枝春聯紙作底（春聯文字仍由 canvas 繪製，保證可讀；紙紋載入後重繪）
+    if (bgImage) {
+      ctx.beginPath()
+      ctx.rect(x, y, w, h)
+      ctx.clip()
+      const scale = Math.max(w, h) / 512
+      ctx.drawImage(bgImage, x, y, 512 * scale, 512 * scale)
+      ctx.restore()
+      ctx.save()
+    }
     const grad = ctx.createLinearGradient(x, y, x + w, y + h)
-    grad.addColorStop(0, '#a61c24')
-    grad.addColorStop(0.5, '#c2272f')
-    grad.addColorStop(1, '#84161d')
+    grad.addColorStop(0, bgImage ? 'rgba(166, 28, 36, 0.42)' : '#a61c24')
+    grad.addColorStop(0.5, bgImage ? 'rgba(194, 39, 47, 0.30)' : '#c2272f')
+    grad.addColorStop(1, bgImage ? 'rgba(132, 22, 29, 0.48)' : '#84161d')
     ctx.fillStyle = grad
     ctx.fillRect(x, y, w, h)
 
@@ -530,11 +550,13 @@ function mergePlainGeos(geos: BufferGeometry[]): BufferGeometry {
   }
   const positions = new Float32Array(totalVerts * 3)
   const normals = new Float32Array(totalVerts * 3)
+  const uvs = new Float32Array(totalVerts * 2)
   const indices: number[] = []
   let vOff = 0
   for (const g of geos) {
     const pos = g.getAttribute('position')
     const nor = g.getAttribute('normal')
+    const uv = g.getAttribute('uv')
     const count = pos.count
     for (let i = 0; i < count; i++) {
       const dst = (vOff + i) * 3
@@ -544,6 +566,10 @@ function mergePlainGeos(geos: BufferGeometry[]): BufferGeometry {
       normals[dst] = nor.getX(i)
       normals[dst + 1] = nor.getY(i)
       normals[dst + 2] = nor.getZ(i)
+      if (uv) {
+        uvs[(vOff + i) * 2] = uv.getX(i)
+        uvs[(vOff + i) * 2 + 1] = uv.getY(i)
+      }
     }
     if (g.index) {
       const src = g.index.array
@@ -557,6 +583,7 @@ function mergePlainGeos(geos: BufferGeometry[]): BufferGeometry {
   const merged = new BufferGeometry()
   merged.setAttribute('position', new Float32BufferAttribute(positions, 3))
   merged.setAttribute('normal', new Float32BufferAttribute(normals, 3))
+  merged.setAttribute('uv', new Float32BufferAttribute(uvs, 2))
   merged.setIndex(indices)
   merged.computeBoundingBox()
   merged.computeBoundingSphere()
@@ -605,19 +632,69 @@ export function addCabinLunarNewYear(parent: Object3D, force = false): {
   const ballGeo = new SphereGeometry(0.5, 12, 8)
   const torusGeo = new TorusGeometry(0.5, 0.14, 8, 16)
   const ingotGeo = buildIngotGeometry()
-  const matteMat = new MeshLambertMaterial({ color: 0xffffff })
-  const miniGlowMat = new MeshLambertMaterial({
+  const matteMat = new MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 0.62,
+    metalness: 0.05,
+    envMapIntensity: 0.48,
+  })
+  const miniGlowMat = new MeshStandardMaterial({
     color: 0xffffff,
     emissive: 0xff4c24,
-    emissiveIntensity: 0.62,
+    emissiveIntensity: 1.15,
+    roughness: 0.48,
+    metalness: 0.0,
+    envMapIntensity: 0.35,
   })
-  const ingotMat = new MeshLambertMaterial({
+  // 生圖材質：金桔葉冠（葉+果）與宮燈紅金雲紋
+  const kumquatTex = new TextureLoader().load(lunarKumquatUrl)
+  kumquatTex.colorSpace = SRGBColorSpace
+  kumquatTex.wrapS = kumquatTex.wrapT = RepeatWrapping
+  kumquatTex.repeat.set(2, 1.4)
+  textures.add(kumquatTex)
+  const kumquatMat = new MeshStandardMaterial({ map: kumquatTex, roughness: 0.8, metalness: 0, envMapIntensity: 0.4 })
+  const lanternTex = new TextureLoader().load(lunarLanternUrl)
+  lanternTex.colorSpace = SRGBColorSpace
+  lanternTex.wrapS = lanternTex.wrapT = RepeatWrapping
+  lanternTex.repeat.set(2, 1)
+  textures.add(lanternTex)
+  // 生圖材質第二批：紅包/中國結編繩/全盒牡丹紋/梅花瓣/紅金織錦（instanceColor 近白 tint）
+  const loadTex = (url: string, rx = 1, ry = 1) => {
+    const t = new TextureLoader().load(url)
+    t.colorSpace = SRGBColorSpace
+    t.wrapS = t.wrapT = RepeatWrapping
+    t.repeat.set(rx, ry)
+    t.anisotropy = 4
+    textures.add(t)
+    return t
+  }
+  const redPacketTex = loadTex(lunarRedPacketUrl, 1, 1)
+  const knotTex = loadTex(lunarKnotUrl, 1.6, 1.6)
+  const candyBoxTex = loadTex(lunarCandyBoxUrl, 2, 1)
+  const brocadeTex = loadTex(lunarBrocadeUrl, 2.4, 1.2)
+  const petalTex = loadTex(lunarPetalUrl, 16, 16) // ShapeGeometry UV 為形狀座標（±0.03），需放大
+  petalTex.offset.set(0.5, 0.5)
+  const redPacketMat = new MeshStandardMaterial({ map: redPacketTex, roughness: 0.62, metalness: 0.05, envMapIntensity: 0.45 })
+  const knotMat = new MeshStandardMaterial({ map: knotTex, roughness: 0.8, metalness: 0.0, envMapIntensity: 0.35 })
+  const candyBoxMat = new MeshStandardMaterial({ map: candyBoxTex, roughness: 0.42, metalness: 0.12, envMapIntensity: 0.55 })
+  const brocadeMat = new MeshStandardMaterial({ map: brocadeTex, roughness: 0.68, metalness: 0.08, envMapIntensity: 0.45 })
+  const ingotMat = new MeshStandardMaterial({
     vertexColors: true,
     emissive: 0x4a2e04,
     emissiveIntensity: 0.45,
+    roughness: 0.26,
+    metalness: 0.78,
+    envMapIntensity: 0.75,
   })
 
-  type BatchKey = 'box' | 'cyl' | 'taper' | 'ball' | 'torus' | 'ingot' | 'miniGlow'
+  // 迷你燈籠共用宮燈生圖紋（map+emissiveMap，tint 近白）
+  miniGlowMat.map = lanternTex
+  miniGlowMat.emissiveMap = lanternTex
+  miniGlowMat.emissive.setHex(0xff7a45)
+  miniGlowMat.emissiveIntensity = 0.95
+  miniGlowMat.needsUpdate = true
+
+  type BatchKey = 'box' | 'cyl' | 'taper' | 'ball' | 'torus' | 'ingot' | 'miniGlow' | 'kumquat' | 'packetBox' | 'knotBox' | 'knotTorus' | 'candyCyl' | 'brocadeTaper'
   const batches: Record<BatchKey, { matrix: Matrix4; color: Color }[]> = {
     box: [],
     cyl: [],
@@ -626,6 +703,12 @@ export function addCabinLunarNewYear(parent: Object3D, force = false): {
     torus: [],
     ingot: [],
     miniGlow: [],
+    kumquat: [],
+    packetBox: [],
+    knotBox: [],
+    knotTorus: [],
+    candyCyl: [],
+    brocadeTaper: [],
   }
 
   const tmpPos = new Vector3()
@@ -728,29 +811,37 @@ export function addCabinLunarNewYear(parent: Object3D, force = false): {
     // 門外迎賓對燈：掛於雨簷外側前下方，避開迎賓燈柱 (z=1.02)、168° 大門 (z>=1.92)、門洞 (|x|<=0.98) 與橘菇旗桿 (±2.00)
     { x: -1.34, y: 0.94, z: 1.48, scale: 1.0, amp: 0.048, phase: 0.0 },
     { x: 1.34, y: 0.94, z: 1.48, scale: 1.0, amp: 0.048, phase: 1.45 },
-    // 室內迎福對燈：懸於大書櫃前方左右高處，避開後圓窗、冷氣室內機 (-1.697, 0.910, 7.722) 與壁爐煙罩
-    { x: -0.92, y: 1.18, z: 7.74, scale: 0.78, amp: 0.028, phase: 0.8 },
-    { x: 0.92, y: 1.18, z: 7.74, scale: 0.78, amp: 0.028, phase: 2.25 },
+    // 室內迎福對燈：懸於大書櫃前方、閣樓樓板底 (1.31) 之下（舊 y=2.28 在閣樓床上方、流蘇垂入枕頭區且吊繩頂浮空）
+    { x: -0.92, y: 1.24, z: 7.74, scale: 0.78, amp: 0.028, phase: 0.8 },
+    { x: 0.92, y: 1.24, z: 7.74, scale: 0.78, amp: 0.028, phase: 2.25 },
   ]
   // 門外小金吊臂（從雨簷底下方橫梁外側附近水平伸至掛點，與雨簷木梁及端點金珠皆保持 >= 6 mm 淨空）
   for (const side of [-1, 1]) {
     pushSegment(GOLD, side * 1.24, 0.94, 1.48, side * 1.320, 0.94, 1.48, 0.012)
     push('ball', GOLD, side * 1.34, 0.94, 1.48, 0.026, 0.026, 0.026)
-    // 室內宮燈細深紅吊繩（向上延伸至 phi=±22.5° 蜂蜜木弧肋樑下緣 y = 2.13，留 >= 15 mm 淨空）
-    pushSegment(DEEP_RED, side * 0.92, 1.198, 7.74, side * 0.92, 2.13, 7.74, 0.010)
-    push('ball', GOLD, side * 0.92, 1.18, 7.74, 0.022, 0.022, 0.022)
+    // 室內宮燈細深紅吊繩（向上接閣樓樓板底 y = 1.31，不浮空）
+    pushSegment(DEEP_RED, side * 0.92, 1.258, 7.74, side * 0.92, 1.315, 7.74, 0.010)
+    push('ball', GOLD, side * 0.92, 1.24, 7.74, 0.022, 0.022, 0.022)
   }
 
   const { body: lanternBodyGeo, trim: lanternTrimGeo } = buildPalaceLanternGeometries()
-  const lanternGlowMat = new MeshLambertMaterial({
-    color: VERMILION,
-    emissive: 0xff5222,
-    emissiveIntensity: 0.56,
+  const lanternGlowMat = new MeshStandardMaterial({
+    map: lanternTex,
+    emissiveMap: lanternTex,
+    color: 0xffffff,
+    emissive: 0xff8a55,
+    emissiveIntensity: 0.85,
+    roughness: 0.48,
+    metalness: 0.0,
+    envMapIntensity: 0.35,
   })
-  const lanternTrimMat = new MeshLambertMaterial({
+  const lanternTrimMat = new MeshStandardMaterial({
     vertexColors: true,
     emissive: 0x3b2404,
     emissiveIntensity: 0.42,
+    roughness: 0.26,
+    metalness: 0.78,
+    envMapIntensity: 0.75,
   })
   const lanternBodyMesh = mount(
     new InstancedMesh(lanternBodyGeo, lanternGlowMat, lanternAnchors.length),
@@ -841,8 +932,8 @@ export function addCabinLunarNewYear(parent: Object3D, force = false): {
   const fpYaw = 0.88
   {
     const fSize = 0.29
-    const fY = 0.53
-    const fLz = -0.002 // 離煙罩正面 12 mm（>= 8 mm）
+    const fY = 1.05
+    const fLz = 0.043 // 離煙罩正面 12 mm（>= 8 mm）
     const [wx, wz] = localToWorld(fpX, fpZ, fpYaw, 0, fLz)
     coupletQuads.push({
       w: fSize,
@@ -894,12 +985,21 @@ export function addCabinLunarNewYear(parent: Object3D, force = false): {
     const atlasTex = new CanvasTexture(createCoupletAtlasCanvas())
     atlasTex.colorSpace = SRGBColorSpace
     textures.add(atlasTex)
-    const coupletMat = new MeshLambertMaterial({
+    const coupletMat = new MeshStandardMaterial({
       map: atlasTex,
       emissiveMap: atlasTex,
       emissive: 0xffe6b8,
-      emissiveIntensity: 0.24,
+      emissiveIntensity: 0.26,
+      roughness: 0.68,
+      metalness: 0.04,
+      envMapIntensity: 0.25,
       side: FrontSide,
+    })
+    // 生圖春聯紙紋載入後重繪底紙（橫批/直聯/福字維持 canvas，保證可讀）
+    new TextureLoader().load(lunarCoupletPaperUrl, (paperTex) => {
+      atlasTex.image = createCoupletAtlasCanvas(paperTex.image as HTMLImageElement)
+      atlasTex.needsUpdate = true
+      paperTex.dispose()
     })
     mount(new Mesh(buildMergedQuads(coupletQuads), coupletMat), 'coupletsAndFu')
   }
@@ -925,7 +1025,7 @@ export function addCabinLunarNewYear(parent: Object3D, force = false): {
   for (const [px, pz, seed] of potCenters) {
     // 朱紅描金花盆（高 0.24 m，上寬 0.27 m、下寬 0.194 m）
     const potH = 0.24
-    push('taper', VERMILION, px, potBaseY + potH * 0.5, pz, 0.27, potH, 0.27)
+    push('brocadeTaper', 0xffffff, px, potBaseY + potH * 0.5, pz, 0.27, potH, 0.27) // 生圖紅金織錦盆身
     // 盆口與盆腰燙金描邊環（略大於盆身防共面）
     push('torus', GOLD, px, potBaseY + potH - 0.010, pz, 0.280, 0.280, 0.11, PI / 2)
     push('torus', WARM_GOLD, px, potBaseY + potH * 0.52, pz, 0.246, 0.246, 0.08, PI / 2)
@@ -951,7 +1051,7 @@ export function addCabinLunarNewYear(parent: Object3D, force = false): {
     // 蓬鬆多球翠綠葉冠（各自賦予獨立傾角，避免相鄰球面經緯格線平行共面）
     for (let ci = 0; ci < foliageClusters.length; ci++) {
       const [dx, dy, dz, rx, ry, rz, col] = foliageClusters[ci]
-      push('ball', col, px + dx, potBaseY + dy, pz + dz, rx, ry, rz, ci * 0.67 + seed, ci * 1.13, ci * 0.41)
+      push('kumquat', [0xffffff, 0xeef4e2, 0xe2eed2][ci % 3], px + dx, potBaseY + dy, pz + dz, rx, ry, rz, ci * 0.67 + seed, ci * 1.13, ci * 0.41)
     }
 
     // 19 顆飽滿亮橘金桔果實（每盆 19 顆 ∈ [18, 20]，均勻點綴於葉冠外層並賦予獨立傾角）
@@ -988,7 +1088,7 @@ export function addCabinLunarNewYear(parent: Object3D, force = false): {
       const ey = potBaseY + 0.54 + (e % 2) * 0.07
       const ez = pz + Math.sin(az) * er
       const facing = Math.atan2(Math.cos(az), Math.sin(az))
-      push('box', BRIGHT_RED, ex, ey, ez, 0.036, 0.052, 0.008, 0, facing, (e % 2 === 0 ? 1 : -1) * 0.08)
+      push('packetBox', 0xffffff, ex, ey, ez, 0.036, 0.052, 0.008, 0, facing, (e % 2 === 0 ? 1 : -1) * 0.08) // 生圖紅包紋
       push(
         'ball',
         GOLD,
@@ -1033,7 +1133,7 @@ export function addCabinLunarNewYear(parent: Object3D, force = false): {
       const ly = arcY(u)
       push('cyl', GOLD, lx, ly - 0.016, bkFrontZ, 0.006, 0.028, 0.006)
       push('cyl', GOLD, lx, ly - 0.034, bkFrontZ, 0.036, 0.010, 0.036)
-      push('miniGlow', VERMILION, lx, ly - 0.068, bkFrontZ, 0.072, 0.062, 0.072)
+      push('miniGlow', 0xffe8d8, lx, ly - 0.068, bkFrontZ, 0.072, 0.062, 0.072)
       push('cyl', GOLD, lx, ly - 0.102, bkFrontZ, 0.032, 0.010, 0.032)
       push('taper', WARM_GOLD, lx, ly - 0.128, bkFrontZ, 0.008, 0.040, 0.008, PI)
     }
@@ -1042,15 +1142,15 @@ export function addCabinLunarNewYear(parent: Object3D, force = false): {
     const ky = arcY(0) - 0.095 // -0.238
     pushSegment(DEEP_RED, 0, arcY(0), bkFrontZ, 0, ky + 0.065, bkFrontZ, 0.009)
     push('ball', GOLD, 0, ky + 0.068, bkFrontZ, 0.022, 0.022, 0.022)
-    push('box', BRIGHT_RED, 0, ky, bkFrontZ, 0.098, 0.098, 0.020, 0, 0, PI / 4)
+    push('knotBox', 0xffffff, 0, ky, bkFrontZ, 0.098, 0.098, 0.020, 0, 0, PI / 4) // 生圖編繩中國結
     push('box', GOLD, 0, ky, bkFrontZ - 0.014, 0.044, 0.044, 0.006, 0, 0, PI / 4)
     // 四向盤長耳圈
     for (const [ox, oy] of [[0.068, 0], [-0.068, 0], [0, 0.068], [0, -0.068]] as const) {
-      push('torus', ox === 0 ? GOLD : VERMILION, ox, ky + oy, bkFrontZ, 0.028, 0.028, 0.028)
+      push(ox === 0 ? 'torus' : 'knotTorus', ox === 0 ? GOLD : 0xffffff, ox, ky + oy, bkFrontZ, 0.028, 0.028, 0.028)
     }
     push('ball', GOLD, 0, ky - 0.092, bkFrontZ, 0.022, 0.022, 0.022)
     push('taper', WARM_GOLD, 0, ky - 0.114, bkFrontZ, 0.024, 0.018, 0.024)
-    push('taper', VERMILION, 0, ky - 0.178, bkFrontZ, 0.024, 0.100, 0.024, PI)
+    push('brocadeTaper', 0xffffff, 0, ky - 0.178, bkFrontZ, 0.024, 0.100, 0.024, PI) // 生圖織錦垂穗
   }
 
   // 4b. 壁爐台前緣迷你紅金串燈（壁爐架前緣 lz = -0.31、兩隻聖誕襪最前 lz = -0.32，故置於 lz = -0.372）
@@ -1077,23 +1177,31 @@ export function addCabinLunarNewYear(parent: Object3D, force = false): {
     for (const u of [-0.78, -0.52, -0.26, 0, 0.26, 0.52, 0.78]) {
       const ly = mArcY(u)
       pushLocal('cyl', GOLD, fpX, fpZ, fpYaw, u * mSpan, ly - 0.012, mLz, 0.005, 0.020, 0.005)
-      pushLocal('miniGlow', BRIGHT_RED, fpX, fpZ, fpYaw, u * mSpan, ly - 0.038, mLz, 0.044, 0.038, 0.044)
+      pushLocal('miniGlow', 0xffffff, fpX, fpZ, fpYaw, u * mSpan, ly - 0.038, mLz, 0.044, 0.038, 0.044)
       pushLocal('ball', GOLD, fpX, fpZ, fpYaw, u * mSpan, ly - 0.060, mLz, 0.012, 0.012, 0.012)
     }
   }
 
-  const ropeMat = new MeshLambertMaterial({
-    color: DEEP_RED,
+  const ropeTex = knotTex.clone()
+  ropeTex.repeat.set(10, 1)
+  ropeTex.needsUpdate = true
+  textures.add(ropeTex)
+  const ropeMat = new MeshStandardMaterial({
+    map: ropeTex, // 生圖紅繩編織紋
+    color: 0xd8b8b8,
     emissive: 0x361006,
     emissiveIntensity: 0.35,
+    roughness: 0.72,
+    metalness: 0.0,
+    envMapIntensity: 0.35,
   })
   mount(new Mesh(mergePlainGeos(ropeGeos), ropeMat), 'lanternGarlandRopes')
 
   // =========================================================================
   // 5. 小圓茶几「新春團圓」全盒 + 紅包袋 + 金元寶，以及高空微旋紅金花瓣
   // =========================================================================
-  const ttX = 2.36
-  const ttZ = 4.78
+  const ttX = -0.41
+  const ttZ = 6.74
   const ttSurfaceY = FLOOR_Y + 0.56 + 0.026 // -1.144
   const itemBaseY = ttSurfaceY + 0.006 // -1.138，離桌面 6 mm 防共面
 
@@ -1102,9 +1210,9 @@ export function addCabinLunarNewYear(parent: Object3D, force = false): {
     const bx = ttX + 0.165
     const bz = ttZ - 0.020
     const boxH = 0.036
-    push('cyl', VERMILION, bx, itemBaseY + boxH * 0.5, bz, 0.104, boxH, 0.104)
+    push('candyCyl', 0xffffff, bx, itemBaseY + boxH * 0.5, bz, 0.104, boxH, 0.104) // 生圖全盒牡丹紋
     // 內盤離盒頂 6 mm，避免同向共面
-    push('cyl', DEEP_RED, bx, itemBaseY + boxH + 0.009, bz, 0.088, 0.006, 0.088)
+    push('candyCyl', 0xb98a8a, bx, itemBaseY + boxH + 0.009, bz, 0.088, 0.006, 0.088)
     // TorusGeometry(0.5, 0.14) 外半徑 = 0.64 * scale ≈ 0.060 m
     push('torus', GOLD, bx, itemBaseY + boxH - 0.004, bz, 0.094, 0.094, 0.044, PI / 2)
     push('torus', WARM_GOLD, bx, itemBaseY + 0.011, bz, 0.094, 0.094, 0.036, PI / 2)
@@ -1121,13 +1229,13 @@ export function addCabinLunarNewYear(parent: Object3D, force = false): {
   {
     const rx1 = ttX - 0.214
     const rz1 = ttZ + 0.052
-    push('box', BRIGHT_RED, rx1, itemBaseY + 0.003, rz1, 0.042, 0.006, 0.064, 0, 0.36)
+    push('packetBox', 0xffffff, rx1, itemBaseY + 0.003, rz1, 0.042, 0.006, 0.064, 0, 0.36) // 生圖紅包紋
     push('cyl', GOLD, rx1, itemBaseY + 0.015, rz1, 0.013, 0.006, 0.013)
 
     const rx2 = ttX - 0.190
     const rz2 = ttZ + 0.086
     const y2 = itemBaseY + 0.024 // 離下只紅包金封口頂面 (itemBaseY + 0.018) 留 6 mm
-    push('box', VERMILION, rx2, y2 + 0.003, rz2, 0.042, 0.006, 0.064, 0, -0.28)
+    push('packetBox', 0xf2dede, rx2, y2 + 0.003, rz2, 0.042, 0.006, 0.064, 0, -0.28)
     push('cyl', WARM_GOLD, rx2, y2 + 0.015, rz2, 0.013, 0.006, 0.013)
   }
 
@@ -1147,6 +1255,12 @@ export function addCabinLunarNewYear(parent: Object3D, force = false): {
     ['torus', torusGeo, matteMat, 'lnyStaticToruses'],
     ['ingot', ingotGeo, ingotMat, 'lnyStaticIngots'],
     ['miniGlow', ballGeo, miniGlowMat, 'lnyMiniLanternGlows'],
+    ['kumquat', ballGeo, kumquatMat, 'lnyKumquatFoliage'],
+    ['packetBox', boxGeo, redPacketMat, 'lnyRedPackets'],
+    ['knotBox', boxGeo, knotMat, 'lnyChineseKnot'],
+    ['knotTorus', torusGeo, knotMat, 'lnyKnotEars'],
+    ['candyCyl', cylGeo, candyBoxMat, 'lnyCandyBox'],
+    ['brocadeTaper', taperGeo, brocadeMat, 'lnyBrocade'],
   ]
   for (const [key, geo, mat, name] of batchMeta) {
     const list = batches[key]
@@ -1167,13 +1281,17 @@ export function addCabinLunarNewYear(parent: Object3D, force = false): {
     mount(inst, name)
   }
 
-  // 5d. 屋內高空穹頂下方微旋紅金花瓣（單一 InstancedMesh，22 片，y ∈ [0.85, 1.32]，r ∈ [0.86, 2.08] 嚴格避開大吊燈與壁爐）
+  // 5d. 屋內高空穹頂下方微旋紅金花瓣（單一 InstancedMesh，22 片，y ∈ [2.02, 2.35] 在閣樓欄杆頂之上，r ∈ [0.88, 2.04] 避開大吊燈與壁爐）
   const PETAL_COUNT = 22
   const petalGeo = buildPetalGeometry()
-  const petalMat = new MeshLambertMaterial({
+  const petalMat = new MeshStandardMaterial({
+    map: petalTex, // 生圖梅花瓣紋，instanceColor 紅/金/粉 tint
     color: 0xffffff,
-    emissive: 0xffa840,
-    emissiveIntensity: 0.42,
+    emissive: 0x662211,
+    emissiveIntensity: 0.35,
+    roughness: 0.58,
+    metalness: 0.08,
+    envMapIntensity: 0.45,
     side: DoubleSide,
   })
   const petalMesh = mount(new InstancedMesh(petalGeo, petalMat, PETAL_COUNT), 'driftingFestivePetals')
@@ -1204,7 +1322,7 @@ export function addCabinLunarNewYear(parent: Object3D, force = false): {
       baseAngle: t * PI * 2 + seeded(i * 5.3) * 0.25,
       orbitSpeed: (i % 2 === 0 ? 1 : -1) * (0.09 + seeded(i * 17.1) * 0.09),
       // 含 bobAmp <= 0.032 與花瓣半徑 0.032，完整落於 y ∈ [0.85, 1.32]
-      baseY: 0.92 + seeded(i * 19.3 + 2) * 0.33,
+      baseY: 2.02 + seeded(i * 19.3 + 2) * 0.33,
       bobAmp: 0.018 + seeded(i * 23.9) * 0.014,
       bobFreq: 0.9 + seeded(i * 29.1) * 0.7,
       spinX: 0.8 + seeded(i * 31.7) * 1.1,
@@ -1243,8 +1361,8 @@ export function addCabinLunarNewYear(parent: Object3D, force = false): {
       if (paused || disposed) return
       applyLanternPose(t)
       applyPetalPose(t)
-      lanternGlowMat.emissiveIntensity = 0.56 + 0.16 * Math.sin(t * 2.15)
-      miniGlowMat.emissiveIntensity = 0.62 + 0.18 * Math.sin(t * 2.75 + 0.9)
+      lanternGlowMat.emissiveIntensity = 1.18 + 0.20 * Math.sin(t * 2.15)
+      miniGlowMat.emissiveIntensity = 0.95 + 0.20 * Math.sin(t * 2.75 + 0.9)
     },
     dispose() {
       if (disposed) return

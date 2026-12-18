@@ -1,11 +1,18 @@
 import {
   BoxGeometry, CatmullRomCurve3, Color, ConeGeometry, CylinderGeometry,
   ExtrudeGeometry, Group, InstancedMesh, LatheGeometry, Matrix4, Mesh,
-  MeshBasicMaterial, MeshLambertMaterial, MeshPhongMaterial, Object3D,
-  PlaneGeometry, Quaternion, Shape, SphereGeometry, SRGBColorSpace,
+  MeshBasicMaterial, MeshStandardMaterial, Object3D,
+  PlaneGeometry, Quaternion, RepeatWrapping, Shape, SphereGeometry, SRGBColorSpace, TextureLoader,
   TorusGeometry, TubeGeometry, Vector2, Vector3, CanvasTexture,
   type BufferGeometry, type Material, type Texture,
 } from 'three'
+import newyearBalloonUrl from '../assets/newyear-balloon.webp?url'
+import newyearBuntingUrl from '../assets/newyear-bunting.webp?url'
+import newyearPartyHatUrl from '../assets/newyear-partyhat.webp?url'
+import newyearLabelUrl from '../assets/newyear-label.webp?url'
+import newyearFoilUrl from '../assets/newyear-foil.webp?url'
+import newyearBannerFabricUrl from '../assets/newyear-bannerfabric.webp?url'
+import newyearStreamerUrl from '../assets/newyear-streamer.webp?url'
 
 // 與 forestCabin.ts / forestCabinAppliances.ts 完全對齊的空間與時區常數
 const CZ = 5.55
@@ -32,8 +39,10 @@ const BULB_PALETTE = [
   new Color(0xd6ecff), // 微冰藍點綴
   new Color(0xffd39b), // 柔杏金
 ] as const
-const BUNTING_PALETTE = [MIDNIGHT, CHAMPAGNE_GOLD, CHAMPAGNE_WHITE, ROSE_GOLD] as const
-const BALLOON_PALETTE = [CHAMPAGNE_GOLD, ROSE_GOLD, MIDNIGHT, CHAMPAGNE_WHITE, MIST_SILVER] as const
+// 生圖奶油星紋旗布的 tint（午夜藍/香檳金/香檳白/玫瑰金，近白化避免 map×color 乘暗）
+const BUNTING_PALETTE = [0x66799f, 0xffd98a, 0xffffff, 0xf2b8a8] as const
+// 氣球表面為生圖午夜藍香檳金流紋，instanceColor 只做近白 tint 變化
+const BALLOON_PALETTE = [0xffffff, 0xffe9d6, 0xe8ecff, 0xfff6e0, 0xe2e8f2] as const
 const CONFETTI_PALETTE = [CHAMPAGNE_GOLD, MIST_SILVER, CHAMPAGNE_WHITE, ROSE_GOLD] as const
 
 const UP = new Vector3(0, 1, 0)
@@ -57,7 +66,7 @@ export function newYearTarget(now = Date.now()): number {
 }
 
 /** 繪製高解析午夜藍香檳金「HAPPY NEW YEAR / {year}」賀歲橫幅貼圖（雙線金框＋四角菱星＋襯線字體）。 */
-function createBannerCanvas(year: number): HTMLCanvasElement {
+function createBannerCanvas(year: number, bgImage?: HTMLImageElement): HTMLCanvasElement {
   const w = 1024
   const h = 288
   const canvas = document.createElement('canvas')
@@ -66,11 +75,13 @@ function createBannerCanvas(year: number): HTMLCanvasElement {
   const ctx = canvas.getContext('2d')
   if (!ctx) return canvas
 
-  // 深午夜藍絲絨直向漸層背景
+  // 生圖午夜藍絲絨星光布作底（文字仍由 canvas 繪製，保證可讀；布紋載入後重繪）
+  if (bgImage) ctx.drawImage(bgImage, 0, 0, w, h)
+  // 深午夜藍絲絨直向漸層（有布紋底時改半透明，透出星光布紋）
   const bg = ctx.createLinearGradient(0, 0, 0, h)
-  bg.addColorStop(0, '#141e33')
-  bg.addColorStop(0.5, '#1c2842')
-  bg.addColorStop(1, '#121b2e')
+  bg.addColorStop(0, bgImage ? 'rgba(20, 30, 51, 0.45)' : '#141e33')
+  bg.addColorStop(0.5, bgImage ? 'rgba(28, 40, 66, 0.35)' : '#1c2842')
+  bg.addColorStop(1, bgImage ? 'rgba(18, 27, 46, 0.55)' : '#121b2e')
   ctx.fillStyle = bg
   ctx.fillRect(0, 0, w, h)
 
@@ -297,36 +308,91 @@ export function addCabinNewYear(parent: Object3D, force = false): {
   const confettiGeo = buildStarConfettiGeometry()
 
   // 共用材質
-  const matteMat = new MeshLambertMaterial({ color: 0xffffff })
-  const balloonMat = new MeshPhongMaterial({
+  const matteMat = new MeshStandardMaterial({
     color: 0xffffff,
-    shininess: 56,
-    specular: 0xfff4d8,
+    roughness: 0.46,
+    metalness: 0.16,
+    envMapIntensity: 0.55,
+  })
+  const balloonTex = new TextureLoader().load(newyearBalloonUrl)
+  balloonTex.colorSpace = SRGBColorSpace
+  balloonTex.wrapS = balloonTex.wrapT = RepeatWrapping
+  textures.add(balloonTex)
+  const balloonMat = new MeshStandardMaterial({
+    map: balloonTex,
+    color: 0xffffff,
+    roughness: 0.18,
+    metalness: 0.12,
+    envMapIntensity: 0.85,
     emissive: 0x16120d,
-    emissiveIntensity: 0.24,
+    emissiveIntensity: 0.18,
   })
   const bulbMat = new MeshBasicMaterial({ color: 0xffffff })
-  const confettiMat = new MeshLambertMaterial({
+  // 生圖材質：三角旗布/派對帽/香檳酒標/金箔/玫瑰金彩帶（instanceColor 近白 tint）
+  const loadTex = (url: string, rx = 1, ry = 1) => {
+    const t = new TextureLoader().load(url)
+    t.colorSpace = SRGBColorSpace
+    t.wrapS = t.wrapT = RepeatWrapping
+    t.repeat.set(rx, ry)
+    t.anisotropy = 4
+    textures.add(t)
+    return t
+  }
+  const buntingTex = loadTex(newyearBuntingUrl, 1, 1)
+  const partyHatTex = loadTex(newyearPartyHatUrl, 2, 1)
+  const labelTex = loadTex(newyearLabelUrl, 1, 1)
+  const foilTex = loadTex(newyearFoilUrl, 1.6, 1.6)
+  const streamerTex = loadTex(newyearStreamerUrl, 1, 3)
+  const buntingMat = new MeshStandardMaterial({ map: buntingTex, roughness: 0.72, metalness: 0.02, envMapIntensity: 0.4 })
+  const partyHatMat = new MeshStandardMaterial({ map: partyHatTex, roughness: 0.55, metalness: 0.08, envMapIntensity: 0.5 })
+  const labelMat = new MeshStandardMaterial({ map: labelTex, roughness: 0.5, metalness: 0.18, envMapIntensity: 0.55 })
+  const foilMat = new MeshStandardMaterial({ map: foilTex, roughness: 0.3, metalness: 0.72, envMapIntensity: 0.8 })
+  const streamerMat = new MeshStandardMaterial({ map: streamerTex, roughness: 0.42, metalness: 0.3, envMapIntensity: 0.6 })
+  // 星形紙花 ExtrudeGeometry UV 為形狀座標（±0.038），金箔紋需放大 repeat 才鋪滿
+  const confettiTex = foilTex.clone()
+  confettiTex.repeat.set(14, 14)
+  confettiTex.offset.set(0.5, 0.5)
+  confettiTex.needsUpdate = true
+  textures.add(confettiTex)
+  const confettiMat = new MeshStandardMaterial({
+    map: confettiTex,
     color: 0xffffff,
+    roughness: 0.28,
+    metalness: 0.65,
+    envMapIntensity: 0.7,
     emissive: 0x3b311e,
     emissiveIntensity: 0.36,
   })
 
   const year = newYearTarget()
-  let bannerMat: MeshLambertMaterial
+  let bannerMat: MeshStandardMaterial
   if (typeof document !== 'undefined') {
     const bannerTex = new CanvasTexture(createBannerCanvas(year))
     bannerTex.colorSpace = SRGBColorSpace
     textures.add(bannerTex)
-    bannerMat = new MeshLambertMaterial({
+    bannerMat = new MeshStandardMaterial({
       map: bannerTex,
       color: 0xd8dce4,
       emissiveMap: bannerTex,
       emissive: 0xffffff,
       emissiveIntensity: 0.34,
+      roughness: 0.55,
+      metalness: 0.08,
+      envMapIntensity: 0.25,
+    })
+    // 生圖絲絨星光布載入後重繪橫幅底圖（HAPPY NEW YEAR/年份文字維持 canvas，保證可讀）
+    new TextureLoader().load(newyearBannerFabricUrl, (fabricTex) => {
+      bannerTex.image = createBannerCanvas(year, fabricTex.image as HTMLImageElement)
+      bannerTex.needsUpdate = true
+      fabricTex.dispose()
     })
   } else {
-    bannerMat = new MeshLambertMaterial({ color: MIDNIGHT })
+    bannerMat = new MeshStandardMaterial({
+      color: MIDNIGHT,
+      roughness: 0.55,
+      metalness: 0.08,
+      envMapIntensity: 0.25,
+    })
   }
 
   const mountMesh = <T extends Mesh>(mesh: T): T => {
@@ -360,6 +426,8 @@ export function addCabinNewYear(parent: Object3D, force = false): {
   const boxItems: InstanceItem[] = []
   const torusItems: InstanceItem[] = []
   const pennantItems: InstanceItem[] = []
+  const labelItems: InstanceItem[] = []
+  const foilItems: InstanceItem[] = []
   const bannerMatrices: Matrix4[] = []
   const balloons: BalloonSpec[] = []
   const bulbs: BulbSpec[] = []
@@ -497,13 +565,13 @@ export function addCabinNewYear(parent: Object3D, force = false): {
   const fpX = 2.02
   const fpZ = 7.16
   const fpYaw = 0.88
-  const [inBx, inBz] = localToWorld(fpX, fpZ, fpYaw, 0, -0.030)
-  addBannerPlaque(inBx, 0.43, inBz, fpYaw + PI, 0.72, 0.20, false, 0.012, 0.022)
+  const [inBx, inBz] = localToWorld(fpX, fpZ, fpYaw, 0, 0.015)
+  addBannerPlaque(inBx, 1.05, inBz, fpYaw + PI, 0.72, 0.20, false, 0.012, 0.022)
 
   // === 2. 兩束優雅漂浮氦氣球（對稱置於大書櫃前方左右空位 (±0.88, FLOOR_Y, 7.32)）===
   // 遠離步行區 (z <= 6.10)、地毯邊緣 (r=1.55)、左右喇叭 (±1.445, 6.76)、大書櫃 (z=7.995) 與壁爐/床/立扇
   const balloonOffsets: readonly [ox: number, oy: number, oz: number, scale: number, phase: number, ax: number, az: number][] = [
-    [0.00, 1.94, 0.01, 0.29, 0.0, 0.000, 0.000],     // 主氣球：香檳金（y ≈ +0.21）
+    [0.00, 1.82, 0.01, 0.29, 0.0, 0.000, 0.000],     // 主氣球：香檳金（y ≈ +0.21）
     [-0.22, 1.66, 0.10, 0.255, 1.15, -0.024, 0.018], // 玫瑰金（y ≈ -0.07）
     [0.23, 1.69, 0.09, 0.26, 2.35, 0.024, 0.018],    // 午夜藍（y ≈ -0.04）
     [-0.14, 1.40, -0.14, 0.24, 3.6, -0.020, -0.022], // 香檳白（y ≈ -0.33）
@@ -517,7 +585,7 @@ export function addCabinNewYear(parent: Object3D, force = false): {
     // 金色圓盤配重底座（底面 FLOOR_Y + 0.008，距地板 8 mm >= 6 mm 防共面）
     const baseBottom = FLOOR_Y + 0.008
     const baseH = 0.044
-    pushItem(cylItems, CHAMPAGNE_GOLD, bx, baseBottom + baseH * 0.5, bz, 0.19, baseH, 0.19)
+    pushItem(foilItems, 0xfff0d0, bx, baseBottom + baseH * 0.5, bz, 0.19, baseH, 0.19) // 生圖金箔配重底座
     // 配重底座頂部收束金扣球（5 條絲帶沿球肩獨立孔位散開，避免底部管壁重疊共面與打結）
     const knotHubY = baseBottom + baseH + 0.010
     pushItem(ballItems, DEEP_GOLD, bx, knotHubY, bz, 0.076, 0.036, 0.076)
@@ -653,10 +721,10 @@ export function addCabinNewYear(parent: Object3D, force = false): {
     )
   }
 
-  // === 4. 桌上跨年慶祝小組（小圓茶几空位，中心 (2.36, 4.78)，頂面 y = -1.144，頂半徑 0.2944）===
+  // === 4. 桌上跨年慶祝小組（小圓茶几已移至 (-0.41, 6.74)，頂面 y = -1.144，頂半徑 0.2944；舊位無桌會浮空）===
   // 所有底面抬升 +0.006m 至 -1.138 防共面 Z-fighting，避開既有茶壺、兩茶杯與白瓷盤蛋糕
-  const ttX = 2.36
-  const ttZ = 4.78
+  const ttX = -0.41
+  const ttZ = 6.74
   const ttBaseY = -1.138
 
   // 4a. 深墨綠金箔封口香檳氣泡瓶＋金色酒標（採分段堆疊，酒標外徑略大且零同向共面重疊）
@@ -664,11 +732,11 @@ export function addCabinNewYear(parent: Object3D, force = false): {
     const bx = ttX + 0.11
     const bz = ttZ - 0.02
     pushItem(cylItems, BOTTLE_GREEN, bx, ttBaseY + 0.020, bz, 0.052, 0.040, 0.052)    // 瓶底段
-    pushItem(cylItems, CHAMPAGNE_GOLD, bx, ttBaseY + 0.060, bz, 0.054, 0.040, 0.054)  // 金色酒標段
+    pushItem(labelItems, 0xffffff, bx, ttBaseY + 0.060, bz, 0.054, 0.040, 0.054)  // 生圖酒標段（無字徽章紋）
     pushItem(cylItems, BOTTLE_GREEN, bx, ttBaseY + 0.098, bz, 0.052, 0.036, 0.052)    // 瓶身上段
     pushItem(ballItems, BOTTLE_GREEN, bx, ttBaseY + 0.118, bz, 0.052, 0.046, 0.052)   // 圓滑瓶肩
     pushItem(cylItems, BOTTLE_GREEN, bx, ttBaseY + 0.146, bz, 0.020, 0.028, 0.020)    // 瓶頸下段
-    pushItem(cylItems, CHAMPAGNE_GOLD, bx, ttBaseY + 0.180, bz, 0.023, 0.040, 0.023)  // 金箔封口
+    pushItem(foilItems, 0xffffff, bx, ttBaseY + 0.180, bz, 0.023, 0.040, 0.023)  // 生圖金箔封口
     pushItem(ballItems, CHAMPAGNE_WHITE, bx, ttBaseY + 0.203, bz, 0.024, 0.018, 0.024) // 瓶塞頂
   }
 
@@ -688,7 +756,7 @@ export function addCabinNewYear(parent: Object3D, force = false): {
   const hatZ = ttZ - 0.215
   const hatR = 0.035
   const hatH = 0.092
-  const hatMesh = new Mesh(coneGeo, new MeshLambertMaterial({ color: MIDNIGHT }))
+  const hatMesh = new Mesh(coneGeo, partyHatMat) // 生圖午夜藍金星派對帽紋
   hatMesh.name = 'nyPartyHat'
   hatMesh.position.set(hatX, ttBaseY + hatH * 0.5, hatZ)
   hatMesh.scale.set(hatR * 2, hatH, hatR * 2)
@@ -706,20 +774,20 @@ export function addCabinNewYear(parent: Object3D, force = false): {
   pushItem(ballItems, CHAMPAGNE_WHITE, hatX, ttBaseY + hatH + 0.007, hatZ, 0.020, 0.020, 0.020)
 
   // === 5. 高空微旋金色與銀色四角星紙花（28 片，單一 InstancedMesh）===
-  // 分佈於 y ∈ [0.89, 1.25]（含 ±0.025 飄浮仍在 [0.865, 1.275]）、r ∈ [0.92, 2.22]
-  // 嚴格避開中央大吊燈 (r <= 0.60)、壁爐煙罩 (phi ≈ 51°) 與冷氣室內機 (phi ≈ 322°, r >= 2.25)
+  // 分佈於 y ∈ [2.00, 2.34]（閣樓欄杆頂 1.97 之上，不擋畫廊動線）、r ∈ [0.92, 2.22]
+  // 避開中央大吊燈 (r <= 0.60)、壁爐煙罩 (phi ≈ 51°) 與冷氣室內機 (phi = 108°, y=1.05 在紙花下方)
   const confettiCount = 28
   const goldenAngle = PI * (3 - Math.sqrt(5))
   for (let i = 0; i < confettiCount; i++) {
     const frac = (i + 0.5) / confettiCount
     const phi = (i * goldenAngle + 0.42) % TAU
     const phiDeg = ((phi * 180) / PI + 360) % 360
-    // 避開右後壁爐煙罩區（phi ∈ [32°, 72°]）與左後冷氣區（phi ∈ [302°, 342°]）
+    // 避開右後壁爐煙罩區（phi ∈ [32°, 72°]）與右窗冷氣區（phi ∈ [88°, 128°]，冷氣已移至右圓拱窗上）
     const nearFireplace = phiDeg > 32 && phiDeg < 72
-    const nearAc = phiDeg > 302 && phiDeg < 342
+    const nearAc = phiDeg > 88 && phiDeg < 128
     const maxR = nearFireplace ? 1.62 : nearAc ? 1.88 : 2.22
     const r = 0.92 + Math.sqrt(frac) * (maxR - 0.92)
-    const y = 0.90 + ((i * 11) % 13) / 12 * 0.34
+    const y = 2.00 + ((i * 11) % 13) / 12 * 0.34
     confettis.push({
       basePos: new Vector3(Math.sin(phi) * r, y, CZ + Math.cos(phi) * r),
       scale: 0.78 + ((i * 7) % 5) * 0.12,
@@ -748,7 +816,9 @@ export function addCabinNewYear(parent: Object3D, force = false): {
   buildStaticInstanced(ballGeo, matteMat, ballItems, 'nySpheres')
   buildStaticInstanced(boxGeo, matteMat, boxItems, 'nyBoxes')
   buildStaticInstanced(torusGeo, matteMat, torusItems, 'nyRings')
-  buildStaticInstanced(pennantGeo, matteMat, pennantItems, 'nyPennants')
+  buildStaticInstanced(pennantGeo, buntingMat, pennantItems, 'nyPennants')
+  buildStaticInstanced(cylGeo, labelMat, labelItems, 'nyChampagneLabel')
+  buildStaticInstanced(cylGeo, foilMat, foilItems, 'nyGoldFoil')
 
   const bannerMesh = new InstancedMesh(planeGeo, bannerMat, bannerMatrices.length)
   bannerMesh.name = 'nyBanners'
@@ -775,9 +845,9 @@ export function addCabinNewYear(parent: Object3D, force = false): {
   if (balloonMesh.instanceColor) balloonMesh.instanceColor.needsUpdate = true
   mountInstanced(balloonMesh, true)
 
-  const ribbonMesh = new InstancedMesh(ribbonGeo, matteMat, balloons.length)
+  const ribbonMesh = new InstancedMesh(ribbonGeo, streamerMat, balloons.length) // 生圖玫瑰金彩帶
   ribbonMesh.name = 'nyRibbons'
-  tmpColor.setHex(CHAMPAGNE_GOLD)
+  tmpColor.setHex(0xfff2e0)
   for (let i = 0; i < balloons.length; i++) ribbonMesh.setColorAt(i, tmpColor)
   if (ribbonMesh.instanceColor) ribbonMesh.instanceColor.needsUpdate = true
   mountInstanced(ribbonMesh, true)
@@ -824,10 +894,10 @@ export function addCabinNewYear(parent: Object3D, force = false): {
     balloonMesh.instanceMatrix.needsUpdate = true
     ribbonMesh.instanceMatrix.needsUpdate = true
 
-    // 星芒燈泡柔閃呼吸
+    // 星芒燈泡柔閃呼吸（峰值 1.38 HDR 觸發柔光）
     for (let i = 0; i < bulbs.length; i++) {
       const b = bulbs[i]
-      const pulse = 0.78 + 0.22 * Math.sin(t * b.speed + b.phase)
+      const pulse = (0.78 + 0.22 * Math.sin(t * b.speed + b.phase)) * 1.38
       tmpColor.copy(b.baseColor).multiplyScalar(pulse)
       bulbMesh.setColorAt(i, tmpColor)
     }

@@ -1,10 +1,12 @@
-import { Color, MathUtils, Mesh, NearestFilter, PlaneGeometry, Scene, ShaderMaterial, Texture, TextureLoader, Vector2 } from 'three'
+import { BoxGeometry, CircleGeometry, Color, CylinderGeometry, Group, MathUtils, Mesh, MeshBasicMaterial, MeshStandardMaterial, NearestFilter, PlaneGeometry, RepeatWrapping, Scene, ShaderMaterial, SRGBColorSpace, Texture, TextureLoader, TorusGeometry, Vector2 } from 'three'
 import slimeUrl from '../assets/guardian-angel-slime.webp?url'
 import pinkBeanUrl from '../assets/pink-bean.webp?url'
 import zakumUrl from '../assets/zakum.webp?url'
 import horntailUrl from '../assets/horntail.webp?url'
 import lucidUrl from '../assets/lucid.webp?url'
 import blackMageUrl from '../assets/black-mage.webp?url'
+import runeStoneUrl from '../assets/boss-rune-stone.webp?url'
+import mossStoneUrl from '../assets/boss-moss-stone.webp?url'
 
 // 遊戲角色動畫（© NEXON Korea Corporation）：圖表依欄列排格，pace 為每格秒數，y 為畫面中心高度，
 // x 把身體移回橋面中央（尾巴、翅膀會讓圖的中心偏掉）。
@@ -41,12 +43,51 @@ export function addBossPortal(scene: Scene, onLoad: () => void) {
       void main() {
         vec2 cell = vec2(mod(frame,grid.x),grid.y-1.-floor(frame/grid.x));
         vec4 body = texture2D(sheet,(cell+p)/grid);
+        float lum = dot(body.rgb, vec3(0.2126, 0.7152, 0.0722));
+        body.rgb *= 1.0 + 0.25 * smoothstep(0.80, 1.0, lum);
         gl_FragColor = vec4(body.rgb,body.a*fade);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
       }`
   })
   const portal = new Mesh(new PlaneGeometry(),material)
+  portal.userData.noAo = true
   scene.add(portal)
+  // 傳送門周邊（概念圖）：符文石環＋雙楓葉石柱＋苔石平台，Boss 站在環內不再懸空。
+  const runeTex = new TextureLoader().load(runeStoneUrl, onLoad)
+  runeTex.colorSpace = SRGBColorSpace; runeTex.wrapS = runeTex.wrapT = RepeatWrapping
+  const mossTex = new TextureLoader().load(mossStoneUrl, onLoad)
+  mossTex.colorSpace = SRGBColorSpace; mossTex.wrapS = mossTex.wrapT = RepeatWrapping; mossTex.repeat.set(3, 3)
+  const runeMat = new MeshStandardMaterial({ map: runeTex, roughness: .9, transparent: true })
+  const mossMat = new MeshStandardMaterial({ map: mossTex, roughness: .95, transparent: true })
+  const glowMat = new MeshBasicMaterial({ color: 0x2fe8c8, transparent: true, opacity: 0, depthWrite: false })
+  const surround = new Group()
+  const ring = new Mesh(new TorusGeometry(3.35, .34, 12, 48), runeMat)
+  ring.position.y = 3.55
+  const disc = new Mesh(new CircleGeometry(3.3, 48), glowMat)
+  disc.position.set(0, 3.55, -.35)
+  const platform = new Mesh(new CylinderGeometry(5.3, 5.7, .34, 40), mossMat)
+  platform.position.y = -.05
+  const step = new Mesh(new BoxGeometry(3.4, .18, 1.1), mossMat)
+  step.position.set(0, -.02, 5.2)
+  surround.add(ring, disc, platform, step)
+  for (const sideSign of [-1, 1]) {
+    const pillar = new Mesh(new BoxGeometry(1.05, 4.6, 1.05), runeMat)
+    pillar.position.set(sideSign * 4.35, 2.3, 0)
+    const cap = new Mesh(new BoxGeometry(1.35, .42, 1.35), mossMat)
+    cap.position.set(sideSign * 4.35, 4.8, 0)
+    const foot = new Mesh(new BoxGeometry(1.4, .5, 1.4), mossMat)
+    foot.position.set(sideSign * 4.35, .25, 0)
+    surround.add(pillar, cap, foot)
+  }
+  surround.visible = false
+  scene.add(surround)
   return {
+    // Gameplay uses the portal position even if its sprite is still loading.
+    lethalAt(cameraZ: number) {
+      const index = ahead(cameraZ)
+      return bosses[index % bosses.length].url === blackMageUrl && cameraZ + 50 + index * 48 <= 7
+    },
     /** 壓迫感 0..1：看見 BOSS 前就開始聚攏，走過之後才慢慢散去。 */
     dread(cameraZ: number) {
       const index = ahead(cameraZ)
@@ -61,28 +102,38 @@ export function addBossPortal(scene: Scene, onLoad: () => void) {
       const z = -50-index*48
       const distance = cameraZ-z
       portal.visible = false
+      surround.visible = false
       if (distance > 36 || distance < 3) return
       const boss = bosses[index % bosses.length]
       let texture = sheets.get(boss.url)
       if (!texture) {
         texture = new TextureLoader().load(boss.url,onLoad)
+        texture.colorSpace = SRGBColorSpace
         if (boss.url === pinkBeanUrl) texture.magFilter = NearestFilter
         sheets.set(boss.url,texture)
       }
       if (!texture.image || distance > 24) return
       portal.visible = true
+      surround.visible = true
+      surround.position.set(0, 0, z - .6)
       portal.scale.set(boss.width,boss.height,1)
       portal.position.set(boss.x,boss.y,z)
       uniforms.sheet.value = texture
       uniforms.grid.value.set(boss.cols,boss.rows)
       uniforms.frame.value = Math.floor(t/boss.pace)%boss.frames
       uniforms.fade.value = MathUtils.smoothstep(distance,3,7)*(1-MathUtils.smoothstep(distance,15,24))
+      runeMat.opacity = mossMat.opacity = Math.min(1, uniforms.fade.value * 1.6)
+      glowMat.opacity = uniforms.fade.value * .28
+      glowMat.color.set(boss.color)
       if (uniforms.fade.value > .3) return boss
     },
     dispose() {
       for (const texture of sheets.values()) texture.dispose()
       portal.geometry.dispose()
       material.dispose()
+      scene.remove(surround)
+      surround.traverse(o => { if (o instanceof Mesh) o.geometry.dispose() })
+      for (const item of [runeTex, mossTex, runeMat, mossMat, glowMat]) item.dispose()
     }
   }
 }

@@ -120,6 +120,7 @@ export function addMonsters(scene: Scene, sections: Object3D[], onLoad: () => vo
     const plane = new PlaneGeometry()
     // 每隻隨距離各自淡出，同種也不能共用材質。
     const mesh = new Mesh(plane, new MeshBasicMaterial({ map: maps[kind], side: DoubleSide, transparent: true, forceSinglePass: true }))
+    mesh.userData.noAo = true
     mesh.scale.set(width * PIXEL * scale, height * PIXEL * scale, 1)
     mesh.position.z = z
     parent.add(mesh)
@@ -136,7 +137,7 @@ export function addMonsters(scene: Scene, sections: Object3D[], onLoad: () => vo
     material.depthWrite = opacity >= 1
   }
   return {
-    light(dark: boolean) { for (const { mesh } of monsters) mesh.material.color.setHex(dark ? 0x9fb6d8 : 0xffffff) },
+    light(dark: boolean) { for (const { mesh } of monsters) mesh.material.color.setHex(dark ? 0x8ca6cc : 0xffffff) },
     move(time: number, opacity: number, eye?: { x: number; z: number }) {
       for (const monster of monsters) {
         const { mesh, parent, uv, corners, kind, from, to, period, walk, ground, offset } = monster

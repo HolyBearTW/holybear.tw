@@ -1,7 +1,57 @@
 import {
-  BufferGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute,
-  InstancedMesh, MeshLambertMaterial, Object3D, type Scene, Vector3
+  BufferGeometry, CanvasTexture, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute,
+  InstancedMesh, MeshStandardMaterial, Object3D, RepeatWrapping, SRGBColorSpace, type Scene, Vector3
 } from 'three'
+
+// 程序生成的葉脈／莖紋貼圖（中性淺色，乘上 instanceColor 與 vertexColors 不壓暗原色）。
+function generatedLeafTexture(): CanvasTexture | null {
+  if (typeof document === 'undefined') return null
+  const size = 256
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = size
+  const ctx = canvas.getContext('2d')!
+  const grad = ctx.createLinearGradient(0, size, 0, 0)
+  grad.addColorStop(0, '#cfd8bd'); grad.addColorStop(.55, '#eef2dc'); grad.addColorStop(1, '#f7f3cf')
+  ctx.fillStyle = grad; ctx.fillRect(0, 0, size, size)
+  let seed = 9137
+  const rnd = () => (seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296
+  for (let i = 0; i < 2600; i++) { // 葉肉細斑
+    ctx.fillStyle = rnd() > .5 ? 'rgba(90,120,60,.10)' : 'rgba(255,255,240,.12)'
+    ctx.fillRect(rnd() * size, rnd() * size, 2 + rnd() * 3, 1 + rnd() * 2)
+  }
+  ctx.strokeStyle = 'rgba(70,95,45,.55)'; ctx.lineWidth = 5 // 中肋
+  ctx.beginPath(); ctx.moveTo(size / 2, size); ctx.quadraticCurveTo(size / 2 + 4, size / 2, size / 2, 6); ctx.stroke()
+  ctx.lineWidth = 2
+  for (let i = 0; i < 13; i++) { // 側脈
+    const y = size - 14 - i * 18, spread = 34 + i * 7
+    for (const s of [-1, 1]) {
+      ctx.strokeStyle = `rgba(80,110,55,${.42 - i * .018})`
+      ctx.beginPath(); ctx.moveTo(size / 2, y)
+      ctx.quadraticCurveTo(size / 2 + s * spread * .6, y - 16, size / 2 + s * spread, y - 34); ctx.stroke()
+    }
+  }
+  const tex = new CanvasTexture(canvas)
+  tex.colorSpace = SRGBColorSpace; tex.anisotropy = 4
+  return tex
+}
+function generatedStemTexture(): CanvasTexture | null {
+  if (typeof document === 'undefined') return null
+  const size = 128
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = size
+  const ctx = canvas.getContext('2d')!
+  ctx.fillStyle = '#d8dcbd'; ctx.fillRect(0, 0, size, size)
+  let seed = 4711
+  const rnd = () => (seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296
+  for (let x = 0; x < size; x += 3) { // 直向纖維條紋
+    ctx.fillStyle = rnd() > .5 ? 'rgba(80,100,50,.28)' : 'rgba(250,250,230,.22)'
+    ctx.fillRect(x, 0, 1 + rnd() * 2, size)
+  }
+  for (let i = 0; i < 26; i++) { ctx.fillStyle = 'rgba(70,85,45,.35)'; ctx.fillRect(rnd() * size, rnd() * size, 5, 2) }
+  const tex = new CanvasTexture(canvas)
+  tex.colorSpace = SRGBColorSpace; tex.wrapS = tex.wrapT = RepeatWrapping; tex.repeat.set(2, 3); tex.anisotropy = 4
+  return tex
+}
 
 export function addFoliage(scene: Scene): () => void {
   let seed = 4815
@@ -13,12 +63,42 @@ export function addFoliage(scene: Scene): () => void {
     0,0,0, -.5,.39,0, 0,.43,.105, .5,.39,0, .06,1,-.14
   ], 3))
   blade.setAttribute('color', new Float32BufferAttribute([
-    .36,.49,.42, .72,.82,.67, 1,1,1, .62,.74,.58, 1.35,1.22,.82
+    .36,.49,.42, .72,.82,.67, 1,1,1, .62,.74,.58, 1.18,1.12,.78
   ], 3))
+  blade.setAttribute('uv', new Float32BufferAttribute([.5,0, 0,.4, .5,.44, 1,.4, .56,1], 2))
   blade.setIndex([0,2,1, 0,3,2, 1,2,4, 2,3,4])
   blade.computeVertexNormals()
-  const leafMat = new MeshLambertMaterial({ side: DoubleSide, vertexColors: true, flatShading: true })
-  const stemMat = new MeshLambertMaterial()
+  const leafTex = generatedLeafTexture()
+  const stemTex = generatedStemTexture()
+  const leafMat = new MeshStandardMaterial({
+    map: leafTex ?? undefined,
+    bumpMap: leafTex ?? undefined,
+    bumpScale: .08,
+    side: DoubleSide,
+    vertexColors: true,
+    flatShading: true,
+    roughness: 0.76,
+    metalness: 0.0,
+    envMapIntensity: 0.55,
+  })
+  leafMat.customProgramCacheKey = () => 'forest-foliage-sss-v1'
+  leafMat.onBeforeCompile = (shader: { fragmentShader: string }) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <lights_fragment_end>',
+      `#include <lights_fragment_end>
+#if NUM_DIR_LIGHTS > 0
+  reflectedLight.directDiffuse += pow(clamp(dot(-geometryViewDir, directionalLights[0].direction), 0.0, 1.0), 3.0) * 0.28 * directionalLights[0].color * diffuseColor.rgb;
+#endif`,
+    )
+  }
+  const stemMat = new MeshStandardMaterial({
+    map: stemTex ?? undefined,
+    bumpMap: stemTex ?? undefined,
+    bumpScale: .05,
+    roughness: 0.88,
+    metalness: 0.0,
+    envMapIntensity: 0.45,
+  })
   const leaves = new InstancedMesh(blade, leafMat, 9000)
   const stems = new InstancedMesh(new CylinderGeometry(.82,1,1,3,1,true), stemMat, 2700)
   leaves.count = stems.count = 0
@@ -139,5 +219,7 @@ export function addFoliage(scene: Scene): () => void {
     }
     stemMat.dispose()
     leafMat.dispose()
+    leafTex?.dispose()
+    stemTex?.dispose()
   }
 }

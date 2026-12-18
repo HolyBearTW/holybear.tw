@@ -1,9 +1,19 @@
 import {
   BoxGeometry, BufferGeometry, Color, CylinderGeometry, Float32BufferAttribute, Group,
-  InstancedMesh, LatheGeometry, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial,
+  InstancedMesh, LatheGeometry, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial,
   Object3D, SphereGeometry, Vector2, Vector3, type Material,
 } from 'three'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { route, type Pose } from './forestVillage'
+
+type PbrLike = { create(opts: Record<string, unknown>): MeshStandardMaterial }
+export type HenesysPathsDispose = (() => void) & { setNight: (dark: boolean, bloom?: boolean) => void }
+
+const STD_MAT_KEYS = new Set([
+  'color', 'roughness', 'metalness', 'envMapIntensity', 'flatShading', 'vertexColors',
+  'side', 'transparent', 'opacity', 'alphaTest', 'depthWrite', 'map', 'emissive',
+  'emissiveIntensity', 'toneMapped',
+])
 
 export const HENESYS_ENTRY_Z = 1.28
 export type HenesysStop = {
@@ -266,7 +276,7 @@ const connectorSpecs: readonly ConnectorSpec[] = [
 ]
 
 // 圓台中心、半徑、開口側。外圈搭上草盤頂緣，避開門墊、花圃和風車前的矮石牆。
-const landings = [
+export const HENESYS_LANDINGS = [
   [-4.2844, -1.55, 2.2551, .55, 0],
   [-15.0240, -.20, 16.3148, .81, 0],
   [-5.9706, .60, 17.1420, .925, 0],
@@ -278,12 +288,79 @@ const landings = [
 const paving = [0xc0c7ce, 0xa9b2bc, 0x949ea8]
 type Section = [Vector3, Vector3]
 
-export function addHenesysPaths(parent: Object3D): () => void {
+export function addHenesysPaths(parent: Object3D, pbr?: PbrLike): HenesysPathsDispose {
   const paths = new Group()
   paths.name = 'Henesys Stone Bridges'
-  const matte = new MeshLambertMaterial()
-  const glow = new MeshBasicMaterial({ color: 0xffdf88 })
+  const resources = new Set<BufferGeometry | Material | InstancedMesh>()
+  // 僅釋放本檔自行建立的材質；pbr.create() 回傳的材質由 pbr 統一 dispose，避免 double-dispose。
+  const createStd = (opts: Record<string, unknown>): MeshStandardMaterial => {
+    if (pbr) return pbr.create(opts)
+    const params: Record<string, unknown> = {}
+    for (const [key, value] of Object.entries(opts)) {
+      if (STD_MAT_KEYS.has(key) && value !== undefined) params[key] = value
+    }
+    const mat = new MeshStandardMaterial(params)
+    resources.add(mat)
+    return mat
+  }
+
+  // 灰石橋已具實體切割鋪路石，必掛 stone-carved 絕不用 stone-cobble。
+  const masonryMat = createStd({
+    kind: 'stone-carved',
+    vertexColors: true,
+    roughness: 0.84,
+    metalness: 0.0,
+    normalScale: 0.95,
+    tileScale: 0.9,
+    albedoStrength: 0.62,
+    envMapIntensity: 0.65,
+    triplanar: true,
+  })
+  const stoneMat = createStd({
+    kind: 'stone-carved',
+    roughness: 0.86,
+    metalness: 0.0,
+    normalScale: 0.9,
+    tileScale: 0.95,
+    albedoStrength: 0.60,
+    envMapIntensity: 0.62,
+    triplanar: true,
+  })
+  const metalMat = createStd({
+    kind: null,
+    roughness: 0.36,
+    metalness: 0.62,
+    envMapIntensity: 0.80,
+    triplanar: false,
+  })
+  const capMat = createStd({
+    kind: 'mushroom-cap',
+    roughness: 0.62,
+    metalness: 0.0,
+    normalScale: 0.35,
+    tileScale: 1.2,
+    albedoStrength: 0.25,
+    envMapIntensity: 0.78,
+    triplanar: true,
+  })
+  const foliageMat = createStd({
+    kind: 'meadow-grass',
+    roughness: 0.82,
+    metalness: 0.0,
+    normalScale: 0.30,
+    tileScale: 1.4,
+    albedoStrength: 0.24,
+    envMapIntensity: 0.55,
+    triplanar: true,
+  })
+  // 燈泡本體暖金色 0xffdf88 改由 instanceColor 攜帶，glow.color 以 HDR 乘數觸發溫柔暖金 Bloom（low 檔無 Bloom 時降至 1.0）。
+  const glow = new MeshBasicMaterial({ color: 0xffffff, toneMapped: false })
+  glow.color.setScalar(1.38)
+  resources.add(glow)
+
   const box = new BoxGeometry()
+  // 僅供石柱身／柱帽／柱基使用（嚴禁套用於 17.8m 長橋墩、6mm 重疊短護欄或薄鋪路石）。
+  const postBox = new RoundedBoxGeometry(1, 1, 1, 1, 0.055)
   const disc = new CylinderGeometry(1, 1, 1, 24)
   const leaf = new SphereGeometry(1, 6, 4)
   const bulb = new SphereGeometry(1, 10, 7)
@@ -291,20 +368,38 @@ export function addHenesysPaths(parent: Object3D): () => void {
     new Vector2(0, 0), new Vector2(.119, 0), new Vector2(.127, .018),
     new Vector2(.102, .066), new Vector2(.057, .093), new Vector2(0, .104),
   ], 12)
+  resources.add(box)
+  resources.add(postBox)
+  resources.add(disc)
+  resources.add(leaf)
+  resources.add(bulb)
+  resources.add(cap)
 
-  // 方柱、欄杆、橋墩、燈球及植栽依幾何合批。
-  const batches = new Map<BufferGeometry, { matrix: Matrix4; color: number }[]>()
+  // 方柱、欄杆、橋墩、燈球及植栽依（幾何 × 材質）合批。
+  const batches = new Map<BufferGeometry, Map<Material, { matrix: Matrix4; color: number }[]>>()
   const part = new Object3D()
-  function put(geo: BufferGeometry, color: number, p: Vector3, dy: number,
+  function putWith(mat: Material, geo: BufferGeometry, color: number, p: Vector3, dy: number,
     w: number, h: number, d: number, yaw = 0, pitch = 0, roll = 0) {
     part.position.copy(p)
     part.position.y += dy
     part.scale.set(w, h, d)
     part.rotation.set(pitch, yaw, roll, 'YXZ')
     part.updateMatrix()
-    if (!batches.has(geo)) batches.set(geo, [])
-    batches.get(geo)!.push({ matrix: part.matrix.clone(), color })
+    let byMat = batches.get(geo)
+    if (!byMat) {
+      byMat = new Map()
+      batches.set(geo, byMat)
+    }
+    let list = byMat.get(mat)
+    if (!list) {
+      list = []
+      byMat.set(mat, list)
+    }
+    list.push({ matrix: part.matrix.clone(), color })
   }
+  const put = (geo: BufferGeometry, color: number, p: Vector3, dy: number,
+    w: number, h: number, d: number, yaw = 0, pitch = 0, roll = 0) =>
+    putWith(stoneMat, geo, color, p, dy, w, h, d, yaw, pitch, roll)
 
   // 彎道內外側的石塊長度不同。共用相鄰斷面裁切楔形石塊，整座橋的砌石只畫一次。
   const positions: number[] = [], colors: number[] = [], indices: number[] = []
@@ -327,7 +422,7 @@ export function addHenesysPaths(parent: Object3D): () => void {
     }
   }
 
-  for (const [x, y, z, radius] of landings) {
+  for (const [x, y, z, radius] of HENESYS_LANDINGS) {
     const center = new Vector3(x, y, z)
     put(disc, 0x68717e, center, -.148, radius, .19, radius)
     put(disc, 0xc0c7ce, center, -.007, radius * .62, .044, radius * .62)
@@ -418,7 +513,7 @@ export function addHenesysPaths(parent: Object3D): () => void {
         const hi = j === seams.length - 1 ? 1 : seams[j] + shift - .005
         const p = across(a, lo), q = across(b, lo), r = across(b, hi), s = across(a, hi)
         const cx = (p.x + q.x + r.x + s.x) / 4, cz = (p.z + q.z + r.z + s.z) / 4
-        if (landings.some(([lx, , lz, lr]) => Math.hypot(cx - lx, cz - lz) < lr - .04)) continue
+        if (HENESYS_LANDINGS.some(([lx, , lz, lr]) => Math.hypot(cx - lx, cz - lz) < lr - .04)) continue
         const tL = Math.min(.04, Math.max(.014, .0055 / Math.max(.05, p.distanceTo(q))))
         const tR = Math.min(.04, Math.max(.014, .0055 / Math.max(.05, s.distanceTo(r))))
         stone(p.clone().lerp(q, tL), q.lerp(p, tL), r.clone().lerp(s, tR), s.lerp(r, tR),
@@ -449,7 +544,7 @@ export function addHenesysPaths(parent: Object3D): () => void {
         if (!side && (left ? i < porch.length : i >= rows)) return true
         const mid = p.clone().lerp(edge[i + 1], .5)
         if (!side && !left && connectorOpenings.some(([x, z, r]) => Math.hypot(mid.x - x, mid.z - z) < r)) return true
-        return landings.some(([x, , z, r, opening]) =>
+        return HENESYS_LANDINGS.some(([x, , z, r, opening]) =>
           side === opening && Math.hypot(mid.x - x, mid.z - z) < r + .08)
       })
       let sincePost = 0, nextLamp = side ? 5.7 : 1.9
@@ -463,32 +558,32 @@ export function addHenesysPaths(parent: Object3D): () => void {
           const mid = p.clone().lerp(q, .5), pitch = Math.asin((p.y - q.y) / len)
           const e = (i & 1) * .014
           put(box, 0x7d8690, mid, -.015, .14 - e, .18 - e, len + .018, yaw, pitch)
-          put(box, 0x414956, mid, .295, .047 - e, .051 - e, len + .012, yaw, pitch)
+          putWith(metalMat, box, 0x414956, mid, .295, .047 - e, .051 - e, len + .012, yaw, pitch)
           put(box, 0xbfc7ce, mid, .55, .098 - e, .082 - e, len + .012, yaw, pitch)
         }
         if (!before || !after || (sincePost >= 1.48 && !open[i + 1] && i < count - 1)) {
           sincePost = 0
-          put(box, 0x89949f, p, .355, .132, .54, .132, yaw)
-          put(box, 0xcbd2d8, p, .637, .185, .073, .185, yaw)
-          put(box, 0xa9b2bc, p, .114, .17, .093, .17, yaw)
+          put(postBox, 0x89949f, p, .355, .132, .54, .132, yaw)
+          put(postBox, 0xcbd2d8, p, .637, .185, .073, .185, yaw)
+          put(postBox, 0xa9b2bc, p, .114, .17, .093, .17, yaw)
           const walked = (i - (left ? porch.length : 0)) * length / rows
           if (walked >= nextLamp - .76 && walked < length - .6) {
-            put(bulb, 0xffffff, p, .762, .091, .106, .091)
-            put(cap, 0xf48839, p, .826, 1, 1, 1)
+            putWith(glow, bulb, 0xffdf88, p, .762, .091, .106, .091)
+            putWith(capMat, cap, 0xf48839, p, .826, 1, 1, 1)
             for (let n = 0; n < 4; n++) {
               const angle = yaw + n * Math.PI / 2
               const spot = new Vector3(p.x + .094 * Math.sin(angle), p.y, p.z + .094 * Math.cos(angle))
-              put(leaf, 0xffe9bc, spot, .895, .021, .012, .022, angle, .76)
+              putWith(capMat, leaf, 0xffe9bc, spot, .895, .021, .012, .022, angle, .76)
             }
             nextLamp += 7.6
           }
           if (i % 3 === 0 && walked > .5 && walked < length - .5) {
             const vine = p.clone().lerp(sections[i][side], 1.28)
-            put(box, 0x376745, vine, -.161, .022, .41, .022)
+            putWith(foliageMat, box, 0x376745, vine, -.161, .022, .41, .022)
             for (let j = 0; j < 3; j++) {
               const dx = (j % 2 ? -1 : 1) * .041
               const bud = new Vector3(vine.x + dx * Math.cos(yaw), vine.y, vine.z - dx * Math.sin(yaw))
-              put(leaf, j === 1 ? 0x77b64d : 0x439054, bud, -.11 - .105 * j, .054, .089, .029, yaw, 0, dx * 14)
+              putWith(foliageMat, leaf, j === 1 ? 0x77b64d : 0x439054, bud, -.11 - .105 * j, .054, .089, .029, yaw, 0, dx * 14)
             }
           }
         }
@@ -592,12 +687,12 @@ export function addHenesysPaths(parent: Object3D): () => void {
           const mid = pBot.clone().lerp(pTop, .5)
           const pitch = Math.asin((pBot.y - pTop.y) / totalLen)
           put(box, 0x7d8690, mid, -.015, .144, .18, railLen, yaw, pitch)
-          put(box, 0x414956, mid, .295, .041, .045, railLen, yaw, pitch)
+          putWith(metalMat, box, 0x414956, mid, .295, .041, .045, railLen, yaw, pitch)
           put(box, 0xbfc7ce, mid, .55, .098, .081, railLen, yaw, pitch)
 
-          put(box, 0x89949f, pBot, .355, .132, .54, .132, yaw)
-          put(box, 0xcbd2d8, pBot, .637, .185, .073, .185, yaw)
-          put(box, 0xa9b2bc, pBot, .114, .17, .093, .17, yaw)
+          put(postBox, 0x89949f, pBot, .355, .132, .54, .132, yaw)
+          put(postBox, 0xcbd2d8, pBot, .637, .185, .073, .185, yaw)
+          put(postBox, 0xa9b2bc, pBot, .114, .17, .093, .17, yaw)
           const footH = (pBot.y + .0675) - (spec.platTopY - .025)
           put(box, 0x7d8690, pBot, .0675 - footH / 2, .16, footH, .16, yaw)
         }
@@ -628,27 +723,36 @@ export function addHenesysPaths(parent: Object3D): () => void {
   stonework.setAttribute('color', new Float32BufferAttribute(colors, 3))
   stonework.setIndex(indices)
   stonework.computeVertexNormals()
-  const masonry = new Mesh(stonework, new MeshLambertMaterial({ vertexColors: true }))
+  const masonry = new Mesh(stonework, masonryMat)
+  masonry.castShadow = true
+  masonry.receiveShadow = true
   paths.add(masonry)
-  const resources = new Set<BufferGeometry | Material | InstancedMesh>([stonework, masonry.material])
-  for (const [geometry, pieces] of batches) {
-    const mesh = new InstancedMesh(geometry, geometry === bulb ? glow : matte, pieces.length)
-    pieces.forEach(({ matrix, color }, i) => {
-      mesh.setMatrixAt(i, matrix)
-      mesh.setColorAt(i, tint.setHex(color))
-    })
-    paths.add(mesh)
-    resources.add(geometry)
-    resources.add(mesh.material)
-    resources.add(mesh)
-  }
-  for (const mesh of paths.children) {
-    mesh.castShadow = mesh.receiveShadow = false
-    mesh.userData.noShadow = true
+  resources.add(stonework)
+  for (const [geometry, byMat] of batches) {
+    for (const [material, pieces] of byMat) {
+      const mesh = new InstancedMesh(geometry, material, pieces.length)
+      pieces.forEach(({ matrix, color }, i) => {
+        mesh.setMatrixAt(i, matrix)
+        mesh.setColorAt(i, tint.setHex(color))
+      })
+      mesh.instanceMatrix.needsUpdate = true
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
+      const isGlow = material === glow
+      mesh.castShadow = !isGlow
+      mesh.receiveShadow = !isGlow
+      if (isGlow) mesh.userData.noShadow = true
+      paths.add(mesh)
+      resources.add(mesh)
+    }
   }
   parent.add(paths)
-  return () => {
+  const dispose = (() => {
     parent.remove(paths)
     for (const resource of resources) resource.dispose()
+    resources.clear()
+  }) as HenesysPathsDispose
+  dispose.setNight = (dark: boolean, bloom = true) => {
+    glow.color.setScalar(bloom ? (dark ? 1.55 : 1.38) : 1.0)
   }
+  return dispose
 }

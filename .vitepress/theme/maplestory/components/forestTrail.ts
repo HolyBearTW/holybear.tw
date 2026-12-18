@@ -1,5 +1,5 @@
 import { Group, InstancedMesh, Mesh, Object3D, Scene } from 'three'
-import { addTrailHouse } from './forestVillage'
+import type { TrailDetails } from './forestVillage'
 import type { Put } from './forestScene'
 
 const LENGTH = 24, START = -30
@@ -15,15 +15,39 @@ const TREES = [
   [10.5, -4, 7, 1], [-11, -8.5, 6, 2], [11.5, -13.5, 6, 3.6], [-17.5, -14, 7, .6]
 ]
 
+export type TrailTagFn = (
+  group: 'roof' | 'timber' | 'metal' | 'plaster' | 'brick' | 'wood' | 'stone' | 'plank' | 'foliage' | 'mushroom' | 'fabric' | 'smoke' | 'emissive'
+) => Put
+
 /** 林間木棧道：木板、托樑、繩欄、提燈、苔叢，以及直入谷底的支柱。 */
-export function addDeck(put: Put, from: number, to: number, height: (z: number) => number) {
+export function addDeck(put: Put, from: number, to: number, height: (z: number) => number, tag: TrailTagFn, details: TrailDetails) {
+  const timber = tag ? tag('timber') : put
+  const metal = tag ? tag('metal') : put
+  const addPost = (x: number, y: number, z: number, cap: boolean) => {
+    timber('log', 0x664436, x, y + .36, z, .15, 1.2, .15)
+    put('log', 0xb38a52, x, y + .78, z, .2, .09, .2)
+    if (!cap) return
+    metal('log', 0xd99b43, x, y + .90, z, .168, .045, .168)
+    timber('ball', 0x76422d, x, y + .98, z, .175, .09, .175)
+  }
+  const addLantern = (x: number, y: number, z: number, dir: number) => {
+    const lx = x + dir * .24
+    timber('log', 0x664436, x, y + 1.3, z, .11, 1.1, .11)
+    metal('log', 0xd99b43, x, y + 1.68, z, .132, .042, .132)
+    metal('ball', 0xd99b43, x, y + 1.89, z, .13, .13, .13)
+    timber('box', 0x543227, x + dir * .12, y + 1.8, z, .34, .07, .07)
+    metal('cone', 0xd99b43, lx, y + 1.68, z, .30, .15, .30)
+    put('glow', 0xffe082, lx, y + 1.50, z, .21, .27, .21)
+    metal('log', 0xd99b43, lx, y + 1.355, z, .17, .042, .17)
+    metal('ball', 0xd99b43, lx, y + 1.31, z, .068, .068, .068)
+  }
   // 循環段會跟著整組巨木左右鏡像，入口則銜接村落後方的兩棵樹。
   if (from === 0) {
-    addTrailHouse(put, TREES[0][0], TREES[0][1], .74, .93, true)
-    addTrailHouse(put, TREES[3][0], TREES[3][1], 2.32, .8, false)
+    details.house(TREES[0][0], TREES[0][1], .74, .93, true)
+    details.house(TREES[3][0], TREES[3][1], 2.32, .8, false)
   } else {
-    addTrailHouse(put, -4.4, -18, 2.16, .78, false)
-    addTrailHouse(put, 4.6, -24, .56, .74, true)
+    details.house(-4.4, -18, 2.16, .78, false)
+    details.house(4.6, -24, .56, .74, true)
   }
 
   const along = (color: number, x: number, rise: number, z: number, end: number, size: number) => {
@@ -53,8 +77,7 @@ export function addDeck(put: Put, from: number, to: number, height: (z: number) 
         for (const x of [2.65, 4.12]) {
           along(0x543227, x, -.2, z, end, .2)
           for (const pz of [z, end]) {
-            put('log', 0x664436, x, y + .36, pz, .15, 1.2, .15)
-            put('log', 0xb38a52, x, y + .78, pz, .2, .09, .2)
+            addPost(x, y, pz, !(x === 4.12 && pz === z))
           }
         }
         for (const pz of [z, z - 1.15]) {
@@ -68,15 +91,11 @@ export function addDeck(put: Put, from: number, to: number, height: (z: number) 
           along(0xc9a36a, 4.12, rise, z, end, .05)
         }
         // 右側支平台入口前柱補一盞暖燈，從主路中段即可望見入口與繩梯動線。
-        put('log', 0x664436, 4.12, y + 1.3, z, .11, 1.1, .11)
-        put('box', 0x543227, 4, y + 1.8, z, .34, .07, .07)
-        put('cone', 0xd99b43, 3.88, y + 1.68, z, .3, .15, .3)
-        put('glow', 0xffdc7a, 3.88, y + 1.5, z, .2, .27, .2)
+        addLantern(4.12, y, z, -1)
       } else if (from !== 0 && i === 3 && side === -1) {
         // 左側對齊左林間繩梯開缺口並補立柱（南柱置於 -9.90 避開停靠點下方 0.1m 近裁面），讓護繩不攔腰切穿。
         for (const pz of [-9.9, -11.06]) {
-          put('log', 0x664436, -1.66, y + .36, pz, .15, 1.2, .15)
-          put('log', 0xb38a52, -1.66, y + .78, pz, .2, .09, .2)
+          addPost(-1.66, y, pz, false)
         }
         for (const rise of [.45, .78]) {
           along(0xc9a36a, -1.66, rise, z, -9.9, .05)
@@ -88,31 +107,31 @@ export function addDeck(put: Put, from: number, to: number, height: (z: number) 
         for (const pz of [z, end]) {
           put('log', 0x543227, side * 2.7, y - .39, pz, .22, 2.4, .22, Math.PI / 2)
           put('log', 0x664436, side * 2.75, y - 1.3, pz, .15, 2.9, .15, side * -.86)
-          put('log', 0x664436, side * 3.85, y + .36, pz, .15, 1.2, .15)
-          put('log', 0xb38a52, side * 3.85, y + .78, pz, .2, .09, .2)
+          addPost(side * 3.85, y, pz, pz !== z)
           for (const rise of [.45, .78]) put('log', 0xc9a36a, side * 2.755, y + rise, pz, .05, 2.19, .05, Math.PI / 2)
         }
+        addLantern(side * 3.85, y, z, -side)
       } else {
         for (const rise of [.45, .78]) along(0xc9a36a, side * 1.66, rise, z, end, .05)
       }
-      put('log', 0x664436, side * 1.66, y + .36, z, .15, 1.2, .15)
-      put('log', 0xb38a52, side * 1.66, y + .78, z, .2, .09, .2)
+      // 北門段（入口棧道 i=2，z≈-6.3）不立大燈柱，避免與新門柱／吊燈打架，只留欄柱帽。
+      const hasLantern = (i + (side > 0 ? 1 : 0)) % 2 === 0 && !(from !== 0 && i === 2)
+      addPost(side * 1.66, y, z, !hasLantern)
       // 支柱延伸到谷底視線之外，並以斜撐相連。加寬平台的斜撐也要落在支柱上。
       if (i % 2 === 0 || i === (from === 0 ? 7 : 3)) {
         put('log', 0x543227, side * 1.75, y - 9.4, z - .2, .34, 18, .34)
         put('log', 0x664436, 0, y - 2.1, z - .2, .15, 4.7, .15, side * .86)
         put('rock', MOSS[i % 3], side * 1.75, y - .7, z - .05, .55, .4, .5, i)
       }
-      const leftGapMoss = from !== 0 && i === 3 && side === -1
-      const mossZ = leftGapMoss ? z - .28 : z - .5
-      put('rock', MOSS[i % 3], side * 1.5, height(mossZ) + .04, mossZ, .42, .2, leftGapMoss ? .42 : .5, i)
-      if ((i + (side > 0 ? 1 : 0)) % 2) continue
-      put('log', 0x664436, side * 1.66, y + 1.3, z, .11, 1.1, .11)
-      put('box', 0x543227, side * 1.54, y + 1.8, z, .34, .07, .07)
-      put('cone', 0xd99b43, side * 1.42, y + 1.68, z, .3, .15, .3)
-      put('glow', 0xffdc7a, side * 1.42, y + 1.5, z, .2, .27, .2)
+      const mossZ = z - .5
+      if (!(from !== 0 && i === 3) && !(from === 0 && i === 6)) {
+        details.planter(side, height(mossZ), mossZ, i)
+      }
+      if (!hasLantern) continue
+      addLantern(side * 1.66, y, z, -side)
     }
   }
+  details.finish()
 }
 
 /** 保留腳下與前後各兩段林道，轉身時霧內的路不會被移到前方。 */
@@ -147,7 +166,7 @@ export function buildTrail(scene: Scene, section: Object3D, ancient: Mesh[], vei
       }
     },
     dispose() {
-      for (const group of sections) group.traverse(item => { if (item instanceof InstancedMesh) item.dispose() })
+      for (const group of sections) group.traverse((item: Object3D) => { if (item instanceof InstancedMesh) item.dispose() })
     }
   }
 }

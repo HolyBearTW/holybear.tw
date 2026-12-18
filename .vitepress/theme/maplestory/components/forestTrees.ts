@@ -1,8 +1,11 @@
 import { skyShader, type addForestSky } from './forestSky'
 import {
-  BufferAttribute, BufferGeometry, DataTexture, LinearFilter, LinearMipmapLinearFilter, Mesh,
-  MeshLambertMaterial, RepeatWrapping, RGBAFormat, Scene, Vector3
+  BufferAttribute, BufferGeometry, DataTexture, Group, IcosahedronGeometry, LinearFilter, LinearMipmapLinearFilter, Mesh,
+  MeshStandardMaterial, PlaneGeometry, RepeatWrapping, RGBAFormat, SRGBColorSpace, Scene, TextureLoader, Vector3
 } from 'three'
+import barkUrl from '../assets/trees-bark-green.webp?url'
+import canopyUrl from '../assets/trees-canopy.webp?url'
+import vinesUrl from '../assets/trees-vines.webp?url'
 
 // x, z, 半徑, 藤根數, 根部圓周分段, 縱向分段；中央刻意留空給天光。
 const TREES = [
@@ -174,9 +177,11 @@ function growTree([x, z, girth, roots, around, rows]: number[], index: number) {
 
 export function addAncientTrees(scene: Scene, sky: ReturnType<typeof addForestSky>['uniforms']) {
   const [map, normalMap] = paintBark()
-  const material = new MeshLambertMaterial({ map, normalMap, vertexColors: true })
+  const material = new MeshStandardMaterial({
+    map, normalMap, vertexColors: true, roughness: 0.92, metalness: 0.0, envMapIntensity: 0.55
+  })
   material.normalScale.set(1.15, 1.15)
-  material.onBeforeCompile = shader => {
+  material.onBeforeCompile = (shader: { uniforms: Record<string, unknown>; vertexShader: string; fragmentShader: string }) => {
     Object.assign(shader.uniforms, sky)
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vForest;')
@@ -190,41 +195,118 @@ export function addAncientTrees(scene: Scene, sky: ReturnType<typeof addForestSk
         float moss = smoothstep(.4, .63, bark.g + vColor.g + up.y*.24 + (vColor.r-.6)*.16);
         vec3 wood = mix(vec3(.026,.018,.014), mix(vec3(.25,.16,.085), vec3(.19,.19,.12), vColor.b), smoothstep(.2,.9,bark.r));
         vec3 green = mix(vec3(.018,.065,.016), mix(vec3(.075,.25,.04), vec3(.27,.39,.06), bark.a*.6+vColor.b*.4), smoothstep(.22,.74,bark.r*.55+bark.b*.5));
-        float cave = pow(vColor.r,1.6)*mix(.35,1.2,smoothstep(.12,.8,bark.r));
-        diffuseColor.rgb = mix(wood, green, moss)*cave;`)
+        float cave = pow(max(vColor.r, 0.0), 1.6)*mix(.35,1.2,smoothstep(.12,.8,bark.r));
+        // 楓之谷魔法森林巨木是綠色樹幹：生圖綠苔樹皮為主，苔蘚再疊亮綠。
+        diffuseColor.rgb = mix(bark.rgb*1.25, green*1.6, moss*.55)*cave;
+        roughnessFactor = mix(0.86, 0.96, moss);`)
       .replace('#include <opaque_fragment>', `
         #if NUM_DIR_LIGHTS > 0
-          // 谷心天光由上方滲入，沿樹緣與苔蘚形成暖色透光。
+          // 谷心天光由上方滲入，沿樹緣與苔蘚形成暖色透光（PBR 下收斂強度避免過曝觸發 Bloom）。
           vec3 gap = normalize(vec3(-vForest.x, 5., -3.));
           float shaft = exp(-abs(vForest.x)*.085)*smoothstep(-9., 9., vForest.y);
-          float rim = pow(1.-abs(dot(normal, normalize(vViewPosition))), 2.4);
+          float rim = pow(clamp(1.0 - abs(dot(normal, normalize(vViewPosition + vec3(0.0, 0.0, 1e-6)))), 0.0, 1.0), 2.4);
           float sunlit = clamp(dot(up,gap)*.65+.35, 0., 1.);
-          outgoingLight += directionalLights[0].color*diffuseColor.rgb*sunlit*vColor.r*(.16+shaft*.85+rim*(.5+moss));
+          outgoingLight += directionalLights[0].color*diffuseColor.rgb*sunlit*vColor.r*(.10+shaft*.45+rim*(.30+moss*.50));
         #endif
         outgoingLight *= mix(.5, 1.15, smoothstep(-7., 8., vForest.y));
+        float peak = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b));
+        if (peak > 0.98) outgoingLight *= (0.98 + 0.04 * (1.0 - exp(-(peak - 0.98)))) / peak;
         #include <opaque_fragment>`)
       // 遠景保留淡淡樹影，不讓濃霧完全抹平景深。
       .replace('#include <fog_fragment>', `
-        vec3 unfogged = gl_FragColor.rgb;
-        #include <fog_fragment>
-        gl_FragColor.rgb = mix(unfogged, gl_FragColor.rgb, mix(.87, 1., smoothstep(38., 44., vFogDepth)));
-        // 段切換時樹已在濃霧外。先換成畫面上的雲空色，走近才顯出樹冠。
-        float cover = smoothstep(fogFar*.7,fogFar,vFogDepth);
-        if (cover > 0.) {
-          vec4 sky = forestSky(vForest-cameraPosition);
-          // fog_fragment 在 colorspace_fragment 之後，與天空使用相同的輸出色彩空間。
-          vec3 shown = mix(fogColor,sky.rgb,sky.a);
-          gl_FragColor.rgb = mix(gl_FragColor.rgb,shown,cover);
-        }`)
+        #ifdef USE_FOG
+          vec3 unfogged = gl_FragColor.rgb;
+          #include <fog_fragment>
+          gl_FragColor.rgb = mix(unfogged, gl_FragColor.rgb, mix(.87, 1., smoothstep(38., 44., vFogDepth)));
+          // 段切換時樹已在濃霧外。先換成畫面上的雲空色，走近才顯出樹冠。
+          float cover = smoothstep(fogFar*.7,fogFar,vFogDepth);
+          if (cover > 0.) {
+            vec4 sky = forestSky(vForest-cameraPosition);
+            // 與天空球相同順序套用 toneMapping 與輸出色彩轉換：RT 下維持 linear，直出下轉為輸出色域以對齊 fogColor。
+            #if defined( TONE_MAPPING )
+              sky.rgb = toneMapping(sky.rgb);
+            #endif
+            sky = linearToOutputTexel(sky);
+            vec3 shown = mix(fogColor,sky.rgb,sky.a);
+            gl_FragColor.rgb = mix(gl_FragColor.rgb,shown,cover);
+          }
+        #endif`)
   }
+  // 生圖樹皮取代程序色票（法線仍用程序 relief 保留凹凸）。
+  const barkTex = new TextureLoader().load(barkUrl)
+  barkTex.colorSpace = SRGBColorSpace
+  barkTex.wrapS = barkTex.wrapT = RepeatWrapping
+  material.map = barkTex
+  const canopyTex = new TextureLoader().load(canopyUrl)
+  canopyTex.colorSpace = SRGBColorSpace
+  canopyTex.wrapS = canopyTex.wrapT = RepeatWrapping
+  canopyTex.repeat.set(3, 2)
+  const canopyMat = new MeshStandardMaterial({ map: canopyTex, roughness: .95, flatShading: true })
+  const vinesTex = new TextureLoader().load(vinesUrl)
+  vinesTex.colorSpace = SRGBColorSpace
+  const vineMat = new MeshStandardMaterial({ map: vinesTex, transparent: true, alphaTest: .18, side: 2, roughness: .95 })
+  const crown = new Group()
+  const blobGeo = new IcosahedronGeometry(1, 2)
+  const pos = blobGeo.getAttribute('position')
+  for (let i = 0; i < pos.count; i++) {
+    const v = new Vector3().fromBufferAttribute(pos, i)
+    const n = 1 + Math.sin(v.x * 5.1 + v.y * 3.7) * .12 + Math.cos(v.z * 4.3 - v.y * 2.9) * .1
+    pos.setXYZ(i, v.x * n, v.y * n * .62, v.z * n)
+  }
+  blobGeo.computeVertexNormals()
+  const vineGeo = new PlaneGeometry(1.6, 3.2)
+  const bridgeCrown = new Group()
+  scene.add(bridgeCrown)
+  TREES.forEach((tree, index) => {
+    const canopy = index < 2 ? bridgeCrown : crown
+    const [x, z, girth] = tree
+    const reach = (14 - z) * .57 + 3.6
+    const topY = 2 + reach * .82
+    const blobs = 4
+    for (let b = 0; b < blobs; b++) {
+      const a = index * 1.7 + b * (Math.PI * 2 / blobs)
+      const r = girth * (1.5 + (b % 2) * .55)
+      const blob = new Mesh(blobGeo, canopyMat)
+      blob.position.set(x + Math.cos(a) * girth * 1.15, topY + (b % 2) * girth * .5, z + Math.sin(a) * girth * .9)
+      blob.scale.set(r, r * .72, r)
+      blob.rotation.y = a
+      canopy.add(blob)
+    }
+    // 垂藤：掛在林冠邊緣與樹幹上半部，底端離地與步道淨空。
+    for (let vI = 0; vI < 3; vI++) {
+      const a = index * 2.3 + vI * 2.1
+      const vine = new Mesh(vineGeo, vineMat)
+      vine.position.set(x + Math.cos(a) * girth * 1.7, topY - 1.7, z + Math.sin(a) * girth * 1.4)
+      vine.rotation.y = -a + Math.PI / 2
+      canopy.add(vine)
+    }
+  })
+  scene.add(crown)
   const trees = TREES.map((tree, index) => {
     const mesh = new Mesh(growTree(tree, index), material)
     mesh.position.set(tree[0], 2, tree[1])
     scene.add(mesh)
     return mesh
   })
-  return { trees, dispose() {
+  let village = false
+  const setVillageView = (active: boolean) => {
+    if (active === village) return
+    village = active
+    crown.visible = !active
+    // The first pair holds up the bridge. Keep its canopy just above the deck.
+    const height = active ? .41 : 1
+    bridgeCrown.scale.y = height
+    bridgeCrown.position.y = 2 * (1 - height)
+    trees.forEach((tree, index) => {
+      tree.visible = !active || index < 2
+      if (index < 2) tree.scale.y = height
+    })
+  }
+  return { trees, setVillageView, dispose() {
+    scene.remove(bridgeCrown)
     for (const tree of trees) { scene.remove(tree); tree.geometry.dispose() }
-    for (const item of [material, map, normalMap]) item.dispose()
+    scene.remove(crown)
+    blobGeo.dispose(); vineGeo.dispose()
+    for (const item of [material, map, normalMap, barkTex, canopyTex, vinesTex, canopyMat, vineMat]) item.dispose()
   } }
 }

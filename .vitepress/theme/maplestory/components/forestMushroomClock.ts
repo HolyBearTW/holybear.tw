@@ -12,7 +12,7 @@ import {
   InstancedMesh,
   LatheGeometry,
   Mesh,
-  MeshLambertMaterial,
+  MeshStandardMaterial,
   Object3D,
   PlaneGeometry,
   Quaternion,
@@ -28,8 +28,11 @@ import {
   Vector3,
   type BufferGeometry,
   type Material,
+  type MeshStandardMaterialParameters,
+  type Side,
   type Texture,
 } from 'three'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { createCrestBannerCanvas } from './forestBanners'
 
 export type MushroomClockPlacement = {
@@ -38,6 +41,57 @@ export type MushroomClockPlacement = {
   z: number
   yaw?: number
   scale?: number
+}
+
+type PbrLike = { create(opts: Record<string, unknown>): MeshStandardMaterial }
+type PbrKind =
+  | 'stone-carved' | 'stone-cobble' | 'plaster-cream' | 'wood-plank'
+  | 'wood-bark' | 'mushroom-cap' | 'meadow-grass' | 'fabric-woven'
+  | 'roof-shingle' | 'cottage-brick' | 'timber-carved' | null
+type PbrMatOpts = {
+  kind?: PbrKind
+  color?: number
+  roughness?: number
+  metalness?: number
+  envMapIntensity?: number
+  normalScale?: number
+  tileScale?: number
+  triplanar?: boolean
+  albedoStrength?: number
+  normalOnly?: boolean
+  flatShading?: boolean
+  vertexColors?: boolean
+  side?: Side
+  transparent?: boolean
+  opacity?: number
+  alphaTest?: number
+  depthWrite?: boolean
+  map?: Texture | null
+  emissive?: number
+  emissiveMap?: Texture | null
+  emissiveIntensity?: number
+  subsurface?: number
+  base?: MeshStandardMaterialParameters
+}
+
+function createFallbackStandard(opts: PbrMatOpts): MeshStandardMaterial {
+  const params: Record<string, unknown> = opts.base ? { ...opts.base } : {}
+  if (opts.color !== undefined) params.color = opts.color
+  if (opts.roughness !== undefined) params.roughness = opts.roughness
+  if (opts.metalness !== undefined) params.metalness = opts.metalness
+  if (opts.envMapIntensity !== undefined) params.envMapIntensity = opts.envMapIntensity
+  if (opts.flatShading !== undefined) params.flatShading = opts.flatShading
+  if (opts.vertexColors !== undefined) params.vertexColors = opts.vertexColors
+  if (opts.side !== undefined) params.side = opts.side
+  if (opts.transparent !== undefined) params.transparent = opts.transparent
+  if (opts.opacity !== undefined) params.opacity = opts.opacity
+  if (opts.alphaTest !== undefined) params.alphaTest = opts.alphaTest
+  if (opts.depthWrite !== undefined) params.depthWrite = opts.depthWrite
+  if (opts.map !== undefined) params.map = opts.map
+  if (opts.emissive !== undefined) params.emissive = opts.emissive
+  if (opts.emissiveMap !== undefined) params.emissiveMap = opts.emissiveMap
+  if (opts.emissiveIntensity !== undefined) params.emissiveIntensity = opts.emissiveIntensity
+  return new MeshStandardMaterial(params)
 }
 
 const TAU = Math.PI * 2
@@ -304,6 +358,7 @@ function neckRadiusAt(y: number): number {
 export function addMushroomClock(
   parent: Object3D,
   opts: MushroomClockPlacement,
+  pbr?: PbrLike,
 ): {
   update(t: number, paused: boolean): void
   dispose(): void
@@ -314,57 +369,21 @@ export function addMushroomClock(
   const materials = new Set<Material>()
   const textures = new Set<Texture>()
   const instancedMeshes = new Set<InstancedMesh>()
+  const dynamicGroups = new Set<Object3D>()
 
   const trackGeo = <T extends BufferGeometry>(geo: T): T => {
     geometries.add(geo)
     return geo
   }
-  const trackMat = <T extends Material>(mat: T): T => {
-    materials.add(mat)
-    return mat
-  }
   const trackTex = <T extends Texture>(tex: T): T => {
     textures.add(tex)
     return tex
   }
-  const disableShadow = (mesh: Mesh): void => {
-    mesh.castShadow = false
-    mesh.receiveShadow = false
-    mesh.userData.noShadow = true
-  }
-  const addMesh = (
-    target: Object3D,
-    geo: BufferGeometry,
-    mat: Material,
-    px = 0,
-    py = 0,
-    pz = 0,
-    rx = 0,
-    ry = 0,
-    rz = 0,
-  ): Mesh => {
-    trackGeo(geo)
-    trackMat(mat)
-    const mesh = new Mesh(geo, mat)
-    mesh.position.set(px, py, pz)
-    if (rx || ry || rz) mesh.rotation.set(rx, ry, rz)
-    disableShadow(mesh)
-    target.add(mesh)
-    return mesh
-  }
-  const addInstanced = (
-    target: Object3D,
-    geo: BufferGeometry,
-    mat: Material,
-    count: number,
-  ): InstancedMesh => {
-    trackGeo(geo)
-    trackMat(mat)
-    const inst = new InstancedMesh(geo, mat, count)
-    disableShadow(inst)
-    instancedMeshes.add(inst)
-    target.add(inst)
-    return inst
+  const makeMat = (matOpts: PbrMatOpts): MeshStandardMaterial => {
+    if (pbr) return pbr.create(matOpts)
+    const mat = createFallbackStandard(matOpts)
+    materials.add(mat)
+    return mat
   }
 
   // 共用暫存物件（僅建構期使用）
@@ -389,46 +408,107 @@ export function addMushroomClock(
   bannerTex.colorSpace = SRGBColorSpace
   bannerTex.anisotropy = 4
 
-  // 共用材質（統一 MeshLambertMaterial，夜間以低強度 emissive 保持暖光與可讀性）
-  const matBrass = trackMat(new MeshLambertMaterial({ color: 0xe8b93a, emissive: 0x6b4708, emissiveIntensity: 0.16 }))
-  const matBell = trackMat(new MeshLambertMaterial({ color: 0xf2cc38, emissive: 0x6b4708, emissiveIntensity: 0.16, side: DoubleSide }))
-  const matRivet = trackMat(new MeshLambertMaterial({ color: 0xf2cc38, emissive: 0x6b4708, emissiveIntensity: 0.16 }))
-  const matWarmGold = trackMat(new MeshLambertMaterial({ color: 0xd8a842, emissive: 0x6b4708, emissiveIntensity: 0.12 }))
-  const matCap = trackMat(new MeshLambertMaterial({ color: 0xffffff, vertexColors: true, emissive: 0x3b1206, emissiveIntensity: 0.08 }))
-  const matOrange = trackMat(new MeshLambertMaterial({ color: 0xe05224, emissive: 0x3b1206, emissiveIntensity: 0.08 }))
-  const matSpot = trackMat(new MeshLambertMaterial({ color: 0xf7dc6f, emissive: 0x4a360a, emissiveIntensity: 0.08 }))
-  const matGill = trackMat(new MeshLambertMaterial({ map: gillTex }))
-  const matCream = trackMat(new MeshLambertMaterial({ color: 0xf6ead2 }))
-  const matCreamBack = trackMat(new MeshLambertMaterial({ color: 0xead9b8 }))
-  const matRed = trackMat(new MeshLambertMaterial({ color: 0xb52020, emissive: 0x3b1206, emissiveIntensity: 0.08 }))
-  const matDial = trackMat(new MeshLambertMaterial({ map: dialTex, emissiveMap: dialTex, emissive: 0xffe4ad, emissiveIntensity: 0.34 }))
-  const matBlue = trackMat(new MeshLambertMaterial({ color: 0x246bce, emissive: 0x1a3f7a, emissiveIntensity: 0.25 }))
-  const matWhite = trackMat(new MeshLambertMaterial({ color: 0xffffff, emissive: 0x1a3f7a, emissiveIntensity: 0.12 }))
-  const matDarkWood = trackMat(new MeshLambertMaterial({ color: 0x5c372a }))
-  const matBark = trackMat(new MeshLambertMaterial({ color: 0x4b2d26 }))
-  const matWood = trackMat(new MeshLambertMaterial({ color: 0x824c32 }))
-  const matCedar = trackMat(new MeshLambertMaterial({ color: 0x9e5e3b }))
-  const matHoney = trackMat(new MeshLambertMaterial({ color: 0xc98a4f }))
-  const matDoorBack = trackMat(new MeshLambertMaterial({ color: 0x3a2012, emissive: 0xffa94d, emissiveIntensity: 0.48 }))
-  const matBirdBody = trackMat(new MeshLambertMaterial({ color: 0xf7f1e1 }))
-  const matBeak = trackMat(new MeshLambertMaterial({ color: 0xf29f38 }))
-  const matEye = trackMat(new MeshLambertMaterial({ color: 0x1e1a18 }))
-  const matSilver = trackMat(new MeshLambertMaterial({ color: 0xbec5cc }))
-  const matIron = trackMat(new MeshLambertMaterial({ color: 0x757b82 }))
-  const matIronHub = trackMat(new MeshLambertMaterial({ color: 0x949ba3 }))
-  const matIronDark = trackMat(new MeshLambertMaterial({ color: 0x555b62 }))
-  const matMossDark = trackMat(new MeshLambertMaterial({ color: 0x3b7444 }))
-  const matMossLight = trackMat(new MeshLambertMaterial({ color: 0x5b9b4e }))
-  const matTintable = trackMat(new MeshLambertMaterial({ color: 0xffffff }))
-  const matPetal = trackMat(new MeshLambertMaterial({ color: 0xf5c82e, emissive: 0x5c4206, emissiveIntensity: 0.12 }))
-  const matSunflowerCore = trackMat(new MeshLambertMaterial({ color: 0x4a2e1d }))
-  const matBanner = trackMat(new MeshLambertMaterial({
+  // 共用 PBR 材質（34 個獨立語意材質，動態件統一 triplanar: false 防紋理滑動）
+  const matBrass = makeMat({ kind: null, color: 0xe8b93a, emissive: 0x6b4708, emissiveIntensity: 0.16, metalness: 0.84, roughness: 0.28, envMapIntensity: 0.92, triplanar: false })
+  const matBell = makeMat({ kind: null, color: 0xf2cc38, emissive: 0x6b4708, emissiveIntensity: 0.16, side: DoubleSide, metalness: 0.84, roughness: 0.28, envMapIntensity: 0.92, triplanar: false })
+  const matRivet = makeMat({ kind: null, color: 0xf2cc38, emissive: 0x6b4708, emissiveIntensity: 0.16, metalness: 0.84, roughness: 0.28, envMapIntensity: 0.92, triplanar: false })
+  const matWarmGold = makeMat({ kind: null, color: 0xd8a842, emissive: 0x6b4708, emissiveIntensity: 0.12, metalness: 0.84, roughness: 0.28, envMapIntensity: 0.92, triplanar: false })
+  const matCap = makeMat({ kind: 'mushroom-cap', color: 0xffffff, vertexColors: true, emissive: 0x3b1206, emissiveIntensity: 0.08, roughness: 0.60, metalness: 0.0, normalScale: 0.24, tileScale: 0.85, albedoStrength: 0.16, envMapIntensity: 0.68, subsurface: 0.14, triplanar: true })
+  const matOrange = makeMat({ kind: 'mushroom-cap', color: 0xe05224, emissive: 0x3b1206, emissiveIntensity: 0.08, roughness: 0.60, metalness: 0.0, normalScale: 0.24, tileScale: 0.85, albedoStrength: 0.16, envMapIntensity: 0.68, subsurface: 0.14, triplanar: true })
+  const matSpot = makeMat({ kind: 'mushroom-cap', color: 0xf7dc6f, emissive: 0x4a360a, emissiveIntensity: 0.08, roughness: 0.60, metalness: 0.0, normalScale: 0.24, tileScale: 0.85, albedoStrength: 0.16, envMapIntensity: 0.65, subsurface: 0.14, triplanar: false })
+  const matGill = makeMat({ kind: 'mushroom-cap', map: gillTex, roughness: 0.76, metalness: 0.0, normalScale: 0.22, envMapIntensity: 0.55, normalOnly: true, albedoStrength: 0, triplanar: true })
+  const matCream = makeMat({ kind: 'plaster-cream', color: 0xf6ead2, roughness: 0.88, metalness: 0.0, normalScale: 0.24, tileScale: 1.10, albedoStrength: 0.16, envMapIntensity: 0.60, triplanar: true })
+  const matCreamBack = makeMat({ kind: 'plaster-cream', color: 0xead9b8, roughness: 0.88, metalness: 0.0, normalScale: 0.24, tileScale: 1.10, albedoStrength: 0.16, envMapIntensity: 0.60, triplanar: false })
+  const matRed = makeMat({ kind: null, color: 0xb52020, emissive: 0x3b1206, emissiveIntensity: 0.08, roughness: 0.38, metalness: 0.08, envMapIntensity: 0.65, triplanar: false })
+  const matDial = makeMat({ kind: 'wood-plank', map: dialTex, emissiveMap: dialTex, emissive: 0xffe4ad, emissiveIntensity: 0.34, roughness: 0.55, metalness: 0.04, normalScale: 0.15, envMapIntensity: 0.35, normalOnly: true, albedoStrength: 0, triplanar: false })
+  if (!matDial.emissiveMap) {
+    matDial.emissiveMap = dialTex
+    matDial.needsUpdate = true
+  }
+  const matBlue = makeMat({ kind: null, color: 0x246bce, emissive: 0x1a3f7a, emissiveIntensity: 0.25, roughness: 0.42, metalness: 0.12, envMapIntensity: 0.65, triplanar: false })
+  const matWhite = makeMat({ kind: null, color: 0xffffff, emissive: 0x1a3f7a, emissiveIntensity: 0.12, roughness: 0.42, metalness: 0.12, envMapIntensity: 0.65, triplanar: false })
+  const matDarkWood = makeMat({ kind: 'timber-carved', color: 0x5c372a, roughness: 0.74, metalness: 0.0, normalScale: 0.68, tileScale: 1.35, albedoStrength: 0.54, envMapIntensity: 0.58, triplanar: true })
+  const matBark = makeMat({ kind: 'wood-bark', color: 0x4b2d26, roughness: 0.82, metalness: 0.0, normalScale: 0.44, tileScale: 0.95, albedoStrength: 0.24, envMapIntensity: 0.55, triplanar: true })
+  const matWood = makeMat({ kind: 'timber-carved', color: 0x824c32, roughness: 0.72, metalness: 0.0, normalScale: 0.30, tileScale: 1.20, albedoStrength: 0.22, envMapIntensity: 0.58, triplanar: false })
+  const matCedar = makeMat({ kind: 'timber-carved', color: 0x9e5e3b, roughness: 0.72, metalness: 0.0, normalScale: 0.60, tileScale: 1.45, albedoStrength: 0.50, envMapIntensity: 0.58, triplanar: true })
+  const matHoney = makeMat({ kind: 'timber-carved', color: 0xc98a4f, roughness: 0.70, metalness: 0.0, normalScale: 0.58, tileScale: 1.50, albedoStrength: 0.48, envMapIntensity: 0.60, triplanar: true })
+  const matStoneRim = makeMat({ kind: 'cottage-brick', color: 0xc2bcb2, roughness: 0.86, metalness: 0.0, normalScale: 0.72, tileScale: 1.65, albedoStrength: 0.62, envMapIntensity: 0.56, triplanar: true })
+  const matDoorBack = makeMat({ kind: null, color: 0x3a2012, emissive: 0xffa94d, emissiveIntensity: 1.25, roughness: 0.40, metalness: 0.0, envMapIntensity: 0.35, triplanar: false, base: { toneMapped: false } })
+  const matBirdBody = makeMat({ kind: null, color: 0xf7f1e1, roughness: 0.36, metalness: 0.04, envMapIntensity: 0.65, triplanar: false })
+  const matBeak = makeMat({ kind: null, color: 0xf29f38, roughness: 0.34, metalness: 0.04, envMapIntensity: 0.65, triplanar: false })
+  const matEye = makeMat({ kind: null, color: 0x1e1a18, roughness: 0.14, metalness: 0.08, envMapIntensity: 0.85, triplanar: false })
+  const matSilver = makeMat({ kind: null, color: 0xbec5cc, metalness: 0.78, roughness: 0.34, envMapIntensity: 0.85, triplanar: false })
+  const matIron = makeMat({ kind: null, color: 0x757b82, metalness: 0.78, roughness: 0.34, envMapIntensity: 0.85, triplanar: false })
+  const matIronHub = makeMat({ kind: null, color: 0x949ba3, metalness: 0.78, roughness: 0.34, envMapIntensity: 0.85, triplanar: false })
+  const matIronDark = makeMat({ kind: null, color: 0x555b62, metalness: 0.78, roughness: 0.34, envMapIntensity: 0.85, triplanar: false })
+  const matMossDark = makeMat({ kind: 'meadow-grass', color: 0x3b7444, roughness: 0.88, metalness: 0.0, normalScale: 0.28, tileScale: 1.20, albedoStrength: 0.20, envMapIntensity: 0.55, triplanar: true })
+  const matMossLight = makeMat({ kind: 'meadow-grass', color: 0x5b9b4e, roughness: 0.88, metalness: 0.0, normalScale: 0.28, tileScale: 1.20, albedoStrength: 0.20, envMapIntensity: 0.55, triplanar: true })
+  const matTintable = makeMat({ kind: 'meadow-grass', color: 0xffffff, roughness: 0.84, metalness: 0.0, normalScale: 0.20, tileScale: 1.20, albedoStrength: 0.16, envMapIntensity: 0.55, triplanar: true })
+  const matPetal = makeMat({ kind: null, color: 0xf5c82e, emissive: 0x5c4206, emissiveIntensity: 0.12, roughness: 0.72, metalness: 0.0, envMapIntensity: 0.55, triplanar: false })
+  const matSunflowerCore = makeMat({ kind: 'meadow-grass', color: 0x4a2e1d, roughness: 0.86, metalness: 0.0, normalScale: 0.24, tileScale: 1.40, albedoStrength: 0.18, envMapIntensity: 0.50, triplanar: true })
+  const matBanner = makeMat({
+    kind: 'fabric-woven',
     map: bannerTex,
     side: DoubleSide,
     alphaTest: 0.5,
     emissive: 0x3a141b,
     emissiveIntensity: 0.14,
-  }))
+    roughness: 0.55,
+    metalness: 0.0,
+    normalScale: 0.22,
+    envMapIntensity: 0.35,
+    normalOnly: true,
+    albedoStrength: 0,
+    triplanar: false,
+  })
+
+  const applyShadow = (mesh: Mesh, target: Object3D, mat: Material): void => {
+    if (mat === matDoorBack) {
+      mesh.castShadow = false
+      mesh.receiveShadow = false
+      mesh.userData.noShadow = true
+    } else if (dynamicGroups.has(target) || mat === matDial) {
+      mesh.castShadow = false
+      mesh.receiveShadow = true
+      mesh.userData.noShadow = true
+      if (mat === matBanner) mesh.userData.noAo = true
+    } else {
+      mesh.castShadow = true
+      mesh.receiveShadow = true
+    }
+  }
+  const addMesh = (
+    target: Object3D,
+    geo: BufferGeometry,
+    mat: Material,
+    px = 0,
+    py = 0,
+    pz = 0,
+    rx = 0,
+    ry = 0,
+    rz = 0,
+  ): Mesh => {
+    trackGeo(geo)
+    const mesh = new Mesh(geo, mat)
+    mesh.position.set(px, py, pz)
+    if (rx || ry || rz) mesh.rotation.set(rx, ry, rz)
+    applyShadow(mesh, target, mat)
+    target.add(mesh)
+    return mesh
+  }
+  const addInstanced = (
+    target: Object3D,
+    geo: BufferGeometry,
+    mat: Material,
+    count: number,
+  ): InstancedMesh => {
+    trackGeo(geo)
+    const inst = new InstancedMesh(geo, mat, count)
+    applyShadow(inst, target, mat)
+    instancedMeshes.add(inst)
+    target.add(inst)
+    return inst
+  }
 
   // 基礎共用幾何
   const unitSphere = trackGeo(new SphereGeometry(1, 12, 8))
@@ -439,6 +519,7 @@ export function addMushroomClock(
   // 1. 頂部金色 ∞ 雙環發條鑰匙（keyGroup 掛於 (0, 2.16, 0)，頂達 2.44 m）
   // =========================================================================
   const keyGroup = new Group()
+  dynamicGroups.add(keyGroup)
   keyGroup.position.set(0, 2.16, 0)
   root.add(keyGroup)
 
@@ -503,10 +584,12 @@ export function addMushroomClock(
   addMesh(root, new TorusGeometry(0.345, 0.022, 8, 20), matWarmGold, 0, 1.2, 0, Math.PI / 2)
 
   // 拱門外框（微向前突出於圓柱頸表面 r ≈ 0.32..0.33，並略高於 12 點鉚釘）
-  const jambGeo = trackGeo(new BoxGeometry(0.034, 0.145, 0.09))
+  const jambGeo = trackGeo(new RoundedBoxGeometry(0.034, 0.145, 0.09, 1, 0.005))
   addMesh(root, jambGeo, matDarkWood, -0.102, 1.352, 0.326)
   addMesh(root, jambGeo, matDarkWood, 0.102, 1.352, 0.326)
-  addMesh(root, new TorusGeometry(0.102, 0.018, 8, 16, Math.PI), matDarkWood, 0, 1.425, 0.348)
+  addMesh(root, new TorusGeometry(0.102, 0.018, 10, 22, Math.PI), matDarkWood, 0, 1.425, 0.348)
+  // 細黃銅拱內線（沿深木拱環內緣露出 5 mm 金邊，z ∈ [0.340, 0.352] 避開背板與門扇掃掠）
+  addMesh(root, new TorusGeometry(0.085, 0.006, 6, 20, Math.PI), matBrass, 0, 1.425, 0.346)
 
   // 拱形暖光門洞背板（薄擠出並嵌入圓柱頸，避免上角外露或側漏縫）
   const archShape = new Shape()
@@ -521,31 +604,73 @@ export function addMushroomClock(
   // 雙開小木扇（樞紐在左右門框內側，面向 +Z 向外敞開）
   const doorGeo = trackGeo(new BoxGeometry(0.086, 0.152, 0.016))
   const leftDoorPivot = new Group()
+  dynamicGroups.add(leftDoorPivot)
   leftDoorPivot.position.set(-0.09, 1.352, 0.362)
   leftDoorPivot.rotation.y = -0.38
   root.add(leftDoorPivot)
   addMesh(leftDoorPivot, doorGeo, matWood, 0.043, 0, 0)
 
   const rightDoorPivot = new Group()
+  dynamicGroups.add(rightDoorPivot)
   rightDoorPivot.position.set(0.09, 1.352, 0.362)
   rightDoorPivot.rotation.y = 0.38
   root.add(rightDoorPivot)
   addMesh(rightDoorPivot, doorGeo, matWood, -0.043, 0, 0)
 
-  // 小木陽台與護欄
-  addMesh(root, new BoxGeometry(0.27, 0.024, 0.13), matDarkWood, 0, 1.272, 0.39)
-  addMesh(root, new BoxGeometry(0.27, 0.018, 0.018), matHoney, 0, 1.314, 0.444)
-  const sideRailGeo = trackGeo(new BoxGeometry(0.018, 0.018, 0.102))
+  // 小木陽台與護欄（嚴禁在 x ∈ [-0.11, 0.11] 前護欄內側新增立柱，保留雙門 0..1.55 rad 掃掠淨空）
+  addMesh(root, new RoundedBoxGeometry(0.27, 0.024, 0.13, 1, 0.005), matDarkWood, 0, 1.272, 0.39)
+  addMesh(root, new RoundedBoxGeometry(0.27, 0.018, 0.018, 1, 0.004), matHoney, 0, 1.314, 0.444)
+  const sideRailGeo = trackGeo(new RoundedBoxGeometry(0.018, 0.018, 0.102, 1, 0.004))
   addMesh(root, sideRailGeo, matHoney, -0.126, 1.314, 0.384)
   addMesh(root, sideRailGeo, matHoney, 0.126, 1.314, 0.384)
   const railPostGeo = trackGeo(new BoxGeometry(0.016, 0.021, 0.016))
   addMesh(root, railPostGeo, matDarkWood, -0.126, 1.2945, 0.444)
   addMesh(root, railPostGeo, matDarkWood, 0.126, 1.2945, 0.444)
 
+  // 前角柱頂端小金珠 ×2＋拱頂楔石珠 ×1（共用 1 個 InstancedMesh，零額外 DC）
+  const brassFinialSpecs: readonly (readonly [number, number, number, number])[] = [
+    [-0.126, 1.331, 0.444, 0.014],
+    [0.126, 1.331, 0.444, 0.014],
+    [0, 1.524, 0.364, 0.013],
+  ]
+  const brassFinialInst = addInstanced(root, unitSphere, matBrass, brassFinialSpecs.length)
+  brassFinialSpecs.forEach(([bx, by, bz, br], i) => {
+    dummy.position.set(bx, by, bz)
+    dummy.rotation.set(0, 0, 0)
+    dummy.scale.setScalar(br)
+    dummy.updateMatrix()
+    brassFinialInst.setMatrixAt(i, dummy.matrix)
+  })
+  brassFinialInst.instanceMatrix.needsUpdate = true
+  brassFinialInst.computeBoundingSphere()
+
+  // 兩側護欄中段小欄柱 ×2＋陽台底板下方牛腿斜托 ×2（避開雙門掃掠與 12 點鉚釘）
+  const balconyTrimInst = addInstanced(root, new BoxGeometry(1, 1, 1), matDarkWood, 4)
+  const balconyTrimSpecs: readonly {
+    pos: readonly [number, number, number]
+    rot: readonly [number, number, number]
+    scale: readonly [number, number, number]
+  }[] = [
+    { pos: [-0.126, 1.2945, 0.394], rot: [0, 0, 0], scale: [0.016, 0.021, 0.016] },
+    { pos: [0.126, 1.2945, 0.394], rot: [0, 0, 0], scale: [0.016, 0.021, 0.016] },
+    { pos: [-0.09, 1.246, 0.372], rot: [-0.38, 0, 0], scale: [0.022, 0.018, 0.104] },
+    { pos: [0.09, 1.246, 0.372], rot: [-0.38, 0, 0], scale: [0.022, 0.018, 0.104] },
+  ]
+  balconyTrimSpecs.forEach(({ pos: [tx, ty, tz], rot: [rx, ry, rz], scale: [sx, sy, sz] }, i) => {
+    dummy.position.set(tx, ty, tz)
+    dummy.rotation.set(rx, ry, rz)
+    dummy.scale.set(sx, sy, sz)
+    dummy.updateMatrix()
+    balconyTrimInst.setMatrixAt(i, dummy.matrix)
+  })
+  balconyTrimInst.instanceMatrix.needsUpdate = true
+  balconyTrimInst.computeBoundingSphere()
+
   // 可愛迷你藍帽小鳥＋小黃喇叭
   const birdBaseY = 1.334
   const birdBaseZ = 0.348
   const birdGroup = new Group()
+  dynamicGroups.add(birdGroup)
   birdGroup.position.set(0, birdBaseY, birdBaseZ)
   root.add(birdGroup)
 
@@ -676,6 +801,7 @@ export function addMushroomClock(
 
   // 時針（樞紐位於錶盤前方 z = 0.246）
   const hourPivot = new Group()
+  dynamicGroups.add(hourPivot)
   hourPivot.position.set(0, 0.72, 0.246)
   root.add(hourPivot)
   addMesh(hourPivot, new BoxGeometry(0.044, 0.23, 0.016), matBlue, 0, 0.095, 0)
@@ -684,6 +810,7 @@ export function addMushroomClock(
 
   // 分針（樞紐位於 z = 0.264，與時針清晰分層）
   const minutePivot = new Group()
+  dynamicGroups.add(minutePivot)
   minutePivot.position.set(0, 0.72, 0.264)
   root.add(minutePivot)
   addMesh(minutePivot, new BoxGeometry(0.034, 0.34, 0.014), matBlue, 0, 0.14, 0)
@@ -703,6 +830,7 @@ export function addMushroomClock(
 
   const buildGear = (gx: number): Group => {
     const gear = new Group()
+    dynamicGroups.add(gear)
     gear.position.set(gx, 0.22, 0.04)
     root.add(gear)
     addMesh(gear, gearGeo, matIron)
@@ -734,6 +862,23 @@ export function addMushroomClock(
   addMesh(root, new CylinderGeometry(0.79, 0.81, 0.07, 24), matMossLight, 0, -0.035, 0)
   addMesh(root, new CylinderGeometry(0.82, 0.8, 0.14, 24), matDarkWood, 0, -0.135, 0)
   addMesh(root, new CylinderGeometry(0.74, 0.72, 0.04, 20), matBark, 0, -0.215, 0)
+
+  // 底座 24 塊倒角小石磚鑲邊（cottage-brick，沿圓周切線對齊、交錯高低進出防共面，maxR ≤ 0.85 m）
+  const brickCount = 24
+  const brickGeo = new RoundedBoxGeometry(0.185, 0.095, 0.056, 1, 0.012)
+  const brickInst = addInstanced(root, brickGeo, matStoneRim, brickCount)
+  for (let i = 0; i < brickCount; i++) {
+    const a = (i / brickCount) * TAU
+    const r = 0.808 + (i % 2) * 0.01
+    const py = -0.155 + (i % 2) * 0.008
+    dummy.position.set(Math.sin(a) * r, py, Math.cos(a) * r)
+    dummy.rotation.set(0, a, 0)
+    dummy.scale.setScalar(1)
+    dummy.updateMatrix()
+    brickInst.setMatrixAt(i, dummy.matrix)
+  }
+  brickInst.instanceMatrix.needsUpdate = true
+  brickInst.computeBoundingSphere()
 
   // 外緣苔叢 ×8（避開前緣小旗幟與正前小花，最大半徑 ≤ 0.84 m）
   const mossAnglesDeg = [18, 48, 86, 126, 166, -152, -110, -82]
@@ -911,6 +1056,7 @@ export function addMushroomClock(
     topperDot.scale.set(0.009, 0.005, 0.009)
 
     const clothPivot = new Group()
+    dynamicGroups.add(clothPivot)
     clothPivot.position.set(0, 0.5, 0.014)
     flagGroup.add(clothPivot)
     addMesh(clothPivot, flagGeo, matBanner)

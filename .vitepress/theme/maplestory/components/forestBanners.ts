@@ -1,4 +1,6 @@
-import { CanvasTexture, Color, DoubleSide, Mesh, PlaneGeometry, ShaderMaterial, SRGBColorSpace, type Scene } from 'three'
+import mapleUrl from '../assets/maple-embroidery.webp?url'
+import fabricUrl from '../assets/pbr/fabric-woven.webp?url'
+import { CanvasTexture, Color, DataTexture, DoubleSide, Mesh, PlaneGeometry, RepeatWrapping, RGBAFormat, ShaderMaterial, SRGBColorSpace, TextureLoader, UnsignedByteType, type Scene } from 'three'
 import { canopyPoint } from './forestBridges'
 import type { Put } from './forestScene'
 
@@ -101,6 +103,31 @@ export function createCrestBannerCanvas(variant: 'mushroom' | 'paw'): HTMLCanvas
   return ctx.canvas
 }
 
+/** 小屋和菇菇鐘共用刺繡圖案，燕尾留在楓葉下方。 */
+export function maplePennant() {
+  const canvas = document.createElement('canvas')
+  canvas.width = 384
+  canvas.height = 528
+  const ctx = canvas.getContext('2d')!
+  const hem = new Path2D('M0 0 H384 V528 L192 406 L0 528 Z')
+  ctx.clip(hem)
+  ctx.fillStyle = '#07413a'
+  ctx.fillRect(0, 0, 384, 528)
+  ctx.strokeStyle = '#e8ae4c'
+  ctx.lineWidth = 16
+  ctx.stroke(hem)
+  const texture = new CanvasTexture(ctx.canvas)
+  texture.colorSpace = SRGBColorSpace
+  texture.anisotropy = 4
+  const embroidery = new Image()
+  embroidery.onload = () => {
+    ctx.drawImage(embroidery, 8, 22, 368, 368)
+    texture.needsUpdate = true
+  }
+  embroidery.src = mapleUrl
+  return texture
+}
+
 const vertexShader = `
   uniform float time, storm, gust, seed;
   varying vec2 vUv;
@@ -108,7 +135,7 @@ const vertexShader = `
   varying float vDepth;
   void main() {
     vUv = uv;
-    float freeEdge = pow(1.0 - uv.y, 1.45);
+    float freeEdge = pow(clamp(1.0 - uv.y, 0.0, 1.0), 1.45);
     float wind = clamp(gust / 13.0, 0.0, 1.0);
     float amp = mix(0.055, 0.24, max(storm, wind));
     float phase = time * 1.65 + seed + 0.55 * wind * sin(time * 2.4);
@@ -125,7 +152,7 @@ const vertexShader = `
   }`
 
 const fragmentShader = `
-  uniform sampler2D map, backMap;
+  uniform sampler2D map, backMap, clothMap;
   uniform float pennant, opacity, night, dusk, dread, fogNear, fogFar;
   uniform vec3 fogColor;
   varying vec2 vUv;
@@ -140,16 +167,41 @@ const fragmentShader = `
     float fold = 0.78 + 0.22 * abs(dot(n, lightDir));
     float notch = 0.25 * (1.0 - abs(vUv.x * 2.0 - 1.0));
     if (pennant > 0.5 && vUv.y < notch) discard;
-    vec3 color = (gl_FrontFacing ? texture2D(map, st) : texture2D(backMap, st)).rgb * fold;
+    vec3 tex = (gl_FrontFacing ? texture2D(map, st) : texture2D(backMap, st)).rgb;
+    // 極輕微程序亞麻十字微紋（±2.5%），遠距與文字高對比邊緣自動淡出以維持字體銳利度。
+    vec2 loom = mix(vec2(260.0, 84.0), vec2(68.0, 92.0), pennant);
+    vec2 grid = st * loom * 6.2831853;
+    vec2 fw = fwidth(st * loom);
+    float detail = 1.0 - smoothstep(0.35, 0.85, max(fw.x, fw.y));
+    float edge = smoothstep(0.04, 0.16, length(fwidth(tex)));
+    float weave = 1.0 + 0.025 * (0.5 * (sin(grid.x) + sin(grid.y))) * detail * (1.0 - edge);
+    // fabric-woven 生成布紋：以亮度調制旗面，織紋在近距可見、遠距由 detail 淡出。
+    vec3 cloth = texture2D(clothMap, st * vec2(5.0, 3.0)).rgb;
+    float clothLum = dot(cloth, vec3(0.3333));
+    vec3 color = tex * fold * weave * mix(1.0, 0.86 + 0.28 * clothLum, 0.65 * detail + 0.2);
     color *= 1.0 - 0.32 * max(night, dusk) - 0.45 * dread;
     color *= mix(vec3(1.0), vec3(1.08, 1.0, 0.92), night);
+    float fogFactor = smoothstep(fogNear, fogFar, vDepth);
     gl_FragColor = vec4(color, opacity);
+    #include <tonemapping_fragment>
     #include <colorspace_fragment>
-    gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, smoothstep(fogNear, fogFar, vDepth));
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(fogColor, 1.0)).rgb, fogFactor);
   }`
 
 export function addBanners(scene: Scene, put: Put) {
+  // 布紋貼圖非同步載入前先用白佔位，避免旗面閃黑。
+  const clothPlaceholder = new DataTexture(new Uint8Array([235, 235, 235, 255]), 1, 1, RGBAFormat, UnsignedByteType)
+  clothPlaceholder.colorSpace = SRGBColorSpace
+  clothPlaceholder.needsUpdate = true
+  const clothMap: { value: DataTexture | import('three').Texture } = { value: clothPlaceholder }
+  new TextureLoader().load(fabricUrl, tex => {
+    tex.colorSpace = SRGBColorSpace
+    tex.wrapS = tex.wrapT = RepeatWrapping
+    tex.anisotropy = 4
+    clothMap.value = tex
+  })
   const shared = {
+    clothMap,
     time: { value: 0 }, storm: { value: 0 }, gust: { value: 0 },
     night: { value: 0 }, dusk: { value: 0 }, dread: { value: 0 },
     fogColor: { value: new Color() }, fogNear: { value: 13 }, fogFar: { value: 43 }
@@ -183,6 +235,7 @@ export function addBanners(scene: Scene, put: Put) {
     mesh.rotation.y = yaw
     mesh.castShadow = mesh.receiveShadow = false
     mesh.userData.noShadow = true
+    mesh.userData.noAo = true
     scene.add(mesh)
     return { mesh, map, backMap }
   }
@@ -210,8 +263,8 @@ export function addBanners(scene: Scene, put: Put) {
       shared.night.value = Number(night)
       shared.dusk.value = dusk
       shared.dread.value = dread
-      // 與 Three.js 的 Lambert 材質相同，布料在線性空間受光，轉至輸出色域後才混霧。
-      fogColor.getRGB(shared.fogColor.value, SRGBColorSpace)
+      // 保持線性空間霧色，待 shader 完成 tonemapping / colorspace 後再轉至輸出色域混霧。
+      shared.fogColor.value.copy(fogColor)
       shared.fogNear.value = fogNear
       shared.fogFar.value = fogFar
       bridge.visible = exploring || innerWidth >= 768
@@ -226,6 +279,8 @@ export function addBanners(scene: Scene, put: Put) {
         if (backMap !== map) backMap.dispose()
       }
       for (const geometry of [high, canopy, pennant]) geometry.dispose()
+      clothPlaceholder.dispose()
+      if (clothMap.value !== clothPlaceholder) clothMap.value.dispose()
     }
   }
 }

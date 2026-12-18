@@ -1,6 +1,23 @@
 import type { Put } from './forestScene'
-
-type Shape = Parameters<Put>[0]
+import {
+  BoxGeometry, ConeGeometry, CylinderGeometry, DoubleSide, Euler, ExtrudeGeometry, LatheGeometry, Matrix4, Mesh,
+  MeshBasicMaterial, MeshStandardMaterial, Object3D, Path, PlaneGeometry, Quaternion, RepeatWrapping, Shape,
+  SRGBColorSpace,
+  SphereGeometry, TextureLoader, TorusGeometry, Vector2, Vector3, type BufferGeometry, type Material, type Texture,
+} from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import plasterUrl from '../assets/grove-plaster-cream.webp?url'
+import woodUrl from '../assets/grove-oak.webp?url'
+import barkUrl from '../assets/grove-bark.webp?url'
+import greenBarkUrl from '../assets/trees-bark-green.webp?url'
+import roofUrl from '../assets/grove-roof-shingle.webp?url'
+import capUrl from '../assets/treehouse-cap.webp?url'
+import bannerUrl from '../assets/treehouse-banner.webp?url'
+import doorUrl from '../assets/grove-door.webp?url'
+import flowersUrl from '../assets/village-flowers.webp?url'
+import vermilionUrl from '../assets/northgate2-cap.webp?url'
+import sprigUrl from '../assets/pbr/leaf-olive-spray.webp?url'
+import ivyUrl from '../assets/pbr/ivy-wall-drape.webp?url'
 
 interface HouseTheme {
   wall: number
@@ -137,265 +154,533 @@ function addLadder(
   }
 }
 
-/** 建立一座童話圓形樹屋（座標以陽台地板中心為原點）。 */
-function buildHouse(put: Put, cx: number, cy: number, cz: number, scale: number, theme: HouseTheme, isMain: boolean) {
-  const part = (
-    shape: Shape,
-    color: number,
-    x: number, y: number, z: number,
-    w: number, h: number, d: number,
-    rz = 0, ry = 0, rx = 0,
-  ) => put(shape, color, cx + x * scale, cy + y * scale, cz + z * scale, w * scale, h * scale, d * scale, rz, ry, rx)
+/**
+ * 吊橋村樹屋聚落重建（概念圖：textures 吊橋樹屋聚落 v2 自然日光）。
+ * 四間陽台樹屋改為生圖紋理合併網格：楓葉灰泥牆、蜂蜜木板、苔蘚樹皮、
+ * 中性灰藍瓦片（染色分藍／石榴紅屋頂）、橘菇帽、楓葉旗布；
+ * 環牆分段留真門窗洞，透明玻璃後是室內桌燈、書架、床與地毯。
+ * 位置、陽台缺口、梯子與步行路線全部沿用舊版，不擋路、不懸空。
+ */
+type VillageMats = Record<string, Material>
+type Collector = Map<Material, BufferGeometry[]>
 
-  // 陽台底部兩根縱樑各有一根斜撐連回同側樹幹。
-  const trunkX = cx < 0 ? -8 : 7.6
-  const trunkZ = cx < 0 ? -4 : -2.7
+function villageMaterials(): { mats: VillageMats; textures: Texture[] } {
+  const loader = new TextureLoader()
+  const textures: Texture[] = []
+  const load = (url: string, rx = 1, ry = 1) => {
+    const tex = loader.load(url)
+    tex.colorSpace = SRGBColorSpace
+    tex.anisotropy = 4
+    tex.wrapS = tex.wrapT = RepeatWrapping
+    tex.repeat.set(rx, ry)
+    textures.push(tex)
+    return tex
+  }
+  const plaster = load(plasterUrl, .32, 1.5)
+  const wood = load(woodUrl)
+  const woodDeck = load(woodUrl, 3, 3)
+  const bark = load(barkUrl, 2, 1)
+  const greenBark = load(greenBarkUrl, 2, 1)
+  const roof = load(roofUrl, 5, 1)
+  const cap = load(capUrl, 2, 1)
+  const banner = load(bannerUrl)
+  const flowers = load(flowersUrl)
+  const door = load(doorUrl)
+  const std = (map: Texture, color: number, roughness: number, extra: object = {}) =>
+    new MeshStandardMaterial({ map, color, roughness, ...extra })
+  const mats: VillageMats = {
+    sprig: std(load(sprigUrl), 0xffffff, .92, { side: DoubleSide, alphaTest: .38 }),
+    ivy: std(load(ivyUrl), 0xffffff, .92, { side: DoubleSide, alphaTest: .35 }),
+    plaster: std(plaster, 0xffffff, .9),
+    plasterWarm: std(plaster, 0xf3ddba, .9),
+    terracotta: std(plaster, 0xb97a5e, .92),
+    cream: std(plaster, 0xfff3d6, .85),
+    wood: std(wood, 0xffffff, .82),
+    woodDark: std(wood, 0xa97c58, .85),
+    deck: std(woodDeck, 0xffffff, .85),
+    bark: std(bark, 0xffffff, .95),
+    barkDark: std(bark, 0xb99f8a, .95),
+    // 連回巨木的斜撐是活樹枝，魔法森林綠色樹皮；建築木框維持棕色木材。
+    trunkGreen: std(greenBark, 0xffffff, .95),
+    roofBlue: std(roof, 0x4a8fd8, .68),
+    roofGarnet: std(roof, 0xd85a52, .68),
+    cap: std(cap, 0xffffff, .62),
+    vermilion: std(load(vermilionUrl, 3, 1), 0xffffff, .68),
+    roofTeal: std(roof, 0x46ad9c, .72),
+    banner: std(banner, 0xffffff, .92, { side: DoubleSide }),
+    door: std(door, 0xffffff, .8),
+    moss: std(bark, 0x86b364, 1),
+    mossDark: std(bark, 0x5d8a4c, 1),
+    brass: new MeshStandardMaterial({ color: BRASS, roughness: .38, metalness: .55 }),
+    // 花簇：生圖去背 sprite（取代粉/奶油程序化花球），十字面 alphaTest。
+    flowers: new MeshStandardMaterial({ map: flowers, alphaTest: .42, alphaToCoverage: true, side: DoubleSide, roughness: 1 }),
+    flowersWarm: new MeshStandardMaterial({ map: flowers, color: 0xffe6b8, alphaTest: .42, alphaToCoverage: true, side: DoubleSide, roughness: 1 }),
+    fabricBlue: std(banner, 0x9fc4e8, .95),
+    fabricGarnet: std(banner, 0xe8a49c, .95),
+    bookRed: std(plaster, 0xc94f3d, .9),
+    bookBlue: std(plaster, 0x3a7ca5, .9),
+    bookGold: std(plaster, 0xe0a83c, .9),
+    bookGreen: std(plaster, 0x5fa152, .9),
+    smoke: new MeshStandardMaterial({ color: SMOKE, roughness: 1, transparent: true, opacity: .55, depthWrite: false }),
+    glass: new MeshStandardMaterial({
+      color: 0xbfe3f2, transparent: true, opacity: .18, depthWrite: false,
+      side: DoubleSide, roughness: .12, metalness: 0,
+    }),
+    glow: new MeshBasicMaterial({ color: LANTERN_GLOW, toneMapped: false }),
+    glowAmber: new MeshBasicMaterial({ color: AMBER, toneMapped: false }),
+  }
+  // A spray represents many petals. Use one diffuse direction on both sides
+  // so crossing the edge of a card cannot flip the whole flower into shade.
+  for (const mat of [mats.flowers, mats.flowersWarm, mats.sprig, mats.ivy]) {
+    mat.onBeforeCompile = shader => {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>',
+        `#include <normal_fragment_begin>
+         normal = normalize(mat3(viewMatrix) * vec3(0., 1., 0.));`)
+    }
+  }
+  return { mats, textures }
+}
+
+/**
+ * 門扇本體：單片 extrude（.52×1.32×.06），上半部切真圓窗洞（r=.14，中心高於扇心 .27），
+ * UV 依扇面座標重映射到 0..1，讓生圖門面貼圖（grove-door）整面貼合；
+ * 側邊取貼圖邊緣深色木紋，不露白。此幾何只進 mats.door 桶，避免與 indexed 幾何混併。
+ */
+function doorSlabGeometry() {
+  const w = .52, h = 1.32
+  const shape = new Shape()
+  shape.moveTo(-w / 2, -h / 2)
+  shape.lineTo(w / 2, -h / 2)
+  shape.lineTo(w / 2, h / 2)
+  shape.lineTo(-w / 2, h / 2)
+  shape.closePath()
+  const hole = new Path()
+  hole.absarc(0, .27, .14, 0, Math.PI * 2, true)
+  shape.holes.push(hole)
+  const geo = new ExtrudeGeometry(shape, { depth: .06, bevelEnabled: false, curveSegments: 28 })
+  geo.translate(0, 0, -.03)
+  const pos = geo.attributes.position, uv = geo.attributes.uv
+  for (let i = 0; i < pos.count; i++) uv.setXY(i, (pos.getX(i) + w / 2) / w, (pos.getY(i) + h / 2) / h)
+  return geo
+}
+
+const CAP_PROFILE = [
+  new Vector2(.5, 0), new Vector2(.5, .05), new Vector2(.485, .12), new Vector2(.455, .22),
+  new Vector2(.41, .36), new Vector2(.35, .52), new Vector2(.275, .68), new Vector2(.19, .82),
+  new Vector2(.1, .93), new Vector2(0, 1),
+]
+
+const UNIT_GEOS: Record<string, BufferGeometry> = {
+  doorSlab: doorSlabGeometry(),
+  box: new BoxGeometry(1, 1, 1),
+  cyl: new CylinderGeometry(.5, .5, 1, 14),
+  cone: new ConeGeometry(.5, 1, 14),
+  ball: new SphereGeometry(.5, 14, 10),
+  plane: new PlaneGeometry(1, 1),
+  torus: new TorusGeometry(.5, .075, 8, 22),
+  roundPane: new CylinderGeometry(.5, .5, 1, 40).rotateX(Math.PI / 2),
+  windowArch: new TorusGeometry(.5, .065, 8, 24, Math.PI),
+  // 單一平滑菇帽圓頂（lathe 剖面：帽緣微捲→圓潤冠頂），取代疊層寶塔圓盤。
+  capDome: new LatheGeometry(CAP_PROFILE, 28),
+}
+
+/** 把一塊幾何以世界矩陣收進對應材質桶，最後逐材質合併成單一網格。 */
+function collect(col: Collector, mat: Material, shape: string, matrix: Matrix4) {
+  const geo = UNIT_GEOS[shape].clone().applyMatrix4(matrix)
+  const bucket = col.get(mat)
+  if (bucket) bucket.push(geo)
+  else col.set(mat, [geo])
+}
+
+const _pos = new Vector3(), _quat = new Quaternion(), _scl = new Vector3(), _euler = new Euler()
+function partMatrix(x: number, y: number, z: number, w: number, h: number, d: number, rz = 0, ry = 0, rx = 0) {
+  _pos.set(x, y, z)
+  _euler.set(rx, ry, rz)
+  _quat.setFromEuler(_euler)
+  _scl.set(w, h, d)
+  return new Matrix4().compose(_pos, _quat, _scl)
+}
+
+const _up = new Vector3(0, 1, 0), _dir = new Vector3(), _mid = new Vector3()
+function segmentMatrix(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, thick: number) {
+  _dir.set(x1 - x0, y1 - y0, z1 - z0)
+  const len = _dir.length()
+  _mid.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2)
+  _quat.setFromUnitVectors(_up, _dir.normalize())
+  _scl.set(thick, len, thick)
+  return new Matrix4().compose(_mid, _quat, _scl)
+}
+
+/** 建立一座童話圓形樹屋（座標以陽台地板中心為原點，尺寸沿用舊版）。 */
+function buildHouse(
+  col: Collector, mats: VillageMats,
+  cx: number, cy: number, cz: number, scale: number, theme: HouseTheme, isMain: boolean,
+  trunkX = cx < 0 ? -8 : 7.6, trunkZ = cx < 0 ? -4 : -2.7,
+) {
+  const blue = theme === BLUE_HOUSE || theme.roofTiers[0] === BLUE_HOUSE.roofTiers[0]
+  const roofMat = blue ? mats.roofBlue : mats.roofGarnet
+  const fabricMat = blue ? mats.fabricBlue : mats.fabricGarnet
+  const blossomMat = blue ? mats.flowers : mats.flowersWarm
+  // 生圖花簇十字面，取代程序化粉球。
+  const flowerCluster = (x: number, y: number, z: number, size = .26, yaw = 0) => {
+    // Turn neighbouring sprays away from the shared plane of the planter.
+    yaw += .24 * Math.sin(x * 9 + z * 7)
+    P(blossomMat, 'plane', x, y, z, size, size, 1, 0, yaw)
+    P(blossomMat, 'plane', x, y, z, size, size, 1, 0, yaw + Math.PI / 2)
+  }
+  const P = (mat: Material, shape: string, x: number, y: number, z: number,
+    w: number, h: number, d: number, rz = 0, ry = 0, rx = 0) =>
+    collect(col, mat, shape, partMatrix(cx + x * scale, cy + y * scale, cz + z * scale,
+      w * scale, h * scale, d * scale, rz, ry, rx))
+  const seg = (mat: Material, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, thick: number) =>
+    collect(col, mat, 'cyl', segmentMatrix(cx + x0 * scale, cy + y0 * scale, cz + z0 * scale,
+      cx + x1 * scale, cy + y1 * scale, cz + z1 * scale, thick * scale))
+  const segWorld = (mat: Material, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, thick: number) =>
+    collect(col, mat, 'cyl', segmentMatrix(x0, y0, z0, x1, y1, z1, thick))
+
+  // 承重：陽台底雙縱樑＋斜撐回同側巨木樹幹，兩斜撐間加交叉綁樑，不懸空。
+  const braceTies: [number, number, number][] = []
   for (const side of [-1, 1]) {
     const x = cx + side * .8 * scale
     const y = cy - .27 * scale
-    putSegment(put, WOOD, x, y, cz + scale, x, y, cz - 1.45 * scale, .22 * scale)
-    putSegment(put, BARK, x, y, cz + .65 * scale,
-      trunkX + side * .38, cy - 2.1 * scale, trunkZ, .26 * scale)
+    segWorld(mats.bark, x, y, cz + scale, x, y, cz - 1.45 * scale, .22 * scale)
+    segWorld(mats.trunkGreen, x, y, cz + .65 * scale, trunkX + side * .38, cy - 2.1 * scale, trunkZ, .26 * scale)
+    segWorld(mats.trunkGreen, cx + side * 1.55 * scale, cy - .22 * scale, cz - .4 * scale,
+      trunkX + side * .2, cy - 1.55 * scale, trunkZ, .17 * scale)
+    // 交叉綁樑端點取斜撐上 22% 處，確實落在撐身上（舊版端點懸在撐外約 0.3m）。
+    braceTies.push([x + (trunkX + side * .38 - x) * .22,
+      y + (cy - 2.1 * scale - y) * .22,
+      cz + .65 * scale + (trunkZ - (cz + .65 * scale)) * .22])
   }
+  segWorld(mats.woodDark, braceTies[0][0], braceTies[0][1], braceTies[0][2],
+    braceTies[1][0], braceTies[1][1], braceTies[1][2], .12 * scale)
 
-  // 2. 圓木陽台平台與前緣橫鋪圓木端面細節
-  part('log', BARK, 0, -0.17, 0, 3.68, 0.24, 3.68)
-  part('log', WOOD, 0, -0.04, 0, 3.84, 0.12, 3.84)
-  part('log', HONEY, 0, 0.04, 0, 3.74, 0.08, 3.74)
+  // 圓木陽台平台：樹皮底盤、木板面、邊緣圓木端面。
+  P(mats.bark, 'cyl', 0, -0.17, 0, 3.68, 0.24, 3.68)
+  P(mats.woodDark, 'cyl', 0, -0.04, 0, 3.84, 0.12, 3.84)
+  P(mats.deck, 'cyl', 0, 0.04, 0, 3.74, 0.08, 3.74)
   for (let i = -4; i <= 4; i++) {
     const a = i * 0.34
-    const s = Math.sin(a)
-    const c = Math.cos(a)
-    part('log', i % 2 === 0 ? HONEY : CEDAR, s * 1.88, -0.12, c * 1.88, 0.17, 0.34, 0.17, Math.PI / 2, a + Math.PI / 2)
+    P(i % 2 === 0 ? mats.wood : mats.woodDark, 'cyl',
+      Math.sin(a) * 1.88, -0.12, Math.cos(a) * 1.88, 0.17, 0.34, 0.17, Math.PI / 2, a + Math.PI / 2)
   }
 
-  // 3. 環繞陽台欄杆（在梯口預留出入缺口）
+  // 環繞陽台欄杆（梯口缺口沿用 theme.gapAngles），欄杆上花箱避開缺口。
   const posts = 12
-  const startIdx = isMain ? -5 : -6
-  const endIdx = 6
   const postAngles: number[] = []
-  for (let i = startIdx; i <= endIdx; i++) {
+  for (let i = isMain ? -5 : -6; i <= 6; i++) {
     const a = (i * Math.PI) / posts
     if (theme.gapAngles.some(gap => Math.abs(a - gap) < .22)) continue
     postAngles.push(a)
-    const s = Math.sin(a)
-    const c = Math.cos(a)
+    const s = Math.sin(a), c = Math.cos(a)
     const isMajor = Math.abs(i) % 3 === 0
-    part('log', isMajor ? BARK : WOOD, s * 1.82, 0.35, c * 1.82, isMajor ? 0.095 : 0.072, 0.64, isMajor ? 0.095 : 0.072)
-    if (isMajor) {
-      part('ball', BRASS, s * 1.82, 0.72, c * 1.82, 0.14, 0.14, 0.14)
-    }
+    P(isMajor ? mats.bark : mats.woodDark, 'cyl', s * 1.82, 0.35, c * 1.82,
+      isMajor ? 0.095 : 0.072, 0.64, isMajor ? 0.095 : 0.072)
+    if (isMajor) P(mats.brass, 'ball', s * 1.82, 0.72, c * 1.82, 0.14, 0.14, 0.14)
   }
   for (let i = 0; i < postAngles.length - 1; i++) {
-    const a0 = postAngles[i]
-    const a1 = postAngles[i + 1]
+    const a0 = postAngles[i], a1 = postAngles[i + 1]
     if (a1 - a0 > 0.35) continue
     const mid = (a0 + a1) / 2
     const chord = 2 * 1.81 * Math.sin((a1 - a0) / 2) + 0.06
-    part('box', HONEY, Math.sin(mid) * 1.81, 0.65, Math.cos(mid) * 1.81, chord, 0.085, 0.11, 0, mid)
+    P(mats.wood, 'box', Math.sin(mid) * 1.81, 0.65, Math.cos(mid) * 1.81, chord, 0.085, 0.11, 0, mid)
+    P(mats.woodDark, 'box', Math.sin(mid) * 1.81, 0.34, Math.cos(mid) * 1.81, chord, 0.06, 0.08, 0, mid)
   }
-
-  // 4. 圓形灰泥牆體、木骨結構柱與青苔飾帶
-  part('log', theme.wall, 0, 1.03, 0, 2.68, 1.98, 2.68)
-  part('log', BARK, 0, 0.15, 0, 2.84, 0.22, 2.84)
-  part('log', WOOD, 0, 1.78, 0, 2.74, 0.14, 2.74)
-  part('log', MOSS_DARK, 0, 1.89, 0, 2.82, 0.13, 2.82)
-  part('log', CEDAR, 0, 0.94, 0, 2.64, 0.06, 2.64)
-  for (const offset of [-1.52, -0.58, 0.48, 1.38, 2.25, -2.35]) {
-    const a = theme.doorAngle + offset
-    part('box', BARK, Math.sin(a) * 1.29, 1.02, Math.cos(a) * 1.29, 0.14, 1.86, 0.16, 0, a)
+  for (const a of [-2.4, -1.3, 2.2]) {
+    if (theme.gapAngles.some(gap => Math.abs(a - gap) < .4)) continue
+    const s = Math.sin(a), c = Math.cos(a)
+    P(mats.woodDark, 'box', s * 1.88, 0.74, c * 1.88, 0.62, 0.16, 0.24, 0, a)
+    P(mats.moss, 'ball', s * 1.9, 0.85, c * 1.9, 0.52, 0.18, 0.22, 0, a)
+    for (const off of [-.18, .05, .24])
+      flowerCluster(s * 1.92 + c * off, 0.96, c * 1.92 - s * off, .27, a)
   }
-
-  // 陽台邊緣自然苔蘚與小花叢
+  // 陽台邊苔叢與小橘菇（避開梯口與步行圈）。
   for (const [a, r, s] of [[-1.32, 1.56, 1], [1.46, 1.55, 0.85], [0.42, 1.56, 0.78]] as const) {
     if (theme.gapAngles.some(gap => Math.abs(a - gap) < .25)) continue
-    const x = Math.sin(a) * r
-    const z = Math.cos(a) * r
-    part('rock', MOSS_LIGHT, x, 0.15, z, 0.36 * s, 0.22 * s, 0.32 * s, 0, a)
-    part('ball', theme.blossom, x + Math.sin(a) * 0.08, 0.26 * s, z + Math.cos(a) * 0.08, 0.12 * s, 0.12 * s, 0.12 * s)
+    const x = Math.sin(a) * r, z = Math.cos(a) * r
+    P(mats.moss, 'ball', x, 0.14, z, 0.38 * s, 0.2 * s, 0.34 * s, 0, a)
+    flowerCluster(x + Math.sin(a) * 0.08, 0.27 * s, z + Math.cos(a) * 0.08, .24 * s, a)
+  }
+  const mushA = theme.doorAngle + 2.35
+  for (const [off, ms] of [[0, 1], [.22, .7], [-.2, .55]] as const) {
+    const a = mushA + off
+    const x = Math.sin(a) * 1.66, z = Math.cos(a) * 1.66
+    P(mats.cream, 'cyl', x, 0.08 + 0.09 * ms, z, 0.11 * ms, 0.2 * ms, 0.11 * ms)
+    P(mats.cap, 'ball', x, 0.08 + 0.22 * ms, z, 0.3 * ms, 0.17 * ms, 0.3 * ms)
   }
 
-  // 5. 迷人的童話圓門（含厚木圓框、豎紋門板、小暖光圓氣窗、迷你弧形門簷與踏階）
+  // 環牆：切線灰泥板逐段拼，門與三扇窗留真洞口（不再是實心牆＋塗色窗）。
   const da = theme.doorAngle
-  const dnx = Math.sin(da)
-  const dnz = Math.cos(da)
-  const dtx = Math.cos(da)
-  const dtz = -Math.sin(da)
-  const doorY = 0.86
-  const doorR = 1.27
-  const doorAt = (lx: number, ly: number, lz: number): [number, number, number] => [
-    (doorR + lz) * dnx + lx * dtx,
-    doorY + ly,
-    (doorR + lz) * dnz + lx * dtz,
-  ]
-  const [dx0, dy0, dz0] = doorAt(0, 0, 0.02)
-  part('log', BARK, dx0, dy0, dz0, 1.24, 0.26, 1.24, Math.PI / 2, da + Math.PI / 2)
-  const [dx1, dy1, dz1] = doorAt(0, 0, 0.05)
-  part('log', HONEY, dx1, dy1, dz1, 1.08, 0.22, 1.08, Math.PI / 2, da + Math.PI / 2)
-  const [dx2, dy2, dz2] = doorAt(0, 0, 0.08)
-  part('log', CEDAR, dx2, dy2, dz2, 0.96, 0.18, 0.96, Math.PI / 2, da + Math.PI / 2)
-  for (const [lx, h] of [[-0.22, 0.78], [0, 0.9], [0.22, 0.78]] as const) {
-    const [px, py, pz] = doorAt(lx, 0, 0.175)
-    part('box', BARK, px, py, pz, 0.036, h, 0.03, 0, da)
+  const R = 1.3, wallBot = .04, wallTop = 1.86
+  let plankIdx = 0
+  const arc = (from: number, to: number, bot: number, top: number) => {
+    const steps = Math.max(1, Math.ceil((to - from) / .2))
+    for (let i = 0; i < steps; i++) {
+      const a = da + from + (i + .5) * (to - from) / steps
+      const w = 2 * R * Math.sin((to - from) / steps / 2) + .05
+      P(plankIdx++ % 3 === 2 ? mats.plasterWarm : mats.plaster, 'box',
+        Math.sin(a) * R, (bot + top) / 2, Math.cos(a) * R, w, top - bot, .15, 0, a)
+    }
   }
-  const [wx, wy, wz] = doorAt(0, 0.19, 0.17)
-  part('log', BARK, wx, wy, wz, 0.34, 0.07, 0.34, Math.PI / 2, da + Math.PI / 2)
-  part('glow', AMBER, wx + dnx * 0.025, wy, wz + dnz * 0.025, 0.22, 0.22, 0.08, 0, da)
-  const [kx, ky, kz] = doorAt(0.28, -0.04, 0.2)
-  part('ball', BRASS, kx, ky, kz, 0.12, 0.12, 0.12)
-  for (const hy of [-0.18, 0.18]) {
-    const [hx, hyy, hz] = doorAt(-0.34, hy, 0.18)
-    part('box', BRASS, hx, hyy, hz, 0.18, 0.055, 0.04, 0, da)
+  for (const [from, to] of [[.3, .7], [1.18, 2.9], [-2.9, -1.18], [-.7, -.3]] as const) arc(from, to, wallBot, wallTop)
+  arc(-.3, .3, 1.52, wallTop)
+  for (const c of [-.94, .94, Math.PI]) {
+    arc(c - .24, c + .24, wallBot, .58)
+    arc(c - .24, c + .24, 1.42, wallTop)
   }
-  // 圓門迷你弧形瓦片小遮雨簷與門口雙層踏階
-  for (const side of [-1, 0, 1]) {
-    const [ax, ay, az] = doorAt(side * 0.34, 0.63 - Math.abs(side) * 0.09, 0.22)
-    part('box', theme.shingles[side + 2], ax, ay, az, 0.38, 0.08, 0.44, side * -0.45, da, 0.22)
+  // 牆腳／牆頂木環與木骨柱（分段，不封門洞）。
+  for (let i = 0; i < 16; i++) {
+    const a = da + i * Math.PI / 8
+    if (i) P(mats.bark, 'box', Math.sin(a) * 1.32, .13, Math.cos(a) * 1.32, .54, .2, .2, 0, a)
+    P(mats.woodDark, 'box', Math.sin(a) * 1.32, 1.9, Math.cos(a) * 1.32, .54, .13, .2, 0, a)
   }
-  const [st1x, , st1z] = doorAt(0, 0, 0.28)
-  part('box', WOOD, st1x, 0.18, st1z, 0.76, 0.14, 0.34, 0, da)
-  const [st2x, , st2z] = doorAt(0, 0, 0.44)
-  part('box', HONEY, st2x, 0.09, st2z, 0.94, 0.1, 0.26, 0, da)
+  for (const rel of [-1.55, -.52, .52, 1.55, 2.45, -2.45]) {
+    const a = da + rel
+    P(mats.bark, 'box', Math.sin(a) * 1.33, .96, Math.cos(a) * 1.33, .15, 1.84, .17, 0, a)
+  }
+  P(mats.mossDark, 'cyl', 0, 1.99, 0, 2.86, 0.1, 2.86)
 
-  // 6. 兩側拱頂暖光格柵窗與迷你花槽
-  for (const offset of [-0.94, 0.92]) {
-    const a = da + offset
-    const s = Math.sin(a)
-    const c = Math.cos(a)
-    part('box', WOOD, s * 1.29, 1.0, c * 1.29, 0.78, 1.02, 0.16, 0, a)
-    part('log', BARK, s * 1.32, 1.48, c * 1.32, 0.74, 0.18, 0.74, Math.PI / 2, a + Math.PI / 2)
-    part('lightBox', AMBER, s * 1.37, 1.02, c * 1.37, 0.58, 0.88, 0.05, 0, a)
-    part('box', BARK, s * 1.41, 1.02, c * 1.41, 0.05, 0.92, 0.05, 0, a)
-    part('box', BARK, s * 1.41, 1.12, c * 1.41, 0.62, 0.05, 0.05, 0, a)
-    part('box', HONEY, s * 1.4, 0.48, c * 1.4, 0.88, 0.1, 0.28, 0, a)
-    part('box', CEDAR, s * 1.44, 0.38, c * 1.44, 0.76, 0.16, 0.22, 0, a)
-    part('rock', MOSS_LIGHT, s * 1.45, 0.51, c * 1.45, 0.58, 0.16, 0.22, 0, a)
-    part('ball', theme.blossom, s * 1.48, 0.57, c * 1.48, 0.13, 0.13, 0.13)
+  // 室內：木地板、地毯、桌燈、凳子、書架、床、吊燈——透窗與門縫可見。
+  const nx = Math.sin(da), nz = Math.cos(da), tx = Math.cos(da), tz = -Math.sin(da)
+  const local = (lx: number, lz: number): [number, number] => [tx * lx + nx * lz, tz * lx + nz * lz]
+  P(mats.deck, 'cyl', 0, .1, 0, 2.44, .09, 2.44)
+  const [rugX, rugZ] = local(.05, .3)
+  P(fabricMat, 'box', rugX, .16, rugZ, 1.05, .035, .8, 0, da)
+  const [tabX, tabZ] = local(-.42, -.15)
+  P(mats.wood, 'cyl', tabX, .62, tabZ, .66, .07, .66)
+  for (const [lx, lz] of [[-.2, -.2], [.2, -.2], [0, .22]] as const) {
+    const [lx2, lz2] = local(-.42 + lx, -.15 + lz)
+    P(mats.bark, 'cyl', lx2, .37, lz2, .07, .46, .07)
+  }
+  P(mats.bark, 'cyl', tabX, .68, tabZ, .2, .06, .2)
+  P(mats.glow, 'ball', tabX, .84, tabZ, .24, .3, .24)
+  P(mats.brass, 'cone', tabX, 1.04, tabZ, .34, .16, .34)
+  const [stoolX, stoolZ] = local(.3, -.45)
+  P(mats.wood, 'cyl', stoolX, .44, stoolZ, .4, .08, .4)
+  P(mats.bark, 'cyl', stoolX, .27, stoolZ, .12, .3, .12)
+  P(fabricMat, 'ball', stoolX, .54, stoolZ, .3, .12, .3)
+  const [shelfX, shelfZ] = local(.6, -.9)
+  P(mats.woodDark, 'box', shelfX, .98, shelfZ, .74, 1.16, .15, 0, da)
+  const bookMats = [mats.bookRed, mats.bookBlue, mats.bookGold, mats.bookGreen]
+  for (let i = 0; i < 4; i++) {
+    const [bx, bz] = local(.4 + i * .14, -.8)
+    P(bookMats[i], 'box', bx, .8 + (i % 2) * .36, bz, .1, .3, .1, 0, da)
+  }
+  const [bedX, bedZ] = local(-.68, -.72)
+  P(mats.woodDark, 'box', bedX, .3, bedZ, .78, .3, 1.05, 0, da)
+  P(fabricMat, 'box', bedX, .5, bedZ, .7, .14, .95, 0, da)
+  const [pilX, pilZ] = local(-.68, -1.05)
+  P(mats.cream, 'ball', pilX, .58, pilZ, .44, .16, .3, 0, da)
+  P(mats.bark, 'cyl', 0, 1.68, 0, .035, .42, .035)
+  P(mats.glowAmber, 'ball', 0, 1.4, 0, .2, .24, .2)
+
+  // 門（重設計）：框柱外緣 ±.45 蓋過牆洞邊（±.384）、框深 .3 包住牆厚，門框與牆洞齊平不漏縫；
+  // 單片生圖貼圖門扇（真圓窗洞＋透明玻璃圓片）鉸鏈在左、向外半開 .55 rad。
+  // 把手／窗環／窗櫺一律以門扇自身座標定位（u 沿門面、v 沿門面法線），不再用牆面法線偏移而懸空錯位。
+  for (const sign of [-1, 1]) {
+    const [fx, fz] = local(sign * .36, 1.27)
+    P(mats.bark, 'box', fx, .83, fz, .18, 1.66, .3, 0, da)
+  }
+  const [headX, headZ] = local(0, 1.27)
+  P(mats.bark, 'box', headX, 1.58, headZ, .95, .2, .35, 0, da)
+  const [sillX, sillZ] = local(0, 1.27)
+  P(mats.bark, 'box', sillX, .07, sillZ, .94, .14, .34, 0, da)
+  const ajar = .55
+  const [hingeX, hingeZ] = local(-.26, 1.27)
+  const dirX = Math.cos(da - ajar), dirZ = -Math.sin(da - ajar)
+  const norX = Math.sin(da - ajar), norZ = Math.cos(da - ajar)
+  const onDoor = (u: number, v: number): [number, number] =>
+    [hingeX + dirX * u + norX * v, hingeZ + dirZ * u + norZ * v]
+  const [doorCX, doorCZ] = onDoor(.26, 0)
+  P(mats.door, 'doorSlab', doorCX, .81, doorCZ, 1, 1, 1, 0, da - ajar)
+  // 圓窗：木環嵌進門面、十字窗櫺兩端埋入扇體、玻璃圓片位於門扇厚度中央。
+  const [winX, winZ] = onDoor(.26, .032)
+  P(mats.bark, 'torus', winX, 1.08, winZ, .29, .29, .55, 0, da - ajar)
+  const [glassX, glassZ] = onDoor(.26, 0)
+  P(mats.glass, 'cyl', glassX, 1.08, glassZ, .27, .015, .27, Math.PI / 2, da - ajar + Math.PI / 2)
+  P(mats.bark, 'box', glassX, 1.08, glassZ, .28, .025, .02, 0, da - ajar)
+  P(mats.bark, 'box', glassX, 1.08, glassZ, .025, .28, .032, 0, da - ajar)
+  // 鉸鏈：扇面左緣兩組黃銅鐵片＋軸柱，軸心即 hinge 點，開門方向一目了然。
+  for (const hy of [.38, 1.24]) {
+    const [hx, hz] = onDoor(.05, .04)
+    P(mats.brass, 'box', hx, hy, hz, .1, .07, .02, 0, da - ajar)
+    P(mats.bark, 'cyl', hingeX, hy, hingeZ, .045, .16, .045)
+  }
+  // 把手：背板貼門面、柄桿沿門面法線伸出、圓鈕套住桿端；內側同軸一顆小鈕。
+  const [plateX, plateZ] = onDoor(.44, .04)
+  P(mats.brass, 'box', plateX, .8, plateZ, .07, .18, .02, 0, da - ajar)
+  const [stemX0, stemZ0] = onDoor(.44, .03)
+  const [stemX1, stemZ1] = onDoor(.44, .11)
+  seg(mats.brass, stemX0, .8, stemZ0, stemX1, .8, stemZ1, .035)
+  const [knobX, knobZ] = onDoor(.44, .125)
+  P(mats.brass, 'ball', knobX, .8, knobZ, .09, .09, .09)
+  const [knobInX, knobInZ] = onDoor(.44, -.075)
+  seg(mats.brass, stemX0, .8, stemZ0, knobInX, .8, knobInZ, .035)
+  P(mats.brass, 'ball', knobInX, .8, knobInZ, .08, .08, .08)
+  const [stepX, stepZ] = local(0, 1.52)
+  P(mats.wood, 'box', stepX, .07, stepZ, .88, .12, .36, 0, da)
+  // 曲面菇帽門簷：單一圓頂菇帽（非平板）＋奶油菌褶底＋斑點，雙木托架接回牆面。
+  const [awnX, awnZ] = local(0, 1.62)
+  P(mats.cream, 'cyl', awnX, 1.72, awnZ, 1.54, .07, 1.12, 0, da)
+  P(roofMat, 'capDome', awnX, 1.74, awnZ, 1.58, .5, 1.14, 0, da)
+  for (const [lx, lz, ss] of [[-.34, 1.74, .3], [.16, 1.9, .24], [.44, 1.62, .2]] as const) {
+    const [sx, sz] = local(lx, lz)
+    P(mats.cream, 'ball', sx, 2.02 - Math.abs(lx) * .22, sz, ss, .06, ss * .8, 0, da)
+  }
+  for (const sign of [-1, 1]) {
+    const [bx, bz] = local(sign * .5, 1.3)
+    const [ex, ez] = local(sign * .58, 1.86)
+    seg(mats.bark, bx, 1.3, bz, ex, 1.7, ez, .07)
+    P(mats.bark, 'box', bx, 1.42, bz, .12, .34, .21, 0, da)
+  }
+  // 窗：木框、拱飾、十字格柵、真玻璃、花槽（背面窗花槽較小）。
+  for (const rel of [-.94, .94, Math.PI]) {
+    const a = da + rel
+    const s = Math.sin(a), c = Math.cos(a)
+    for (const sign of [-1, 1])
+      P(mats.woodDark, 'box', s * 1.31 + c * sign * .34, 1, c * 1.31 - s * sign * .34, .11, .94, .2, 0, a)
+    P(mats.woodDark, 'box', s * 1.31, 1.47, c * 1.31, .83, .12, .244, 0, a)
+    P(mats.bark, 'windowArch', s * 1.39, 1.49, c * 1.39, .67, .49, 1.05, 0, a)
+    P(mats.wood, 'box', s * 1.35, .54, c * 1.35, .86, .1, .3, 0, a)
+    P(mats.glass, 'plane', s * 1.3, 1, c * 1.3, .58, .84, 1, 0, a)
+    P(mats.bark, 'box', s * 1.338, 1, c * 1.338, .045, .86, .045, 0, a)
+    P(mats.bark, 'box', s * 1.352, 1, c * 1.352, .6, .045, .064, 0, a)
+    if (rel === Math.PI) {
+      P(mats.moss, 'ball', s * 1.42, .62, c * 1.42, .52, .16, .24, 0, a)
+      continue
+    }
+    P(mats.woodDark, 'box', s * 1.44, .42, c * 1.44, .78, .17, .24, 0, a)
+    for (const offset of [-.26, 0, .26]) {
+      P(mats.moss, 'ball', s * 1.48 + c * offset, .55, c * 1.48 - s * offset, .24, .2, .24)
+      flowerCluster(s * 1.53 + c * offset, .68, c * 1.53 - s * offset, .27, a)
+    }
   }
 
-  // 7. 寬屋簷底盤、外緣包邊與 12 根輻射木椽尾
-  part('log', BARK, 0, 1.94, 0, 4.02, 0.14, 4.02)
-  part('log', theme.eaveShadow, 0, 1.99, 0, 4.24, 0.12, 4.24)
+  // 楓葉旗：側牆垂掛，桿端以繩索吊回屋簷，不擋陽台步行圈。
+  const ba = da + 1.55
+  const bs = Math.sin(ba), bc = Math.cos(ba)
+  P(mats.banner, 'plane', bs * 1.52, 1.3, bc * 1.52, .54, .98, 1, 0, ba)
+  seg(mats.bark, bs * 1.52 - bc * .34, 1.82, bc * 1.52 + bs * .34, bs * 1.52 + bc * .34, 1.82, bc * 1.52 - bs * .34, .05)
+  for (const sign of [-1, 1])
+    seg(mats.barkDark, bs * 1.52 + bc * sign * .3, 1.82, bc * 1.52 - bs * sign * .3,
+      bs * 1.78 + bc * sign * .3, 2.02, bc * 1.78 - bs * sign * .3, .025)
+  P(mats.brass, 'cone', bs * 1.52, .74, bc * 1.52, .12, .18, .12, Math.PI)
+
+  // 屋簷：奶油菌褶底盤＋帽緣包邊（單一菇帽的下緣，不再疊盤）。
+  P(mats.cream, 'cyl', 0, 1.94, 0, 4.39, 0.14, 4.39)
+  P(mats.bark, 'torus', 0, 1.99, 0, 4.38, 4.38, 0.55, 0, 0, Math.PI / 2)
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * Math.PI * 2 + 0.13
-    part('box', WOOD, Math.sin(a) * 1.92, 1.88, Math.cos(a) * 1.92, 0.42, 0.09, 0.1, -0.18, a - Math.PI / 2)
+    P(mats.woodDark, 'box', Math.sin(a) * 1.95, 1.88, Math.cos(a) * 1.95, 0.42, 0.09, 0.1, -0.14, a - Math.PI / 2)
   }
+  // 單一平滑菇帽圓頂（lathe，生圖瓦紋染色）＋奶油斑點貼合曲面；無疊層、無菇頭寶珠。
+  P(roofMat, 'capDome', 0, 1.98, 0, 4.44, 1.92, 4.44)
+  for (const [rel, rr, ss] of [[.4, 1.55, .42], [1.5, 1.35, .36], [2.6, 1.6, .4], [-1.1, 1.45, .38], [-2.3, 1.3, .34], [.9, .82, .3], [-.6, .7, .28], [3.4, .95, .32]] as const) {
+    const a = da + rel
+    // 斑點沿實際旋轉剖面與坡度貼合，避免在屋頂窗旁懸空。
+    if (Math.cos(a - theme.dormerAngle) > .79) continue
+    const radius = rr / 4.44
+    const k = CAP_PROFILE.findIndex(v => v.x <= radius)
+    const lo = CAP_PROFILE[k - 1], hi = CAP_PROFILE[k]
+    const f = (lo.x - radius) / (lo.x - hi.x)
+    const sy = 1.98 + 1.92 * (lo.y + f * (hi.y - lo.y))
+    const slope = 1.92 * (hi.y - lo.y) / (4.44 * (lo.x - hi.x))
+    _dir.set(Math.sin(a) * slope, 1, Math.cos(a) * slope).normalize()
+    _quat.setFromUnitVectors(_up, _dir)
+    _pos.set(cx + scale * rr * Math.sin(a), cy + scale * (sy - .022), cz + scale * rr * Math.cos(a))
+    _scl.set(ss * scale, .095 * scale, ss * .82 * scale)
+    collect(col, mats.cream, 'ball', new Matrix4().compose(_pos, _quat, _scl))
+  }
+  P(mats.cream, 'ball', 0, 3.9, 0, .3, .2, .3)
+  P(mats.brass, 'ball', 0, 4.02, 0, .14, .14, .14)
 
-  // 8. 堆疊漸細原木曲面屋頂（9 層微翹鐘形弧度 + 頂冠 + 黃銅寶珠尖飾）
-  const roofCurve: [number, number, number][] = [
-    [2.05, 0.22, 4.38],
-    [2.23, 0.26, 3.86],
-    [2.45, 0.30, 3.44],
-    [2.70, 0.32, 3.02],
-    [2.97, 0.34, 2.58],
-    [3.25, 0.36, 2.12],
-    [3.55, 0.38, 1.64],
-    [3.85, 0.38, 1.14],
-    [4.15, 0.38, 0.66],
-  ]
-  roofCurve.forEach(([y, h, w], idx) => {
-    part('log', theme.roofTiers[idx], 0, y, 0, w, h, w, 0, (idx % 2) * (Math.PI / 12))
-  })
-  part('cone', theme.roofTiers[8], 0, 4.5, 0, 0.62, 0.48, 0.62)
-  part('log', BRASS, 0, 4.32, 0, 0.68, 0.09, 0.68)
-  part('log', BRASS, 0, 4.82, 0, 0.08, 0.46, 0.08)
-  part('glow', LANTERN_GLOW, 0, 5.06, 0, 0.22, 0.22, 0.22)
-
-  // 9. 立體交錯瓦片細節（依曲面斜率精準平貼於前半面屋頂）
-  const shingleRows: [number, number, number, number, number][] = [
-    [2.24, 1.88, 11, 0.82, 0.46],
-    [2.64, 1.53, 10, 0.68, 0.44],
-    [3.08, 1.21, 9, 0.66, 0.40],
-    [3.54, 0.80, 7, 0.66, 0.34],
-  ]
-  shingleRows.forEach(([ry, radius, count, tilt, tileW], row) => {
-    for (let i = 0; i < count; i++) {
-      const span = 3.55
-      const a = -span / 2 + ((i + 0.5 + (row % 2 ? 0.18 : -0.18)) / count) * span
-      const color = theme.shingles[(i + row * 2) % theme.shingles.length]
-      part(
-        'box',
-        color,
-        Math.sin(a) * radius,
-        ry,
-        Math.cos(a) * radius,
-        0.09,
-        0.34,
-        tileW,
-        tilt,
-        a - Math.PI / 2,
-      )
-    }
-  })
-
-  // 10. 迷你閣樓老虎窗（為屋頂增添奇幻童話層次）
+  // 主帽在窗台高度仍有約 2.05 的半徑。窗面向外突出，側牆伸回瓦面內。
   const ma = theme.dormerAngle
-  const ms = Math.sin(ma)
-  const mc = Math.cos(ma)
-  part('box', theme.wall, ms * 1.24, 2.86, mc * 1.24, 0.58, 0.54, 0.56, 0, ma)
-  part('log', BARK, ms * 1.5, 2.88, mc * 1.5, 0.42, 0.1, 0.42, Math.PI / 2, ma + Math.PI / 2)
-  part('glow', AMBER, ms * 1.53, 2.88, mc * 1.53, 0.28, 0.28, 0.1, 0, ma)
-  part('box', theme.roofTiers[3], ms * 1.36 + mc * -0.17, 3.21, mc * 1.36 - ms * -0.17, 0.44, 0.09, 0.64, 0.52, ma)
-  part('box', theme.roofTiers[4], ms * 1.36 + mc * 0.17, 3.21, mc * 1.36 - ms * 0.17, 0.44, 0.09, 0.63, -0.52, ma)
-  part('box', HONEY, ms * 1.36, 3.31, mc * 1.36, 0.1, 0.08, 0.68, 0, ma)
+  const ms = Math.sin(ma), mc = Math.cos(ma)
+  const dormer = (mat: Material, shape: string, lx: number, y: number, depth: number,
+    w: number, h: number, d: number) =>
+    P(mat, shape, ms * depth + mc * lx, y, mc * depth - ms * lx, w, h, d, 0, ma)
+  const wy = 2.91
+  dormer(mats.plasterWarm, 'box', 0, 2.86, 1.57, 1.08, 1.10, 1.08)
+  for (const side of [-1, 1]) {
+    dormer(mats.wood, 'box', side * .506, 2.865, 2.11, .085, 1.09, .10)
+  }
+  // 單片暖色窗面、圓木框、金屬內緣與前後錯開的十字窗櫺。
+  dormer(mats.glowAmber, 'roundPane', 0, wy, 2.132, .82, .82, .026)
+  dormer(mats.woodDark, 'torus', 0, wy, 2.145, .839, .839, .84)
+  dormer(mats.brass, 'torus', 0, wy, 2.17, .746, .746, .32)
+  dormer(mats.woodDark, 'box', 0, wy, 2.169, .048, .79, .036)
+  dormer(mats.woodDark, 'box', 0, wy, 2.183, .79, .048, .033)
+  dormer(mats.woodDark, 'box', 0, 2.38, 2.094, 1.19, .102, .34)
+  dormer(mats.wood, 'box', 0, 2.41, 2.239, .81, .15, .19)
+  for (const off of [-.28, 0, .28]) {
+    dormer(mats.moss, 'ball', off, 2.49, 2.24, .27, .105, .17)
+    flowerCluster(ms * 2.25 + mc * off, 2.55, mc * 2.25 - ms * off, .19, ma)
+  }
+  dormer(mats.cream, 'cyl', 0, 3.422, 1.795, 1.65, .092, 1.45)
+  dormer(roofMat, 'capDome', 0, 3.452, 1.795, 1.62, .39, 1.42)
 
-  // 11. 童話微傾煙囪與輕煙
+  // 煙囪穿出菇帽斜面（高度配合新圓頂），輕煙球串。
   const cs = theme.chimneySide
-  const chX = cs * 1.02
-  const chZ = -0.32
-  part('box', theme.chimney, chX, 2.98, chZ, 0.42, 1.22, 0.42, -cs * 0.07)
-  part('box', theme.chimney, chX + cs * 0.05, 3.55, chZ, 0.48, 0.28, 0.48, -cs * 0.07)
-  part('box', theme.chimneyCap, chX + cs * 0.08, 3.74, chZ, 0.58, 0.14, 0.58, -cs * 0.07)
-  part('box', HONEY, chX + cs * 0.08, 3.83, chZ, 0.36, 0.08, 0.36, -cs * 0.07)
-  part('ball', SMOKE, chX + cs * 0.14, 4.14, chZ, 0.24, 0.2, 0.24)
-  part('ball', SMOKE, chX + cs * 0.28, 4.46, chZ - 0.06, 0.32, 0.24, 0.3)
-
-  // 12. 寬屋簷下吊掛燈籠，位置避開梯口與陽台視線
+  const chX = cs * 1.05, chZ = -0.34
+  P(mats.terracotta, 'box', chX, 2.95, chZ, 0.44, 1.15, 0.44, -cs * 0.06)
+  P(mats.terracotta, 'box', chX + cs * 0.04, 3.48, chZ, 0.5, 0.24, 0.5, -cs * 0.06)
+  P(mats.barkDark, 'box', chX + cs * 0.06, 3.66, chZ, 0.6, 0.14, 0.6, -cs * 0.06)
+  P(mats.smoke, 'ball', chX + cs * 0.14, 3.96, chZ, 0.26, 0.22, 0.26)
+  P(mats.smoke, 'ball', chX + cs * 0.3, 4.28, chZ - 0.06, 0.36, 0.26, 0.34)
+  // 簷下吊燈：臂桿接回屋簷，位置避開梯口。
   for (const offset of theme.lanternOffsets) {
     const la = da + offset
-    const lx = Math.sin(la) * 1.98
-    const lz = Math.cos(la) * 1.98
-    part('box', BARK, Math.sin(la) * 1.84, 1.86, Math.cos(la) * 1.84, 0.34, 0.05, 0.05, 0, la - Math.PI / 2)
-    part('log', BARK, lx, 1.62, lz, 0.036, 0.46, 0.036)
-    part('cone', BRASS, lx, 1.37, lz, 0.38, 0.2, 0.38)
-    part('glow', LANTERN_GLOW, lx, 1.15, lz, 0.27, 0.34, 0.27)
-    part('log', BARK, lx, 0.96, lz, 0.22, 0.07, 0.22)
-    part('ball', BRASS, lx, 0.89, lz, 0.08, 0.08, 0.08)
+    const lx = Math.sin(la) * 1.98, lz = Math.cos(la) * 1.98
+    seg(mats.bark, Math.sin(la) * 1.7, 1.94, Math.cos(la) * 1.7, lx, 1.9, lz, .05)
+    P(mats.bark, 'cyl', lx, 1.68, lz, 0.036, 0.44, 0.036)
+    P(mats.brass, 'cone', lx, 1.42, lz, 0.38, 0.2, 0.38)
+    P(mats.glow, 'ball', lx, 1.2, lz, 0.27, 0.34, 0.27)
+    P(mats.bark, 'cyl', lx, 1.0, lz, 0.22, 0.07, 0.22)
+    P(mats.brass, 'ball', lx, 0.93, lz, 0.08, 0.08, 0.08)
   }
-
-  // 主屋圓門上方額外掛一盞迎賓小門燈
   if (isMain) {
-    const [gx, gy, gz] = doorAt(0, 0.82, 0.44)
-    part('log', BARK, gx, gy + 0.14, gz, 0.03, 0.22, 0.03)
-    part('cone', BRASS, gx, gy + 0.02, gz, 0.26, 0.14, 0.26)
-    part('glow', LANTERN_GLOW, gx, gy - 0.12, gz, 0.19, 0.22, 0.19)
-    part('log', BARK, gx, gy - 0.24, gz, 0.14, 0.05, 0.14)
+    const [gx, gz] = local(.62, 1.5)
+    seg(mats.bark, gx, 1.86, gz, gx, 1.62, gz, .03)
+    P(mats.brass, 'cone', gx, 1.56, gz, 0.26, 0.14, 0.26)
+    P(mats.glow, 'ball', gx, 1.42, gz, 0.19, 0.22, 0.19)
+    P(mats.bark, 'cyl', gx, 1.3, gz, 0.14, 0.05, 0.14)
   }
 }
 
 /** 吊橋兩端的樹屋，上下層錯開以留出屋頂和登梯空間。 */
-export function addVillage(put: Put): void {
-  buildHouse(put, -5.38, 2.02, .45, .72, { ...BLUE_HOUSE, doorAngle: .24, gapAngles: [.9, 1.32] }, false)
-  buildHouse(put, -8.55, -.76, -.08, .84, { ...GARNET_HOUSE, doorAngle: .32, gapAngles: [1.05] }, false)
+export function addVillage(put: Put, tag?: HouseTagFn, parent?: Object3D) {
+  const timber = tag ? tag('timber') : put
+  const wood = tag ? tag('wood') : put
+  const stone = tag ? tag('stone') : put
+  const foliage = tag ? tag('foliage') : put
+  const col: Collector = new Map()
+  const { mats, textures } = villageMaterials()
+  const houses: Mesh[] = []
+
+  buildHouse(col, mats, -5.38, 2.02, .45, .72, { ...BLUE_HOUSE, doorAngle: .24, gapAngles: [.9, 1.32] }, false)
+  buildHouse(col, mats, -8.55, -.76, -.08, .84, { ...GARNET_HOUSE, doorAngle: .32, gapAngles: [1.05] }, false)
   for (let i = 0; i < 15; i++) {
-    put('log', i % 2 ? WOOD : CEDAR, -7.53 + i * .2, -.91, .35, .21, 1.45, .21, 0, 0, Math.PI / 2)
+    timber('log', i % 2 ? WOOD : CEDAR, -7.53 + i * .2, -.91, .35, .21, 1.45, .21, 0, 0, Math.PI / 2)
   }
-  putSegment(put, WOOD, -5.1, -1.06, .35, -8, -3, -4, .26)
-  addLadder(put, -5.45, -.86, .8, -4.2, 2.06, 1.38, .5, 10, true, .9)
+  putSegment(timber, WOOD, -5.1, -1.06, .35, -8, -3, -4, .26)
+  // 圓木道東端懸臂斜撐接回吊橋樹幹，不讓端頭懸空。
+  putSegment(timber, WOOD, -4.85, -1.0, .35, -4.86, -1.55, 1.2, .16)
+  addLadder(timber, -5.45, -.86, .8, -4.2, 2.06, 1.38, .5, 10, true, .9)
   // 繩頭綁在橫木上，再由兩根短木接回陽台。
-  putSegment(put, WOOD, -4.44,2.02,1.68, -3.96,2.02,1.08,.14)
-  for (const side of [-1,1]) {
-    const x = -4.2+side*.15, z = 1.38-side*.19
-    putSegment(put, WOOD, x,2.02,z, x-.31,2.02,z-.25,.12)
+  putSegment(timber, WOOD, -4.44, 2.02, 1.68, -3.96, 2.02, 1.08, .14)
+  for (const side of [-1, 1]) {
+    const x = -4.2 + side * .15, z = 1.38 - side * .19
+    putSegment(timber, WOOD, x, 2.02, z, x - .31, 2.02, z - .25, .12)
   }
 
   // 左樹屋右前陽台通往高空圓木道（i = -9 承重橫樑）的 12 階森林繩梯與雙端支撐。
-  addLadder(put, -3.75, 2.04, .68, -2.025, 5.42, -.45, .48, 12, true)
+  addLadder(timber, -3.75, 2.04, .68, -2.025, 5.42, -.45, .48, 12, true)
   const canopyHoriz = Math.hypot(-2.025 - -3.75, -.45 - .68)
   const canopySx = (.68 - -.45) / canopyHoriz
   const canopySz = (-2.025 - -3.75) / canopyHoriz
   putSegment(
-    put, WOOD,
+    timber, WOOD,
     -3.75 - canopySx * .31, 2.02, .68 - canopySz * .31,
     -3.75 + canopySx * .31, 2.02, .68 + canopySz * .31,
     .14,
@@ -403,11 +688,11 @@ export function addVillage(put: Put): void {
   for (const side of [-1, 1]) {
     const bx = -3.75 + canopySx * side * .21
     const bz = .68 + canopySz * side * .21
-    putSegment(put, WOOD, bx, 2.02, bz, -4.18, 2.02, side < 0 ? .48 : .72, .12)
-    putSegment(put, WOOD, bx, 1.98, bz, -4.804, 1.826, side < 0 ? .36 : .78, .1)
+    putSegment(timber, WOOD, bx, 2.02, bz, -4.18, 2.02, side < 0 ? .48 : .72, .12)
+    putSegment(timber, WOOD, bx, 1.98, bz, -4.804, 1.826, side < 0 ? .36 : .78, .1)
   }
   putSegment(
-    put, WOOD,
+    timber, WOOD,
     -2.025 - canopySx * .3, 5.4, -.45 - canopySz * .3,
     -2.025 + canopySx * .3, 5.4, -.45 + canopySz * .3,
     .12,
@@ -415,39 +700,41 @@ export function addVillage(put: Put): void {
   for (const side of [-1, 1]) {
     const tx = -2.025 + canopySx * side * .22
     const tz = -.45 + canopySz * side * .22
-    putSegment(put, WOOD, tx, 5.38, tz, tx, side < 0 ? 5.26 : 5.32, side < 0 ? -.95 : -.78, .11)
-    putSegment(put, WOOD, tx, 5.36, tz, -2.025, 5.13, side < 0 ? -.65 : -.28, .1)
+    putSegment(timber, WOOD, tx, 5.38, tz, tx, side < 0 ? 5.26 : 5.32, side < 0 ? -.95 : -.78, .11)
+    putSegment(timber, WOOD, tx, 5.36, tz, -2.025, 5.13, side < 0 ? -.65 : -.28, .1)
   }
 
-  buildHouse(put, 6.4, -.64, 1.25, .9, { ...BLUE_HOUSE, lanternOffsets: [-1.22] }, true)
-  buildHouse(put, 9.65, 2.34, 1.05, .82, { ...GARNET_HOUSE, gapAngles: [-.68, .654], lanternOffsets: [-1.85, 1.3] }, false)
+  buildHouse(col, mats, 6.4, -.64, 1.25, .9, { ...BLUE_HOUSE, lanternOffsets: [-1.22] }, true)
+  buildHouse(col, mats, 9.65, 2.34, 1.05, .82, { ...GARNET_HOUSE, gapAngles: [-.68, .654], lanternOffsets: [-1.85, 1.3] }, false)
 
   // 右橋頭以短階銜接主屋陽台。
   for (let i = 0; i < 3; i++) {
-    put('plank', HONEY, 4.84 + i * .22, -.94 + i * .14, .35, .24, .12, 1.2)
+    wood('plank', HONEY, 4.84 + i * .22, -.94 + i * .14, .35, .24, .12, 1.2)
   }
-  putSegment(put, WOOD, 4.75, -1.07, .35, 5.45, -.72, .35, .18)
+  putSegment(timber, WOOD, 4.75, -1.07, .35, 5.45, -.72, .35, .18)
+  // 短階西端斜撐接回吊橋樹幹，不讓端頭懸空。
+  putSegment(timber, WOOD, 4.8, -1.05, .35, 4.86, -1.55, 1.2, .16)
 
   // 三根橫木從陽台缺口斜伸到梯腳，托住兩根梯柱；下方斜撐接回主屋底斜撐。
   for (const i of [-1, 0, 1]) {
-    putSegment(put, i ? HONEY : CEDAR, 7.52+i*.14,-.7,2.46+i*.15, 8.32+i*.2,-.7,2.12+i*.16,.26)
+    putSegment(timber, i ? HONEY : CEDAR, 7.52 + i * .14, -.7, 2.46 + i * .15, 8.32 + i * .2, -.7, 2.12 + i * .16, .26)
   }
-  putSegment(put, WOOD, 7.42,-1.46,.25, 8.22,-.8,2.19,.14)
+  putSegment(timber, WOOD, 7.42, -1.46, .25, 8.22, -.8, 2.19, .14)
   // 外側橫木內端由這根橫樑承接並嵌入陽台底盤。
-  putSegment(put, WOOD, 7.72,-.88,2.67, 7.26,-.88,2.2,.18)
+  putSegment(timber, WOOD, 7.72, -.88, 2.67, 7.26, -.88, 2.2, .18)
 
   // 梯子 1：下層草丘通往主屋右前陽台的登屋短木梯
-  addLadder(put, 7.16, -2.18, 3.23, 7.02, -0.58, 2.64, 0.54, 6, false, .42)
+  addLadder(timber, 7.16, -2.18, 3.23, 7.02, -0.58, 2.64, 0.54, 6, false, .42)
 
   // 梯子 2：下層主屋右露台斜連上層石榴紅屋左前陽台的空中木梯
-  addLadder(put, 8.22, -.62, 2.19, 8.77, 2.36, 2.13, .5, 10, false, -.68)
+  addLadder(timber, 8.22, -.62, 2.19, 8.77, 2.36, 2.13, .5, 10, false, -.68)
 
   // 梯子 3：上層樹屋右前梯口垂掛而下的長森林繩梯
-  addLadder(put, 10.66, -1.5, 2.37, 10.66, 2.36, 2.37, .48, 12, true, .654)
-  putSegment(put, WOOD, 10.35,2.32,2.6, 10.97,2.32,2.14,.14)
-  for (const side of [-1,1]) {
-    const x = 10.66+side*.19, z = 2.37-side*.146
-    putSegment(put, WOOD, x,2.32,z, x-.23,2.32,z-.3,.12)
+  addLadder(timber, 10.66, -1.5, 2.37, 10.66, 2.36, 2.37, .48, 12, true, .654)
+  putSegment(timber, WOOD, 10.35, 2.32, 2.6, 10.97, 2.32, 2.14, .14)
+  for (const side of [-1, 1]) {
+    const x = 10.66 + side * .19, z = 2.37 - side * .146
+    putSegment(timber, WOOD, x, 2.32, z, x - .23, 2.32, z - .3, .12)
   }
 
   // 梯底和退後一步的位置都落在同一塊苔岩上，岩腳延伸到林谷；支橋入口處跳過擋口小苔岩。
@@ -455,13 +742,13 @@ export function addVillage(put: Put): void {
     [7.2, -2.18, 3.7, [0, 1, 2, 3]],
     [11, -1.5, 2.86, [0, 1, 2, 11]],
   ] as [number, number, number, readonly number[]][]) {
-    put('rock', 0x42493c, x, y - 4, z, 3.25, 8.1, 3.25)
-    put('log', 0x46553a, x, y - .32, z, 2.5, .55, 2.5)
-    put('log', MOSS_DARK, x, y - .08, z, 2.38, .18, 2.38)
+    stone('rock', 0x42493c, x, y - 4, z, 3.25, 8.1, 3.25)
+    foliage('log', 0x46553a, x, y - .32, z, 2.5, .55, 2.5)
+    foliage('log', MOSS_DARK, x, y - .08, z, 2.38, .18, 2.38)
     for (let i = 0; i < 12; i++) {
       if (skip.includes(i)) continue
       const a = i * Math.PI / 6
-      put('rock', i % 3 ? MOSS_DARK : MOSS_LIGHT, x + 1.13 * Math.sin(a), y - .05, z + 1.13 * Math.cos(a), .52, .24, .4, a)
+      foliage('rock', i % 3 ? MOSS_DARK : MOSS_LIGHT, x + 1.13 * Math.sin(a), y - .05, z + 1.13 * Math.cos(a), .52, .24, .4, a)
     }
   }
 
@@ -471,7 +758,7 @@ export function addVillage(put: Put): void {
     [11.1, 2.15, 1.61, 5],
   ] as const) {
     for (let i = 0; i < count; i++) {
-      put(
+      foliage(
         'rock',
         i % 2 === 0 ? MOSS_LIGHT : MOSS_DARK,
         vx + Math.sin(i * 1.4 + vx) * 0.08,
@@ -485,7 +772,73 @@ export function addVillage(put: Put): void {
     }
     put('glow', LANTERN_GLOW, vx + Math.sin(count * 1.4 + vx) * 0.08, vy - count * 0.24, vz, 0.13, 0.15, 0.13)
   }
+
+  // Each trail section shares the atlas and merged meshes through Object3D.clone().
+  function mount(target: Object3D, batch: Collector) {
+    for (const [mat, geos] of batch) {
+      const merged = mergeGeometries(geos)
+      geos.forEach(g => g.dispose())
+      if (!merged) continue
+      const mesh = new Mesh(merged, mat)
+      const seeThrough = mat === mats.glass || mat === mats.smoke || mat === mats.glow || mat === mats.glowAmber
+      const cutout = mat === mats.flowers || mat === mats.flowersWarm || mat === mats.sprig || mat === mats.ivy
+      mesh.castShadow = mesh.receiveShadow = !seeThrough && !cutout
+      if (cutout) mesh.userData.noShadow = true
+      houses.push(mesh)
+      target.add(mesh)
+    }
+  }
+  if (parent) mount(parent, col)
+
+  function addTrailDetails(target: Object3D) {
+    const batch: Collector = new Map()
+    return {
+      house(treeX: number, treeZ: number, y: number, scale: number, blue: boolean) {
+        const facing = -Math.sign(treeX) * .56
+        const theme = blue ? BLUE_HOUSE : GARNET_HOUSE
+        buildHouse(batch, mats, treeX - Math.sign(treeX) * .85, y, treeZ + 3.15, scale,
+          { ...theme, doorAngle: facing, gapAngles: [], dormerAngle: facing + theme.dormerAngle },
+          false, treeX, treeZ)
+      },
+      roof(x: number, y: number, z: number, r: number, style: 'blue' | 'teal' | 'orange' | 'red') {
+        const material = { blue: mats.roofBlue, teal: mats.roofTeal, orange: mats.cap, red: mats.vermilion }[style]
+        collect(batch, material, 'capDome', partMatrix(x, y + 1.81*r, z, 3.05*r, 1.14*r, 3.05*r))
+        collect(batch, mats.cream, 'cyl', partMatrix(x, y + 1.77*r, z, 3.04*r, .11*r, 3.04*r))
+      },
+      flowerBox(x: number, y: number, z: number, r: number, angle: number) {
+        const px = x + 1.09*r*Math.sin(angle), pz = z + 1.09*r*Math.cos(angle)
+        collect(batch, mats.wood, 'box', partMatrix(px, y + .46*r, pz, .57*r, .13*r, .22*r, 0, angle))
+        for (const offset of [-.4, .4]) {
+          collect(batch, mats.flowers, 'plane', partMatrix(px, y + .59*r, pz, .52*r, .28*r, 1, 0, angle + offset))
+        }
+      },
+      planter(side: number, y: number, z: number, i: number) {
+        const x = side * 1.56
+        collect(batch, mats.woodDark, 'box', partMatrix(x, y + .05, z, .26, .16, .49))
+        for (const turn of [-.62, .62]) {
+          collect(batch, mats.sprig, 'plane', partMatrix(x, y + .215, z, .55, .36, 1, 0, turn))
+          // Keep the blossoms off the two leaf planes, including at their centre.
+          if (i % 3 === 0) collect(batch, mats.flowers, 'plane',
+            partMatrix(x - side * .035, y + .275, z + Math.sign(turn) * .085, .34, .28, 1, 0, turn * .55))
+        }
+        collect(batch, mats.ivy, 'plane', partMatrix(x + side * .14, y - .22, z, .55, .68, 1, 0, side * Math.PI / 2))
+      },
+      finish() { mount(target, batch) },
+    }
+  }
+
+  function dispose() {
+    for (const house of houses) {
+      house.removeFromParent()
+      house.geometry.dispose()
+    }
+    for (const mat of Object.values(mats)) mat.dispose()
+    for (const tex of textures) tex.dispose()
+  }
+  return { addTrailDetails, dispose }
 }
+
+export type TrailDetails = ReturnType<ReturnType<typeof addVillage>['addTrailDetails']>
 
 export type Pose = [x: number, y: number, z: number, yaw: number, pitch: number]
 
@@ -527,10 +880,21 @@ export const leftHouseWalk = route([
   [-8.056, .14, 1.442, -2.3, -.15], [-8.55, .14, 1.53, -1.98, -.15],
   [-9.038, .15, 1.423, -1.72, -.14],
 ])
+export const LEFT_FORK = leftHouseWalk.progressOf(6)
 export const LEFT_LADDER_STOP = leftHouseWalk.progressOf(4)
 export const LEFT_LADDER_MIN = LEFT_LADDER_STOP - .095
-export const LEFT_LADDER_MAX = LEFT_LADDER_STOP + .22
+export const LEFT_LADDER_MAX = leftHouseWalk.progressOf(7)
+export const WEST_LADDER_RANGE = .48
 const leftBalconyStart: Pose = [-4.5, 2.95, 1.5, 1.48, -.19]
+// Both approaches meet on the same side of the ropes, looking up the incline.
+const leftAscent: Pose[] = [
+  [-5.65, .32, .48, 2.19, .36], [-5.39, .94, .62, 2.19, .36],
+  [-5.12, 1.56, .77, 2.2, .22], [-4.91, 2.14, .94, 2.2, -.08],
+  [-4.74, 2.69, 1.14, 2.15, -.28], leftBalconyStart,
+]
+export const leftFrontClimb = route([
+  [-6.2, .19, .4, 1.98, .18], ...leftAscent,
+])
 const leftTop: Pose = [-3.72, 2.95, 1.02, -.60, .15]
 export const leftBalcony = route([
   leftBalconyStart, [-4.22, 2.95, 1.54, 1.2, -.16], [-3.95, 2.95, 1.44, .65, -.12],
@@ -547,10 +911,8 @@ export const upperBalcony = route([
 /** 入口五把梯子的第一人稱視角：梯前、攀爬、在簷外轉身，再走進陽台眺望。 */
 export const villageClimbs = [
   { zh: '左樹屋梯', en: 'Left treehouse ladder', approach: undefined, ...route([
-    leftLadderFoot, [-4.35, .23, .92, -1.42, -.06], [-4.52, .28, 1.32, -.82, .08],
-    [-4.5,.5,1.42,-.88,.25], [-4.23, 1.1, 1.58, -.9, .25],
-    [-3.76, 1.95, 1.82, -.9, .12], [-3.88, 2.63, 1.68, -.9, -.24], [-4.1, 2.83, 1.56, -.1, -.2],
-    [-4.3, 2.91, 1.5, .78, -.19], leftBalconyStart,
+    [-4.55, .2, .35, 2 * Math.PI - 1.6, -.22], [-5.06, .21, .32, 3.43, .12], [-5.43, .24, .35, 2.54, .26],
+    ...leftAscent,
   ]) },
   { zh: '右短梯', en: 'Short ladder', approach: undefined, ...route([
     [7.22, -1.14, 4.18, .04, .12], [7.18, -1.1, 3.8, -.02, .22], [7.16, -1, 3.34, -.06, .16],
@@ -578,79 +940,7 @@ export const villageClimbs = [
   ]) },
 ]
 
-/** 林道小屋只保留輪廓、窗格和承重結構，沿用棧道的實例批次。 */
-export function addTrailHouse(put: Put, treeX: number, treeZ: number, y: number, scale: number, blue: boolean) {
-  const side = Math.sign(treeX)
-  const cx = treeX - side * .85
-  const cz = treeZ + 3.15
-  const theme = blue ? BLUE_HOUSE : GARNET_HOUSE
-  const part = (shape: Shape, color: number, x: number, h: number, z: number,
-    w: number, height: number, d: number, yaw = 0) =>
-    put(shape, color, cx + x * scale, y + h * scale, cz + z * scale, w * scale, height * scale, d * scale, 0, yaw)
-
-  for (const sign of [-1, 1]) {
-    // 兩根斜撐都插進樹幹核心，避免在不同樹圍或轉角下浮出樹皮外。
-    putSegment(put, BARK, cx + sign * .8 * scale, y - .18, cz + .65 * scale,
-      treeX, y - 2.3, treeZ - .3, .24 * scale)
-  }
-  part('log', WOOD, 0, -.12, 0, 4.15, .3, 4.15)
-  part('log', HONEY, 0, .02, 0, 4.2, .1, 4.2)
-  // 陽台欄杆圍住朝向棧道的一側，立柱間以橫木相連。
-  const facing = -side * .64
-  for (let i = -5; i <= 5; i++) {
-    const a = facing + i * .36, next = a + .36
-    const x = Math.sin(a) * 1.94, z = Math.cos(a) * 1.94
-    part('log', WOOD, x, .42, z, .12, .8, .12)
-    part('ball', HONEY, x, .86, z, .17, .15, .17)
-    if (i % 2) part('rock', i % 4 === 1 ? MOSS_DARK : MOSS_LIGHT, x * .97, .12, z * .97, .4, .2, .34, i)
-    if (i === 5) break
-    for (const h of [.38, .72]) {
-      putSegment(put, h > .5 ? HONEY : CEDAR,
-        cx + x * scale, y + h * scale, cz + z * scale,
-        cx + Math.sin(next) * 1.94 * scale, y + h * scale, cz + Math.cos(next) * 1.94 * scale, .065 * scale)
-    }
-  }
-  part('log', theme.wall, 0, .94, 0, 2.5, 1.78, 2.5)
-  part('log', BARK, 0, .2, 0, 2.58, .18, 2.58)
-  for (const angle of [-.94, 0, .94]) {
-    const a = facing + angle
-    const x = Math.sin(a), z = Math.cos(a)
-    if (!angle) {
-      // 正面是木門，上方開小窗，兩側屋簷掛燈籠。
-      part('box', BARK, x * 1.2, .84, z * 1.2, .98, 1.6, .24, a)
-      part('box', CEDAR, x * 1.31, .8, z * 1.31, .76, 1.44, .1, a)
-      for (const h of [.4, 1.02]) part('box', BARK, x * 1.37, h, z * 1.37, .78, .07, .04, a)
-      part('lightBox', LANTERN_GLOW, x * 1.37, 1.26, z * 1.37, .34, .3, .04, a)
-      part('ball', BRASS, x * 1.39 + z * .26, .74, z * 1.39 - x * .26, .1, .1, .1)
-      for (const offset of [-.5, .5]) {
-        const lx = Math.sin(a + offset) * 1.68, lz = Math.cos(a + offset) * 1.68
-        part('log', BARK, lx, 1.66, lz, .035, .34, .035)
-        part('cone', BRASS, lx, 1.5, lz, .34, .18, .34)
-        part('glow', LANTERN_GLOW, lx, 1.3, lz, .24, .32, .24)
-      }
-      continue
-    }
-    part('box', WOOD, x * 1.2, 1, z * 1.2, .8, 1.16, .23, a)
-    part('lightBox', AMBER, x * 1.33, 1, z * 1.33, .6, .94, .05, a)
-    part('box', BARK, x * 1.37, 1.12, z * 1.37, .66, .07, .05, a)
-    part('box', HONEY, x * 1.33, .46, z * 1.33, .9, .11, .32, a)
-    for (const offset of [-.26, 0, .26]) {
-      part('ball', MOSS_LIGHT, x * 1.42 + z * offset, .55, z * 1.42 - x * offset, .24, .2, .24)
-      part('ball', theme.blossom, x * 1.47 + z * offset, .65, z * 1.47 - x * offset, .13, .13, .13)
-    }
-  }
-  part('log', theme.eaveShadow, 0, 1.8, 0, 3.64, .18, 3.64)
-  const peak = blue ? 4.28 : 3.67
-  // 層疊木瓦由簷口向屋頂收窄、逐層變亮。
-  for (let tier = 0; tier < 6; tier++) {
-    const size = 3.8 * Math.pow(1 - tier / 6, .86), low = 1.84 + tier * (peak - 2.3) / 6
-    const height = (peak - low) * (tier < 5 ? .72 : 1)
-    part('cone', theme.roofTiers[tier + 2], 0, low + height / 2, 0, size, height, size, tier * .39)
-  }
-  for (const a of [.5, 2.7, 4.4]) part('rock', a > 3 ? MOSS_LIGHT : MOSS_DARK, Math.sin(a) * 1.3, 2.28, Math.cos(a) * 1.3, .6, .2, .46, a)
-  part('log', BRASS, 0, peak - .08, 0, .22, .32, .22)
-  if (!blue) {
-    part('box', theme.chimney, side * .96, 2.94, 0, .44, 1.04, .44)
-    part('box', theme.chimneyCap, side * .96, 3.46, 0, .61, .17, .61)
-  }
-}
+/** 與 forestTrail.TrailTagFn 相同形狀；本地宣告避免循環 import。 */
+export type HouseTagFn = (
+  group: 'roof' | 'timber' | 'metal' | 'plaster' | 'brick' | 'wood' | 'stone' | 'plank' | 'foliage' | 'mushroom' | 'fabric' | 'smoke' | 'emissive'
+) => Put
