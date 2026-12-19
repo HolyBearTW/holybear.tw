@@ -36,6 +36,11 @@ const HENESYS_MUSIC = {
   title: '楓之谷 - 弓箭手村'
 }
 
+const BOSS_BATTLE_MUSIC = {
+  src: '/music/MapleStory_FinalFight.mp3',
+  title: '楓之谷 - 殘暴炎魔的祭壇（Final Fight）'
+}
+
 const musicList = ref([
   SKY_CITY_MUSIC,
   { src: '/music/MapleStory_SilentProtocol.mp3', title: '楓之谷 - 核心塔' },
@@ -98,7 +103,8 @@ const musicList = ref([
   CHRISTMAS_MUSIC,
   FOREST_TOWN_MUSIC,
   FOREST_FIELD_MUSIC,
-  HENESYS_MUSIC
+  HENESYS_MUSIC,
+  BOSS_BATTLE_MUSIC
 ])
 
 /* --- LocalStorage Keys --- */
@@ -184,7 +190,9 @@ let intendedToPlay = false
 let forestWalking = false
 let insideTreehouse = false
 let insideHenesys = false
-const FOREST_THEME_TRACKS = [FOREST_TOWN_MUSIC.src, FOREST_FIELD_MUSIC.src, TREE_HOLLOW_MUSIC.src, HENESYS_MUSIC.src]
+let inBossBattle = false
+let preBossReturnState = null
+const FOREST_THEME_TRACKS = [FOREST_TOWN_MUSIC.src, FOREST_FIELD_MUSIC.src, TREE_HOLLOW_MUSIC.src, HENESYS_MUSIC.src, BOSS_BATTLE_MUSIC.src]
 let resumeOnVisibilityReturn = false
 let mediaSessionSeekEnabled = false
 let initialPlaybackPending = false
@@ -197,6 +205,7 @@ function clearAutoplayOnInteraction() {
 }
 
 function getThemeMusic(theme = currentBackgroundTheme) {
+  if (inBossBattle) return BOSS_BATTLE_MUSIC
   if (theme === 'mapleforest' && insideTreehouse) return TREE_HOLLOW_MUSIC
   if (theme === 'mapleforest' && insideHenesys) return HENESYS_MUSIC
   if (forestWalking && theme === 'mapleforest') return FOREST_FIELD_MUSIC
@@ -471,6 +480,67 @@ const henesysHandler = (e) => {
   syncForestMusic()
 }
 
+const bossBattleHandler = async (e) => {
+  const next = Boolean(e.detail)
+  if (next === inBossBattle) return
+  inBossBattle = next
+
+  if (inBossBattle) {
+    if (!playerOpen.value || themeMusicEnabled.value === false) return
+    const savedPlayingState = localStorage.getItem(PLAYING_KEY)
+    const allowedToStart = intendedToPlay || savedPlayingState !== 'false'
+    if (!allowedToStart) return
+    const bossIndex = musicList.value.findIndex(song => song.src === BOSS_BATTLE_MUSIC.src)
+    if (bossIndex < 0) return
+    if (currentSong.value.src !== BOSS_BATTLE_MUSIC.src) {
+      preBossReturnState = {
+        index: currentIndex.value,
+        repeatOne: repeatOne.value,
+        wasPlaying: intendedToPlay,
+        wasForestTrack: FOREST_THEME_TRACKS.includes(currentSong.value.src)
+      }
+      repeatOne.value = true
+      if (audio.value) audio.value.loop = true
+      await selectAndPlaySong(bossIndex, { forceRestart: true })
+    } else if (!playing.value && intendedToPlay) {
+      playMusic()
+    }
+    return
+  }
+
+  // 離開 BOSS 戰／討伐完畢／陣亡：若尚未手動換歌，則自動還原戰前曲目或當下區域音樂
+  const prev = preBossReturnState
+  preBossReturnState = null
+  if (currentSong.value.src !== BOSS_BATTLE_MUSIC.src) return
+  if (prev) {
+    if (!prev.wasPlaying) {
+      repeatOne.value = prev.repeatOne
+      if (audio.value) audio.value.loop = prev.repeatOne
+      if (themeMusicEnabled.value === true && getThemeMusic()) {
+        syncForestMusic()
+      } else {
+        intendedToPlay = false
+        resumeOnVisibilityReturn = false
+        cancelPlaybackRecovery()
+        audio.value?.pause()
+        playing.value = false
+        syncMediaSessionPlaybackState()
+        currentIndex.value = prev.index
+      }
+      return
+    }
+    if (prev.wasForestTrack) {
+      syncForestMusic()
+      return
+    }
+    repeatOne.value = prev.repeatOne
+    if (audio.value) audio.value.loop = prev.repeatOne
+    await selectAndPlaySong(prev.index, { forceRestart: true })
+    return
+  }
+  syncForestMusic()
+}
+
 const themeHandler = (e) => {
   currentBackgroundTheme = e.detail?.theme || currentBackgroundTheme;
   if (!e.detail?.userInitiated || !getThemeMusic()) return
@@ -516,6 +586,7 @@ onMounted(async () => {
   window.addEventListener('holybear-forest-walk', forestWalkHandler)
   window.addEventListener('holybear-treehouse', treehouseHandler)
   window.addEventListener('holybear-henesys', henesysHandler)
+  window.addEventListener('holybear-boss-battle', bossBattleHandler)
   window.addEventListener('pointerdown', handlePointerOutside, true)
   window.addEventListener('click', handleClickOutside)
   window.addEventListener('pageshow', handlePageShow)
@@ -601,6 +672,7 @@ onUnmounted(() => {
   window.removeEventListener('holybear-forest-walk', forestWalkHandler)
   window.removeEventListener('holybear-treehouse', treehouseHandler)
   window.removeEventListener('holybear-henesys', henesysHandler)
+  window.removeEventListener('holybear-boss-battle', bossBattleHandler)
   window.removeEventListener('pointerdown', handlePointerOutside, true)
   window.removeEventListener('click', handleClickOutside)
   window.removeEventListener('pageshow', handlePageShow)

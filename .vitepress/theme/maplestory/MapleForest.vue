@@ -1163,9 +1163,12 @@ function finishWalk(reason: 'lost' | 'fatal' | 'defeated' | 'drowned') {
   drag = null
   walk.airborne = false
   walk.vx = walk.vz = walk.vy = 0
+  activeBoss.value = null
+  bossIndex.value = -1
+  bossWindup.value = 0
+  currentSkill.value = null
   walkState.value = reason
   clearTimeout(walkTimer)
-  walkTimer = setTimeout(() => viewer.value?.close(), 2600)
 }
 function bossStrike(killer?: { zh: string; en: string; skillZh?: string; skillEn?: string }) {
   defeatedBy.value = killer
@@ -1198,12 +1201,20 @@ function retryWalk() {
   drownProgress.value = 0
   walkState.value = 'ready'
   injuries.value = 0
+  activeBoss.value = null
+  bossIndex.value = -1
+  bossWindup.value = 0
+  currentSkill.value = null
   wading = false
   drag = null
   visit(destination.value)
 }
 function endWalk() {
   activeNpc.value = nearbyNpc.value = null
+  activeBoss.value = null
+  bossIndex.value = -1
+  bossWindup.value = 0
+  currentSkill.value = null
   clearTimeout(walkTimer)
   drownProgress.value = 0
   walkState.value = 'ready'
@@ -1640,6 +1651,8 @@ watch([isDark,paused,exploring,weather,backdrop], refresh)
 const announceWalk = (walking: boolean) => window.dispatchEvent(new CustomEvent('holybear-forest-walk', { detail: walking }))
 const announceTreehouse = (inside: boolean) => window.dispatchEvent(new CustomEvent('holybear-treehouse', { detail: inside }))
 const announceHenesys = (inside: boolean) => window.dispatchEvent(new CustomEvent('holybear-henesys', { detail: inside }))
+const announceBossBattle = (active: boolean) => window.dispatchEvent(new CustomEvent('holybear-boss-battle', { detail: active }))
+const inBossBattleMusic = computed(() => Boolean(exploring.value && activeBoss.value && !locked.value))
 const inHenesysMusic = computed(() =>
   exploring.value
     ? (walk.path === 'henesys' || (walk.z > 2.8 && Math.hypot(walk.x, walk.z - 5.55) > 4.2))
@@ -1660,6 +1673,7 @@ function onCleanKey(event: KeyboardEvent) {
   }
 }
 watch(inTreeHollow, announceTreehouse)
+watch(inBossBattleMusic, announceBossBattle)
 watch(() => route.path, () => viewer.value?.close())
 // 部分頁面間是整頁重載，天氣與背景視角存在分頁裡才能延續。
 watch(weather, value => sessionStorage.setItem('hb-forest-weather',value))
@@ -1709,6 +1723,7 @@ onUnmounted(() => {
   if (exploring.value) announceWalk(false)
   if (inHenesysMusic.value) announceHenesys(false)
   if (inTreeHollow.value) announceTreehouse(false)
+  if (inBossBattleMusic.value) announceBossBattle(false)
   cancelAnimationFrame(frame)
   window.removeEventListener('resize',resize)
   window.removeEventListener('blur',stop)
