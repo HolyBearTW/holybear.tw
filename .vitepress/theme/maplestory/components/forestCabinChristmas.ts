@@ -17,6 +17,7 @@ import {
   SphereGeometry,
   RepeatWrapping,
   SRGBColorSpace,
+  Texture,
   TextureLoader,
   TubeGeometry,
   Vector3,
@@ -33,6 +34,12 @@ import xmasVelvetUrl from '../assets/xmas-velvet.webp?url'
 import xmasBaubleUrl from '../assets/xmas-bauble.webp?url'
 import xmasTreeSkirtUrl from '../assets/xmas-treeskirt.webp?url'
 import xmasCandyCaneUrl from '../assets/xmas-candycane.webp?url'
+import xmasSnowFluffUrl from '../assets/xmas-snow-fluff.webp?url'
+import atlas3BrassUrl from '../assets/atlas3-brass.webp?url'
+import newyearFoilUrl from '../assets/newyear-foil.webp?url'
+import atlas3BarrelUrl from '../assets/atlas3-barrel.webp?url'
+import atlas3BarkUrl from '../assets/atlas3-bark.webp?url'
+import atlas2PotUrl from '../assets/atlas2-pot.webp?url'
 
 // 與 forestCabin.ts / forestCabinAppliances.ts 完全對齊的空間基準
 const FLOOR_Y = -1.73
@@ -43,16 +50,9 @@ const TAU = PI * 2
 const RED = 0xc62e36
 const RED_DARK = 0x8e1e26
 const RED_BRIGHT = 0xd93b42
-const PINE_DARK = 0x1f5e3b
 const PINE_MID = 0x2d7a4c
-const PINE_LIGHT = 0x3c9159
-const PINE_TONES = [PINE_DARK, PINE_MID, PINE_LIGHT] as const
 const GOLD = 0xe8bf5a
-const SILVER = 0xeef2f6
 const SNOW = 0xf7f2e8
-const BARK = 0x4b2d26
-const BARREL_WOOD = 0x7c4a2b
-const TERRACOTTA = 0xb85a3a
 const SOIL = 0x4a3123
 
 // 四組交替呼吸串燈（暖金、暖紅、翠綠、冰白）
@@ -73,7 +73,27 @@ export function isChristmasSeason(now = Date.now()): boolean {
   return tw.getUTCMonth() === 11 && day >= 4 && day <= 25
 }
 
-type MatteKind = 'sphere' | 'cone' | 'cyl' | 'box' | 'leaf' | 'bauble' | 'velvetBall' | 'velvetBox' | 'poinsettia' | 'holly' | 'skirt'
+type MatteKind =
+  | 'sphere'
+  | 'cone'
+  | 'cyl'
+  | 'leaf'
+  | 'bauble'
+  | 'velvetBall'
+  | 'velvetBox'
+  | 'foilBall'
+  | 'foilBox'
+  | 'brassCone'
+  | 'brassBall'
+  | 'brassCyl'
+  | 'barrelCyl'
+  | 'barkCyl'
+  | 'potCyl'
+  | 'poinsettia'
+  | 'holly'
+  | 'skirt'
+  | 'snowFluffBall'
+  | 'snowFluffSkirt'
 type InstanceItem = { matrix: Matrix4; color: number }
 
 /** 建立正五角星立體幾何（原點置於幾何中心，供樹頂緩慢自轉）。 */
@@ -175,6 +195,7 @@ export function addCabinChristmas(parent: Object3D, force = false): {
 
   const geometries = new Set<BufferGeometry>()
   const materials = new Set<Material>()
+  const textures = new Set<Texture>()
   const instances = new Set<InstancedMesh>()
 
   // 共用基礎幾何（全數以直徑 / 邊長 / 高 = 1 正規化）
@@ -188,13 +209,14 @@ export function addCabinChristmas(parent: Object3D, force = false): {
   // 共用材質（烤漆飾品與多面松葉各共用單一 MeshStandardMaterial，透過 instanceColor 上色）
   const matteMat = new MeshStandardMaterial({ roughness: 0.48, metalness: 0.18, envMapIntensity: 0.55 })
   // 生圖材質（使用者規則：物件外觀靠生圖）松枝/花圈葉面貼圖，instanceColor 只做近白明暗變化
-  const texLoader = new TextureLoader()
+  const texLoader = typeof document !== 'undefined' ? new TextureLoader() : null
   const loadTex = (url: string, rx = 1, ry = 1) => {
-    const t = texLoader.load(url)
+    const t = texLoader ? texLoader.load(url) : new Texture()
     t.colorSpace = SRGBColorSpace
     t.anisotropy = 4
     t.wrapS = t.wrapT = RepeatWrapping
     t.repeat.set(rx, ry)
+    textures.add(t)
     return t
   }
   const pineTex = loadTex(xmasPineUrl, 3, 1.6)
@@ -211,17 +233,69 @@ export function addCabinChristmas(parent: Object3D, force = false): {
   const baubleTex = loadTex(xmasBaubleUrl, 2, 1)
   const skirtTex = loadTex(xmasTreeSkirtUrl, 4, 1)
   const candyTex = loadTex(xmasCandyCaneUrl, 2.5, 1)
+  // 升級高質感金屬與自然材質：黃銅金鈴與箍環、金箔緞帶與彩帶、木桶、樹幹、紅陶盆與細緻培養土
+  const brassTex = loadTex(atlas3BrassUrl, 1.5, 1.5)
+  const foilTex = loadTex(newyearFoilUrl, 1.6, 1.6)
+  const ribbonFoilTex = loadTex(newyearFoilUrl, 18, 1)
+  const barrelTex = loadTex(atlas3BarrelUrl, 2, 1)
+  const barkTex = loadTex(atlas3BarkUrl, 1.5, 4)
+  const potTex = loadTex(atlas2PotUrl, 2, 1)
+  const soilTex = loadTex(atlas3BarkUrl, 2.2, 2.2)
+
   const poinsettiaMat = new MeshStandardMaterial({ map: poinsettiaTex, roughness: 0.72, metalness: 0.0, envMapIntensity: 0.4 })
   const hollyMat = new MeshStandardMaterial({ map: hollyTex, roughness: 0.78, metalness: 0.0, envMapIntensity: 0.4 })
   const velvetMat = new MeshStandardMaterial({ map: velvetTex, roughness: 0.88, metalness: 0.0, envMapIntensity: 0.35 })
   const baubleMat = new MeshStandardMaterial({ map: baubleTex, roughness: 0.24, metalness: 0.38, envMapIntensity: 0.75 })
   const skirtMat = new MeshStandardMaterial({ map: skirtTex, roughness: 0.85, metalness: 0.0, envMapIntensity: 0.35 })
   const candyMat = new MeshStandardMaterial({ map: candyTex, roughness: 0.32, metalness: 0.05, envMapIntensity: 0.55 })
-  materials.add(matteMat)
-  materials.add(foliageMat)
-  materials.add(leafMat)
-  materials.add(giftMat)
-  for (const m of [poinsettiaMat, hollyMat, velvetMat, baubleMat, skirtMat, candyMat]) materials.add(m)
+  const brassMat = new MeshStandardMaterial({ map: brassTex, roughness: 0.28, metalness: 0.72, envMapIntensity: 0.85 })
+  const foilMat = new MeshStandardMaterial({ map: foilTex, roughness: 0.28, metalness: 0.72, envMapIntensity: 0.85 })
+  const ribbonMat = new MeshStandardMaterial({ map: ribbonFoilTex, color: 0xfff0c4, roughness: 0.28, metalness: 0.72, envMapIntensity: 0.85 })
+  const barrelMat = new MeshStandardMaterial({ map: barrelTex, roughness: 0.74, metalness: 0.04, envMapIntensity: 0.42 })
+  const barkMat = new MeshStandardMaterial({ map: barkTex, roughness: 0.88, metalness: 0.0, envMapIntensity: 0.32 })
+  const potMat = new MeshStandardMaterial({ map: potTex, roughness: 0.76, metalness: 0.02, envMapIntensity: 0.42 })
+  const soilMat = new MeshStandardMaterial({ map: soilTex, color: SOIL, roughness: 0.96, metalness: 0.0, envMapIntensity: 0.18 })
+  // 聖誕樹 5 層積雪球、花圈暖白霜點與外圈白毛絨裙邊貼圖（xmas-snow-fluff.webp 四向無縫毛絨／積雪）
+  const snowFluffTex = loadTex(xmasSnowFluffUrl, 2, 2)
+  const treeSkirtFluffTex = loadTex(xmasSnowFluffUrl, 4, 2)
+  const snowFluffMat = new MeshStandardMaterial({
+    map: snowFluffTex,
+    color: SNOW,
+    roughness: 0.88,
+    metalness: 0.0,
+    envMapIntensity: 0.42,
+  })
+  const treeSkirtFluffMat = new MeshStandardMaterial({
+    map: treeSkirtFluffTex,
+    color: SNOW,
+    roughness: 0.88,
+    metalness: 0.0,
+    envMapIntensity: 0.42,
+  })
+
+  for (const m of [
+    matteMat,
+    foliageMat,
+    leafMat,
+    giftMat,
+    poinsettiaMat,
+    hollyMat,
+    velvetMat,
+    baubleMat,
+    skirtMat,
+    candyMat,
+    brassMat,
+    foilMat,
+    ribbonMat,
+    barrelMat,
+    barkMat,
+    potMat,
+    soilMat,
+    snowFluffMat,
+    treeSkirtFluffMat,
+  ]) {
+    materials.add(m)
+  }
 
   // 4 組呼吸串燈材質（HDR 峰值 1.35 溫柔跨過 Bloom 門檻）
   const bulbBaseColors = BULB_BASE_HEX.map(hex => new Color(hex))
@@ -235,14 +309,23 @@ export function addCabinChristmas(parent: Object3D, force = false): {
     sphere: [],
     cone: [],
     cyl: [],
-    box: [],
     leaf: [],
     bauble: [],
     velvetBall: [],
     velvetBox: [],
+    foilBall: [],
+    foilBox: [],
+    brassCone: [],
+    brassBall: [],
+    brassCyl: [],
+    barrelCyl: [],
+    barkCyl: [],
+    potCyl: [],
     poinsettia: [],
     holly: [],
     skirt: [],
+    snowFluffBall: [],
+    snowFluffSkirt: [],
   }
   const bulbBuckets: Matrix4[][] = [[], [], [], []]
 
@@ -381,7 +464,7 @@ export function addCabinChristmas(parent: Object3D, force = false): {
       if (i % 3 === 1) {
         const sr = r + leafDia * 0.18
         pushLocal(
-          'sphere', SNOW, cx, cy, cz, yaw,
+          'snowFluffBall', 0xffffff, cx, cy, cz, yaw,
           Math.cos(a - 0.12) * sr, Math.sin(a - 0.12) * sr, depth * 0.44,
           leafDia * 0.29, leafDia * 0.23, leafDia * 0.18,
           0.36, -0.28, a + 0.42,
@@ -409,7 +492,7 @@ export function addCabinChristmas(parent: Object3D, force = false): {
         pushBulb(i * 2, wx, cy + Math.sin(a) * radius, wz, leafDia * 0.22)
       }
     }
-    // 頂部蝴蝶結＋下方雙金色小鈴鐺（向外微擺）
+    // 頂部蝴蝶結＋下方雙金色小鈴鐺（向外微擺，獨立歸入高金屬感黃銅材質，不再誤套松枝貼圖）
     const bowY = radius + leafDia * 0.12
     const bowZ = depth * 0.48
     addBow(cx, cy, cz, yaw, 0, bowY, bowZ, bowScale)
@@ -419,8 +502,8 @@ export function addCabinChristmas(parent: Object3D, force = false): {
       const bellZ = bowZ + 0.008
       const bellD = leafDia * 0.32
       const bellH = leafDia * 0.36
-      pushLocal('cone', GOLD, cx, cy, cz, yaw, bellX, bellY, bellZ, bellD, bellH, bellD, 0.10, 0, s * 0.26)
-      pushLocal('sphere', GOLD, cx, cy, cz, yaw, bellX + s * bellD * 0.15, bellY - bellH * 0.56, bellZ + 0.004, bellD * 0.36, bellD * 0.36, bellD * 0.36, 0.35, s * 0.48, 0.22)
+      pushLocal('brassCone', 0xfff3d4, cx, cy, cz, yaw, bellX, bellY, bellZ, bellD, bellH, bellD, 0.10, 0, s * 0.26)
+      pushLocal('brassBall', 0xffe2a8, cx, cy, cz, yaw, bellX + s * bellD * 0.15, bellY - bellH * 0.56, bellZ + 0.004, bellD * 0.36, bellD * 0.36, bellD * 0.36, 0.35, s * 0.48, 0.22)
     }
   }
 
@@ -497,8 +580,12 @@ export function addCabinChristmas(parent: Object3D, force = false): {
     body.scale.set(w, h, d)
     mountMesh(body)
     const rw = Math.max(0.018, Math.min(w, d) * 0.20)
-    const ribbonKind: MatteKind = ribbonColor === RED || ribbonColor === RED_DARK ? 'velvetBox' : 'box'
-    const ribbonTint = ribbonKind === 'velvetBox' ? (ribbonColor === RED_DARK ? 0xc9a9a9 : 0xffffff) : ribbonColor
+    const isVelvetRibbon = ribbonColor === RED || ribbonColor === RED_DARK
+    const ribbonKind: MatteKind = isVelvetRibbon ? 'velvetBox' : 'foilBox'
+    const bowBallKind: MatteKind = isVelvetRibbon ? 'velvetBall' : 'foilBall'
+    const ribbonTint = isVelvetRibbon
+      ? (ribbonColor === RED_DARK ? 0xc9a9a9 : 0xffffff)
+      : (ribbonColor === GOLD ? 0xfff2cc : ribbonColor)
     // 緞帶 A（沿 Z 繞過前後與頂面）：底 +6 mm、頂 +8 mm、前後各 +8 mm
     const hA = h + 0.002
     const yA = baseY + 0.006 + hA * 0.5
@@ -507,14 +594,14 @@ export function addCabinChristmas(parent: Object3D, force = false): {
     const hB = h + 0.004
     const yB = baseY + 0.012 + hB * 0.5
     pushLocal(ribbonKind, ribbonTint, cx, yB, cz, yaw, 0, 0, 0, w + 0.016, hB, rw)
-    // 頂部立體四瓣蝴蝶結＋中央結球
+    // 頂部立體四瓣蝴蝶結＋中央結球（依緞帶色套用紅絲絨或金箔貼圖，消除純色球塊）
     const bowY = baseY + h + 0.024
     const loopR = rw * 0.95
-    pushLocal('sphere', ribbonColor, cx, bowY, cz, yaw, 0, 0, 0, rw * 0.85, rw * 0.72, rw * 0.85)
+    pushLocal(bowBallKind, ribbonTint, cx, bowY, cz, yaw, 0, 0, 0, rw * 0.85, rw * 0.72, rw * 0.85)
     for (let i = 0; i < 4; i++) {
       const a = (i * PI) / 2 + PI / 4
       pushLocal(
-        'sphere', ribbonColor, cx, bowY, cz, yaw,
+        bowBallKind, ribbonTint, cx, bowY, cz, yaw,
         Math.cos(a) * loopR * 0.78, loopR * 0.26, Math.sin(a) * loopR * 0.78,
         loopR * 1.15, loopR * 0.65, loopR * 0.70,
         0, -a, 0.38,
@@ -560,18 +647,18 @@ export function addCabinChristmas(parent: Object3D, force = false): {
   const treeZ = 5.85
   const TS = 0.70 // 樹高縮放（原 2.80m 穿樓板 -> 1.96m）
 
-  // 雙層紅絨樹裙圓墊（暖白毛絨外緣距地板 +8 mm；鮮紅絨墊微嵌入 +15 mm，頂面錯開 +10 mm）
-  pushMatte('cyl', SNOW, treeX, FLOOR_Y + 0.015, treeZ, 0.88, 0.014, 0.88)
+  // 雙層紅絨樹裙圓墊（暖白毛絨外緣距地板 +8 mm，獨立套用 treeSkirtFluffMat 便於直掛 xmas-snow-fluff.webp；鮮紅絨墊微嵌入 +15 mm，頂面錯開 +10 mm）
+  pushMatte('snowFluffSkirt', 0xffffff, treeX, FLOOR_Y + 0.015, treeZ, 0.88, 0.014, 0.88)
   pushMatte('skirt', 0xffffff, treeX, FLOOR_Y + 0.0235, treeZ, 0.78, 0.017, 0.78) // 生圖刺繡樹裙
 
-  // 木桶底座＋雙道霧金箍環（凸出桶身 +8 mm，上下緣遠離桶頂底）
-  pushMatte('cyl', BARREL_WOOD, treeX, FLOOR_Y + 0.125, treeZ, 0.24, 0.20, 0.24)
-  pushMatte('cyl', GOLD, treeX, FLOOR_Y + 0.075, treeZ, 0.256, 0.020, 0.256)
-  pushMatte('cyl', GOLD, treeX, FLOOR_Y + 0.175, treeZ, 0.256, 0.020, 0.256)
+  // 木桶底座（生圖木桶紋）＋雙道黃銅金箍環（凸出桶身 +8 mm，上下緣遠離桶頂底）
+  pushMatte('barrelCyl', 0xffffff, treeX, FLOOR_Y + 0.125, treeZ, 0.24, 0.20, 0.24)
+  pushMatte('brassCyl', 0xfff0c8, treeX, FLOOR_Y + 0.075, treeZ, 0.256, 0.020, 0.256)
+  pushMatte('brassCyl', 0xfff0c8, treeX, FLOOR_Y + 0.175, treeZ, 0.256, 0.020, 0.256)
 
-  // 深棕樹幹＋樹頂金色小銜接軸
-  pushMatte('cyl', BARK, treeX, FLOOR_Y + 0.92, treeZ, 0.09, 1.45, 0.09)
-  pushMatte('cyl', GOLD, treeX, FLOOR_Y + 1.78, treeZ, 0.024, 0.07, 0.024)
+  // 深棕樹幹（生圖樹皮紋）＋樹頂黃銅小銜接軸
+  pushMatte('barkCyl', 0xe8d5c8, treeX, FLOOR_Y + 0.92, treeZ, 0.09, 1.45, 0.09)
+  pushMatte('brassCyl', 0xfff0c8, treeX, FLOOR_Y + 1.78, treeZ, 0.024, 0.07, 0.024)
 
   // 5 層漸層蓬鬆多面松葉（每層主／副兩層錯角 π/10、底面錯高 30 mm 防共面）
   const tiers: readonly {
@@ -607,13 +694,13 @@ export function addCabinChristmas(parent: Object3D, force = false): {
     const subR = tier.r - 0.02
     pushMatte('cone', tier.subColor, treeX, FLOOR_Y + subBase + subH * 0.5, treeZ, subR * 2, subH, subR * 2, 0, yawBase + PI / 10)
 
-    // 下緣蓬鬆暖白積雪點綴
+    // 下緣蓬鬆暖白積雪點綴（獨立套用 snowFluffMat 便於下階段直接掛載 xmas-snow-fluff.webp）
     const snowDia = 0.064 - tIdx * 0.007
     for (let i = 0; i < tier.snowCount; i++) {
       const a = yawBase + (i / tier.snowCount) * TAU + 0.16
       const sr = tier.r * 0.89
       pushMatte(
-        'sphere', SNOW,
+        'snowFluffBall', 0xffffff,
         treeX + Math.sin(a) * sr,
         FLOOR_Y + tier.base + 0.024 + (i & 1) * 0.006,
         treeZ + Math.cos(a) * sr,
@@ -653,7 +740,7 @@ export function addCabinChristmas(parent: Object3D, force = false): {
     }
   })
 
-  // 螺旋霧金細彩帶（與拐杖糖共用頂點色材質，獨立 Mesh 保持緊湊包圍盒）＋反相位紅金小珠串（28 顆）
+  // 螺旋金箔細彩帶（套用 newyear-foil.webp 呈現立體金屬光澤）＋反相位紅金小珠串（28 顆）
   const spiralPts: Vector3[] = []
   const spiralSteps = 44
   for (let i = 0; i <= spiralSteps; i++) {
@@ -670,16 +757,8 @@ export function addCabinChristmas(parent: Object3D, force = false): {
     const r = Math.max(0.05, coneR + 0.010)
     spiralPts.push(new Vector3(treeX + Math.sin(a) * r, y, treeZ + Math.cos(a) * r))
   }
-  const tubesMat = new MeshStandardMaterial({
-    vertexColors: true,
-    roughness: 0.34,
-    metalness: 0.58,
-    envMapIntensity: 0.65,
-  })
-  materials.add(tubesMat)
-  const goldCol = new Color(GOLD)
-  const ribbonGeo = buildColoredTube(spiralPts, 72, 0.010, 6, (_u, _v, out) => { out.copy(goldCol) }, false)
-  const ribbonMesh = new Mesh(ribbonGeo, tubesMat)
+  const ribbonGeo = new TubeGeometry(new CatmullRomCurve3(spiralPts), 72, 0.010, 6, false)
+  const ribbonMesh = new Mesh(ribbonGeo, ribbonMat)
   ribbonMesh.name = 'xmasRibbon'
   mountMesh(ribbonMesh)
 
@@ -702,11 +781,26 @@ export function addCabinChristmas(parent: Object3D, force = false): {
     )
   }
 
-  // 樹頂發光立體金色五角星＋柔和呼吸光暈（中心 y = +0.17，星頂 y = +0.275，總高 2.005 m）
+  // 樹頂發光立體金箔五角星＋柔和呼吸光暈（中心 y = +0.17，星頂 y = +0.275，總高 2.005 m）
+  // ExtrudeGeometry UV 為形狀座標（±0.082），放大金箔紋 repeat 讓星面與斜角具清晰金箔紋理
   const starY = FLOOR_Y + 1.89
   const starGeo = createStarGeometry(0.082, 0.036, 0.020)
   const starBaseColor = new Color(0xffe066)
-  const starMat = new MeshBasicMaterial({ color: starBaseColor.clone().multiplyScalar(1.5) })
+  const starFoilTex = foilTex.clone()
+  starFoilTex.repeat.set(8, 8)
+  starFoilTex.offset.set(0.5, 0.5)
+  starFoilTex.needsUpdate = true
+  textures.add(starFoilTex)
+  const starMat = new MeshStandardMaterial({
+    map: starFoilTex,
+    color: 0xffe896,
+    emissive: starBaseColor,
+    emissiveMap: starFoilTex,
+    emissiveIntensity: 1.15,
+    roughness: 0.24,
+    metalness: 0.72,
+    envMapIntensity: 0.9,
+  })
   const starMesh = new Mesh(starGeo, starMat)
   starMesh.name = 'christmasTreeStar'
   starMesh.position.set(treeX, starY, treeZ)
@@ -767,10 +861,14 @@ export function addCabinChristmas(parent: Object3D, force = false): {
   const potX = -0.25
   const potZ = 6.72
   const potBaseY = tableTopY + 0.006 // -1.138
-  // 小陶盆身＋凸出盆口緣（半徑 +6 mm、頂底高度錯開 >= 6 mm）＋圓潤培養土
-  pushMatte('cyl', TERRACOTTA, potX, potBaseY + 0.026, potZ, 0.062, 0.052, 0.062)
-  pushMatte('cyl', 0xc96845, potX, potBaseY + 0.049, potZ, 0.074, 0.018, 0.074)
-  pushMatte('sphere', SOIL, potX, potBaseY + 0.055, potZ, 0.058, 0.018, 0.058)
+  // 小陶盆身（生圖紅陶紋）＋凸出盆口緣（半徑 +6 mm、頂底高度錯開 >= 6 mm）＋深色細緻培養土（獨立材質不與陶盆混色）
+  pushMatte('potCyl', 0xffffff, potX, potBaseY + 0.026, potZ, 0.062, 0.052, 0.062)
+  pushMatte('potCyl', 0xffe8dc, potX, potBaseY + 0.049, potZ, 0.074, 0.018, 0.074)
+  const soilMesh = new Mesh(sphereGeo, soilMat)
+  soilMesh.name = 'xmasPoinsettiaSoil'
+  soilMesh.position.set(potX, potBaseY + 0.055, potZ)
+  soilMesh.scale.set(0.058, 0.018, 0.058)
+  mountMesh(soilMesh)
   // 下層 6 片深綠葉
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * TAU
@@ -822,20 +920,29 @@ export function addCabinChristmas(parent: Object3D, force = false): {
   mountMesh(caneMesh)
 
   // =========================================================================
-  // 批次建立 InstancedMesh（4 霧面 + 4 呼吸串燈；加上彩帶、拐杖糖、五角星、光暈共 12 draw calls）
+  // 批次建立 InstancedMesh（各類共用材質合併批次＋4 呼吸串燈，嚴控 Draw Call）
   // =========================================================================
   const matteSpecs: readonly [MatteKind, BufferGeometry, Material, string][] = [
     ['sphere', sphereGeo, matteMat, 'xmasSpheres'],
     ['cone', coneGeo, foliageMat, 'xmasCones'],
     ['cyl', cylGeo, matteMat, 'xmasCylinders'],
-    ['box', boxGeo, matteMat, 'xmasBoxes'],
     ['leaf', sphereGeo, leafMat, 'xmasLeaves'],
     ['bauble', sphereGeo, baubleMat, 'xmasBaubles'],
     ['velvetBall', sphereGeo, velvetMat, 'xmasVelvetBalls'],
     ['velvetBox', boxGeo, velvetMat, 'xmasVelvetBoxes'],
+    ['foilBall', sphereGeo, foilMat, 'xmasFoilBalls'],
+    ['foilBox', boxGeo, foilMat, 'xmasFoilBoxes'],
+    ['brassCone', coneGeo, brassMat, 'xmasBrassBells'],
+    ['brassBall', sphereGeo, brassMat, 'xmasBrassClappers'],
+    ['brassCyl', cylGeo, brassMat, 'xmasBrassRings'],
+    ['barrelCyl', cylGeo, barrelMat, 'xmasBarrel'],
+    ['barkCyl', cylGeo, barkMat, 'xmasTrunk'],
+    ['potCyl', cylGeo, potMat, 'xmasPot'],
     ['poinsettia', sphereGeo, poinsettiaMat, 'xmasPoinsettia'],
     ['holly', sphereGeo, hollyMat, 'xmasHolly'],
     ['skirt', cylGeo, skirtMat, 'xmasTreeSkirt'],
+    ['snowFluffBall', sphereGeo, snowFluffMat, 'xmasSnowFluffBalls'],
+    ['snowFluffSkirt', cylGeo, treeSkirtFluffMat, 'xmasTreeSkirtFluff'],
   ]
   const tmpColor = new Color()
   for (const [kind, geo, mat, name] of matteSpecs) {
@@ -871,28 +978,34 @@ export function addCabinChristmas(parent: Object3D, force = false): {
     mountMesh(mesh)
   }
 
+  let disposed = false
   return {
     update(t, paused) {
-      if (paused) return
+      if (paused || disposed) return
       // 4 組迷你串燈柔和平滑呼吸明暗（0.48..1.00 × 1.35 HDR）
       for (let ch = 0; ch < 4; ch++) {
         const pulse = (0.74 + 0.26 * Math.sin(t * 2.2 + BULB_PHASES[ch])) * 1.35
         bulbMats[ch].color.copy(bulbBaseColors[ch]).multiplyScalar(pulse)
       }
-      // 樹頂金色五角星緩慢自轉＋柔和光暈呼吸（峰值 1.50 HDR）
+      // 樹頂立體金箔五角星緩慢自轉＋柔和光暈呼吸（保留立體金箔紋理與發光感）
       starMesh.rotation.y = t * 0.75
-      const starPulse = (0.88 + 0.12 * Math.sin(t * 1.9)) * 1.5
-      starMat.color.copy(starBaseColor).multiplyScalar(starPulse)
+      starMat.emissiveIntensity = (0.86 + 0.14 * Math.sin(t * 1.9)) * 1.32
       const haloWave = 0.5 + 0.5 * Math.sin(t * 2.1 + 0.6)
       haloMat.opacity = (0.18 + 0.14 * haloWave) * 0.75
       starHalo.scale.setScalar(0.22 + 0.026 * haloWave)
     },
     dispose() {
+      if (disposed) return
+      disposed = true
       root.removeFromParent()
       for (const mesh of instances) mesh.dispose()
       for (const geo of geometries) geo.dispose()
       for (const mat of materials) mat.dispose()
-      for (const t of [pineTex, wreathTex, giftTex, poinsettiaTex, hollyTex, velvetTex, baubleTex, skirtTex, candyTex]) t.dispose()
+      for (const t of textures) t.dispose()
+      instances.clear()
+      geometries.clear()
+      materials.clear()
+      textures.clear()
     },
   }
 }

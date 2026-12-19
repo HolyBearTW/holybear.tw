@@ -1,9 +1,13 @@
+import cottageWindowArchUrl from '../assets/cottage-window-arch.webp?url'
 import {
+  AdditiveBlending,
   BoxGeometry,
   BufferGeometry,
   CatmullRomCurve3,
+  ClampToEdgeWrapping,
   Color,
   CylinderGeometry,
+  DataTexture,
   DoubleSide,
   Euler,
   Float32BufferAttribute,
@@ -15,14 +19,20 @@ import {
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
+  PlaneGeometry,
   Quaternion,
+  RGBAFormat,
+  SRGBColorSpace,
   SphereGeometry,
+  TextureLoader,
   TorusGeometry,
+  UnsignedByteType,
   Vector2,
   Vector3,
   type Material,
   type Object3D,
   type Side,
+  type Texture,
 } from 'three'
 
 // 與 forestCabin.ts / forestCabinAppliances.ts / 3 節慶模組完全對齊的世界座標基準
@@ -36,8 +46,10 @@ type PbrKind =
   | 'ancient-bark'
   | 'wood-bark'
   | 'ancient-moss'
+  | 'aged-brass'
   | 'mushroom-cap'
   | 'cottage-brick'
+  | 'stone-crazy-wall'
   | 'timber-carved'
   | 'plaster-cream'
   | 'meadow-grass'
@@ -95,7 +107,7 @@ export const HERO_HOUSE_CANOPY_ANCHORS: readonly {
 
 export interface HeroMushroomHouseHandle {
   group: Object3D
-  update: (t: number, night: boolean, paused: boolean, bloom: boolean) => void
+  update: (t: number, night?: boolean, paused?: boolean, bloom?: boolean, dusk?: number) => void
   dispose: () => void
 }
 
@@ -120,8 +132,12 @@ const MOSS_MID = 0x4f8e47
 const MOSS_LIGHT = 0x67aa51
 const BRASS = 0xe8bc57
 const BRASS_WARM = 0xf4cf72
-const WIN_CORE = 0xfff0b8
-const WIN_EDGE = 0xffbc52
+const WIN_CORE = 0xffffff
+const WIN_EDGE = 0xf5e8d0
+const SOIL_DARK = 0x523c29
+const SOIL_MID = 0x6b5139
+const HALO_WARM = 0xffb34e
+const SPILL_WARM = 0xff9032
 
 const UP = new Vector3(0, 1, 0)
 
@@ -143,6 +159,51 @@ function createFallbackStandard(opts: PbrMatOpts): MeshStandardMaterial {
   if (opts.emissive !== undefined) params.emissive = opts.emissive
   if (opts.emissiveIntensity !== undefined) params.emissiveIntensity = opts.emissiveIntensity
   return new MeshStandardMaterial(params)
+}
+
+function makeSolidSrgbTexture(r: number, g: number, b: number): DataTexture {
+  const tex = new DataTexture(new Uint8Array([r, g, b, 255]), 1, 1, RGBAFormat, UnsignedByteType)
+  tex.colorSpace = SRGBColorSpace
+  tex.wrapS = ClampToEdgeWrapping
+  tex.wrapT = ClampToEdgeWrapping
+  tex.needsUpdate = true
+  return tex
+}
+
+/** 建立程序化柔邊徑向暖光貼圖（SSR 安全，用於 AdditiveBlending 雙層窗光 Soft Halo 與牆面暖光溢彩）。 */
+function makeSoftHaloTexture(size = 128): DataTexture {
+  const data = new Uint8Array(size * size * 4)
+  for (let iy = 0; iy < size; iy++) {
+    const ny = ((iy + 0.5) / size) * 2 - 1
+    for (let ix = 0; ix < size; ix++) {
+      const nx = ((ix + 0.5) / size) * 2 - 1
+      const dist = Math.hypot(nx, ny)
+      const u = Math.max(0, Math.min(1, dist))
+      const edge = 1 - u * u * (3 - 2 * u)
+      const v = Math.max(0, Math.min(1, Math.pow(edge, 2.15) * 0.85 + Math.pow(edge, 1.35) * 0.42))
+      const idx = (iy * size + ix) * 4
+      data[idx] = Math.round(255 * v)
+      data[idx + 1] = Math.round(238 * v)
+      data[idx + 2] = Math.round(196 * v)
+      data[idx + 3] = Math.round(255 * v)
+    }
+  }
+  const tex = new DataTexture(data, size, size, RGBAFormat, UnsignedByteType)
+  tex.colorSpace = SRGBColorSpace
+  tex.wrapS = ClampToEdgeWrapping
+  tex.wrapT = ClampToEdgeWrapping
+  tex.needsUpdate = true
+  return tex
+}
+
+/** 計算兩個角度（度）的最小圓周角差，並檢查是否落入任一窗扇保護扇區內。 */
+function isNearAnyWindowDeg(angleDeg: number, windowDegs: readonly number[], marginDeg = 20): boolean {
+  for (const w of windowDegs) {
+    let diff = ((angleDeg - w + 540) % 360) - 180
+    if (diff < 0) diff = -diff
+    if (diff < marginDeg) return true
+  }
+  return false
 }
 
 /** 確定性偽亂數 [0, 1)。 */
@@ -201,19 +262,22 @@ function paintVertexColor(
   return geo
 }
 
-/** 合併多個已套用世界變換之 indexed/non-indexed BufferGeometry（含 position / normal / color），立即釋放暫存來源。 */
+/** 合併多個已套用世界變換之 indexed/non-indexed BufferGeometry（含 position / normal / color，若有 uv 亦一併保留），立即釋放暫存來源。 */
 function mergeVertexColoredGeometries(geos: BufferGeometry[]): BufferGeometry {
   let totalVerts = 0
   let totalIdx = 0
+  let hasUv = false
   for (const g of geos) {
     const pos = g.getAttribute('position')
     totalVerts += pos.count
     totalIdx += g.index ? g.index.count : pos.count
+    if (g.getAttribute('uv')) hasUv = true
   }
 
   const positions = new Float32Array(totalVerts * 3)
   const normals = new Float32Array(totalVerts * 3)
   const colors = new Float32Array(totalVerts * 3)
+  const uvs = hasUv ? new Float32Array(totalVerts * 2) : null
   const indices = new Uint32Array(totalIdx)
 
   let vOff = 0
@@ -223,6 +287,7 @@ function mergeVertexColoredGeometries(geos: BufferGeometry[]): BufferGeometry {
     if (!g.getAttribute('normal')) g.computeVertexNormals()
     const nor = g.getAttribute('normal')
     const col = g.getAttribute('color')
+    const uv = uvs ? g.getAttribute('uv') : null
     const count = pos.count
 
     for (let i = 0; i < count; i++) {
@@ -255,6 +320,16 @@ function mergeVertexColoredGeometries(geos: BufferGeometry[]): BufferGeometry {
         colors[dst + 1] = 1
         colors[dst + 2] = 1
       }
+      if (uvs) {
+        const uvDst = (vOff + i) * 2
+        if (uv) {
+          uvs[uvDst] = uv.getX(i)
+          uvs[uvDst + 1] = uv.getY(i)
+        } else {
+          uvs[uvDst] = 0.5
+          uvs[uvDst + 1] = 0.5
+        }
+      }
     }
 
     if (g.index) {
@@ -273,6 +348,7 @@ function mergeVertexColoredGeometries(geos: BufferGeometry[]): BufferGeometry {
   merged.setAttribute('position', new Float32BufferAttribute(positions, 3))
   merged.setAttribute('normal', new Float32BufferAttribute(normals, 3))
   merged.setAttribute('color', new Float32BufferAttribute(colors, 3))
+  if (uvs) merged.setAttribute('uv', new Float32BufferAttribute(uvs, 2))
   merged.setIndex(Array.from(indices))
   merged.computeBoundingBox()
   merged.computeBoundingSphere()
@@ -655,20 +731,24 @@ function buildOrganicRockOrMoss(
   return geo
 }
 
-/** 建立拱形暖金自發光玻璃面（底部矩形＋上半圓弧，中心微亮邊緣琥珀漸層）。 */
+/** 建立拱形暖金自發光玻璃面（底部矩形＋上半圓弧，含正規化 [0,1] 平面 UV 對應彩繪玻璃拱窗貼圖）。 */
 function buildArchWindowGlass(halfW: number, rectH: number, archH: number): BufferGeometry {
   const arcSegs = 12
   const positions: number[] = []
   const normals: number[] = []
   const colors: number[] = []
+  const uvs: number[] = []
   const indices: number[] = []
 
   const core = new Color(WIN_CORE)
   const edge = new Color(WIN_EDGE)
+  const spanX = Math.max(1e-6, halfW * 2)
+  const spanY = Math.max(1e-6, rectH + archH)
   const pushV = (x: number, y: number, z: number, c: Color) => {
     positions.push(x, y, z)
     normals.push(0, 0, 1)
     colors.push(c.r, c.g, c.b)
+    uvs.push((x + halfW) / spanX, y / spanY)
   }
 
   // 中心點（索引 0）
@@ -697,16 +777,18 @@ function buildArchWindowGlass(halfW: number, rectH: number, archH: number): Buff
   geo.setAttribute('position', new Float32BufferAttribute(positions, 3))
   geo.setAttribute('normal', new Float32BufferAttribute(normals, 3))
   geo.setAttribute('color', new Float32BufferAttribute(colors, 3))
+  geo.setAttribute('uv', new Float32BufferAttribute(uvs, 2))
   geo.setIndex(indices)
   return geo
 }
 
-/** 建立圓形暖金自發光玻璃面（中心暖白至外緣暖金漸層）。 */
+/** 建立圓形暖金自發光玻璃面（含正規化 [0,1] 圓盤 UV，收斂於彩繪玻璃核心區防邊角拉伸）。 */
 function buildRoundWindowGlass(radius: number): BufferGeometry {
   const segs = 18
   const positions: number[] = []
   const normals: number[] = []
   const colors: number[] = []
+  const uvs: number[] = []
   const indices: number[] = []
   const core = new Color(WIN_CORE)
   const edge = new Color(WIN_EDGE)
@@ -714,12 +796,16 @@ function buildRoundWindowGlass(radius: number): BufferGeometry {
   positions.push(0, 0, 0.004)
   normals.push(0, 0, 1)
   colors.push(core.r, core.g, core.b)
+  uvs.push(0.5, 0.5)
 
   for (let i = 0; i < segs; i++) {
     const a = (i / segs) * TAU
-    positions.push(Math.cos(a) * radius, Math.sin(a) * radius, 0)
+    const ca = Math.cos(a)
+    const sa = Math.sin(a)
+    positions.push(ca * radius, sa * radius, 0)
     normals.push(0, 0, 1)
     colors.push(edge.r, edge.g, edge.b)
+    uvs.push(0.5 + ca * 0.44, 0.5 + sa * 0.44)
   }
   for (let i = 0; i < segs; i++) {
     indices.push(0, 1 + i, 1 + ((i + 1) % segs))
@@ -729,6 +815,7 @@ function buildRoundWindowGlass(radius: number): BufferGeometry {
   geo.setAttribute('position', new Float32BufferAttribute(positions, 3))
   geo.setAttribute('normal', new Float32BufferAttribute(normals, 3))
   geo.setAttribute('color', new Float32BufferAttribute(colors, 3))
+  geo.setAttribute('uv', new Float32BufferAttribute(uvs, 2))
   geo.setIndex(indices)
   return geo
 }
@@ -749,6 +836,8 @@ export function addHeroMushroomHouseExterior(
 
   const ownGeometries = new Set<BufferGeometry>()
   const ownMaterials = new Set<Material>()
+  const ownTextures = new Set<Texture>()
+  let disposed = false
 
   const makeMat = (opts: PbrMatOpts): MeshStandardMaterial => {
     if (pbr) return pbr.create(opts)
@@ -757,15 +846,18 @@ export function addHeroMushroomHouseExterior(
     return mat
   }
 
-  // 8 類材質合併桶（精確對應 <= 8 DC）
+  // 11 類材質合併桶（含踏土色接地細節與合批雙層窗光 Soft Halo + Warm Wall-Spill）
   const barkGeos: BufferGeometry[] = []
   const masonryGeos: BufferGeometry[] = []
+  const rockGeos: BufferGeometry[] = []
   const timberGeos: BufferGeometry[] = []
   const plasterGeos: BufferGeometry[] = []
   const capGeos: BufferGeometry[] = []
   const mossGeos: BufferGeometry[] = []
+  const soilGeos: BufferGeometry[] = []
   const brassGeos: BufferGeometry[] = []
   const windowGlowGeos: BufferGeometry[] = []
+  const windowHaloGeos: BufferGeometry[] = []
 
   const tmpPos = new Vector3()
   const tmpQuat = new Quaternion()
@@ -1260,8 +1352,27 @@ export function addHeroMushroomHouseExterior(
   }
 
   // =========================================================================
-  // 輔助建構子：塔樓精緻拱窗、十字圓窗與高模蘑菇帽（含放射菌褶與法線貼合白斑）
+  // 輔助建構子：塔樓精緻拱窗、十字圓窗、雙層窗光光暈與高模蘑菇帽（含放射菌褶與法線貼合白斑）
   // =========================================================================
+  const addWindowDoubleHalo = (
+    cx: number,
+    cz: number,
+    phi: number,
+    haloZ: number,
+    centerY: number,
+    haloW: number,
+    haloH: number,
+    spillDropY: number,
+    spillZ: number,
+  ) => {
+    // 1. 窗外柔邊暖橘 Soft Halo
+    const haloCard = paintVertexColor(new PlaneGeometry(haloW, haloH), HALO_WARM)
+    pushLocalGeo(windowHaloGeos, haloCard, cx, cz, phi, 0, centerY, haloZ)
+    // 2. 緊貼窗下牆面／塔身的 Warm Wall-Spill 暖光溢彩
+    const spillCard = paintVertexColor(new PlaneGeometry(haloW * 1.12, haloH * 0.88), SPILL_WARM)
+    pushLocalGeo(windowHaloGeos, spillCard, cx, cz, phi, 0, centerY - spillDropY, spillZ, 0.08, 0, 0)
+  }
+
   const addArchWindow = (
     cx: number,
     cz: number,
@@ -1278,6 +1389,18 @@ export function addHeroMushroomHouseExterior(
 
     // 1. 暖金拱形自發光窗面
     pushLocalGeo(windowGlowGeos, buildArchWindowGlass(halfW - 0.015, rectH, archH - 0.01), cx, cz, phi, 0, baseY, glassZ)
+    // 1B. 雙層窗光 Soft Halo + 窗下牆面 Warm Wall-Spill
+    addWindowDoubleHalo(
+      cx,
+      cz,
+      phi,
+      glassZ + 0.095,
+      baseY + (rectH + archH) * 0.50,
+      halfW * 4.4,
+      (rectH + archH) * 2.15,
+      rectH * 0.72 + 0.14,
+      glassZ + 0.045,
+    )
 
     // 2. 深木左右直窗框 + 蜂蜜木窗台 + 圓拱木框 + 細木十字格
     for (const s of [-1, 1]) {
@@ -1320,6 +1443,18 @@ export function addHeroMushroomHouseExterior(
 
     // 1. 圓形暖金發光窗
     pushLocalGeo(windowGlowGeos, buildRoundWindowGlass(radius - 0.01), cx, cz, phi, 0, centerY, glassZ)
+    // 1B. 雙層窗光 Soft Halo + 窗下塔身 Warm Wall-Spill
+    addWindowDoubleHalo(
+      cx,
+      cz,
+      phi,
+      glassZ + 0.095,
+      centerY,
+      radius * 4.4,
+      radius * 4.4,
+      radius * 1.35 + 0.08,
+      glassZ + 0.045,
+    )
     // 2. 深木圓環厚窗框（TorusGeometry 預設在 XY 平面，法線朝 +Z）
     const ring = paintVertexColor(new TorusGeometry(radius + 0.018, 0.038, 8, 22), TIMBER_DARK)
     pushLocalGeo(timberGeos, ring, cx, cz, phi, 0, centerY, frameZ)
@@ -1418,14 +1553,18 @@ export function addHeroMushroomHouseExterior(
     ]
     timberGeos.push(bakeTransform(buildSmoothLathe(topRingProfile, 40, 1), composeAt(tx, 0, tz)))
 
+    // 過濾跳過任何落入 3 扇圓窗（180°, 125°, 235°）中心角 ±20°（涵蓋 ±18°）內的直立木骨柱，確保窗扇 100% 無劈半穿模！
+    const spireWindowDegs = [180, 125, 235] as const
     for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * TAU + PI / 8
+      const deg = (i / 8) * 360 + 22.5
+      if (isNearAnyWindowDeg(deg, spireWindowDegs, 20)) continue
+      const a = deg * DEG
       const post = paintVertexColor(new CylinderGeometry(0.044, 0.048, 0.80, 8), TIMBER_DARK, TIMBER_MID)
       pushLocalGeo(timberGeos, post, tx, tz, a, 0, 5.13, 0.82)
     }
 
     // 3 扇經典十字發光小圓窗（朝前大門 180°、右前 125°、左前 235°，完全還原原圖頂塔！）
-    for (const wDeg of [180, 125, 235]) {
+    for (const wDeg of spireWindowDegs) {
       addRoundCrossWindow(tx, tz, 0.81, 5.14, wDeg, 0.21)
     }
 
@@ -1508,8 +1647,12 @@ export function addHeroMushroomHouseExterior(
       const ringGeo = paintVertexColor(new TorusGeometry(rad - 0.04, 0.048, 8, 32), TIMBER_DARK)
       timberGeos.push(bakeTransform(ringGeo, composeAt(lx, ry, lz, PI / 2, 0, 0)))
     }
+    // 6 根深木骨柱旋轉相位至 42°（42°/102°/162°/222°/282°/342°），與兩扇拱窗（196°/248°）最小角距 26° >= 20°，並附帶 ±20° 過濾防線
+    const loftWindowDegs = [196, 248] as const
     for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * TAU + 0.15
+      const deg = (i / 6) * 360 + 42
+      if (isNearAnyWindowDeg(deg, loftWindowDegs, 20)) continue
+      const a = deg * DEG
       const col = paintVertexColor(new CylinderGeometry(0.042, 0.046, 0.78, 8), TIMBER_DARK, TIMBER_MID)
       pushLocalGeo(timberGeos, col, lx, lz, a, 0, 4.58, 0.64)
     }
@@ -1584,8 +1727,12 @@ export function addHeroMushroomHouseExterior(
     const topTrim = paintVertexColor(new TorusGeometry(0.50, 0.042, 8, 28), TIMBER_DARK)
     timberGeos.push(bakeTransform(topTrim, composeAt(wx, 0.04, wz, PI / 2, 0, 0)))
 
+    // 5 根深木骨柱旋轉相位至 70°（70°/142°/214°/286°/358°），與兩扇拱窗（98°/42°）最小角距 28° >= 20°，並附帶 ±20° 過濾防線
+    const wingWindowDegs = [98, 42] as const
     for (let i = 0; i < 5; i++) {
-      const a = (i / 5) * TAU + 0.35
+      const deg = (i / 5) * 360 + 70
+      if (isNearAnyWindowDeg(deg, wingWindowDegs, 20)) continue
+      const a = deg * DEG
       const col = paintVertexColor(new CylinderGeometry(0.036, 0.042, 1.46, 8), TIMBER_DARK, TIMBER_MID)
       pushLocalGeo(timberGeos, col, wx, wz, a, 0, -0.69, 0.51)
     }
@@ -1683,7 +1830,7 @@ export function addHeroMushroomHouseExterior(
       true,
     )
     bakeTransform(rock, composeAt(p.x, p.y, p.z, 0, phiDeg * DEG + seeded(i) * 1.4, 0))
-    masonryGeos.push(rock)
+    rockGeos.push(rock)
   })
 
   const mossPlacements: readonly [phiDeg: number, r: number, y: number, sx: number, sy: number, sz: number][] = [
@@ -1702,6 +1849,13 @@ export function addHeroMushroomHouseExterior(
     // 附翼基座前後外側青苔軟墊
     [60.0, 4.84, FLOOR_Y - 0.08, 0.36, 0.14, 0.32],
     [68.0, 4.84, FLOOR_Y - 0.08, 0.36, 0.14, 0.32],
+    // 主屋正面門廊左右肩角與踏階兩側青苔接地軟墊（100% 避開 168° 門廊步道與門扇）
+    [142.0, 4.02, FLOOR_Y - 0.09, 0.38, 0.12, 0.32],
+    [149.5, 4.24, FLOOR_Y - 0.10, 0.34, 0.11, 0.30],
+    [191.0, 4.24, FLOOR_Y - 0.10, 0.35, 0.11, 0.30],
+    [199.5, 4.04, FLOOR_Y - 0.09, 0.39, 0.12, 0.33],
+    [154.0, 4.58, FLOOR_Y - 0.11, 0.28, 0.09, 0.26],
+    [186.5, 4.56, FLOOR_Y - 0.11, 0.29, 0.09, 0.26],
   ]
 
   mossPlacements.forEach(([phiDeg, r, y, sx, sy, sz], i) => {
@@ -1719,18 +1873,45 @@ export function addHeroMushroomHouseExterior(
     mossGeos.push(pad)
   })
 
+  // 4B. 屋周門廊踏土色接地細節（低平啞光踩踏泥土斑塊，頂面壓在 FLOOR_Y - 0.028 以下不遮蓋門廊木板）
+  const porchSoilPlacements: readonly [phiDeg: number, r: number, y: number, sx: number, sy: number, sz: number][] = [
+    [168.0, 4.42, FLOOR_Y - 0.10, 1.05, 0.072, 0.56],
+    [162.5, 4.72, FLOOR_Y - 0.11, 0.64, 0.064, 0.44],
+    [174.5, 4.74, FLOOR_Y - 0.11, 0.66, 0.064, 0.44],
+    [155.5, 4.22, FLOOR_Y - 0.10, 0.48, 0.068, 0.36],
+    [182.0, 4.24, FLOOR_Y - 0.10, 0.50, 0.068, 0.36],
+    [146.0, 3.92, FLOOR_Y - 0.10, 0.44, 0.066, 0.34],
+    [194.0, 3.92, FLOOR_Y - 0.10, 0.44, 0.066, 0.34],
+  ]
+  porchSoilPlacements.forEach(([phiDeg, r, y, sx, sy, sz], i) => {
+    const p = polarWorld(phiDeg, r, y)
+    const patch = buildOrganicRockOrMoss(
+      sx,
+      sy,
+      sz,
+      337 + i * 9.1,
+      SOIL_DARK,
+      SOIL_MID,
+      true,
+    )
+    bakeTransform(patch, composeAt(p.x, p.y, p.z, 0, phiDeg * DEG + i * 0.4, 0))
+    soilGeos.push(patch)
+  })
+
+  // 4C. 左右主屋圓拱窗為可透視室內的真透明窗，不在窗框外貼模糊黃光片以免糊住窗櫺與室內景色。
+
   // =========================================================================
-  // 5. 建立 PBR 材質並組裝 8 個靜態合併 Mesh（嚴格 <= 8 DC）
+  // 5. 建立 PBR 材質並組裝 9 個靜態合併 Mesh
   // =========================================================================
   const barkMat = makeMat({
-    kind: 'wood-bark',
+    kind: 'ancient-bark',
     vertexColors: true,
     side: FrontSide,
     roughness: 0.88,
     metalness: 0.0,
     tileScale: 0.55,
     normalScale: 1.35,
-    albedoStrength: 0.68,
+    albedoStrength: 0.72,
     envMapIntensity: 0.38,
     triplanar: true,
   })
@@ -1744,11 +1925,25 @@ export function addHeroMushroomHouseExterior(
     metalness: 0.0,
     tileScale: 0.82,
     normalScale: 0.92,
-    albedoStrength: 0.62,
+    albedoStrength: 0.68,
     envMapIntensity: 0.45,
     triplanar: true,
   })
   masonryMat.shadowSide = DoubleSide
+
+  const rockMat = makeMat({
+    kind: 'stone-crazy-wall',
+    vertexColors: true,
+    side: FrontSide,
+    roughness: 0.90,
+    metalness: 0.0,
+    tileScale: 0.78,
+    normalScale: 0.92,
+    albedoStrength: 0.74,
+    envMapIntensity: 0.45,
+    triplanar: true,
+  })
+  rockMat.shadowSide = DoubleSide
 
   const timberMat = makeMat({
     kind: 'timber-carved',
@@ -1785,7 +1980,7 @@ export function addHeroMushroomHouseExterior(
     metalness: 0.0,
     tileScale: 0.68,
     normalScale: 0.62,
-    albedoStrength: 0.48,
+    albedoStrength: 0.68,
     envMapIntensity: 0.62,
     subsurface: 0.16,
     triplanar: true,
@@ -1793,35 +1988,95 @@ export function addHeroMushroomHouseExterior(
   capMat.shadowSide = DoubleSide
 
   const mossMat = makeMat({
-    kind: 'meadow-grass',
+    kind: 'ancient-moss',
     vertexColors: true,
     side: FrontSide,
     roughness: 0.88,
     metalness: 0.0,
     tileScale: 0.85,
-    normalScale: 0.78,
-    albedoStrength: 0.58,
+    normalScale: 0.82,
+    albedoStrength: 0.64,
     envMapIntensity: 0.50,
     subsurface: 0.12,
     triplanar: true,
   })
 
-  const brassMat = makeMat({
-    kind: null,
+  const soilMat = makeMat({
+    kind: 'meadow-grass',
     vertexColors: true,
     side: FrontSide,
-    roughness: 0.28,
-    metalness: 0.78,
-    envMapIntensity: 0.75,
-    triplanar: false,
+    roughness: 0.94,
+    metalness: 0.0,
+    tileScale: 1.15,
+    normalScale: 0.72,
+    albedoStrength: 0.34,
+    envMapIntensity: 0.24,
+    triplanar: true,
   })
+
+  const brassMat = makeMat({
+    kind: 'aged-brass',
+    vertexColors: true,
+    side: FrontSide,
+    roughness: 0.30,
+    metalness: 0.80,
+    tileScale: 1.4,
+    normalScale: 0.72,
+    albedoStrength: 0.60,
+    envMapIntensity: 0.82,
+    triplanar: true,
+  })
+
+  const windowPlaceholderTex = makeSolidSrgbTexture(255, 226, 150)
+  const windowHaloTex = makeSoftHaloTexture(128)
+  ownTextures.add(windowPlaceholderTex)
+  ownTextures.add(windowHaloTex)
 
   const windowGlowMat = new MeshBasicMaterial({
     color: 0xffffff,
+    map: windowPlaceholderTex,
     vertexColors: true,
     toneMapped: false,
   })
+  const windowHaloMat = new MeshBasicMaterial({
+    color: 0xffffff,
+    map: windowHaloTex,
+    vertexColors: true,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    blending: AdditiveBlending,
+    toneMapped: false,
+    side: DoubleSide,
+  })
   ownMaterials.add(windowGlowMat)
+  ownMaterials.add(windowHaloMat)
+
+  if (typeof document !== 'undefined') {
+    const loader = new TextureLoader()
+    const pending = loader.load(
+      cottageWindowArchUrl,
+      (tex: Texture) => {
+        if (disposed) {
+          tex.dispose()
+          return
+        }
+        tex.colorSpace = SRGBColorSpace
+        tex.wrapS = ClampToEdgeWrapping
+        tex.wrapT = ClampToEdgeWrapping
+        tex.anisotropy = 4
+        tex.needsUpdate = true
+        ownTextures.add(tex)
+        windowGlowMat.map = tex
+        windowGlowMat.needsUpdate = true
+      },
+      undefined,
+      () => {
+        /* 載入失敗時保留暖金佔位貼圖 */
+      },
+    )
+    ownTextures.add(pending)
+  }
 
   const mountMerged = (
     name: string,
@@ -1848,32 +2103,58 @@ export function addHeroMushroomHouseExterior(
 
   mountMerged('heroHouseBark', barkGeos, barkMat)
   mountMerged('heroHouseMasonry', masonryGeos, masonryMat)
+  mountMerged('heroHouseRocks', rockGeos, rockMat)
   mountMerged('heroHouseTimber', timberGeos, timberMat)
   mountMerged('heroHousePlaster', plasterGeos, plasterMat)
   mountMerged('heroHouseMushroomCaps', capGeos, capMat)
   mountMerged('heroHouseMoss', mossGeos, mossMat)
+  mountMerged('heroHousePorchSoil', soilGeos, soilMat)
   mountMerged('heroHouseBrass', brassGeos, brassMat)
   mountMerged('heroHouseWindowGlow', windowGlowGeos, windowGlowMat, true)
 
-  let disposed = false
-  let lastIntensity = -1
+  let windowHaloMesh: Mesh | null = null
+  if (windowHaloGeos.length > 0) {
+    const mergedHalo = mergeVertexColoredGeometries(windowHaloGeos)
+    ownGeometries.add(mergedHalo)
+    windowHaloMesh = new Mesh(mergedHalo, windowHaloMat)
+    windowHaloMesh.name = 'heroHouseWindowHalo'
+    windowHaloMesh.castShadow = false
+    windowHaloMesh.receiveShadow = false
+    windowHaloMesh.userData.noShadow = true
+    windowHaloMesh.userData.noAo = true
+    windowHaloMesh.renderOrder = 2
+    windowHaloMesh.visible = false
+    root.add(windowHaloMesh)
+  }
 
-  const applyWindowGlow = (t: number, night: boolean, paused: boolean, bloom: boolean) => {
-    const base = night ? (bloom ? 1.52 : 1.24) : bloom ? 1.04 : 0.92
-    const pulse = paused ? 0 : Math.sin(t * 1.35) * (night ? 0.055 : 0.025)
-    const intensity = base + pulse
+  let lastIntensity = -1
+  let lastHaloOpacity = -1
+
+  const applyWindowGlow = (t: number, night: boolean, paused: boolean, bloom: boolean, dusk: number) => {
+    const clampedDusk = Math.max(0, Math.min(1, dusk))
+    const warm = Math.max(night ? 1 : 0, clampedDusk)
+    const flicker = paused ? 1.0 : 1.0 + 0.028 * Math.sin(t * 2.55 + 0.6) + 0.012 * Math.sin(t * 5.9 + 1.4)
+    const dayBase = 0.82
+    const nightBase = bloom ? 1.54 : 1.24
+    const intensity = dayBase + (nightBase * flicker - dayBase) * warm
     if (Math.abs(intensity - lastIntensity) > 1e-4) {
       lastIntensity = intensity
       windowGlowMat.color.setRGB(intensity, intensity * 0.985, intensity * 0.94)
     }
+
+    if (windowHaloMesh) {
+      // 發光窗交由真實 Bloom 自然發光，停用額外人工黃光貼片避免窗外／牆面假光斑。
+      windowHaloMat.opacity = 0
+      windowHaloMesh.visible = false
+    }
   }
-  applyWindowGlow(0, false, true, false)
+  applyWindowGlow(0, false, true, false, 0)
 
   return {
     group: root,
-    update(t: number, night: boolean, paused: boolean, bloom: boolean) {
+    update(t: number, night = false, paused = false, bloom = false, dusk = 0) {
       if (disposed) return
-      applyWindowGlow(t, night, paused, bloom)
+      applyWindowGlow(t, night, paused, bloom, dusk)
     },
     dispose() {
       if (disposed) return
@@ -1881,8 +2162,10 @@ export function addHeroMushroomHouseExterior(
       root.removeFromParent()
       for (const geo of ownGeometries) geo.dispose()
       for (const mat of ownMaterials) mat.dispose()
+      for (const tex of ownTextures) tex.dispose()
       ownGeometries.clear()
       ownMaterials.clear()
+      ownTextures.clear()
     },
   }
 }

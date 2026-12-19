@@ -1,14 +1,13 @@
 import {
-  AdditiveBlending, BoxGeometry, CanvasTexture, CatmullRomCurve3, CircleGeometry, Color, ConeGeometry,
-  CylinderGeometry, ExtrudeGeometry, Group, InstancedMesh, Mesh, MeshBasicMaterial, MeshStandardMaterial,
-  PlaneGeometry, PointLight, RingGeometry, Shape, SphereGeometry,
+  AdditiveBlending, BoxGeometry, CanvasTexture, CatmullRomCurve3, CircleGeometry, Color,
+  CylinderGeometry, DoubleSide, ExtrudeGeometry, Group, InstancedMesh, Mesh, MeshBasicMaterial, MeshStandardMaterial,
+  PlaneGeometry, PointLight, Shape, SphereGeometry,
   RepeatWrapping, SRGBColorSpace, TextureLoader, TorusGeometry, TubeGeometry, Vector3,
   type BufferGeometry, type Material, type Matrix4, type Object3D, type Texture,
 } from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import atlasTvUrl from '../assets/atlas-tv.webp?url'
 import atlasMonitorUrl from '../assets/atlas-monitor.webp?url'
-import atlasFanUrl from '../assets/atlas-fan.webp?url'
 import atlasAcUrl from '../assets/atlas-ac.webp?url'
 import atlasDeskwoodUrl from '../assets/cabin-deskwood-trimmed.webp?url'
 import pcFrontUrl from '../assets/atlas2-pc-front.webp?url'
@@ -23,6 +22,8 @@ import outdoorFinUrl from '../assets/atlas3-outdoor-fin.webp?url'
 import speakerConeUrl from '../assets/atlas3-speaker-cone.webp?url'
 import brassUrl from '../assets/atlas3-brass.webp?url'
 import keycapUrl from '../assets/atlas3-keycap.webp?url'
+import fireplaceFlameUrl from '../assets/cabin-fireplace-flame.webp?url'
+import barkUrl from '../assets/atlas3-bark.webp?url'
 
 const FLOOR_Y = -1.73
 const CZ = 5.55
@@ -93,10 +94,6 @@ export function addCabinAppliances(parent: Object3D): {
     color: 0x73d3e6, emissive: 0x47eaff, emissiveIntensity: 0.86,
     roughness: 0.25, metalness: 0.05, envMapIntensity: 0.35,
   })
-  const violet = new MeshStandardMaterial({
-    color: 0xda8fee, emissive: 0xeb77ff, emissiveIntensity: 0.95, // v2 降過曝紫光
-    roughness: 0.25, metalness: 0.05, envMapIntensity: 0.35,
-  })
 
   function mount(p: Object3D, mesh: Mesh<BufferGeometry, Material>) {
     mesh.castShadow = mesh.receiveShadow = false
@@ -132,10 +129,13 @@ export function addCabinAppliances(parent: Object3D): {
   }
 
   function screen(p: Object3D, w: number, h: number, z: number, width: number, height: number, draw: (c: Pen) => void) {
+    if (typeof document === 'undefined') return
     const canvas = document.createElement('canvas')
     canvas.width = width
     canvas.height = height
-    draw(canvas.getContext('2d')!)
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return
+    draw(ctx)
     const map = new CanvasTexture(canvas)
     map.colorSpace = SRGBColorSpace
     textures.add(map)
@@ -185,31 +185,38 @@ export function addCabinAppliances(parent: Object3D): {
   }
 
   // FIX A：生圖材質（本體同尺寸覆蓋用，紋理 repeat/tint 可調）
-  function texMaterial(url: string, repeatX = 1, repeatY = 1, tint = 0xffffff, rough = 0.55) {
+  function texMaterial(url: string, repeatX = 1, repeatY = 1, tint = 0xffffff, rough = 0.55, metal = 0.05, env = 0.3) {
     const map = aLoader.load(url)
     map.colorSpace = SRGBColorSpace
     map.anisotropy = 4
     if (repeatX !== 1 || repeatY !== 1) { map.wrapS = RepeatWrapping; map.wrapT = RepeatWrapping; map.repeat.set(repeatX, repeatY) }
     textures.add(map)
-    return new MeshStandardMaterial({ map, color: tint, roughness: rough, metalness: 0.05, envMapIntensity: 0.3 })
+    return new MeshStandardMaterial({ map, color: tint, roughness: rough, metalness: metal, envMapIntensity: env })
   }
   const enamelMat = texMaterial(fanEnamelUrl, 2, 1, 0xffffff, 0.42)
   const enamelDarkMat = texMaterial(fanEnamelUrl, 2, 1, 0x8a5a3a, 0.5)
-  const brassMat = texMaterial(brassUrl, 1, 1, 0xffffff, 0.38)
+  const brassMat = texMaterial(brassUrl, 1, 1, 0xffffff, 0.38, 0.65, 0.72)
+  const agedBrassRingMat = texMaterial(brassUrl, 2, 1, 0xd9b372, 0.32, 0.76, 0.80)
+  const brushedBronzeRingMat = texMaterial(acPanelUrl, 2, 1, 0xa89174, 0.36, 0.62, 0.68)
+  const acBodyMat = texMaterial(acPanelUrl, 2, 1, 0xf2f0ea, 0.44, 0.08, 0.35)
+  const acVaneMat = texMaterial(acPanelUrl, 2, 1, 0xe2e6e9, 0.38, 0.14, 0.42)
+  const acLouverMat = texMaterial(acPanelUrl, 1, 1, 0x9aa4ad, 0.46, 0.18, 0.40)
+  const darkBrushedMetalMat = texMaterial(acPanelUrl, 2, 2, 0x3b3d44, 0.42, 0.68, 0.65)
+  const armMetalMat = texMaterial(acPanelUrl, 2, 1, 0x565a64, 0.38, 0.72, 0.72)
 
   // 1. 右圓拱窗上方客廳牆（phi=108 與右窗同軸）：不在床頭、不在書桌椅上方，
   //    出風朝客廳沙發區。窗洞頂 y=0.56、窗簾桿 y=0.60，機底 y=0.92 淨空 0.32m；
   //    機頂 y=1.18 低於莖牆頂 2.42，且 z=4.72 在閣樓前緣（z=5.88）前方挑空區，不撞樓板。
   //    固定座、冷媒管末端埋入牆內。
   const ac = wall('airConditioner', 108, 2.68, 1.05)
-  put(ac, new RoundedBoxGeometry(0.92, 0.26, 0.20, 3, 0.043), WHITE)
-  put(ac, box, 0xd5dce1, 0, 0.018, -0.145, 0.50, 0.085, 0.10)
+  put(ac, new RoundedBoxGeometry(0.92, 0.26, 0.20, 3, 0.043), acBodyMat)
+  put(ac, box, acLouverMat, 0, 0.018, -0.145, 0.50, 0.085, 0.10)
   put(ac, box, INK, 0, -0.077, 0.098, 0.81, 0.058, 0.016, 0, 0, 0.22)
   for (let i = -9; i <= 9; i++) {
-    put(ac, box, 0x88939c, i * 0.041, -0.074, 0.109, 0.004, 0.043, 0.009, 0, 0.32, 0.22)
+    put(ac, box, acLouverMat, i * 0.041, -0.074, 0.109, 0.004, 0.043, 0.009, 0, 0.32, 0.22)
   }
-  put(ac, box, 0xd4e2e7, 0, -0.093, 0.12, 0.81, 0.009, 0.055, 0, 0, 0.38)
-  put(ac, box, 0xc5d0d6, 0, -0.035, 0.104, 0.84, 0.003, 0.002)
+  put(ac, box, acVaneMat, 0, -0.093, 0.12, 0.81, 0.009, 0.055, 0, 0, 0.38)
+  put(ac, box, acVaneMat, 0, -0.035, 0.104, 0.84, 0.003, 0.002)
   atlasPanel(ac, 0.90, 0.24, 0.102, atlasAcUrl, [0.06, 0.30, 0.94, 0.72], 0) // atlas-ac 正面面板
   // FIX A：冷氣頂/側/底面生圖面板（尺寸略小於本體面，避開圓角不浮空）
   texPanel(ac, 0.88, 0.17, acPanelUrl, 0, 0.131, 0, 0, -PI / 2)
@@ -267,62 +274,49 @@ export function addCabinAppliances(parent: Object3D): {
   // 2. 立扇移至左前開闊處 (-1.35,4.05) 面向地毯中心 (0,5.15)：原位被樓梯/閣樓飾面/支撐柱擋死。
   // 擺頭 ±0.55 後扇頭半徑 0.21，距衣帽架 (-2.02,3.46) 0.89m、椅子 (-2.02,4.92) 1.10m，門口動線 x≈0 不受影響。
   const fan = group(root, 'pedestalFan', -1.35, FLOOR_Y, 4.05, 0.89)
-  put(fan, cylinder, GRAPHITE, 0, 0.012, 0, 0.338, 0.024, 0.338)
-  put(fan, ball, MINT, 0, 0.03, 0, 0.35, 0.056, 0.35)
+  // 直接以生圖琺瑯／黃銅材質建構底座、立柱與馬達，移除被貼圖層完全覆蓋的重複純色底層
+  put(fan, cylinder, enamelDarkMat, 0, 0.012, 0, 0.342, 0.026, 0.342)
+  put(fan, ball, enamelMat, 0, 0.03, 0, 0.354, 0.058, 0.354)
   for (let i = -1; i <= 1; i++) {
     put(fan, cylinder, i === -1 ? 0xe88965 : CREAM, i * 0.032, 0.054, 0.098, 0.024, 0.013, 0.024)
   }
-  put(fan, cylinder, MINT, 0, 0.324, 0, 0.058, 0.55, 0.058)
-  put(fan, cylinder, BRASS, 0, 0.596, 0, 0.065, 0.03, 0.065)
-  put(fan, cylinder, STEEL, 0, 0.866, 0, 0.032, 0.52, 0.032)
-  const fanHead = group(fan, 'fanHead', 0, 1.18, 0)
-  put(fanHead, ball, MINT, 0, 0, -0.035, 0.152, 0.152, 0.205)
-  put(fanHead, cylinder, MINT, 0, -0.073, 0, 0.064, 0.064, 0.064)
-  put(fanHead, disc, BRASS, 0, 0, 0.054, 0.095, 0.095, 0.062)
-  // FIX A：風扇底座/立柱/馬達橘琺瑯生圖覆蓋（同尺寸 +2~4mm，按鈕/網罩/葉片保留）
-  put(fan, cylinder, enamelDarkMat, 0, 0.012, 0, 0.342, 0.026, 0.342)
-  put(fan, ball, enamelMat, 0, 0.03, 0, 0.354, 0.058, 0.354)
   put(fan, cylinder, enamelMat, 0, 0.324, 0, 0.062, 0.554, 0.062)
   put(fan, cylinder, brassMat, 0, 0.596, 0, 0.069, 0.034, 0.069)
   put(fan, cylinder, texMaterial(fanEnamelUrl, 1, 2, 0xf0e6d0, 0.45), 0, 0.866, 0, 0.036, 0.524, 0.036)
+  const fanHead = group(fan, 'fanHead', 0, 1.18, 0)
   put(fanHead, ball, enamelMat, 0, 0, -0.035, 0.156, 0.156, 0.209)
   put(fanHead, cylinder, enamelMat, 0, -0.073, 0, 0.068, 0.068, 0.068)
   put(fanHead, disc, brassMat, 0, 0, 0.054, 0.099, 0.099, 0.066)
   const fanBlades = group(fanHead, 'fanBlades', 0, 0, 0.074)
-  const ice = new MeshStandardMaterial({
-    color: 0xa3e8ff, transparent: true, opacity: 0.72, depthWrite: false,
-    roughness: 0.14, metalness: 0.05, envMapIntensity: 0.6,
+  // 溫潤淡琥珀冰晶感葉片，與暖木客廳色溫相呼應
+  const amberCrystalBlade = new MeshStandardMaterial({
+    color: 0xffe0b2, emissive: 0x5c3412, emissiveIntensity: 0.14,
+    transparent: true, opacity: 0.70, depthWrite: false,
+    roughness: 0.16, metalness: 0.08, envMapIntensity: 0.72,
   })
-  for (let i = 0; i < 4; i++) put(fanBlades, blade, ice, 0, 0, 0, 1, 1, 1, i * PI / 2)
-  for (const z of [0.038, 0.116]) {
-    put(fanHead, ring, GRAPHITE, 0, 0, z, 0.42, 0.42, 0.42)
+  for (let i = 0; i < 4; i++) put(fanBlades, blade, amberCrystalBlade, 0, 0, 0, 1, 1, 1, i * PI / 2)
+  // 前後細緻古銅／拉絲金屬雙同心網罩環與細輻條（取代原本單薄 RingGeometry 貼圖）
+  for (const z of [0.038, 0.118]) {
+    put(fanHead, ring, agedBrassRingMat, 0, 0, z, 0.422, 0.422, 0.422)
+    put(fanHead, ring, brushedBronzeRingMat, 0, 0, z, 0.342, 0.342, 0.30)
+    put(fanHead, ring, agedBrassRingMat, 0, 0, z, 0.256, 0.256, 0.24)
     for (let i = 0; i < 12; i++) {
-      put(fanHead, box, GRAPHITE, 0, 0, z, 0.003, 0.42, 0.003, i * PI / 12)
+      put(fanHead, box, brushedBronzeRingMat, 0, 0, z, 0.0032, 0.42, 0.0032, i * PI / 12)
     }
   }
   for (let i = 0; i < 12; i++) {
     const a = i * PI / 6
-    put(fanHead, box, GRAPHITE, 0.21 * Math.sin(a), 0.21 * Math.cos(a), 0.077, 0.004, 0.004, 0.078)
+    put(fanHead, box, agedBrassRingMat, 0.21 * Math.sin(a), 0.21 * Math.cos(a), 0.078, 0.0042, 0.0042, 0.080)
   }
-  put(fanHead, ring, GRAPHITE, 0, 0, 0.116, 0.259, 0.259, 0.22)
-  put(fanHead, disc, MINT, 0, 0, 0.10, 0.105, 0.105, 0.044)
+  put(fanHead, disc, enamelMat, 0, 0, 0.10, 0.105, 0.105, 0.044)
   put(fanHead, ball, CREAM, 0, 0, 0.124, 0.09, 0.09, 0.024)
-  put(fanHead, ring, BRASS, 0, 0, 0.128, 0.086, 0.086, 0.086)
+  put(fanHead, ring, agedBrassRingMat, 0, 0, 0.128, 0.088, 0.088, 0.088)
   {
     const map = aLoader.load(mousepadUrl)
     map.colorSpace = SRGBColorSpace; textures.add(map)
     const cap = new Mesh(new CircleGeometry(0.041, 24),
       new MeshStandardMaterial({ map, roughness: 0.5 }))
     cap.position.set(0, 0, 0.137); mount(fanHead, cap) // 風扇中心楓葉徽章
-  }
-  // atlas-fan 只取外圈網罩環（中心鏤空，轉動葉片仍可見；整面貼圖會遮死動畫）
-  {
-    const map = aLoader.load(atlasFanUrl)
-    map.colorSpace = SRGBColorSpace
-    map.repeat.set(0.87, 0.65); map.offset.set(0.065, 0.255)
-    textures.add(map)
-    const ringMat = new MeshStandardMaterial({ map, transparent: true, opacity: 0.92, roughness: 0.5, side: 2 })
-    put(fanHead, new RingGeometry(0.155, 0.215, 40), ringMat, 0, 0, 0.122)
   }
 
   // 3. 書桌局部 X 是深度，+X 朝座椅。原木板中心 -0.98，頂面另加半厚 0.03。
@@ -400,12 +394,14 @@ export function addCabinAppliances(parent: Object3D): {
 
   // Swivel above the mantel, aimed at the sofa across the reading nook.
   const tv = group(root, 'television', 1.753, .345, 6.935, -1.98)
-  put(tv, box, GRAPHITE, 0, 0, -.163, .20, .112, .32)
+  // 電視大面積背殼與壁掛旋轉臂（二樓下樓梯正視處）全面套用消光拉絲暗金屬質感
+  put(tv, box, armMetalMat, 0, 0, -.163, .20, .112, .32)
   for (const s of [-1, 1]) {
-    put(tv, box, GRAPHITE, s * 0.165, 0, -0.065, 0.058, 0.083, 0.112)
-    put(tv, box, STEEL, s * 0.165, -0.18, -0.061, 0.024, 0.348, 0.015)
+    put(tv, box, armMetalMat, s * 0.165, 0, -0.065, 0.058, 0.083, 0.112)
+    put(tv, box, darkBrushedMetalMat, s * 0.165, -0.18, -0.061, 0.024, 0.348, 0.015)
   }
-  put(tv, new RoundedBoxGeometry(1.034, 0.592, 0.020, 2, 0.008), INK)
+  put(tv, new RoundedBoxGeometry(1.034, 0.592, 0.020, 2, 0.008), darkBrushedMetalMat)
+  texPanel(tv, 0.97, 0.53, acPanelUrl, 0, 0, -0.0108, PI, 0, 2, 0x3f434b) // 背殼消光拉絲金屬飾板
   atlasPanel(tv, 1.004, 0.565, 0.015, atlasTvUrl, [0.08, 0.18, 0.92, 0.82]) // atlas-tv 裁螢幕內框
   const soundbar = group(tv, 'soundbar', 0, -0.353, -0.036)
   put(soundbar, new RoundedBoxGeometry(0.88, 0.056, 0.062, 2, 0.012), INK)
@@ -414,8 +410,8 @@ export function addCabinAppliances(parent: Object3D): {
   // FIX A：聲霸本體頂/底/兩端同網罩紋包覆（重用既有 soundbar-mesh，略小於本體面）
   texPanel(soundbar, 0.86, 0.05, soundbarMeshUrl, 0, 0.029, 0, 0, -PI / 2, 4, 0x8a8f96)
   texPanel(soundbar, 0.86, 0.05, soundbarMeshUrl, 0, -0.029, 0, 0, PI / 2, 4, 0x8a8f96)
-  texPanel(soundbar, 0.05, 0.045, soundbarMeshUrl, 0.441, 0, 0, PI / 2, 1, 0x8a8f96)
-  texPanel(soundbar, 0.05, 0.045, soundbarMeshUrl, -0.441, 0, 0, -PI / 2, 1, 0x8a8f96)
+  texPanel(soundbar, 0.05, 0.045, soundbarMeshUrl, 0.441, 0, 0, PI / 2, 0, 1, 0x8a8f96)
+  texPanel(soundbar, 0.05, 0.045, soundbarMeshUrl, -0.441, 0, 0, -PI / 2, 0, 1, 0x8a8f96)
   for (const s of [-1, 1]) put(soundbar, box, BRASS, s * 0.401, 0, 0.037, 0.002, 0.031, 0.001)
   const power = new MeshStandardMaterial({
     color: 0x5c4d32, emissive: 0xffdc9c, emissiveIntensity: 0.55,
@@ -440,6 +436,7 @@ export function addCabinAppliances(parent: Object3D): {
     texPanel(speaker, 0.214, 0.65, speakerGrilleUrl, 0, 0.387, 0.134) // 喇叭正面木框網布（單體幾何在其前、仍可動）
     texPanel(speaker, 0.25, 0.71, atlasDeskwoodUrl, -0.121, 0.395, 0, -PI / 2, 0, 1, 0xb08a68)
     texPanel(speaker, 0.25, 0.71, atlasDeskwoodUrl, 0.121, 0.395, 0, PI / 2, 0, 1, 0xb08a68)
+    texPanel(speaker, 0.232, 0.71, atlasDeskwoodUrl, 0, 0.395, -0.1285, PI, 0, 1, 0xb08a68) // 雙落地喇叭背面木紋收尾
     texPanel(speaker, 0.24, 0.255, atlasDeskwoodUrl, 0, 0.7235, 0, 0, -PI / 2, 1, 0xc8a888)
     put(speaker, disc, green, 0.077, 0.092, 0.135, 0.007, 0.007, 0.004)
     for (const [name, y, diameter, trim] of [['tweeter', 0.579, 0.107, BRASS], ['woofer', 0.303, 0.183, STEEL]] as const) {
@@ -462,42 +459,88 @@ export function addCabinAppliances(parent: Object3D): {
   // 局部 -Z 朝廳心；爐口 lx∈[-0.30,0.30]、y∈[FLOOR_Y+0.11,FLOOR_Y+0.92]、前緣 lz=-0.20）。
   // 借本檔 update(t) 迴圈跳動，不另開 rAF；壁爐架上方煙罩只剩石紋（見 forestCabin）。
   const fire = group(root, 'fireplaceFlame', 2.02, FLOOR_Y, 7.16, 0.88)
-  const flameTongues: { mesh: Mesh; phase: number; baseY: number }[] = []
+  const flameTongues: { node: Group; mat: MeshBasicMaterial; phase: number; baseScale: number; baseOpacity: number }[] = []
+  let hearthPoolMesh: Mesh<BufferGeometry, MeshBasicMaterial> | null = null
   {
-    const glowCanvas = document.createElement('canvas')
-    glowCanvas.width = glowCanvas.height = 128
-    const gc = glowCanvas.getContext('2d')!
-    const grad = gc.createRadialGradient(64, 78, 4, 64, 78, 62)
-    grad.addColorStop(0, 'rgba(255,190,90,0.95)')
-    grad.addColorStop(0.45, 'rgba(255,110,30,0.55)')
-    grad.addColorStop(1, 'rgba(120,30,0,0)')
-    gc.fillStyle = grad
-    gc.fillRect(0, 0, 128, 128)
-    const glowMap = new CanvasTexture(glowCanvas)
-    glowMap.colorSpace = SRGBColorSpace
-    textures.add(glowMap)
-    const glowMat = new MeshBasicMaterial({
-      map: glowMap, transparent: true, opacity: 0.85, depthWrite: false, blending: AdditiveBlending,
-    })
-    const glowPlane = new Mesh(new PlaneGeometry(0.58, 0.68), glowMat)
-    glowPlane.position.set(0, 0.44, 0.115) // 貼爐背牆 (lz=+0.135) 前 0.02
-    glowPlane.rotation.y = PI
-    glowPlane.renderOrder = 2
-    mount(fire, glowPlane)
-    fire.userData.glowMat = glowMat
+    if (typeof document !== 'undefined') {
+      const glowCanvas = document.createElement('canvas')
+      glowCanvas.width = glowCanvas.height = 128
+      const gc = glowCanvas.getContext('2d')
+      if (gc) {
+        const grad = gc.createRadialGradient(64, 78, 4, 64, 78, 62)
+        grad.addColorStop(0, 'rgba(255,190,90,0.95)')
+        grad.addColorStop(0.45, 'rgba(255,110,30,0.55)')
+        grad.addColorStop(1, 'rgba(120,30,0,0)')
+        gc.fillStyle = grad
+        gc.fillRect(0, 0, 128, 128)
+        const glowMap = new CanvasTexture(glowCanvas)
+        glowMap.colorSpace = SRGBColorSpace
+        textures.add(glowMap)
+        const glowMat = new MeshBasicMaterial({
+          map: glowMap, transparent: true, opacity: 0.85, depthWrite: false, blending: AdditiveBlending,
+        })
+        const glowPlane = new Mesh(new PlaneGeometry(0.58, 0.68), glowMat)
+        glowPlane.position.set(0, 0.44, 0.115) // 貼爐背牆 (lz=+0.135) 前 0.02
+        glowPlane.rotation.y = PI
+        glowPlane.renderOrder = 2
+        mount(fire, glowPlane)
+        fire.userData.glowMat = glowMat
+      }
+
+      // 壁爐正前方地板（y = FLOOR_Y + 0.008）柔邊暖橙火池貼花（零額外光源成本，隨 fireLight 同步呼吸）
+      const poolCanvas = document.createElement('canvas')
+      poolCanvas.width = poolCanvas.height = 128
+      const pc = poolCanvas.getContext('2d')
+      if (pc) {
+        const pGrad = pc.createRadialGradient(64, 88, 6, 64, 76, 62)
+        pGrad.addColorStop(0, 'rgba(255,168,72,0.58)')
+        pGrad.addColorStop(0.38, 'rgba(255,112,34,0.30)')
+        pGrad.addColorStop(0.72, 'rgba(220,70,14,0.10)')
+        pGrad.addColorStop(1, 'rgba(160,36,0,0)')
+        pc.fillStyle = pGrad
+        pc.fillRect(0, 0, 128, 128)
+        const poolMap = new CanvasTexture(poolCanvas)
+        poolMap.colorSpace = SRGBColorSpace
+        textures.add(poolMap)
+        const poolMat = new MeshBasicMaterial({
+          map: poolMap, transparent: true, opacity: 0.68, depthWrite: false, blending: AdditiveBlending,
+        })
+        const poolGeo = new PlaneGeometry(2.15, 1.85)
+        poolGeo.rotateX(-PI / 2)
+        hearthPoolMesh = new Mesh(poolGeo, poolMat)
+        hearthPoolMesh.position.set(0, 0.008, -1.06) // 世界 y = FLOOR_Y + 0.008，自爐口前方向沙發／茶几柔霧鋪開
+        hearthPoolMesh.renderOrder = 2
+        mount(fire, hearthPoolMesh)
+        fire.userData.hearthPoolMat = poolMat
+      }
+    }
 
     const emberMat = new MeshBasicMaterial({
-      color: 0xff5a1a, transparent: true, opacity: 0.55, depthWrite: false, blending: AdditiveBlending,
+      color: 0xd9380c, transparent: true, opacity: 0.34, depthWrite: false, blending: AdditiveBlending,
     })
     const ember = new Mesh(ball, emberMat)
-    ember.position.set(0, 0.15, 0.01)
-    ember.scale.set(0.46, 0.11, 0.27)
+    // 壓低貼伏於木柴底部爐磚縫間，僅透出柔和紅炭微光、絕不浮出柴面成圓球塊
+    ember.position.set(0, 0.082, 0.01)
+    ember.scale.set(0.38, 0.055, 0.22)
     ember.renderOrder = 2
     mount(fire, ember)
     fire.userData.emberMat = emberMat
 
-    // 前排交叉柴（與 forestCabin 爐內柴錯層，不共面）
-    const logMat = new MeshStandardMaterial({ color: 0x4a2c1c, roughness: 0.95, emissive: 0x381002, emissiveIntensity: 0.55 })
+    // 前排交叉柴（與 forestCabin 爐內柴錯層，套用樹皮焦木貼圖＋底部炭火微紅自發光）
+    const barkMap = aLoader.load(barkUrl)
+    barkMap.colorSpace = SRGBColorSpace
+    barkMap.wrapS = barkMap.wrapT = RepeatWrapping
+    barkMap.repeat.set(2, 1)
+    barkMap.anisotropy = 4
+    textures.add(barkMap)
+    const logMat = new MeshStandardMaterial({
+      map: barkMap,
+      color: 0x5c3622,
+      roughness: 0.94,
+      metalness: 0.02,
+      emissive: 0x6b1a04,
+      emissiveIntensity: 0.68,
+    })
     for (const [lx, ly, lz, yaw] of [[-0.02, 0.145, -0.075, 0.30], [0.03, 0.205, -0.045, -0.34]] as const) {
       const log = new Mesh(new CylinderGeometry(0.042, 0.046, 0.46, 12), logMat)
       log.position.set(lx, ly, lz)
@@ -505,30 +548,53 @@ export function addCabinAppliances(parent: Object3D): {
       mount(fire, log)
     }
 
-    const tongueGeo = new ConeGeometry(0.085, 0.40, 12)
-    const layers = [
-      { color: 0xff6a1a, opacity: 0.72, spots: [[-0.15, 0.30, 0.03, 0.82], [0.15, 0.30, 0.03, 0.88], [0, 0.34, 0.055, 1.08]] },
-      { color: 0xffa62b, opacity: 0.85, spots: [[-0.08, 0.30, -0.015, 0.78], [0.09, 0.31, -0.01, 0.86]] },
-      { color: 0xffe08a, opacity: 0.95, spots: [[-0.03, 0.28, -0.035, 0.58], [0.05, 0.29, -0.03, 0.66]] },
+    // 立體多層交叉手繪火焰卡片（純黑底 AdditiveBlending，樞紐位於火底穩貼柴火）
+    const flameMap = aLoader.load(fireplaceFlameUrl)
+    flameMap.colorSpace = SRGBColorSpace
+    flameMap.anisotropy = 4
+    textures.add(flameMap)
+    const flameGeo = new PlaneGeometry(0.34, 0.48)
+    flameGeo.translate(0, 0.21, 0)
+    const clusters = [
+      { x: 0.0,    y: 0.145, z: 0.025,  scale: 1.06, color: 0xffc070, opacity: 0.92, yaws: [0.18, -0.82] },
+      { x: -0.125, y: 0.140, z: 0.002,  scale: 0.82, color: 0xff8a3a, opacity: 0.84, yaws: [0.55, -0.52] },
+      { x: 0.118,  y: 0.142, z: -0.015, scale: 0.86, color: 0xffa84c, opacity: 0.86, yaws: [-0.36, 0.70] },
+      { x: 0.008,  y: 0.135, z: -0.032, scale: 0.64, color: 0xfff0b8, opacity: 0.95, yaws: [-0.15, 0.92] },
     ] as const
     let phase = 0
-    for (const layer of layers) {
+    for (const c of clusters) {
       const mat = new MeshBasicMaterial({
-        color: layer.color, transparent: true, opacity: layer.opacity,
-        depthWrite: false, blending: AdditiveBlending,
+        map: flameMap,
+        color: c.color,
+        blending: AdditiveBlending,
+        transparent: true,
+        opacity: c.opacity,
+        depthWrite: false,
+        side: DoubleSide,
       })
-      for (const [lx, ly, lz, sc] of layer.spots) {
-        const tongue = new Mesh(tongueGeo, mat)
-        tongue.position.set(lx, ly, lz)
-        tongue.scale.set(sc, sc, sc * 0.72)
-        tongue.renderOrder = 3
-        mount(fire, tongue)
-        flameTongues.push({ mesh: tongue, phase: phase += 1.37, baseY: sc })
+      const cluster = group(fire, 'flameCluster', c.x, c.y, c.z)
+      cluster.scale.setScalar(c.scale)
+      for (const yaw of c.yaws) {
+        const card = new Mesh(flameGeo, mat)
+        card.rotation.y = yaw
+        card.renderOrder = 3
+        mount(cluster, card)
       }
+      flameTongues.push({
+        node: cluster,
+        mat,
+        phase: phase += 1.47,
+        baseScale: c.scale,
+        baseOpacity: c.opacity,
+      })
     }
   }
-  const fireLight = new PointLight(0xff8c3a, 1.6, 3.2, 2)
-  fireLight.position.set(0, 0.45, -0.38) // 爐口前方 0.18，照亮爐前地板與兩側石柱
+  // 解放壁爐火光覆蓋沙發抱枕、茶几、原木地板與右側木牆（原 distance 3.2m 照不到 3.26m 外的沙發）
+  const fireLight = new PointLight(0xff7d2c, 3.8, 7.5, 1.45)
+  const fireLightBaseX = 0
+  const fireLightBaseY = 0.45
+  const fireLightBaseZ = -0.38
+  fireLight.position.set(fireLightBaseX, fireLightBaseY, fireLightBaseZ)
   fire.add(fireLight)
 
   for (const [p, shapes] of batches) {
@@ -550,18 +616,33 @@ export function addCabinAppliances(parent: Object3D): {
       fanHead.rotation.y = Math.sin(t * 0.75) * 0.55
       rotor.rotation.z = t * 1.9
       cyan.emissiveIntensity = 0.86 + 0.18 * Math.sin(t * 1.8)
-      violet.emissiveIntensity = 0.95 + 0.18 * Math.sin(t * 1.8 + 0.8)
       const bass = 0.004 * Math.sin(t * 13)
       for (const woofer of woofers) woofer.position.z = 0.143 + bass
       for (const f of flameTongues) {
-        const flick = 0.90 + 0.13 * Math.sin(t * 9.1 + f.phase) + 0.07 * Math.sin(t * 15.7 + f.phase * 2.3)
-        f.mesh.scale.y = f.baseY * flick
-        f.mesh.scale.x = f.baseY * (2 - flick) * 0.92
-        f.mesh.rotation.z = 0.07 * Math.sin(t * 6.3 + f.phase)
+        // 柔和緩慢的柴火自然呼吸，避免高頻抽搐與果凍式左右擠壓
+        const breath = 0.96 + 0.055 * Math.sin(t * 2.4 + f.phase) + 0.028 * Math.sin(t * 3.9 + f.phase * 1.6)
+        const gentleSway = 0.022 * Math.sin(t * 1.85 + f.phase)
+        f.node.scale.set(f.baseScale * (0.985 + 0.02 * Math.cos(t * 2.1 + f.phase)), f.baseScale * breath, f.baseScale)
+        f.node.rotation.z = gentleSway
+        f.mat.opacity = Math.min(1, f.baseOpacity * (0.91 + 0.07 * Math.sin(t * 2.8 + f.phase * 1.3)))
       }
-      fireLight.intensity = 1.55 + 0.32 * Math.sin(t * 10.3) + 0.18 * Math.sin(t * 17.9 + 1.2)
-      ;(fire.userData.glowMat as MeshBasicMaterial).opacity = 0.80 + 0.10 * Math.sin(t * 8.7 + 0.6)
-      ;(fire.userData.emberMat as MeshBasicMaterial).opacity = 0.50 + 0.14 * Math.sin(t * 5.9)
+      // 柔和順滑的雙頻低頻暖光呼吸，拿掉高頻爆閃與劇烈抖動
+      const lowBreath = 0.26 * Math.sin(t * 1.95) + 0.13 * Math.sin(t * 3.35 + 0.7)
+      fireLight.intensity = 3.8 + lowBreath
+      fireLight.position.set(
+        fireLightBaseX + 0.008 * Math.sin(t * 1.6),
+        fireLightBaseY + 0.007 * Math.sin(t * 2.1 + 0.5),
+        fireLightBaseZ + 0.006 * Math.cos(t * 1.4 + 1.1),
+      )
+      const pulseNorm = lowBreath / 0.45
+      const glowMat = fire.userData.glowMat as MeshBasicMaterial | undefined
+      if (glowMat) glowMat.opacity = 0.78 + 0.08 * pulseNorm
+      ;(fire.userData.emberMat as MeshBasicMaterial).opacity = 0.30 + 0.07 * Math.sin(t * 2.2)
+      const poolMat = fire.userData.hearthPoolMat as MeshBasicMaterial | undefined
+      if (poolMat && hearthPoolMesh) {
+        poolMat.opacity = Math.max(0.48, Math.min(0.80, 0.65 + 0.09 * pulseNorm))
+        hearthPoolMesh.scale.setScalar(1 + 0.015 * pulseNorm)
+      }
     },
     dispose() {
       root.removeFromParent()

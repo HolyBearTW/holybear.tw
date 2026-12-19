@@ -1,11 +1,47 @@
 import mapleUrl from '../assets/maple-embroidery.webp?url'
 import fabricUrl from '../assets/pbr/fabric-woven.webp?url'
-import { CanvasTexture, Color, DataTexture, DoubleSide, Mesh, PlaneGeometry, RepeatWrapping, RGBAFormat, ShaderMaterial, SRGBColorSpace, TextureLoader, UnsignedByteType, type Scene } from 'three'
+import bannerLightUrl from '../assets/banner-base-light.webp?url'
+import bannerDarkUrl from '../assets/banner-base-dark.webp?url'
+import crestMushroomUrl from '../assets/banner-crest-mushroom.webp?url'
+import crestPawUrl from '../assets/banner-crest-paw.webp?url'
+import { CanvasTexture, Color, DataTexture, DoubleSide, Mesh, PlaneGeometry, RepeatWrapping, RGBAFormat, ShaderMaterial, SRGBColorSpace, TextureLoader, UnsignedByteType, type Scene, type Texture } from 'three'
 import { canopyPoint } from './forestBridges'
 import type { Put } from './forestScene'
 
-const GOLD = '#C99D4E', BRASS = '#D5AF67', BERRY = '#78313A'
+const BRASS = '#D5AF67'
 const SERIF = "Georgia, 'Times New Roman', serif"
+
+// 瀏覽器端圖片快取（不在模組頂層接觸 Image/document，保持 SSR 安全）。
+const loadedImages = new Map<string, HTMLImageElement>()
+
+function loadArtImage(url: string, onReady: (img: HTMLImageElement) => void): () => void {
+  if (typeof Image === 'undefined') return () => {}
+  const cached = loadedImages.get(url)
+  if (cached && cached.complete && cached.naturalWidth > 0) {
+    onReady(cached)
+    return () => {}
+  }
+  let cancelled = false
+  const img = cached ?? new Image()
+  if (!cached) {
+    loadedImages.set(url, img)
+    img.addEventListener('error', () => { loadedImages.delete(url) }, { once: true })
+    img.src = url
+  }
+  const handleLoad = () => {
+    if (cancelled || img.naturalWidth === 0) return
+    onReady(img)
+  }
+  img.addEventListener('load', handleLoad, { once: true })
+  if (img.complete && img.naturalWidth > 0) {
+    img.removeEventListener('load', handleLoad)
+    onReady(img)
+  }
+  return () => {
+    cancelled = true
+    img.removeEventListener('load', handleLoad)
+  }
+}
 
 // 布紋烘進貼圖，經緯線各留一點不規則的明暗。
 function linen(w: number, h: number, color: string, hem: number) {
@@ -33,78 +69,102 @@ function linen(w: number, h: number, color: string, hem: number) {
   return ctx
 }
 
-function bannerCanvas(light: boolean) {
-  const ctx = linen(1024, 336, light ? '#EAD9B7' : '#315947', 19)
+function drawBannerText(ctx: CanvasRenderingContext2D, light: boolean) {
   const { width: w, height: h } = ctx.canvas
-  ctx.strokeStyle = GOLD
-  ctx.lineWidth = 5
-  ctx.strokeRect(14, 32, w - 28, h - 46)
-  ctx.lineWidth = 2
-  ctx.strokeStyle = light ? BERRY : GOLD
-  ctx.strokeRect(25, 43, w - 50, h - 68)
+  ctx.save()
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
-  ctx.fillStyle = GOLD
-  const star = new Path2D('M0 -16 L4 -4 L15 0 L4 4 L0 16 L-4 4 L-15 0 L-4 -4 Z')
-  for (const x of [54, w - 54]) for (const y of [71, h - 53]) {
-    ctx.save()
-    ctx.translate(x, y)
-    ctx.fill(star)
-    ctx.restore()
-  }
-  for (const x of [130, 732]) ctx.fillRect(x, 246, 162, 3)
-  ctx.fillStyle = light ? BERRY : '#F3E4BF'
-  ctx.font = "700 100px 'Noto Sans TC', 'Microsoft JhengHei', 'PingFang TC', sans-serif"
-  ctx.letterSpacing = '4px'
-  ctx.fillText('聖小熊的秘密基地', 512, 143, 850)
-  ctx.font = `bold 64px ${SERIF}`
+  ctx.lineJoin = 'round'
+
+  // 主標：典雅書法襯線字體，居中落於巴洛克金邊內側留白區域，附柔和高對比描邊與陰影。
+  ctx.font = "700 88px 'Noto Serif TC', 'Noto Sans TC', 'Microsoft JhengHei', 'PingFang TC', serif"
+  ctx.letterSpacing = '5px'
+  ctx.shadowColor = light ? 'rgba(76, 34, 24, 0.24)' : 'rgba(6, 26, 18, 0.68)'
+  ctx.shadowBlur = light ? 8 : 10
+  ctx.shadowOffsetX = 0
+  ctx.shadowOffsetY = light ? 3 : 4
+  ctx.strokeStyle = light ? 'rgba(255, 250, 238, 0.92)' : 'rgba(12, 38, 28, 0.88)'
+  ctx.lineWidth = 8
+  ctx.strokeText('聖小熊的秘密基地', w / 2, h * 0.42, 780)
+  ctx.fillStyle = light ? '#6C2832' : '#F8E9C4'
+  ctx.fillText('聖小熊的秘密基地', w / 2, h * 0.42, 780)
+
+  // 副標：簡潔襯線網域
+  ctx.font = `700 54px ${SERIF}`
   ctx.letterSpacing = '3px'
-  ctx.fillText('holybear.tw', 512, 246, 400)
+  ctx.shadowColor = light ? 'rgba(76, 34, 24, 0.18)' : 'rgba(6, 26, 18, 0.6)'
+  ctx.shadowBlur = light ? 5 : 8
+  ctx.shadowOffsetY = light ? 2 : 3
+  ctx.strokeStyle = light ? 'rgba(255, 250, 238, 0.88)' : 'rgba(12, 38, 28, 0.82)'
+  ctx.lineWidth = 5
+  ctx.strokeText('holybear.tw', w / 2, h * 0.70, 420)
+  ctx.fillStyle = light ? '#844234' : '#EED497'
+  ctx.fillText('holybear.tw', w / 2, h * 0.70, 420)
+  ctx.restore()
+}
+
+function bannerCanvas(light: boolean, onLoad?: () => void, cleanups?: Array<() => void>) {
+  const ctx = linen(1024, 360, light ? '#EFE1C3' : '#1E4635', 18)
+  const { width: w, height: h } = ctx.canvas
+  // 同步 fallback：確保即時渲染零黑屏，不繪製硬矩形線框與四角星。
+  drawBannerText(ctx, light)
+
+  const cancel = loadArtImage(light ? bannerLightUrl : bannerDarkUrl, img => {
+    ctx.clearRect(0, 0, w, h)
+    ctx.drawImage(img, 0, 0, w, h)
+    drawBannerText(ctx, light)
+    onLoad?.()
+  })
+  cleanups?.push(cancel)
   return ctx.canvas
 }
 
 /** 入口、屋前與菇菇鐘共用的直立旗面。燕尾尖點位於旗高的 75%。 */
-export function createCrestBannerCanvas(variant: 'mushroom' | 'paw'): HTMLCanvasElement {
-  const ctx = linen(256, 352, variant === 'mushroom' ? '#893746' : '#38604B', 28)
+export function createCrestBannerCanvas(
+  variant: 'mushroom' | 'paw',
+  onLoad?: () => void,
+  cleanups?: Array<() => void>,
+): HTMLCanvasElement {
+  const w = 512, h = 682
+  const notchY = Math.round(h * 0.75)
+  const swallowtail = new Path2D(`M0 0 H${w} V${h} L${w / 2} ${notchY} L0 ${h} Z`)
+
+  // 同步 fallback：確保首幀零黑屏與 SSR 安全，同時保留精確燕尾裁切輪廓。
+  const ctx = linen(w, h, variant === 'mushroom' ? '#7B2532' : '#1F4B37', 38)
   ctx.save()
-  ctx.clip(new Path2D('M0 352 L128 264 L256 352 Z'))
-  ctx.clearRect(0, 264, 256, 88)
+  ctx.globalCompositeOperation = 'destination-in'
+  ctx.fill(swallowtail)
   ctx.restore()
-  ctx.strokeStyle = ctx.fillStyle = BRASS
+  ctx.save()
+  ctx.strokeStyle = BRASS
   ctx.lineJoin = 'round'
-  ctx.lineWidth = 5
-  ctx.stroke(new Path2D('M9 39 H247 V335 L128 253 L9 335 Z'))
-  ctx.lineWidth = 2
-  ctx.stroke(new Path2D('M18 48 H238 V318 L128 242 L18 318 Z'))
-  if (variant === 'mushroom') {
-    // 取林間橘菇歪向一側的傘緣與圓胖輪廓，以布底留出斑點和五官。
-    const cap = new Path2D('M59 163 C18 137 57 94 106 80 C159 48 174 89 196 111 C229 144 211 177 190 176 C162 125 85 122 59 163 Z')
-    cap.ellipse(87, 112, 18, 10, -.45, 0, Math.PI * 2)
-    cap.moveTo(166, 92)
-    cap.ellipse(145, 92, 21, 12, .2, 0, Math.PI * 2)
-    ctx.fill(cap, 'evenodd')
-    const body = new Path2D('M61 181 C70 127 171 131 188 180 C208 238 51 231 61 181 Z')
-    for (const x of [95, 136]) {
-      body.moveTo(x + 6, 169)
-      body.ellipse(x, 169, 6, 8, 0, 0, Math.PI * 2)
-    }
-    ctx.fill(body, 'evenodd')
-    ctx.strokeStyle = '#893746'
-    ctx.lineWidth = 4
-    ctx.stroke(new Path2D('M106 173 Q111 181 116 174 Q121 181 126 173'))
-  } else {
-    ctx.fill(new Path2D('M73 186 C76 169 97 157 105 145 C116 129 140 129 151 145 C159 157 180 169 183 186 C190 229 147 208 128 208 C109 208 66 229 73 186 Z'))
-    for (const [x, y, tilt] of [[59, 137, -.48], [89, 109, -.26], [128, 99, 0], [167, 109, .26], [197, 137, .48]]) {
-      ctx.beginPath()
-      ctx.ellipse(x, y, 14, 22, tilt, 0, Math.PI * 2)
-      ctx.fill()
-    }
-  }
+  ctx.lineWidth = 8
+  ctx.stroke(new Path2D(`M16 54 H${w - 16} V${h - 26} L${w / 2} ${notchY - 18} L16 ${h - 26} Z`))
+  ctx.restore()
+
+  const cancel = loadArtImage(variant === 'mushroom' ? crestMushroomUrl : crestPawUrl, img => {
+    ctx.clearRect(0, 0, w, h)
+    ctx.save()
+    ctx.clip(swallowtail)
+    ctx.drawImage(img, 0, 0, w, h)
+    // 沿燕尾下緣 V 字斜邊補上一道細緻暖金收邊，銜接原本的巴洛克金線刺繡框。
+    ctx.strokeStyle = 'rgba(218, 178, 98, 0.85)'
+    ctx.lineWidth = 6
+    ctx.lineJoin = 'round'
+    ctx.beginPath()
+    ctx.moveTo(0, h - 2)
+    ctx.lineTo(w / 2, notchY + 2)
+    ctx.lineTo(w, h - 2)
+    ctx.stroke()
+    ctx.restore()
+    onLoad?.()
+  })
+  cleanups?.push(cancel)
   return ctx.canvas
 }
 
 /** 小屋和菇菇鐘共用刺繡圖案，燕尾留在楓葉下方。 */
-export function maplePennant() {
+export function maplePennant(isDisposed?: () => boolean) {
   const canvas = document.createElement('canvas')
   canvas.width = 384
   canvas.height = 528
@@ -119,12 +179,15 @@ export function maplePennant() {
   const texture = new CanvasTexture(ctx.canvas)
   texture.colorSpace = SRGBColorSpace
   texture.anisotropy = 4
-  const embroidery = new Image()
-  embroidery.onload = () => {
-    ctx.drawImage(embroidery, 8, 22, 368, 368)
-    texture.needsUpdate = true
+  if (typeof Image !== 'undefined' && !isDisposed?.()) {
+    const embroidery = new Image()
+    embroidery.onload = () => {
+      if (isDisposed?.()) return
+      ctx.drawImage(embroidery, 8, 22, 368, 368)
+      texture.needsUpdate = true
+    }
+    embroidery.src = mapleUrl
   }
-  embroidery.src = mapleUrl
   return texture
 }
 
@@ -188,18 +251,28 @@ const fragmentShader = `
     gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(fogColor, 1.0)).rgb, fogFactor);
   }`
 
-export function addBanners(scene: Scene, put: Put) {
+export function addBanners(scene: Scene, put: Put, onTextureLoad?: () => void) {
+  let disposed = false
+  const cleanups: Array<() => void> = []
+
   // 布紋貼圖非同步載入前先用白佔位，避免旗面閃黑。
   const clothPlaceholder = new DataTexture(new Uint8Array([235, 235, 235, 255]), 1, 1, RGBAFormat, UnsignedByteType)
   clothPlaceholder.colorSpace = SRGBColorSpace
   clothPlaceholder.needsUpdate = true
-  const clothMap: { value: DataTexture | import('three').Texture } = { value: clothPlaceholder }
-  new TextureLoader().load(fabricUrl, tex => {
-    tex.colorSpace = SRGBColorSpace
-    tex.wrapS = tex.wrapT = RepeatWrapping
-    tex.anisotropy = 4
-    clothMap.value = tex
-  })
+  const clothMap: { value: DataTexture | Texture } = { value: clothPlaceholder }
+  if (typeof document !== 'undefined') {
+    new TextureLoader().load(fabricUrl, (tex: Texture) => {
+      if (disposed) {
+        tex.dispose()
+        return
+      }
+      tex.colorSpace = SRGBColorSpace
+      tex.wrapS = tex.wrapT = RepeatWrapping
+      tex.anisotropy = 4
+      clothMap.value = tex
+      onTextureLoad?.()
+    })
+  }
   const shared = {
     clothMap,
     time: { value: 0 }, storm: { value: 0 }, gust: { value: 0 },
@@ -209,8 +282,13 @@ export function addBanners(scene: Scene, put: Put) {
   const high = new PlaneGeometry(2.58, .84, 40, 12).translate(0, -.84 / 2, 0)
   const canopy = new PlaneGeometry(1.8, .58, 32, 10).translate(0, -.58 / 2, 0)
   const pennant = new PlaneGeometry(.34, .46, 12, 12).translate(0, -.46 / 2, 0)
-  const hang = (geometry: PlaneGeometry, canvas: HTMLCanvasElement, x: number, y: number, z: number,
-    yaw: number, length: number, leftY: number, rightY: number, backCanvas?: HTMLCanvasElement) => {
+  const hang = (
+    geometry: PlaneGeometry,
+    makeFront: (onLoad: () => void) => HTMLCanvasElement,
+    x: number, y: number, z: number,
+    yaw: number, length: number, leftY: number, rightY: number,
+    makeBack?: (onLoad: () => void) => HTMLCanvasElement,
+  ) => {
     put('log', 0x70432e, x, y, z, .044, length, .044, -Math.PI / 2, yaw)
     for (const side of [-1, 1]) {
       const offset = side * length / 2
@@ -219,10 +297,38 @@ export function addBanners(scene: Scene, put: Put) {
       put('log', 0xbc986a, px, (y + beamY) / 2, pz, .018, beamY - y, .018)
       put('ball', 0xd5af67, px, y, pz, .056, .056, .056)
     }
-    const map = new CanvasTexture(canvas)
-    map.colorSpace = SRGBColorSpace
-    const backMap = backCanvas ? new CanvasTexture(backCanvas) : map
-    backMap.colorSpace = SRGBColorSpace
+    let map: Texture | null = null
+    let backMap: Texture | null = null
+    if (typeof document === 'undefined') {
+      const placeholder = new DataTexture(new Uint8Array([239, 225, 195, 255]), 1, 1, RGBAFormat, UnsignedByteType)
+      placeholder.colorSpace = SRGBColorSpace
+      placeholder.needsUpdate = true
+      map = placeholder
+      backMap = placeholder
+    } else {
+      const canvas = makeFront(() => {
+        if (!disposed && map) {
+          map.needsUpdate = true
+          onTextureLoad?.()
+        }
+      })
+      map = new CanvasTexture(canvas)
+      map.colorSpace = SRGBColorSpace
+      map.anisotropy = 4
+      if (makeBack) {
+        const backCanvas = makeBack(() => {
+          if (!disposed && backMap) {
+            backMap.needsUpdate = true
+            onTextureLoad?.()
+          }
+        })
+        backMap = new CanvasTexture(backCanvas)
+        backMap.colorSpace = SRGBColorSpace
+        backMap.anisotropy = 4
+      } else {
+        backMap = map
+      }
+    }
     const material = new ShaderMaterial({
       vertexShader, fragmentShader, side: DoubleSide, transparent: geometry === canopy,
       uniforms: {
@@ -248,10 +354,20 @@ export function addBanners(scene: Scene, put: Put) {
     return y0 + (y1 - y0) * (t * 13 - k) - .07
   }
   const banners = [
-    hang(high, bannerCanvas(true), 0, 5.08, -1.15, 0, 2.70, logY(-6), logY(6), bannerCanvas(false)),
-    hang(canopy, bannerCanvas(true), .66334, 3.24, -11.06888, .165525, 1.922679, beam(.38), beam(.60), bannerCanvas(false)),
-    hang(pennant, createCrestBannerCanvas('mushroom'), -.49, -.395, -9.50, 0, .43, -.12, -.12),
-    hang(pennant, createCrestBannerCanvas('paw'), .49, -.395, -9.50, 0, .43, -.12, -.12)
+    hang(
+      high,
+      onLoad => bannerCanvas(true, onLoad, cleanups),
+      0, 5.08, -1.15, 0, 2.70, logY(-6), logY(6),
+      onLoad => bannerCanvas(false, onLoad, cleanups),
+    ),
+    hang(
+      canopy,
+      onLoad => bannerCanvas(true, onLoad, cleanups),
+      .66334, 3.24, -11.06888, .165525, 1.922679, beam(.38), beam(.60),
+      onLoad => bannerCanvas(false, onLoad, cleanups),
+    ),
+    hang(pennant, onLoad => createCrestBannerCanvas('mushroom', onLoad, cleanups), -.49, -.395, -9.50, 0, .43, -.12, -.12),
+    hang(pennant, onLoad => createCrestBannerCanvas('paw', onLoad, cleanups), .49, -.395, -9.50, 0, .43, -.12, -.12)
   ]
   const bridge = banners[1].mesh
   return {
@@ -267,11 +383,14 @@ export function addBanners(scene: Scene, put: Put) {
       shared.fogColor.value.copy(fogColor)
       shared.fogNear.value = fogNear
       shared.fogFar.value = fogFar
-      bridge.visible = exploring || innerWidth >= 768
+      bridge.visible = exploring || (typeof innerWidth !== 'undefined' && innerWidth >= 768)
       bridge.material.uniforms.opacity.value = exploring ? 1 : .35
       bridge.material.depthWrite = exploring
     },
     dispose() {
+      disposed = true
+      for (const cancel of cleanups) cancel()
+      cleanups.length = 0
       for (const { mesh, map, backMap } of banners) {
         scene.remove(mesh)
         mesh.material.dispose()

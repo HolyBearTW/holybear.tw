@@ -53,11 +53,28 @@ function generatedStemTexture(): CanvasTexture | null {
   return tex
 }
 
+type FoliageWindUniforms = {
+  uLeafTime: { value: number }
+  uLeafGust: { value: number }
+  externalTime: boolean
+}
+
+const activeFoliageWinds = new Set<FoliageWindUniforms>()
+
+// 可選外部微風控制（不影響 addFoliage(scene): () => void 的向後相容簽名）
+export function setFoliageWind(t: number, gust = 0): void {
+  for (const state of activeFoliageWinds) {
+    state.externalTime = true
+    state.uLeafTime.value = t
+    state.uLeafGust.value = gust
+  }
+}
+
 export function addFoliage(scene: Scene): () => void {
   let seed = 4815
   const random = () => (seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296
 
-  // A raised midrib catches light separately on each half of the blade.
+  // A softly arched midrib catches light smoothly across the blade without faceted edges.
   const blade = new BufferGeometry()
   blade.setAttribute('position', new Float32BufferAttribute([
     0,0,0, -.5,.39,0, 0,.43,.105, .5,.39,0, .06,1,-.14
@@ -68,26 +85,66 @@ export function addFoliage(scene: Scene): () => void {
   blade.setAttribute('uv', new Float32BufferAttribute([.5,0, 0,.4, .5,.44, 1,.4, .56,1], 2))
   blade.setIndex([0,2,1, 0,3,2, 1,2,4, 2,3,4])
   blade.computeVertexNormals()
+  // 柔化平滑法線：與正向微融 22% 消除中肋稜線感，讓雙面受光呈現嫩葉絨面質感
+  const bn = blade.attributes.normal
+  const softN = new Vector3()
+  const faceRef = new Vector3(0, 0.25, 0.968)
+  for (let i = 0; i < bn.count; i++) {
+    softN.fromBufferAttribute(bn, i).lerp(faceRef, 0.22).normalize()
+    bn.setXYZ(i, softN.x, softN.y, softN.z)
+  }
+  bn.needsUpdate = true
+
   const leafTex = generatedLeafTexture()
   const stemTex = generatedStemTexture()
+  const windState: FoliageWindUniforms = {
+    uLeafTime: { value: 0 },
+    uLeafGust: { value: 0 },
+    externalTime: false,
+  }
+  activeFoliageWinds.add(windState)
+
   const leafMat = new MeshStandardMaterial({
     map: leafTex ?? undefined,
     bumpMap: leafTex ?? undefined,
-    bumpScale: .08,
+    bumpScale: .06,
     side: DoubleSide,
     vertexColors: true,
-    flatShading: true,
-    roughness: 0.76,
+    roughness: 0.78,
     metalness: 0.0,
     envMapIntensity: 0.55,
   })
-  leafMat.customProgramCacheKey = () => 'forest-foliage-sss-v1'
-  leafMat.onBeforeCompile = (shader: { fragmentShader: string }) => {
+  leafMat.customProgramCacheKey = () => 'forest-foliage-smooth-sss-wind-v2'
+  leafMat.onBeforeCompile = (shader: { uniforms: Record<string, unknown>; vertexShader: string; fragmentShader: string }) => {
+    shader.uniforms.uLeafTime = windState.uLeafTime
+    shader.uniforms.uLeafGust = windState.uLeafGust
+    shader.vertexShader = `
+uniform float uLeafTime;
+uniform float uLeafGust;
+${shader.vertexShader.replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+  float tip = uv.y * uv.y;
+  float phase = 0.0;
+  #ifdef USE_INSTANCING
+    phase = instanceMatrix[3].x * 0.73 + instanceMatrix[3].y * 0.51 + instanceMatrix[3].z * 0.67;
+  #endif
+  float swayAmp = 1.0 + clamp( uLeafGust * 0.25, 0.0, 1.2 );
+  float breeze = sin( uLeafTime * 1.65 + phase ) * 0.036 + sin( uLeafTime * 3.1 + phase * 1.7 + position.x * 2.0 ) * 0.014;
+  transformed.x += breeze * swayAmp * tip;
+  transformed.z += cos( uLeafTime * 1.25 + phase * 0.85 ) * 0.028 * swayAmp * tip;`,
+    )}`
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <lights_fragment_end>',
       `#include <lights_fragment_end>
 #if NUM_DIR_LIGHTS > 0
-  reflectedLight.directDiffuse += pow(clamp(dot(-geometryViewDir, directionalLights[0].direction), 0.0, 1.0), 3.0) * 0.28 * directionalLights[0].color * diffuseColor.rgb;
+  float sssBack = pow( clamp( dot( -geometryViewDir, directionalLights[0].direction ), 0.0, 1.0 ), 2.6 );
+  float sssWrap = clamp( dot( geometryNormal, directionalLights[0].direction ) * 0.45 + 0.55, 0.0, 1.0 );
+  vec3 warmTender = vec3( 1.0, 0.93, 0.52 );
+  reflectedLight.directDiffuse += min(
+    ( sssBack * 0.46 + sssWrap * 0.10 ) * warmTender * directionalLights[0].color * diffuseColor.rgb,
+    vec3( 0.34 )
+  );
 #endif`,
     )
   }
@@ -100,6 +157,11 @@ export function addFoliage(scene: Scene): () => void {
     envMapIntensity: 0.45,
   })
   const leaves = new InstancedMesh(blade, leafMat, 9000)
+  leaves.onBeforeRender = () => {
+    if (!windState.externalTime && typeof performance !== 'undefined') {
+      windState.uLeafTime.value = performance.now() * 0.001
+    }
+  }
   const stems = new InstancedMesh(new CylinderGeometry(.82,1,1,3,1,true), stemMat, 2700)
   leaves.count = stems.count = 0
   const part = new Object3D()
@@ -212,6 +274,8 @@ export function addFoliage(scene: Scene): () => void {
   }
   scene.add(stems,leaves)
   return () => {
+    activeFoliageWinds.delete(windState)
+    leaves.onBeforeRender = () => {}
     scene.remove(stems,leaves)
     for (const mesh of [stems,leaves]) {
       mesh.geometry.dispose()

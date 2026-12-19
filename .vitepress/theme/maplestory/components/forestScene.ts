@@ -1,13 +1,18 @@
+import farMountainsUrl from '../assets/distant-mountains-far.webp?url'
+import nearMountainsUrl from '../assets/distant-mountains-near.webp?url'
+import normalUrl from '../assets/pbr/wood-plank-n.webp?url'
+import roughnessUrl from '../assets/pbr/wood-plank-r.webp?url'
 import deckUrl from '../assets/bridge-wood.webp?url'
+import valleyCanopyUrl from '../assets/pbr/leaf-canopy-huge.webp?url'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { addBridges, addDistantTreehouses, canopyPoint, lowerPoint } from './forestBridges'
+import { addBridges, addDistantTreehouses, canopyPoint, lowerPoint, DISTANT_HOUSE_BRIDGES, LOWER_LANDINGS, WALKABLE_DISTANT_HOUSES } from './forestBridges'
 import { addAncientTrees } from './forestTrees'
 import {
-  BoxGeometry, BufferGeometry, Color, ConeGeometry, CylinderGeometry, DirectionalLight,
+  AdditiveBlending, IcosahedronGeometry, NoColorSpace, Vector2, BoxGeometry, BufferGeometry, Color, DataTexture, ConeGeometry, CylinderGeometry, DirectionalLight,
   DodecahedronGeometry, Float32BufferAttribute, Fog, HemisphereLight, InstancedMesh,
   MathUtils, Matrix4, Mesh, PlaneGeometry, MeshBasicMaterial, Object3D, PerspectiveCamera, PointLight,
-  Points, Scene, ShaderMaterial, SphereGeometry, Vector3, WebGLRenderer,
-  MeshStandardMaterial, DoubleSide, TextureLoader, SRGBColorSpace
+  Points, Scene, ShaderMaterial, SphereGeometry, Vector3, Vector4, WebGLRenderer,
+  MeshStandardMaterial, DoubleSide, BackSide, Group, RepeatWrapping, ClampToEdgeWrapping, type Texture, TextureLoader, SRGBColorSpace
 } from 'three'
 import { addFoliage } from './forestFoliage'
 import { addFoliageUpgrade, type FoliageUpgradeHandle } from './forestFoliageUpgrade'
@@ -17,9 +22,13 @@ import {
   addVillage, LEFT_FORK, leftFrontClimb, WEST_LADDER_RANGE, leftBalcony, leftHouseWalk, LEFT_LADDER_MAX, LEFT_LADDER_MIN, LEFT_LADDER_STOP,
   upperBalcony, villageClimbs
 } from './forestVillage'
-import { addMonsters } from './forestMonsters'
-import { addBossPortal } from './forestBoss'
+import { addMonsters, type NearbyMonsterInfo, type MonsterHitResult } from './forestMonsters'
+import { addBossPortal, type ActiveBossInfo } from './forestBoss'
 import { addForestSky } from './forestSky'
+import { addHenesysTownShops } from './forestHenesysTownShops'
+import { addForestMagicLibrary, MAGIC_LIBRARY_BRIDGE, MAGIC_LIBRARY_CENTER, MAGIC_LIBRARY_STAND_POSE } from './forestMagicLibrary'
+import { addTownNpcs, buildDefaultHenesysNpcPlacements, TOWN_NPC_CATALOG, type TownNpcKind } from './forestTownNpcs'
+import grendelUrl from '../assets/npc-grendel.webp?url'
 import { addDeck, buildTrail, deckHeight } from './forestTrail'
 import { addNorthGate } from './forestNorthGate'
 import { CABIN_LAMP, addHomeCabin } from './forestCabin'
@@ -35,58 +44,104 @@ import { addWeaponShopV3 } from './forestWeaponShopV3'
 import { addWindmillCottages } from './forestWindmillCottages'
 import { addHenesysNature, type HenesysNatureHandle } from './forestHenesysNature'
 import {
-  addHenesysWorld, henesysLoop, HENESYS_BUILDINGS, HENESYS_ENTRY_Z, HENESYS_LAYOUT, HENESYS_ROPE_U, HENESYS_SHORT_U, HENESYS_STOPS,
-  ROPE_BRIDGE_DIR, SHORT_BRIDGE_DIR, eastLink, parkPose, parkFront, parkBack, parkRadius, westLink, ropeBridge, shortBridge, type HenesysStop, type HenesysWorldHandle,
+  addHenesysWorld, henesysLoop, HENESYS_BUILDINGS, HENESYS_ENTRY_Z, HENESYS_EYE_HEIGHT, HENESYS_LAYOUT, HENESYS_POSES, HENESYS_RIVER_BED_Y, HENESYS_RIVER_Y, HENESYS_ROPE_U, HENESYS_SHORT_U, HENESYS_STOPS,
+  DECK_OFFSET, queryBridge, sampleHenesysGroundY, sampleHenesysGroundWalkY, isOnHenesysBridge, nearestHenesysStopIndex, henesysNorthEdge, isInConnectorMouth, PARK_ENTRY_U, PARK_EXIT_U, resolveHenesysWorldCollision, ROPE_BRIDGE_DIR, sampleHenesysWalkY, SHORT_BRIDGE_DIR, eastLink, parkBranchLength, parkFront, parkBack, sampleParkBranch, westLink, ropeBridge, shortBridge, type HenesysStop, type HenesysWorldHandle,
 } from './forestHenesysWorld'
 
 
 type Walk = {
   x: number; z: number; vx: number; vz: number; sway: number; bob: number
-  path: number | 'bridge' | 'henesys' | 'shortBridge' | 'ropeBridge' | 'eastLink' | 'westLink' | null; height: number; across: number; pan: number; returning: boolean; frontClimb: boolean; logOffset: number; parkAngle: number | null; room: number; entry: number
+  path: number | 'bridge' | 'henesys' | 'shortBridge' | 'ropeBridge' | 'eastLink' | 'westLink' | null; height: number; across: number; pan: number; returning: boolean; frontClimb: boolean; logOffset: number; parkSide: -1 | 1 | null; parkDist: number; room: number; entry: number
+  feetY?: number; vy?: number; airborne?: boolean; fallStartY?: number; edgeHoldTimer?: number; eyeOffset?: number
+  henesysRoom?: string | null; henesysRoomLabel?: string
+}
+
+export interface SurfaceHit {
+  y: number
+  eyeOffset: number
+  kind: 'bridge' | 'trail' | 'cabin' | 'loft' | 'stairs' | 'porch' | 'yard' | 'balcony' | 'log' | 'connector' | 'rock' | 'henesys' | 'villageRoom'
+  zone: 'forest' | 'cabin' | 'henesys'
+}
+
+export interface OpenWorldStepResult {
+  x: number
+  z: number
+  floorY: number | null
+  eyeOffset: number
+  hasFloor: boolean
+  offCliff: boolean
+  onBridge: boolean
+  drowning: boolean
+  waterDepth: number
+  insideHouseKey: string | null
+  insideHouseLabelZh: string
+  insideHouseLabelEn: string
+  nearDoorKey: string | null
+  nearDoorLabelZh: string
+  nearDoorLabelEn: string
+  inHenesysZone: boolean
+  nearestStopIdx: number
+  nearestConnector: 'westLink' | 'eastLink' | 'shortBridge' | 'ropeBridge' | null
+}
+
+export interface NearbyLadderInfo {
+  path: number | 'bridge'
+  across?: number
+  height?: number
+  frontClimb?: boolean
+  zh: string
+  en: string
+  dist: number
+}
+
+export type { NearbyMonsterInfo, MonsterHitResult, ActiveBossInfo }
+export interface NearbyNpcInfo {
+  id: string
+  kind: TownNpcKind | 'grendel'
+  nameZh: string
+  nameEn: string
+  roleZh: string
+  roleEn: string
+  portraitUrl: string
+  dist: number
+}
+
+export interface VillageStopPose {
+  x: number
+  floorY: number
+  z: number
+  yaw: number
+  pitch: number
+  stop: HenesysStop
+}
+
+export interface VillageDoorToggleResult {
+  key: string
+  opened: boolean
+  labelZh: string
+  labelEn: string
 }
 const highLogEye = (x: number) => 5.74 + .58 * Math.sin(x * .45) + 1.26
 
-// Jump clear of the log edge toward the side the player is facing. The north
-// trail and the east/west suspension bridge have different footprints.
-function canopyJump(across: number, yaw: number, offset: number) {
-  const startX = across - 2.025
-  const startY = highLogEye(startX)
-  const south = Math.cos(yaw) < 0
-  const landingX = startX + .68 * Math.sin(yaw)
-  const landingZ = south ? .35 : -2.65
-  const cross = south && Math.abs(landingX) > .95
-  const onBridge = Math.abs(landingX) <= (south ? 4.8 : 1.65)
-  const path = cross ? (landingX < 0 ? 0 : 2) : null
-  const route = path === 0 ? leftHouseWalk : villageClimbs[2].approach!
-  let progress = 0
-  if (cross && onBridge) {
-    // Invert the monotone first span to put the player on the actual walkway.
-    let lo = 0, hi = route.progressOf(4)
-    for (let i = 0; i < 14; i++) {
-      progress = (lo + hi) / 2
-      if (Math.abs(route.pose(progress)[0]) < Math.abs(landingX)) lo = progress
-      else hi = progress
-    }
-  }
-  const pose = cross && onBridge ? route.pose(progress) : null
-  const endY = !onBridge ? -9 : pose ? pose[1] : deckHeight(landingZ) + 1.4
-  const speed = 2.45, gravity = 15
-  const duration = (speed + Math.sqrt(speed ** 2 + 2 * gravity * (startY - endY))) / gravity
-  return {
-    elapsed: 0, duration, onBridge, path, progress, yaw, baseYaw: pose?.[3] ?? 0,
-    x: MathUtils.clamp(landingX, -.92, .92), z: landingZ,
-    sample(t: number, camera: Vector3) {
-      const u = Math.min(t / duration, 1)
-      camera.set(MathUtils.lerp(startX, pose?.[0] ?? (onBridge ? this.x : landingX), u),
-        startY + speed * t - .5 * gravity * t * t,
-        MathUtils.lerp(-1.15 + offset, landingZ, 1 - (1 - u) ** 2))
-    },
-  }
-}
-
 const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
-const ringStart = henesysLoop.progressOf(11)
-const ringEnd = henesysLoop.progressOf(15)
+const ringEntryU = PARK_ENTRY_U
+const ringExitU = PARK_EXIT_U
+const connectors = [
+  ['eastLink', eastLink.joinU, eastLink.dir, eastLink.route],
+  ['westLink', westLink.joinU, westLink.dir, westLink.route],
+  ['shortBridge', HENESYS_SHORT_U, SHORT_BRIDGE_DIR, shortBridge],
+  ['ropeBridge', HENESYS_ROPE_U, ROPE_BRIDGE_DIR, ropeBridge],
+] as const
+function henesysMetersPerU(u: number) {
+  const du = .001
+  const u0 = Math.max(0, u - du)
+  const u1 = Math.min(1, u + du)
+  const span = u1 - u0
+  if (span < 1e-6) return henesysLoop.length
+  const a = henesysLoop.pose(u0)
+  const b = henesysLoop.pose(u1)
+  return Math.max(henesysLoop.length * .45, Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / span)
+}
 const SUN_DIR = new Vector3(5, 12, 5).normalize()
 const AFTERNOON_DIR = new Vector3(-.52, .48, 1).normalize()
 const SUNSET_DIR = new Vector3(-.64, .092, 1).normalize()
@@ -103,7 +158,8 @@ function softenPolyhedronNormals(geo: BufferGeometry, radialBlend = .38) {
   return geo
 }
 const upper = canopyPoint(.8)[1] - .3, lower = lowerPoint(.76)[1] - .3
-const LEFT_TOP_T = 5.4 / 26, LEFT_LOW_T = .33
+// 左梯腳在 .232，鏡頭從 .33 側身接梯，避免穿過底部橫檔。
+const LEFT_TOP_T = 5 / 26, LEFT_LOW_T = .33
 const LEFT_TOP_YAW = 2.4, LEFT_LOW_YAW = 1.62
 // 停靠眼高落在 1.63（接近主路 1.70 且避開左繩梯 r=10/11 橫檔正切視線）。
 const LEFT_DECK_H = lower + (.48 - lowerPoint(LEFT_LOW_T)[1]) / (canopyPoint(LEFT_TOP_T)[1] - lowerPoint(LEFT_LOW_T)[1]) * (upper - lower)
@@ -124,15 +180,11 @@ const SKY_SHORT_DIR = unitXZ([7.72, 0, 2.55], [7.16, 0, 3.23])
 function routeTangent(r: Route, u: number): [number, number] {
   return unitXZ(r.pose(Math.max(0, u - .01)), r.pose(Math.min(1, u + .01)))
 }
-function routeDot(horizontal: number, forward: number, camYaw: number, tx: number, tz: number) {
-  const mag = Math.hypot(horizontal, forward)
-  if (!mag) return 0
-  const f = forward / mag, r = horizontal / mag
-  const sin = Math.sin(camYaw), cos = Math.cos(camYaw)
-  return (-f * sin + r * cos) * tx + (-f * cos - r * sin) * tz
+function routeDot(camYaw: number, tx: number, tz: number) {
+  return -Math.sin(camYaw) * tx - Math.cos(camYaw) * tz
 }
-function routeStep(horizontal: number, forward: number, camYaw: number, tx: number, tz: number, dead = .2) {
-  const dot = routeDot(horizontal, forward, camYaw, tx, tz)
+function routeStep(forward: number, camYaw: number, tx: number, tz: number, dead = .2) {
+  const dot = forward * routeDot(camYaw, tx, tz)
   if (Math.abs(dot) < dead) return 0
   return Math.sign(dot) * Math.min(1, Math.abs(dot) * 1.25)
 }
@@ -158,20 +210,24 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
   sun.position.set(5, 12, 5)
   // The canopy and village are static; atmosphere handles PCFShadowMap + texel-snapped on-demand rebake.
   sun.castShadow = true
-  const lamp = new PointLight(0xff9934, 9, 6)
-  lamp.position.set(6, .7, 2)
+  const lamp = new PointLight(0xffa84c, 4.2, 14, 1.45)
+  lamp.position.set(5.4, 1.5, 0.9)
+  const lampWest = new PointLight(0xffa84c, 4.2, 14, 1.45)
+  lampWest.position.set(-5.6, 1.5, -0.3)
   const cabinLamp = new PointLight(0xffe3c2, 0, 10.5, 1.35)
   cabinLamp.position.set(CABIN_LAMP.x, CABIN_LAMP.y - .32, CABIN_LAMP.z)
-  scene.add(daylight, sun, lamp, cabinLamp)
+  scene.add(daylight, sun, lamp, lampWest, cabinLamp)
 
   let pbr: PbrLibrary | null = null
   let foliageUpgrade: FoliageUpgradeHandle | null = null
   let henesysWorld: HenesysWorldHandle | null = null
   let henesysNature: HenesysNatureHandle | null = null
   let lastW = 0, lastH = 0
+  const populations = new Map<InstancedMesh, Record<QualityTier, number>>()
   const atmosphere = createForestAtmosphere(renderer, scene, camera, { sun, daylight, cabinLamp }, {
     initialW: typeof innerWidth !== 'undefined' ? innerWidth : 1280,
     onTierChange: (next: QualityTier) => {
+      for (const [mesh, counts] of populations) mesh.count = counts[next]
       pbr?.setTier(next)
       foliageUpgrade?.setTier(next)
       henesysNature?.setTier(next)
@@ -207,14 +263,21 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
   const deckWood = new TextureLoader().load(deckUrl, onTextureLoad)
   deckWood.colorSpace = SRGBColorSpace
   deckWood.anisotropy = Math.min(4, maxAniso)
-  const deckMaterial = new MeshStandardMaterial({ map: deckWood, roughness: .84 })
+  const deckNormal = new TextureLoader().load(normalUrl, onTextureLoad)
+  const deckRoughness = new TextureLoader().load(roughnessUrl, onTextureLoad)
+  deckNormal.colorSpace = deckRoughness.colorSpace = NoColorSpace
+  deckNormal.anisotropy = deckRoughness.anisotropy = deckWood.anisotropy
+  const deckMaterial = new MeshStandardMaterial({
+    map: deckWood, roughness: .84, normalMap: deckNormal, normalScale: new Vector2(.55, .55), roughnessMap: deckRoughness
+  })
   deckMaterial.onBeforeCompile = shader => {
     shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>', `
       #include <uv_vertex>
       #ifdef USE_INSTANCING
         vec2 boardUv = length(instanceMatrix[0].xyz) < length(instanceMatrix[2].xyz) ? uv.yx : uv;
-        float strip = mod(float(gl_InstanceID), 5.);
+        float strip = floor(fract(sin(float(gl_InstanceID) * 127.1 + 311.7) * 43758.5453) * 5.0);
         vMapUv = vec2(.02 + .96 * boardUv.x, .045 + .195 * strip + .12 * boardUv.y);
+        vNormalMapUv = vRoughnessMapUv = vMapUv;
       #endif
     `)
   }
@@ -238,7 +301,7 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
     }
     const group: PbrGroup = shape === 'glow' || shape === 'lightBox' || shape === 'glass' ? 'emissive'
       : shape === 'plank' ? 'plank'
-      : explicit ?? classifyPbr(shape === 'glass' ? 'box' : shape, color, w, h, d)
+      : explicit ?? classifyPbr(shape, color, w, h, d)
     const key = `${outShape}:${group}`
     let bucket = pieces.get(key)
     if (!bucket) { bucket = { shape: outShape, group, items: [] }; pieces.set(key, bucket) }
@@ -291,11 +354,12 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
   for (let i = -34; i <= 34; i++) {
     const x = i*.225
     const y = 5.74 + .58*Math.sin(x*.45) + .06*Math.cos(i*6.5)
-    put('log',0x75462c,x,y,-1.15,.23,1.25,.23,0,0,Math.PI/2)
+    const tint = new Color(0x75462c).multiplyScalar(.91 + .18 * MathUtils.euclideanModulo(Math.sin(i*127.1+311.7)*43758.5453, 1))
+    put('log',tint.getHex(),x,y,-1.15,.23,1.25,.23,0,0,Math.PI/2)
     put('plank',0xcdca91,x,y+.116,-1.15,.22,.04,1.26)
     if (i%9===0) put('log',0x764a33,x,y-.13,-1.15,.16,1.9,.16,0,0,Math.PI/2)
-    // 左端離樹幹較遠，以兩根細橫木插入樹身承重。
-    if (i===-34 || i===-30) put('log',0x764a33,x,y-.13,-2,.16,2.2,.16,0,0,Math.PI/2)
+    // 兩端離樹幹較遠，以兩根細橫木插入樹身承重。
+    if (Math.abs(i)===34 || Math.abs(i)===30) put('log',0x764a33,x,y-.13,-2,.16,2.2,.16,0,0,Math.PI/2)
   }
   const disposeFoliage = addFoliage(scene)
   // 北側吊橋＋遠景雙層棧道＋六棟遠處蘑菇樹屋（forestBridges，概念圖重建；步行座標不變）。
@@ -303,21 +367,110 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
   addDistantTreehouses(put, tag, village.addTrailDetails(scene))
   addDeck(put, -.3, -30, deckHeight, tag, village.addTrailDetails(scene))
   // 北側魔法森林入口拱門（第一座北側重蓋地標，柱在棧道外不擋路）。
-  const northGate = addNorthGate(scene, deckHeight(-6), -6)
-  const banners = addBanners(scene, put)
+  const northGate = addNorthGate(scene, deckHeight(-6), -6, onTextureLoad)
+  const banners = addBanners(scene, put, onTextureLoad)
   const meshes: InstancedMesh[] = []
-  const assemble = (parent: Object3D, receiveOnly = false) => {
+  // 深谷樹海去背真實葉冠與樹幹（取代原本 7-11m 巨型封閉幾何球，兼具蓬鬆葉緣剪影與極致效能）
+  const valleyLeafTex = typeof document !== 'undefined'
+    ? new TextureLoader().load(valleyCanopyUrl, onTextureLoad)
+    : null
+  if (valleyLeafTex) {
+    valleyLeafTex.colorSpace = SRGBColorSpace
+    valleyLeafTex.anisotropy = Math.min(4, maxAniso)
+  }
+  const valleyLeafMat = new MeshStandardMaterial({
+    map: valleyLeafTex,
+    alphaTest: 0.34,
+    side: DoubleSide,
+    roughness: 0.88,
+    metalness: 0,
+    vertexColors: true,
+  })
+  const valleyTrunkMat = new MeshStandardMaterial({
+    color: 0x3b3126,
+    roughness: 0.96,
+    metalness: 0,
+  })
+  // 4 片交叉微拱去背葉冠（3 片 60° 立體交叉＋1 片微斜頂冠，每團僅 8 三角形，遠近皆呈現蓬鬆葉緣剪影）
+  const valleyCrownGeo = (() => {
+    const posArr: number[] = [], norArr: number[] = [], uvArr: number[] = [], colArr: number[] = [], idxArr: number[] = []
+    const pushQuad = (angY: number, tiltX: number, liftY: number, w: number, h: number, bShade: number, tShade: number) => {
+      const base = posArr.length / 3
+      const m = new Matrix4().makeRotationY(angY).multiply(new Matrix4().makeRotationX(tiltX))
+      const corners: [number, number, number, number, number, number][] = [
+        [-w * .5, -h * .42 + liftY, 0, 0, 0, bShade],
+        [ w * .5, -h * .42 + liftY, 0, 1, 0, bShade],
+        [ w * .5,  h * .58 + liftY, 0, 1, 1, tShade],
+        [-w * .5,  h * .58 + liftY, 0, 0, 1, tShade],
+      ]
+      const v = new Vector3()
+      for (const [cx, cy, cz, u, tv, sh] of corners) {
+        v.set(cx, cy, cz).applyMatrix4(m)
+        posArr.push(v.x, v.y, v.z)
+        // 偏上柔和球面法線，使葉冠受天光與月光自然柔和、杜絕交叉十字硬折線
+        v.set(v.x * .45, 0.88 + (tv - .3) * .3, v.z * .45).normalize()
+        norArr.push(v.x, v.y, v.z)
+        uvArr.push(u, tv)
+        colArr.push(sh, sh, sh)
+      }
+      idxArr.push(base, base + 1, base + 2, base, base + 2, base + 3)
+    }
+    pushQuad(0, .14, 0, 1.05, .86, .56, 1.0)
+    pushQuad(Math.PI / 3, -.12, .04, 1.05, .86, .56, 1.0)
+    pushQuad(Math.PI * 2 / 3, .10, -.02, 1.05, .86, .56, 1.0)
+    pushQuad(.5, -Math.PI * .36, .18, .96, .92, .72, 1.02)
+    const g = new BufferGeometry()
+    g.setAttribute('position', new Float32BufferAttribute(posArr, 3))
+    g.setAttribute('normal', new Float32BufferAttribute(norArr, 3))
+    g.setAttribute('uv', new Float32BufferAttribute(uvArr, 2))
+    g.setAttribute('color', new Float32BufferAttribute(colArr, 3))
+    g.setIndex(idxArr)
+    return g
+  })()
+  const valleyTrunkGeo = new CylinderGeometry(.16, .34, 1, 6)
+  uniqueGeos.add(valleyCrownGeo)
+  uniqueGeos.add(valleyTrunkGeo)
+  const distantCanopyMat = pbr!.create({
+    kind: 'forest-canopy',
+    roughness: 0.86,
+    metalness: 0,
+    envMapIntensity: 0.45,
+    normalScale: 0.65,
+    tileScale: 0.22,
+    albedoStrength: 0.78,
+    subsurface: 0.14,
+    flatShading: false,
+  })
+  const valleyCanopyGeo = new IcosahedronGeometry(.5, 1)
+  const crown = valleyCanopyGeo.getAttribute('position')
+  for (let i = 0; i < crown.count; i++) {
+    const x = crown.getX(i), y = crown.getY(i), z = crown.getZ(i)
+    const f = 1 + .065*Math.sin(7*x+4*z)*Math.cos(8*y) + .032*Math.sin(13*z-6*y+3*x)
+    crown.setXYZ(i, x*f, y*f, z*f)
+  }
+  valleyCanopyGeo.computeVertexNormals()
+  // IcosahedronGeometry duplicates vertices per face. Blend toward the shared radial normal.
+  const normals = valleyCanopyGeo.getAttribute('normal')
+  const radial = new Vector3()
+  for (let i = 0; i < crown.count; i++) {
+    radial.fromBufferAttribute(crown, i).normalize()
+    normals.setXYZ(i, radial.x, radial.y, radial.z)
+  }
+  uniqueGeos.add(valleyCanopyGeo)
+  const assemble = (parent: Object3D, receiveOnly = false, foliageOverride?: MeshStandardMaterial) => {
     for (const { shape, group, items } of pieces.values()) {
       const mat = shape === 'glow' ? litGlow
         : group === 'plank' ? deckMaterial
         : shape === 'glass' ? glassMat
         : shape === 'lightBox' ? litWindow
+        : (group === 'foliage' && foliageOverride) ? foliageOverride
         : pbr!.getGroupMaterial(group as Exclude<PbrGroup, 'emissive'>, false)
-      const mesh = new InstancedMesh(geometries[shape], mat, items.length)
+      const mesh = new InstancedMesh(foliageOverride && shape === 'rock' ? valleyCanopyGeo : geometries[shape], mat, items.length)
       items.forEach(({ matrix, tint }, i) => { mesh.setMatrixAt(i, matrix); mesh.setColorAt(i, tint) })
-      if (group === 'emissive') mesh.userData.noShadow = true
+      if (group === 'emissive' || foliageOverride) mesh.userData.noShadow = true
       if (shape === 'glass') mesh.renderOrder = 3
       else if (receiveOnly) { mesh.receiveShadow = true; mesh.castShadow = false }
+      else if (foliageOverride) { mesh.receiveShadow = false; mesh.castShadow = false }
       parent.add(mesh)
       meshes.push(mesh)
     }
@@ -345,32 +498,103 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
       put('rock',i%2 ? 0x537837 : 0x385933,x,y,-4,2.35,1.6,2.45,0,i)
     }
   }
-  const greens = [0x164739,0x235943,0x397344,0x346451]
-  // 後方林冠沿區域 -z 鋪開，轉正後才是身後那一側；略過南側弓箭手村陽光草地與河道範圍避免穿出。
-  for (let i=0; i<180; i++) {
-    const x = (i%18-8.5)*3.6+Math.sin(i*23), z = -2-Math.floor(i/18)*3.3+Math.cos(i*11)
-    if (-z >= 2.5 && -z <= 48 && Math.abs(x) < 42) continue
-    const y = -10+Math.sin(x*.45)*1.3+Math.cos(z*.67)+Math.sin(i*13)-z*.23
-    put('rock',greens[i%4],x,y-3,z,7,10,7,i*.05,i*.8)
-    for (let k=0; k<6; k++) {
-      const a=i+k*2.4
-      put('rock',greens[(i+k)%4],x+1.8*Math.sin(a),y+Math.cos(a*3),z+1.8*Math.cos(a),3.6,2.9,3.4,a,i)
+  const greens = [0x26593b, 0x336e46, 0x3f7e49, 0x2c6348, 0x4b874b]
+  const vCrownItemsBack: { m: Matrix4; c: Color }[] = []
+  const vTrunkItemsBack: Matrix4[] = []
+  const vCrownItemsValley: { m: Matrix4; c: Color }[] = []
+  const vTrunkItemsValley: Matrix4[] = []
+  const pushValleyTree = (
+    crowns: { m: Matrix4; c: Color }[],
+    trunks: Matrix4[],
+    x: number, y: number, z: number,
+    rad: number, h: number, seed: number,
+    colorHex: number,
+  ) => {
+    // 紮根谷底的深棕樹幹
+    const trunkH = Math.max(4, y + 14.5)
+    part.position.set(x, y - trunkH * .5 - h * .15, z)
+    part.rotation.set(Math.sin(seed * 7.1) * .05, seed * 2.3, Math.cos(seed * 5.3) * .05)
+    part.scale.set(rad * .24, trunkH, rad * .24)
+    part.updateMatrix()
+    trunks.push(part.matrix.clone())
+    // 主樹冠＋2-3 團層疊蓬鬆側葉冠（真實去背鋸齒葉緣，零硬殼球體感）
+    const baseCol = new Color(colorHex)
+    const layersCrown: [number, number, number, number, number, number][] = [
+      [0, 0, 0, rad * 1.15, h * .95, 1.0],
+      [Math.sin(seed * 3.1) * rad * .42, -h * .22, Math.cos(seed * 3.1) * rad * .42, rad * .82, h * .72, .88],
+      [Math.sin(seed * 3.1 + 2.2) * rad * .44, -h * .18, Math.cos(seed * 3.1 + 2.2) * rad * .44, rad * .78, h * .68, .94],
+    ]
+    for (let k = 0; k < layersCrown.length; k++) {
+      const [ox, oy, oz, sr, sh, shade] = layersCrown[k]
+      part.position.set(x + ox, y + oy, z + oz)
+      part.rotation.set(Math.sin(seed + k * 2.1) * .08, seed * 1.7 + k * 1.1, Math.cos(seed + k * 1.9) * .08)
+      part.scale.set(sr, sh, sr)
+      part.updateMatrix()
+      crowns.push({ m: part.matrix.clone(), c: baseCol.clone().multiplyScalar(shade) })
     }
-    if (i%3 === 0) put('glow',i%2 ? 0xe1ff90 : 0x8bffed,x,y+3.2+Math.sin(i)*2,z,.065,.065,.065)
   }
-  assemble(back)
-  // 谷底邊界延伸至霧外，側看時也有連續的林冠。
-  put('box',0x123d39,0,-14,0,128,6,112)
-  // 側邊林冠再往前鋪兩列，主路左後看才不會在霧前被切成直崖。
-  for (let row=0; row<10; row++) {
-    for (let col=-8; col<=8; col++) {
-      const x = col*5+Math.sin(row*5+col), z = row*5+Math.cos(col*7)
-      const y = -10+Math.min(12,Math.max(0,Math.abs(x)-12)*.55)+Math.sin(x+z)*1.4
-      put('rock',greens[(row+col+8)%4],x,y-3,z,11,10,11,row,col)
-      put('rock',greens[(row-col+9)%4],x+2,y,z+1,6,4,6,col,row)
+  // 後方深谷樹海（沿區域 -z 鋪開，轉正後在世界 +z 兩側；嚴格避開弓箭手村草地與河道）
+  for (let i = 0; i < 120; i++) {
+    const x = (i % 15 - 7) * 4.4 + Math.sin(i * 23) * 1.6
+    const z = -3.5 - Math.floor(i / 15) * 4.2 + Math.cos(i * 11) * 1.4
+    if (-z >= 1.5 && -z <= 49 && Math.abs(x) < 43) continue
+    const y = -8.6 + Math.sin(x * .32) * 1.3 + Math.cos(z * .45) * 1.1 - z * .12
+    pushValleyTree(vCrownItemsBack, vTrunkItemsBack, x, y, z, 3.6 + (i % 3) * .8, 3.2 + (i % 4) * .5, i * 1.37, greens[i % greens.length])
+    if (i % 4 === 0) put('glow', i % 2 ? 0xe1ff90 : 0x8bffed, x, y + 2.2 + Math.sin(i) * 1.2, z, .065, .065, .065)
+  }
+  assemble(back, false, distantCanopyMat)
+  if (vCrownItemsBack.length) {
+    const backCrowns = new InstancedMesh(valleyCrownGeo, valleyLeafMat, vCrownItemsBack.length)
+    vCrownItemsBack.forEach(({ m, c }, i) => { backCrowns.setMatrixAt(i, m); backCrowns.setColorAt(i, c) })
+    backCrowns.userData.noShadow = backCrowns.userData.noAo = true
+    backCrowns.castShadow = backCrowns.receiveShadow = false
+    back.add(backCrowns); meshes.push(backCrowns)
+    const backTrunks = new InstancedMesh(valleyTrunkGeo, valleyTrunkMat, vTrunkItemsBack.length)
+    vTrunkItemsBack.forEach((m, i) => backTrunks.setMatrixAt(i, m))
+    backTrunks.userData.noShadow = true
+    backTrunks.castShadow = backTrunks.receiveShadow = false
+    back.add(backTrunks); meshes.push(backTrunks)
+  }
+  // 谷底有機林床（套用森林苔綠林冠 PBR，外圍柔和抬升銜接遠山）
+  const basin = new PlaneGeometry(148, 132, 36, 32).rotateX(-Math.PI/2)
+  const ground = basin.getAttribute('position')
+  for (let i = 0; i < ground.count; i++) {
+    const x = ground.getX(i), z = -ground.getZ(i) // valley rotates by π
+    const rise = MathUtils.smoothstep(Math.max(Math.abs(x)-44, z-50, -z-34), 0, 22)
+    ground.setY(i, -13 + 1.2*Math.sin(.23*x+.17*z) + .8*Math.cos(.31*z) + 11*rise)
+  }
+  basin.computeVertexNormals()
+  uniqueGeos.add(basin)
+  const basinMat = distantCanopyMat
+  const basinMesh = new Mesh(basin, basinMat)
+  basinMesh.receiveShadow = basinMesh.castShadow = false
+  valley.add(basinMesh)
+  // 深谷樹海（旋轉 π 後對應世界北側 z ∈ [-48, -2] 峽谷，層巒疊翠、真葉剪影、絕不擋遠山與星空）
+  for (let row = 0; row < 10; row++) {
+    for (let col = -8; col <= 8; col++) {
+      const seed = row * 19.3 + col * 7.7
+      const x = col * 4.8 + Math.sin(seed) * 1.8
+      const z = 1.8 + row * 4.6 + Math.cos(seed * 1.3) * 1.6
+      // 保留近崖低層樹海與遠谷錯落起伏，壓低至 y ∈ [-9.5, -2.0] 呈現遼闊俯瞰峽谷感
+      const sideLift = Math.min(5.2, Math.max(0, Math.abs(x) - 14) * .28)
+      const nearDip = row === 0 ? -1.4 : 0
+      const y = -8.2 + sideLift + nearDip + Math.sin(x * .24 + z * .19) * 1.5 + Math.cos(z * .33) * .8
+      pushValleyTree(vCrownItemsValley, vTrunkItemsValley, x, y, z, 4.2 + Math.abs(Math.sin(seed * 2.1)) * 2.2, 3.6 + Math.abs(Math.cos(seed * 1.7)) * 1.5, seed, greens[(row + col + 16) % greens.length])
     }
   }
-  assemble(valley)
+  if (vCrownItemsValley.length) {
+    const valCrowns = new InstancedMesh(valleyCrownGeo, valleyLeafMat, vCrownItemsValley.length)
+    vCrownItemsValley.forEach(({ m, c }, i) => { valCrowns.setMatrixAt(i, m); valCrowns.setColorAt(i, c) })
+    valCrowns.userData.noShadow = valCrowns.userData.noAo = true
+    valCrowns.castShadow = valCrowns.receiveShadow = false
+    valley.add(valCrowns); meshes.push(valCrowns)
+    const valTrunks = new InstancedMesh(valleyTrunkGeo, valleyTrunkMat, vTrunkItemsValley.length)
+    vTrunkItemsValley.forEach((m, i) => valTrunks.setMatrixAt(i, m))
+    valTrunks.userData.noShadow = true
+    valTrunks.castShadow = valTrunks.receiveShadow = false
+    valley.add(valTrunks); meshes.push(valTrunks)
+  }
+  assemble(valley, false, distantCanopyMat)
 
   // 聖小熊專屬起點小屋與門廊短橋，直接使用世界座標掛載於 scene（不放進旋轉 180° 的 back）。
   const homeCabin = new Object3D()
@@ -391,8 +615,13 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
   const henesys = new Object3D()
   henesys.visible = false
   scene.add(henesys)
-  henesysWorld = addHenesysWorld(henesys, pbr)
-  henesysNature = addHenesysNature(henesys, { tier, maxAnisotropy: maxAniso, pbr, canopyParent: homeCabin })
+  henesysWorld = addHenesysWorld(henesys, {
+    create: pbr.create,
+    setTerrainHeightMap(tex, bounds, minY, maxY) {
+      if (tex instanceof DataTexture) pbr!.setTerrainHeightMap?.(tex, bounds, minY, maxY)
+    }
+  })
+  henesysNature = addHenesysNature(henesys, { tier, maxAnisotropy: maxAniso, pbr, canopyParent: homeCabin, onTextureLoad })
   henesysWorld.setNight(false, atmosphere.usesComposer && tier !== 'low')
   const B = HENESYS_BUILDINGS
   const mushroomClock = addMushroomClockV3(henesys, { x: B.clock.x, y: B.clock.y, z: B.clock.z, yaw: B.clock.yaw }, pbr)
@@ -408,7 +637,50 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
     ],
     rainbow: HENESYS_LAYOUT.rainbow,
   }, pbr)
-  foliageUpgrade = addFoliageUpgrade(scene, { tier, maxAnisotropy: maxAniso, onTextureLoad })
+  const townShops = addHenesysTownShops(henesys, { pbr, getGroundY: sampleHenesysGroundY, onTextureLoad })
+  // 弓箭手村建築與地標門前真實暖光錨點（夜間進村時由雙暖光自動平滑跟隨最近兩處，零假貼紙且照亮真實 3D 凹凸材質）
+  const villageWarmAnchors: readonly [number, number, number][] = [
+    ...townShops.specs.map((b): [number, number, number] => [b.x + Math.sin(b.yaw) * b.wallR, b.y + 1.5, b.z + Math.cos(b.yaw) * b.wallR]),
+    [B.clock.x + Math.sin(B.clock.yaw) * 2.2, B.clock.y + 1.8, B.clock.z + Math.cos(B.clock.yaw) * 2.2],
+    [B.weaponShop.x + Math.sin(B.weaponShop.yaw) * 2.4, B.weaponShop.y + 1.5, B.weaponShop.z + Math.cos(B.weaponShop.yaw) * 2.4],
+    [B.park.x + Math.sin(B.park.yaw) * 4.4, B.park.y + 2.4, B.park.z + Math.cos(B.park.yaw) * 4.4],
+    [B.orange.x + Math.sin(B.orange.yaw) * 2.3, B.orange.y + 1.4, B.orange.z + Math.cos(B.orange.yaw) * 2.3],
+    [B.yellow.x + Math.sin(B.yellow.yaw) * 2.3, B.yellow.y + 1.4, B.yellow.z + Math.cos(B.yellow.yaw) * 2.3],
+    [B.blue.x + Math.sin(B.blue.yaw) * 2.3, B.blue.y + 1.4, B.blue.z + Math.cos(B.blue.yaw) * 2.3],
+    [B.halfTimber.x + Math.sin(B.halfTimber.yaw) * 2.2, B.halfTimber.y + 1.5, B.halfTimber.z + Math.cos(B.halfTimber.yaw) * 2.2],
+    [B.windmill.x + Math.sin(B.windmill.yaw) * 2.6, B.windmill.y + 1.6, B.windmill.z + Math.cos(B.windmill.yaw) * 2.6],
+  ]
+  const magicLibrary = addForestMagicLibrary(scene, { pbr, onTextureLoad })
+  const orange = windmillCottages.cottages.find(c => c.key === 'orange')!
+  const placements = buildDefaultHenesysNpcPlacements({
+    ...B,
+    orange: { ...B.orange, floorOffsetY: orange.floorWorldY - B.orange.y },
+    freeMarket: { ...B.freeMarket, floorOffsetY: .16 },
+  })
+  const townNpcs = addTownNpcs(henesys, placements, { onTextureLoad })
+  const roles = { blacksmith: 'Weapons & armor', chiefStan: 'Village chief', mrsMingMing: 'Festival organizer',
+    potionClerk: 'Potion merchant', bigHeadward: 'Prince', nursePretty: 'Beauty nurse', fmGuide: 'Market guide' }
+  const speakers = placements.map(p => ({
+    ...p, roleZh: TOWN_NPC_CATALOG[p.kind].roleZh, roleEn: roles[p.kind], portraitUrl: TOWN_NPC_CATALOG[p.kind].url,
+  }))
+  const library = MAGIC_LIBRARY_CENTER
+  const allSpeakers = [...speakers, {
+    id: 'npc-grendel', kind: 'grendel' as const, nameZh: '漢斯', nameEn: 'Grendel the Really Old',
+    roleZh: '大魔法師', roleEn: 'Archmage', portraitUrl: grendelUrl,
+    x: library.x + 3.35 - .56, y: library.y + .28, z: library.z,
+  }]
+  const getNearbyNpc = (px: number, feetY: number, pz: number): NearbyNpcInfo | null => {
+    let nearest: NearbyNpcInfo | null = null
+    for (const npc of allSpeakers) {
+      if (Math.abs(npc.y - feetY) > 2.2) continue
+      const dist = Math.hypot(npc.x - px, npc.z - pz)
+      if (dist <= 3.6 && (!nearest || dist < nearest.dist)) nearest = { ...npc, dist }
+    }
+    return nearest
+  }
+  foliageUpgrade = addFoliageUpgrade(scene, {
+    tier, maxAnisotropy: maxAniso, onTextureLoad, ancientCrowns: ancient.crownSpecs,
+  })
 
   // Shafts and low drifting wisps occupy separate depth planes between the trunks.
   const veil = new PlaneGeometry(1, 1)
@@ -471,11 +743,13 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
     m.userData.noShadow = true
     return m
   }
+  const backWisps: Mesh[] = []
   for (const z of [11,22]) {
     const wisps = makeHaze()
     wisps.position.set(0,0,-z)
     wisps.scale.set(64,40,1)
     back.add(wisps)
+    backWisps.push(wisps)
   }
   // 這些深度避開樹幹正面，霧不會在可見樹皮上留下交切線；-8.8 在北門（z=-6）之後，霧只襯景不洗白門面。移動樹木或樹屋時需重新確認。
   const layers = [-19.2,-8.8,3.6].map(z => {
@@ -491,39 +765,315 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
   const monsters = addMonsters(scene,trail.sections,onTextureLoad)
   const portal = addBossPortal(scene,onTextureLoad)
 
+  let animTime = 0
+  const style = {
+    shadowTint: new Color(0x4ea2eb), rimColor: new Color(0xffe2a6),
+    topBounceColor: new Color(0xfff0cc), sunScatterColor: new Color(0xffebc2),
+    fogBaseY: -1.6, sunScatterStrength: .14
+  }
+  const targetColor = new Color(), blendColor = new Color()
+  const air = {
+    time: { value: 0 }, windTravel: { value: 0 }, uGust: { value: 0 },
+    uSunDir: { value: SUN_DIR }, hazeColor: { value: scene.fog.color },
+    warm: { value: 0 }, dark: { value: 0 }, wet: { value: 0 }, rays: { value: 0 },
+    birdsAlpha: { value: 1 }, cabinVis: { value: 0 }, southVis: { value: 0 },
+    dread: { value: 0 }, ember: { value: bossGlow }
+  }
+  const common = `
+    uniform float time, windTravel, uGust, warm, dark, wet, rays, birdsAlpha, cabinVis, southVis, dread;
+    uniform vec3 uSunDir, hazeColor, ember;
+    varying vec2 st;
+    varying vec4 tint;
+    float rand1(float i){ return fract(sin(i*127.1+311.7)*43758.5453); }
+    float sheltered(vec3 p){ return float(length(p.xz-vec2(0.,5.55))<3.55 && p.y<4.45); }
+    vec3 daylightTint(vec3 day,vec3 evening,vec3 moon){ return mix(mix(day,evening,warm),moon,dark); }
+  `
+  const airMaterials: ShaderMaterial[] = []
+  function effect(name: string, geo: BufferGeometry, counts: [number, number, number], vertex: string, fragment = '', additive = false) {
+    const mat = new ShaderMaterial({
+      name, uniforms: air, transparent: true, depthWrite: false, side: DoubleSide,
+      ...(additive ? { blending: AdditiveBlending } : {}),
+      vertexShader: common + `
+        void main(){
+          float id=float(gl_InstanceID), a=rand1(id), b=rand1(id+43.), c=rand1(id+91.);
+          st=uv;
+          vec3 p=instanceMatrix[3].xyz;
+          tint=vec4(1.);
+          ${vertex}
+          gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
+        }`,
+      fragmentShader: common + `
+        void main(){
+          vec4 col=tint;
+          ${fragment}
+          gl_FragColor=col;
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`
+    })
+    mat.forceSinglePass = true
+    const [high, mid, low] = counts
+    const mesh = new InstancedMesh(geo, mat, high)
+    mesh.name = name
+    mesh.userData.noShadow = mesh.userData.noAo = true
+    mesh.frustumCulled = false
+    const sizes = { high, mid, low }
+    mesh.count = sizes[tier]
+    populations.set(mesh, sizes)
+    uniqueGeos.add(geo)
+    airMaterials.push(mat)
+    meshes.push(mesh)
+    scene.add(mesh)
+    return mesh
+  }
+
+  const sea = effect('Valley clouds', new PlaneGeometry(140, 124).rotateX(-Math.PI/2), [1,1,1], `
+    p=position+vec3(0.,-8.2,-4.);
+    st=p.xz;
+  `, `
+    float mask=1.-smoothstep(-6.,1.,st.y)*(1.-smoothstep(43.,53.,abs(st.x)));
+    vec2 q=st*.23-vec2(time*.045,time*.012);
+    float billow=sin(q.x+sin(q.y*1.4))+cos(q.y+sin(q.x*.8));
+    float veil=sin(q.x*2.7+q.y+time*.07+billow)*cos(q.y*2.2-billow);
+    col.rgb=mix(daylightTint(vec3(.89,.94,1.),vec3(1.,.66,.48),vec3(.18,.27,.46)),hazeColor,.37+.35*wet);
+    col.a=mask*(.21+.085*billow+.05*veil)*(1.-dread);
+  `)
+  const mountainsGroup = new Group()
+  scene.add(mountainsGroup)
+  let disposed = false
+  const mountainMaps: Texture[] = []
+  if (typeof document !== 'undefined') {
+    const loader = new TextureLoader()
+    for (const [url, radius, height, y, rotation, hazeAmount, order] of [
+      [farMountainsUrl, 118, 66, 12, 0, .26, -.8],
+      [nearMountainsUrl, 94, 48, 3, .85, .14, -.6],
+    ] as const) {
+      const map = loader.load(url, () => {
+        if (!disposed) onTextureLoad()
+      })
+      mountainMaps.push(map)
+      map.colorSpace = SRGBColorSpace
+      map.wrapS = RepeatWrapping
+      map.wrapT = ClampToEdgeWrapping
+      map.repeat.set(3, 1)
+      const geo = new CylinderGeometry(radius, radius, height, 96, 1, true)
+      const mat = new ShaderMaterial({
+        uniforms: { ...air, uMap: { value: map }, uRepeat: { value: map.repeat }, uHaze: { value: hazeAmount } },
+        transparent: true, depthWrite: false, side: BackSide, toneMapped: true,
+        vertexShader: `
+          uniform vec2 uRepeat;
+          varying vec2 vUv;
+          varying vec3 vDirection;
+          void main() {
+            vUv = uv * uRepeat;
+            vDirection = mat3(modelMatrix) * position;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+            // Keep the opposite ridge inside the far plane even from plateau corners.
+            gl_Position.z = min(gl_Position.z, gl_Position.w * .99998);
+          }`,
+        fragmentShader: `
+          uniform sampler2D uMap;
+          uniform float uHaze, warm, dark, wet, dread;
+          uniform vec3 hazeColor, uSunDir;
+          varying vec2 vUv;
+          varying vec3 vDirection;
+          void main() {
+            vec4 tex = texture2D(uMap, vUv);
+            if (tex.a < .03) discard;
+            float light = dot(tex.rgb, vec3(.2126,.7152,.0722));
+            float sun = smoothstep(-.5,.85,dot(normalize(vDirection),uSunDir));
+            vec3 day = mix(tex.rgb, vec3(.34,.65,.93), uHaze);
+            vec3 dusk = tex.rgb * mix(vec3(.57,.45,.85),vec3(1.32,.72,.39),sun)
+                      + mix(vec3(.055,.044,.14),vec3(.25,.075,.035),sun) * (.42+light);
+            vec3 moon = vec3(.006,.014,.055) + tex.rgb * vec3(.055,.21,.32)
+                      + vec3(.065,.13,.26)*sqrt(light) + vec3(.21,.28,.34)*light*light;
+            vec3 color = mix(mix(day,dusk,warm),moon,dark);
+            color = mix(color, hazeColor, .42*wet);
+            color = mix(color, hazeColor*.55, .72*dread);
+            float base = smoothstep(0.,.16,vUv.y);
+            gl_FragColor = vec4(mix(hazeColor,color,base),tex.a*base);
+            #include <tonemapping_fragment>
+            #include <colorspace_fragment>
+          }`,
+      })
+      const ring = new Mesh(geo, mat)
+      ring.position.set(0, y, 12)
+      ring.rotation.y = rotation
+      ring.renderOrder = order
+      ring.userData.noShadow = ring.userData.noAo = true
+      mountainsGroup.add(ring)
+      uniqueGeos.add(geo)
+      airMaterials.push(mat)
+    }
+  }
+
+  const shafts = effect('Sun shafts', new PlaneGeometry(1,1), [16,10,5], `
+    vec3 view=normalize(cameraPosition-p);
+    vec3 side=cross(view,uSunDir);
+    float angle=length(side);
+    p+=uSunDir*position.y*15.+side/max(.001,angle)*position.x*(2.6+a)*(1.4-st.y);
+    float mie=pow(max(0.,dot(-view,uSunDir)),5.);
+    tint=vec4(mix(vec3(1.,.87,.61),vec3(1.,.44,.12),warm),
+      rays*smoothstep(.05,.42,angle)*(.065+.16*mie)*smoothstep(3.,8.,distance(p,cameraPosition)));
+
+  `, `
+    col.a*=pow(max(0.,sin(3.14159*st.x)),2.)*smoothstep(0.,.35,st.y)*(1.-smoothstep(.62,1.,st.y));
+    col.a*=.9+.1*sin(st.x*44.+sin(st.y*6.+time*.3)+time*.21);
+  `, true)
+  const placement = new Matrix4()
+  for (let i=0; i<16; i++) {
+    shafts.setMatrixAt(i, placement.makeTranslation((i%2 ? 1 : -1)*(4+3*Math.sin(i*4.7)), 8+2*Math.cos(i), i%5===0 ? 14+i*.6 : -5-(i*11%29)))
+  }
+
+  // The forge rotates inside the shop. The two mushroom caps are scaled inside their house frames.
+  const outlets = [new Vector3(2.22,3.91,7.22), ...village.chimneyPositions.map(p => new Vector3(...p))]
+  const up = new Vector3(0,1,0)
+  const forge = new Vector3(0,1.6625,-.24).applyAxisAngle(up,.24).add(new Vector3(1.78,0,.34))
+  for (const [house, local] of [[B.weaponShop, forge], [B.yellow, new Vector3(.76,4.68,-.52)], [B.blue, new Vector3(-.62,4.44,-.48)]] as const) {
+    outlets.push(local.applyAxisAngle(up,house.yaw).add(new Vector3(house.x,house.y,house.z)))
+  }
+  const n = outlets.length
+  const smoke = effect('Chimney smoke', new PlaneGeometry(1,1), [12*n,Math.round(7.8*n),Math.round(4.2*n)], `
+    float chimney=mod(id,${n}.);
+    float phase=fract(time*.145+floor(id/${n}.)*.618034+rand1(chimney));
+    float vis=chimney==0. ? cabinVis : chimney>=5. ? southVis : 1.;
+    float size=.33+phase*1.24;
+    p+=vec3((.65+uGust*.19)*phase*phase+.22*phase*sin(phase*8.+time),phase*3.4,.21*phase*cos(phase*9.+time));
+    p+=vec3(position.xy*size,0.)*mat3(viewMatrix);
+    vec3 milk=daylightTint(vec3(1.,.94,.85),vec3(1.,.62,.46),vec3(.31,.4,.57));
+    if(chimney==5.) milk=mix(milk,vec3(.66,.35,.21),.4*(1.-phase));
+    tint=vec4(milk,vis*.32*smoothstep(0.,.09,phase)*pow(1.-phase,1.4));
+  `, 'col.a*=1.-smoothstep(.035,.5,length(st-.5));')
+  for (let i=0; i<12*n; i++) smoke.setMatrixAt(i, placement.makeTranslation(...outlets[i%n].toArray()))
+
+  effect('Wind trails', new PlaneGeometry(1,1,24,1), [18,10,5], `
+    float phase=fract(a+time*.047+windTravel*.003);
+    float x=st.x*5.+phase*16.;
+    p=vec3((phase-.5)*68.+position.x*5.,1.7+b*6.+sin(x)*.28+position.y*.035, c*62.-30.+cos(x*.6)*.6);
+    tint.a=(.095+.26*wet+.014*uGust)*pow(max(0.,sin(phase*3.14159)),6.)*(1.-dark)*(1.-dread)*(1.-sheltered(p));
+  `, 'col.a*=sin(st.x*3.14159);')
+
+  const drift = `
+    vec3 box=vec3(24.,13.,24.);
+    vec3 delta=mod(p-cameraPosition+box*.5,box)-box*.5;
+    p=cameraPosition+delta;
+    float fade=(1.-sheltered(p))*smoothstep(.9,2.4,length(delta))*
+      (1.-smoothstep(.76,1.,max(max(abs(delta.x),abs(delta.z))/12.,abs(delta.y)/6.5)));
+  `
+  effect('Leaves and seeds', new PlaneGeometry(1,1), [120,72,30], `
+    vec3 seed=vec3(a,b,c);
+    float spin=time*(1.3+c)+a*33.;
+    p=seed*vec3(24.,13.,24.)+vec3(time*.4+windTravel*.33+sin(spin),-time*(.25+b*.48),.72*cos(spin*.8));
+    ${drift}
+    float south=step(2.,p.z);
+    vec3 leaf=mix(vec3(.42,.76,.13),vec3(1.,.32,.035),smoothstep(.37,.66,b));
+    tint=vec4(mix(leaf,vec3(1.,.94,.72),south*step(.18,b)),fade*(1.-dread)*(.85-.56*dark));
+    p+=vec3(position.x*cos(spin),position.y+.48*position.x*sin(spin),position.x*sin(spin))*(.12-.065*south);
+  `, 'col.a*=1.-smoothstep(.36,.5,abs(st.x-.5)+abs(st.y-.5));')
+
+  const butterflyGeo = new BufferGeometry()
+  butterflyGeo.setAttribute('position', new Float32BufferAttribute([
+    0, 0, -.85,  -1, 0, -.85,  -1, 0, .85,  0, 0, .85,
+    0, 0, -.85,   1, 0, -.85,   1, 0, .85,  0, 0, .85,
+  ], 3))
+  butterflyGeo.setAttribute('uv', new Float32BufferAttribute([
+    0, 0,  1, 0,  1, 1,  0, 1,
+    0, 0,  1, 0,  1, 1,  0, 1,
+  ], 2))
+  butterflyGeo.setIndex([0, 1, 2, 0, 2, 3, 4, 6, 5, 4, 7, 6])
+  const butterflies = effect('Meadow butterflies', butterflyGeo, [18,12,5], `
+    float ph = time * (.42 + a * .22) + id * 2.37;
+    vec3 off0 = vec3(.95 * sin(ph) + .35 * sin(ph * 2.3 + b * 6.), .18 * sin(ph * 1.9 + c * 5.) + .07 * cos(ph * 3.7), .78 * cos(ph * 1.15 + a * 3.));
+    float ph1 = ph + .05;
+    vec3 off1 = vec3(.95 * sin(ph1) + .35 * sin(ph1 * 2.3 + b * 6.), .18 * sin(ph1 * 1.9 + c * 5.) + .07 * cos(ph1 * 3.7), .78 * cos(ph1 * 1.15 + a * 3.));
+    vec2 fwd = normalize((off1.xz - off0.xz) + vec2(1e-4, 0.));
+    vec2 right = vec2(-fwd.y, fwd.x);
+    p += off0;
+    float burst = .36 + .64 * smoothstep(-.25, .45, sin(time * 1.35 + id * 3.7));
+    float flap = sin(time * 13.5 + id * 5.3) * 1.05 * burst + .18;
+    float xSign = position.x < 0. ? -1. : 1.;
+    float wx = abs(position.x);
+    vec3 wing = vec3(xSign * wx * cos(flap), wx * sin(flap), position.z);
+    float bScale = .038 + .014 * c;
+    p += vec3(right.x * wing.x - fwd.x * wing.z, wing.y, right.y * wing.x - fwd.y * wing.z) * bScale;
+    tint.rgb = a < .28 ? vec3(1., .95, .74) : a < .56 ? vec3(1., .74, .42) : a < .80 ? vec3(1., .68, .74) : vec3(.68, .82, 1.);
+  `, `
+    vec2 q = st;
+    float fore = length((q - vec2(.46, .34)) / vec2(.48, .33));
+    float hind = length((q - vec2(.32, .70)) / vec2(.33, .25));
+    float body = length((q - vec2(0., .48)) / vec2(.072, .34));
+    float d = min(fore, hind);
+    float wingMask = 1. - smoothstep(.86, 1., d);
+    float bodyMask = 1. - smoothstep(.72, 1., body);
+    float alpha = max(wingMask, bodyMask);
+    if (alpha < .05) discard;
+    float rim = smoothstep(.66, .95, d);
+    float vein = .5 + .5 * sin(atan(q.y - .45, q.x + .05) * 14.);
+    vec3 wc = mix(tint.rgb * 1.06, tint.rgb * .76, smoothstep(.15, .85, q.x));
+    wc *= .93 + .07 * vein;
+    wc = mix(wc, vec3(.07, .04, .03), rim * .82);
+    float sp1 = 1. - smoothstep(.04, .085, length(q - vec2(.70, .30)));
+    float sp2 = 1. - smoothstep(.035, .075, length(q - vec2(.50, .72)));
+    wc = mix(wc, vec3(1., .97, .90), max(sp1, sp2) * .78);
+    col = vec4(mix(wc, vec3(.06, .035, .025), bodyMask), alpha * .94);
+  `)
+  const flowers = [[-11.2, -.25, 11.0], [-6.6, -.35, 15.8], [-14.8, -.2, 16.7], [6.2, -.15, 12.2], [-12.0, -.3, 19.6], [-16.6, -.2, 13.4], [1.8, -.55, 20.4], [18.5, -.45, 14.5]]
+  for (let i = 0; i < 18; i++) {
+    const [x, y, z] = flowers[i % flowers.length]
+    butterflies.setMatrixAt(i, placement.makeTranslation(x + .55 * Math.sin(i * 2.1), y + .55 + .22 * Math.cos(i * 1.7), z + .45 * Math.cos(i * 1.3)))
+  }
+  effect('Sky flock', butterflyGeo, [12,7,4], `
+    float angle = time * .095 + floor(id / 4.) * 1.58 + a * .24;
+    float radius = 28. + b * 10.;
+    p = vec3(radius * cos(angle), 17. + 7. * c + 1.4 * sin(angle * 3.), radius * sin(angle));
+    vec2 fwd = normalize(vec2(-sin(angle), cos(angle)));
+    vec2 right = vec2(-fwd.y, fwd.x);
+    float beat = .12 + .48 * sin(time * 5.2 + id * 2.3) * smoothstep(-.35, .65, sin(time * .75 + id * 1.9));
+    float xSign = position.x < 0. ? -1. : 1.;
+    float wx = abs(position.x);
+    float bend = beat * pow(wx, 1.15);
+    vec3 wing = vec3(xSign * wx * cos(beat * .45), bend, position.z);
+    p += vec3(right.x * wing.x - fwd.x * wing.z, wing.y, right.y * wing.x - fwd.y * wing.z) * (.48 + .16 * b);
+    tint = vec4(mix(vec3(.06, .08, .12), hazeColor, .28), birdsAlpha * .85);
+  `, `
+    vec2 q = st;
+    float sweep = .32 + q.x * .34 - .16 * q.x * q.x;
+    float thickness = mix(.18, .035, pow(q.x, .85));
+    float wingD = abs(q.y - sweep) / max(.01, thickness);
+    float body = length((q - vec2(0., .44)) / vec2(.09, .36));
+    float alpha = max(1. - smoothstep(.75, 1., wingD), 1. - smoothstep(.75, 1., body));
+    if (alpha < .05) discard;
+    col = vec4(tint.rgb, tint.a * alpha);
+  `)
+
   const dust = new BufferGeometry()
-  const seeds = Array.from({length: 720}, (_,i) => [Math.sin(i*78)*10, Math.sin(i*11)*5+2, Math.cos(i*15)*5]).flat()
+  const seeds = Array.from({length: 720*3}, (_,i) => MathUtils.euclideanModulo(Math.sin(i*127.1)*43758.5453,1))
   dust.setAttribute('position', new Float32BufferAttribute(seeds,3))
   const spark = new ShaderMaterial({
-    transparent:true, depthWrite:false, uniforms:{ time:{value:0}, scale:{value:1}, dusk:{value:0}, dread:{value:0} },
-    vertexShader:`
-      uniform float time, scale, dusk, dread;
+    transparent:true, depthWrite:false, uniforms:{ ...air, scale:{value:1}, fireflyWeight:{value:0} },
+    vertexShader:common+`
+      uniform float scale, fireflyWeight;
       varying float light;
       void main() {
-        vec3 p = position;
-        float z = mod(cameraPosition.z-p.z*2.,20.);
-        p.z = cameraPosition.z-z-2.;
-        if (gl_VertexID >= 240) {
-          p.x *= .58;
-          p.y = 2.+(p.y-2.)*.55;
-        }
-        p.y += .45*sin(time*.7+p.x);
-        p.x += .32*sin(time*.45+p.z);
-        light = .55+.45*sin(time*1.6+position.y*5.);
-        gl_Position = projectionMatrix*modelViewMatrix*vec4(p,1.);
-        gl_PointSize = scale*(90.+160.*light)/max(4.,gl_Position.w);
-        light *= smoothstep(0.,3.,z)*(1.-smoothstep(16.,20.,z));
-        float onset = (float(gl_VertexID)-240.)/480.*.85;
-        if (gl_VertexID >= 240) light *= smoothstep(onset,onset+.15,dusk);
-        light *= 1.-.92*dread;
+        float phase=time*1.8+position.x*41.;
+        vec3 p=position*vec3(24.,13.,24.);
+        p+=vec3(.45*sin(phase*.5)+windTravel*.18,.37*cos(phase*.72),.6*sin(phase*.3));
+        p+=dread*vec3(1.4*sin(phase),time*1.25,1.4*cos(phase));
+        ${drift}
+        float pulse=pow(max(0.,cos(phase)),12.)+.66*pow(max(0.,cos(phase-1.14)),14.);
+        light=fade*mix(.45+.2*sin(phase),.17+.83*pulse,max(fireflyWeight,dread));
+        float onset=(float(gl_VertexID)-240.)/480.*.85;
+        if(gl_VertexID>=240) light*=smoothstep(onset,onset+.15,max(fireflyWeight,dread));
+        gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
+        gl_PointSize=scale*(80.+135.*light)/max(4.,gl_Position.w);
+        tint.rgb=mix(mix(vec3(1.,.83,.21),vec3(.42,1.,.18),fireflyWeight),
+          mix(vec3(.73,.018,.32),ember,.68),dread);
       }`,
-    fragmentShader:`
-      uniform float dusk;
+    fragmentShader: common+`
       varying float light;
       void main() {
-        float r = length(gl_PointCoord-.5);
-        vec3 col = sRGBTransferEOTF(vec4(mix(vec3(1.,.92,.48),vec3(.65,1.,.48),dusk),1.)).rgb * (1. + .45 * smoothstep(.18, .0, r));
-        gl_FragColor = vec4(col, clamp(light*(.32*exp(-8.*r)+1.-smoothstep(.02,.1,r)), 0., 1.));
+        float r=length(gl_PointCoord-.5);
+        gl_FragColor=vec4(tint.rgb*(1.+.45*(1.-smoothstep(0.,.18,r))),clamp(light*(.32*exp(-8.*r)+1.-smoothstep(.02,.1,r)),0.,1.));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`
@@ -539,9 +1089,10 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
   drops.setAttribute('position', new Float32BufferAttribute(origins,3))
   const precipitation = new ShaderMaterial({
     transparent: true, depthWrite: false,
-    uniforms: { time: { value: 0 }, scale: spark.uniforms.scale, rain: { value: 0 }, snow: { value: 0 }, storm: { value: 0 }, wind: { value: 0 }, gust: { value: 0 }, box: { value: 14 }, count: { value: 0 }, shelter: { value: 0 } },
+    uniforms: { time: { value: 0 }, scale: spark.uniforms.scale, rain: { value: 0 }, snow: { value: 0 }, storm: { value: 0 }, wind: { value: 0 }, gust: { value: 0 }, box: { value: 14 }, count: { value: 0 }, shelter: { value: 0 }, roomShelter: { value: new Vector4(0, 0, 0, 0) } },
     vertexShader: `
       uniform float time, scale, rain, snow, storm, wind, gust, box, count, shelter;
+      uniform vec4 roomShelter;
       varying float alpha, blur;
       varying vec3 streak;
       void main() {
@@ -568,6 +1119,7 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
         vec3 wp = cameraPosition+offset;
         // 略大於外牆半徑 3.48 以避免大尺寸雪花點精靈半徑透入室內左／右牆。
         if (shelter > .5 && length(wp.xz - vec2(0., 5.55)) < 3.52 && wp.y < 4.40) alpha = 0.;
+        if (roomShelter.w > .01 && length(wp.xz - roomShelter.xz) < roomShelter.w && wp.y < roomShelter.y) alpha = 0.;
         vec4 view = viewMatrix*vec4(wp,1.);
         gl_Position = projectionMatrix*view;
         // 雨絲與風雪沿速度在畫面上的投影拉長，迎著視線時縮成圓點。gl_PointCoord 的 y 朝下，所以反號。
@@ -602,10 +1154,26 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
   const rainMist = new Color(0xa8c8dc), snowMist = new Color(0xd8eef8), nightMist = new Color(0x2e3c60), henesysMist = new Color(0xb4e2f2), weatherMist = new Color()
   let nextStrike = 0, strikeTime = -10
   let windOffset = 0, lastTime = 0, lastPerfMs = 0, rain = 0, snow = 0, storm = 0, clouds = 0
+  let lastClockCheckMs = -Infinity, clockHour = 12
+  const syncClockHour = () => {
+    const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now()
+    if (nowMs - lastClockCheckMs >= 1000) {
+      lastClockCheckMs = nowMs
+      const d = new Date()
+      clockHour = d.getHours() + d.getMinutes() / 60
+    }
+    return clockHour
+  }
+  const applyPalette = (dark: boolean) => {
+    night = dark
+    entrance.setHex(dark ? 0x244367 : 0x9fd8e8)
+    twilight.setHex(dark ? 0x171837 : 0x31365f)
+    monsters.light(dark)
+    henesysWorld?.setNight(dark, atmosphere.usesComposer && atmosphere.tier !== 'low')
+  }
   let shadowInit = false, prevCabinVis = false, prevHenesysVis = false, prevSouthView = false
   let climbPhase = 0, climbBias = 0, climbBlend = 0, climbMoved = false
   let aligningLeft: 'front' | 'back' | null = null
-  let aligningConnector: 'shortBridge' | 'ropeBridge' | 'eastLink' | 'westLink' | null = null
   let prevDeckState: 'none' | 'trail' | 'leftDeck' = 'none', prevCamX = 0, prevCamY = 0, prevCamZ = 0
   let camOffX = 0, camOffY = 0, camOffZ = 0
   function applyResize(w: number, h: number) {
@@ -620,24 +1188,717 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
     }
     for (const layer of trail.veils) layer.scale.set(76 * camera.aspect + 24, 76, 1)
     const curTier = atmosphere.tier
-    const scale = curTier === 'high' ? Math.min(devicePixelRatio, 1600 / w, 1080 / h)
-      : curTier === 'mid' ? Math.min(devicePixelRatio, 1280 / w, 864 / h)
-      : Math.min(devicePixelRatio, 1.25, 960 / w, 640 / h)
+    const dpr = typeof devicePixelRatio === 'number' ? devicePixelRatio : 1
+    const scale = curTier === 'high' ? Math.min(dpr, 1600 / w, 1080 / h)
+      : curTier === 'mid' ? Math.min(dpr, 1280 / w, 864 / h)
+      : Math.min(dpr, 1.25, 960 / w, 640 / h)
     const physW = Math.max(1, Math.round(w * scale)), physH = Math.max(1, Math.round(h * scale))
     renderer.setSize(physW, physH, false)
     atmosphere.resize(physW, physH)
     spark.uniforms.scale.value = physH / 900
   }
+  // ============================================================================
+  // 全地圖開放世界 3D 表面查詢、碰撞、6 棟村屋開關門、站點與 7 座梯口查詢
+  // ============================================================================
+  const VILLAGE_ROOM_LABELS: Record<string, { zh: string; en: string; doorZh: string; doorEn: string }> = {
+    weaponShop: { zh: '武器商店內', en: 'Weapon Shop', doorZh: '武器商店門', doorEn: 'Weapon Shop door' },
+    windmill: { zh: '風車磨坊內', en: 'Windmill Mill', doorZh: '風車磨坊門', doorEn: 'Windmill door' },
+    orange: { zh: '村長的家內', en: "Chief Stan's House", doorZh: '村長的家門', doorEn: "Chief Stan's door" },
+    magicLibrary: { zh: '魔法圖書館內', en: 'Magic Library', doorZh: '魔法圖書館門', doorEn: 'Library door' },
+    ...Object.fromEntries(townShops.specs.map(b => [b.key, { zh: b.roomZh, en: b.roomEn, doorZh: b.doorZh, doorEn: b.doorEn }])),
+    yellow: { zh: '黃菇屋內', en: 'Yellow Mushroom House', doorZh: '黃菇屋門', doorEn: 'Yellow House door' },
+    blue: { zh: '藍菇屋內', en: 'Blue Mushroom House', doorZh: '藍菇屋門', doorEn: 'Blue House door' },
+    halfTimber: { zh: '半木旅棧內', en: 'Half-Timbered Inn', doorZh: '半木旅棧門', doorEn: 'Half-Timbered door' },
+  }
+
+  const wsAnchor = weaponShop.getDoorAnchor()
+  const entrances = [
+    {
+      key: 'magicLibrary', doorX: MAGIC_LIBRARY_BRIDGE.endX, doorZ: MAGIC_LIBRARY_BRIDGE.z,
+      doorY: MAGIC_LIBRARY_BRIDGE.y, nx: -1, nz: 0, toggle: magicLibrary.toggleDoor,
+    },
+    {
+      key: 'weaponShop', ...wsAnchor, nx: Math.sin(wsAnchor.yaw), nz: Math.cos(wsAnchor.yaw),
+      toggle: weaponShop.toggleDoor,
+    },
+    ...townShops.specs.filter(b => b.key !== 'freeMarket').map(b => ({
+      key: b.key, ...townShops.getDoorAnchor(b.key), toggle: (immediate?: boolean) => townShops.toggleDoor(b.key, immediate),
+    })),
+  ].map(door => ({ ...door, opened: false }))
+  let manuallyClosed: (typeof entrances)[number] | undefined
+
+  const NEAR_TREEHOUSES = [
+    // 左上藍屋、左下石榴紅屋、右下藍主屋（牆心與陽台不同心！）、右上石榴紅屋（同步 forestVillage 加寬陽台與正門朝向）
+    { bx: -5.38, bz: 0.45, br: 1.80, y: 2.08, eye: 1.04, wx: -5.38, wz: 0.45, wallR: 0.94, scale: 0.72, doorA: 0.55, gaps: [.9, 1.38] },
+    { bx: -8.55, bz: -0.08, br: 2.02, y: -0.69, eye: 1.05, wx: -8.55, wz: -0.08, wallR: 1.09, scale: 0.84, doorA: 0.52, gaps: [1.12] },
+    { bx: 6.40, bz: 1.25, br: 2.30, y: -0.57, eye: 1.05, wx: 6.72, wz: 0.87, wallR: 1.17, scale: 0.90, doorA: -0.14, gaps: [.42, .8, 1.18] },
+    { bx: 9.65, bz: 1.05, br: 1.98, y: 2.41, eye: 1.04, wx: 9.65, wz: 1.05, wallR: 1.07, scale: 0.82, doorA: 0.0, gaps: [-.68, .654] },
+  ] as const
+  const nearDoorOpen = NEAR_TREEHOUSES.map(() => 0)
+
+  const CONNECTOR_HALF_WIDTH = 0.86
+  const CONNECTOR_DECKS = ([
+    ['westLink', westLink.route, -0.80],
+    ['eastLink', eastLink.route, -0.57],
+    ['shortBridge', shortBridge, -2.18],
+    ['ropeBridge', ropeBridge, -1.50],
+  ] as const).map(([key, r, startY]) => {
+    const a = r.pose(0)
+    const b = r.pose(1)
+    const endY = sampleHenesysWalkY(b[0], b[2])
+    const dx = b[0] - a[0], dz = b[2] - a[2]
+    const project = (x: number, z: number) => ((x - a[0]) * dx + (z - a[2]) * dz) / (dx * dx + dz * dz)
+    const surface = (x: number, z: number, halfWidth = CONNECTOR_HALF_WIDTH): SurfaceHit | null => {
+      const u = project(x, z)
+      if (u < -0.06 || u > 1.06) return null
+      const t = MathUtils.clamp(u, 0, 1)
+      if (Math.hypot(x - a[0] - dx * t, z - a[2] - dz * t) > halfWidth) return null
+      return {
+        y: MathUtils.lerp(startY, endY, t),
+        eyeOffset: MathUtils.lerp(1.26, HENESYS_EYE_HEIGHT, t),
+        kind: 'connector',
+        zone: t > 0.78 ? 'henesys' : 'forest',
+      }
+    }
+    return { key, ax: a[0], az: a[2], bx: b[0], bz: b[2], startY, endY, dx, dz, project, surface }
+  })
+
+  const CANOPY_DX = 8.62, CANOPY_DZ = -1.44, CANOPY_L2 = CANOPY_DX * CANOPY_DX + CANOPY_DZ * CANOPY_DZ
+  const LOWER_DX = 8.78, LOWER_DZ = -1.10, LOWER_L2 = LOWER_DX * LOWER_DX + LOWER_DZ * LOWER_DZ
+
+  const isInCottageInteriorZones = (c: (typeof windmillCottages.cottages)[number], px: number, pz: number, pad = 0): boolean => {
+    for (const z of c.interiorZones) {
+      if (z.kind === 'circle') {
+        const r = Math.max(0.05, (z.radius ?? 1) + pad)
+        if ((px - z.cx) ** 2 + (pz - z.cz) ** 2 <= r * r) return true
+      } else {
+        const yaw = z.yaw ?? 0
+        const cs = Math.cos(yaw), sn = Math.sin(yaw)
+        const dx = px - z.cx, dz = pz - z.cz
+        const lx = dx * cs - dz * sn
+        const lz = dx * sn + dz * cs
+        if (Math.abs(lx) <= (z.halfW ?? 0.5) + pad && Math.abs(lz) <= (z.halfD ?? 0.5) + pad) return true
+      }
+    }
+    return false
+  }
+
+  // 可走面與欄內範圍共用投影。各段取聯集，接頭不放置橫跨路口的碰撞牆。
+  const forestBridgeSurfaces = (px: number, pz: number, inner: boolean) => {
+    const hits: SurfaceHit[] = []
+    const tc = ((px + 3.6) * CANOPY_DX + (pz + 10.6) * CANOPY_DZ) / CANOPY_L2
+    if (tc >= -.015 && tc <= 1.015) {
+      const [x, y, z] = canopyPoint(MathUtils.clamp(tc, 0, 1))
+      if (Math.hypot(px - x, pz - z) <= (inner ? .52 : .72))
+        hits.push({ y: y + .05, eyeOffset: 1.2, kind: 'bridge', zone: 'forest' })
+    }
+    const tl = ((px + 3.95) * LOWER_DX + (pz + 10.5) * LOWER_DZ) / LOWER_L2
+    if (tl >= -.035 && tl <= 1.015) {
+      const [x, y, z] = lowerPoint(MathUtils.clamp(tl, 0, 1))
+      if (Math.hypot(px - x, pz - z) <= (inner ? .60 : .78))
+        hits.push({ y: y + .14, eyeOffset: 1.2, kind: 'bridge', zone: 'forest' })
+    }
+    for (const [x, y, z] of LOWER_LANDINGS) {
+      if (Math.hypot(px - x, pz - z) <= (inner ? 1.04 : 1.32))
+        hits.push({ y: y + .10, eyeOffset: 1.2, kind: 'balcony', zone: 'forest' })
+    }
+    for (const { h, x, z, ux, uz, start, end, y0, y1 } of DISTANT_HOUSE_BRIDGES) {
+      const d = (px - x) * ux + (pz - z) * uz
+      const side = (pz - z) * ux - (px - x) * uz
+      if (d >= start - .2 && d <= end + .25 && Math.abs(side) <= (inner ? .37 : .575)) {
+        const y = MathUtils.lerp(y0, y1, MathUtils.clamp((d - start) / (end - start), 0, 1))
+        hits.push({ y, eyeOffset: 1.2, kind: 'bridge', zone: 'forest' })
+      }
+      const radius = Math.hypot(px - h.x, pz - h.z)
+      if (radius <= 1.5 * h.r - (inner ? .2 : 0)) {
+        const inside = radius <= .95 * h.r
+        hits.push({ y: h.y + (inside ? .105 * h.r : .03), eyeOffset: inside ? 1.08 : 1.2, kind: 'balcony', zone: 'forest' })
+      }
+    }
+    return hits
+  }
+
+  const queryAllSurfaces = (px: number, pz: number, _feetY?: number): SurfaceHit[] => {
+    const hits: SurfaceHit[] = []
+
+    // 1. 東西主懸索吊橋
+    if (px >= -4.85 && px <= 4.15 && Math.abs(pz - 0.35) <= 0.74) {
+      hits.push({ y: Math.cosh(px * 0.25) - 2.73, eyeOffset: 1.40, kind: 'bridge', zone: 'forest' })
+    }
+
+    // 2. 南北主木棧道＋右側支平台（扣除梯井缺口）＋循環段 BOSS 寬台
+    if (pz <= 0.86) {
+      const yDeck = deckHeight(pz)
+      let onTrail = Math.abs(px) <= 1.66
+      // 右側支平台（z ∈ [-12.35, -9.25]），排除梯井缺口 x ∈ (2.78, 3.94), z ∈ [-12.35, -10.65]
+      if (!onTrail && pz >= -12.35 && pz <= -9.25 && px >= 1.60 && px <= 4.35) {
+        const inLadderHole = px > 2.78 && px < 3.94 && pz >= -12.35 && pz <= -10.65
+        if (!inLadderHole) onTrail = true
+      }
+      // 循環段 BOSS 寬台（START = -30, LENGTH = 24, 段內寬台 localZ ∈ [-21, -18]）
+      if (!onTrail && pz <= -30 && Math.abs(px) <= 3.95) {
+        const rem = (-30 - pz) % 24
+        if (rem >= 18 && rem <= 21) onTrail = true
+      }
+      if (onTrail) hits.push({ y: yDeck, eyeOffset: 1.40, kind: 'trail', zone: 'forest' })
+    }
+
+    // 3. 聖小熊小屋：門廊木橋、一樓室內地板、門外青苔庭院草盤、室內木階、二樓閣樓地板
+    if (pz >= 0.84 && pz <= 2.62 && Math.abs(px) <= 1.28) {
+      hits.push({ y: -1.73, eyeOffset: 1.40, kind: 'porch', zone: 'cabin' })
+    }
+    const rCabin = Math.hypot(px, pz - 5.55)
+    if (rCabin <= 3.26) {
+      hits.push({ y: -1.73, eyeOffset: 1.40, kind: 'cabin', zone: 'cabin' })
+    } else if (rCabin <= 4.25 && pz >= 1.85) {
+      hits.push({ y: -1.73, eyeOffset: 1.40, kind: 'yard', zone: 'cabin' })
+    }
+    if (px >= 0.90 && px <= 1.58 && pz >= 3.44 && pz <= 6.08) {
+      const stairT = MathUtils.clamp((pz - 3.58) / 2.40, 0, 1)
+      hits.push({ y: -1.73 + 3.18 * stairT, eyeOffset: 1.40, kind: 'stairs', zone: 'cabin' })
+    }
+    if (rCabin <= 2.75 && pz >= 5.95) {
+      hits.push({ y: 1.45, eyeOffset: 1.40, kind: 'loft', zone: 'cabin' })
+    }
+
+    // 4. 4 棟近景樹屋陽台環形平台（＋右下藍主屋梯腳橫木平台）
+    for (const h of NEAR_TREEHOUSES) {
+      if ((px - h.bx) ** 2 + (pz - h.bz) ** 2 <= h.br * h.br) {
+        hits.push({ y: h.y, eyeOffset: h.eye, kind: 'balcony', zone: 'forest' })
+      }
+    }
+    if (px >= 7.15 && px <= 8.65 && pz >= 1.85 && pz <= 2.80) {
+      hits.push({ y: -0.57, eyeOffset: 1.05, kind: 'balcony', zone: 'forest' })
+    }
+
+    // 5. 左圓木道與右短階引道
+    if (px >= -7.68 && px <= -4.55 && Math.abs(pz - 0.35) <= 0.78) {
+      hits.push({ y: -0.80, eyeOffset: 1.15, kind: 'log', zone: 'forest' })
+    }
+    if (px >= 3.92 && px <= 4.98 && Math.abs(pz - 0.35) <= 0.76) {
+      const stepT = MathUtils.clamp((px - 3.95) / 0.85, 0, 1)
+      hits.push({ y: MathUtils.lerp(-1.16, -0.57, stepT), eyeOffset: 1.25, kind: 'stairs', zone: 'forest' })
+    }
+
+    hits.push(...forestBridgeSurfaces(px, pz, false))
+
+    // 7. 高空圓木道
+    if (px >= -7.82 && px <= 7.82 && Math.abs(pz + 1.15) <= 0.70) {
+      hits.push({ y: 5.74 + 0.58 * Math.sin(px * 0.45) + 0.14, eyeOffset: 1.12, kind: 'log', zone: 'forest' })
+    }
+
+    // 8. 4 條支橋＋兩座苔岩
+    for (const c of CONNECTOR_DECKS) {
+      const deck = c.surface(px, pz)
+      if (deck) hits.push(deck)
+    }
+    if ((px - 7.2) ** 2 + (pz - 3.7) ** 2 <= 1.32 * 1.32) {
+      hits.push({ y: -2.18, eyeOffset: 1.15, kind: 'rock', zone: 'forest' })
+    }
+    if ((px - 11.0) ** 2 + (pz - 2.86) ** 2 <= 1.32 * 1.32) {
+      hits.push({ y: -1.50, eyeOffset: 1.15, kind: 'rock', zone: 'forest' })
+    }
+
+    // 9. 弓箭手村開放草地／石板路／公園／兩座石橋／半木屋階梯（懸崖外不回傳表面以觸發自由落體墜谷）
+    const inHenesysOuter = Math.abs(px) <= 43.5 && pz <= 48.5
+    if (inHenesysOuter && rCabin >= 3.40) {
+      const zNorthEdge = henesysNorthEdge(px)
+      const inPorchBridgeBlend = Math.abs(px) <= 1.75 && pz >= 1.0 && pz <= 2.85
+      if (pz >= zNorthEdge || inPorchBridgeBlend) {
+        const bridge = queryBridge(px, pz)
+        if (bridge) hits.push({ y: bridge.deckY + DECK_OFFSET, eyeOffset: HENESYS_EYE_HEIGHT, kind: 'bridge', zone: 'henesys' })
+        hits.push({ y: sampleHenesysGroundWalkY(px, pz), eyeOffset: HENESYS_EYE_HEIGHT, kind: 'henesys', zone: 'henesys' })
+      }
+    }
+
+    const shopFloor = townShops.getFloorHeightAt(px, pz)
+    if (shopFloor) hits.push({ ...shopFloor, kind: 'villageRoom', zone: 'henesys' })
+    for (const hit of magicLibrary.getFloorHits(px, pz, _feetY)) hits.push({ ...hit, zone: 'forest' })
+    // 10. 6 棟可開門進入村屋室內地板（武器商店 + 風車磨坊 + 4 棟童話民居）
+    if (weaponShop.isInside(px, pz) || (weaponShop.getDoorOpen() >= 0.45 && Math.hypot(px - wsAnchor.doorX, pz - wsAnchor.doorZ) <= 0.90)) {
+      hits.push({ y: wsAnchor.doorY, eyeOffset: 1.18, kind: 'villageRoom', zone: 'henesys' })
+    }
+    for (const c of windmillCottages.cottages) {
+      const doorPassable = c.state.doorOpen || c.state.openAmount >= 0.45
+      if (
+        c.state.playerInside
+        || isInCottageInteriorZones(c, px, pz, 0.08)
+        || (doorPassable && Math.hypot(px - c.doorWorld.x, pz - c.doorWorld.z) <= 0.85)
+      ) {
+        hits.push({ y: c.floorWorldY, eyeOffset: c.interiorEyeHeight, kind: 'villageRoom', zone: 'henesys' })
+      }
+    }
+
+    return hits
+  }
+
+  const pickBestSurface = (hits: SurfaceHit[], feetY: number, maxStepUp = 0.45): SurfaceHit | null => {
+    let best: SurfaceHit | null = null
+    for (const h of hits) {
+      if (h.y <= feetY + maxStepUp && (!best || h.y > best.y)) best = h
+    }
+    return best
+  }
+
+  const pushCircle2D = (px: number, pz: number, ox: number, oz: number, r: number): [number, number] => {
+    const dx = px - ox, dz = pz - oz
+    const d2 = dx * dx + dz * dz
+    if (d2 >= r * r) return [px, pz]
+    if (d2 > 1e-10) {
+      const k = r / Math.sqrt(d2)
+      return [ox + dx * k, oz + dz * k]
+    }
+    return [ox, oz + r]
+  }
+
+  const resolvePhysicalAt = (
+    prevX: number, prevZ: number, candX: number, candZ: number, feetY: number, allowEdgeDrop: boolean, airborne = false,
+  ) => {
+    let cx = candX
+    let cz = candZ
+    let offCliff = false
+    let onBridge = false
+    let drowning = false
+    let waterDepth = 0
+    let insideHouseKey: string | null = null
+
+    // 沿欄杆法線消除穿越分量，保留切向滑動。不同樓層可從橋下通過。
+    const blocks = (deck: number) => feetY >= deck - 1.35 && (airborne ? feetY < deck + .45 : feetY <= deck + .45)
+    const rail = (prev: number, next: number, inner: number, outer: number) => {
+      const mid = (inner + outer) / 2
+      if (prev >= mid) return Math.max(next, Math.min(prev, outer))
+      if (prev <= -mid) return Math.min(next, Math.max(prev, -outer))
+      return MathUtils.clamp(next, -inner, inner)
+    }
+    if (Math.abs(cx) > 1.55 && cx >= -4.85 && cx <= 4.15 && blocks(Math.cosh(cx * .25) - 2.73)) {
+      cz = .35 + rail(prevZ - .35, cz - .35, .48, .98)
+    }
+    if (cz < -.35 && blocks(deckHeight(cz))) {
+      const rem = (-30 - cz) % 24
+      const boss = rem >= 18 && rem <= 21
+      const platform = cz >= -12.35 && cz <= -9.15
+      if (platform && cx > 1.36 && cx <= 4.42) {
+        cx = rail(prevX, cx, 3.82, 4.42)
+        if (cx <= 2.78 || prevZ > -10.8) cz = -10.8 + rail(prevZ + 10.8, cz + 10.8, 1.2, 1.8)
+      } else if (!(cx > 0 && cz >= -21.4 && cz <= -19) && !(cx < 0 && cz >= -11.15 && cz <= -9.85)) {
+        const edge = boss ? 3.85 : 1.66
+        cx = rail(prevX, cx, edge - .30, edge + .30)
+      }
+      if (boss && Math.abs(cx) > 1.36 && Math.abs(cx) <= 3.85) {
+        const center = cz + rem - 19.5
+        cz = center + rail(prevZ - center, cz - center, 1.2, 1.8)
+      }
+    }
+
+    // 東支橋與短橋上下交疊，沿腳下的橋走，避免另一層的護欄或草地把人推離斜坡。
+    let underfoot: (typeof CONNECTOR_DECKS)[number] | undefined
+    let heightGap = .45
+    for (const c of CONNECTOR_DECKS) {
+      const deck = c.surface(prevX, prevZ, .62)
+      if (deck && Math.abs(deck.y - feetY) < heightGap) {
+        underfoot = c
+        heightGap = Math.abs(deck.y - feetY)
+      }
+    }
+    for (const c of CONNECTOR_DECKS) {
+      if (underfoot && c !== underfoot) continue
+      const u = c.project(cx, cz)
+      if (u < -.04 || u > 1.05 || !blocks(MathUtils.lerp(c.startY, c.endY, MathUtils.clamp(u, 0, 1)))) continue
+      const len = Math.hypot(c.dx, c.dz)
+      const nx = c.dz / len, nz = -c.dx / len
+      const prev = (prevX - c.ax) * nx + (prevZ - c.az) * nz
+      const next = (cx - c.ax) * nx + (cz - c.az) * nz
+      // 斜接石板翼時，護欄不能橫斷同高度的實地。往谷側走仍受完整護欄限制。
+      if (Math.abs(next) <= .88 && cz >= henesysNorthEdge(cx) && Math.abs(feetY - sampleHenesysGroundWalkY(cx, cz)) <= .25) continue
+      const delta = rail(prev, next, .56, .88) - next
+      cx += delta * nx
+      cz += delta * nz
+    }
+    for (const h of WALKABLE_DISTANT_HOUSES) {
+      if (feetY < h.y - .5 || feetY > h.y + 1.65 * h.r) continue
+      const dx = cx - h.x, dz = cz - h.z, radius = Math.hypot(dx, dz)
+      const forward = dx * Math.sin(h.doorA) + dz * Math.cos(h.doorA)
+      const side = dx * Math.cos(h.doorA) - dz * Math.sin(h.doorA)
+      if (forward > 0 && Math.abs(side) <= .30 && feetY < h.y + 1.31 * h.r) continue
+      const wall = .95 * h.r
+      const inside = Math.hypot(prevX - h.x, prevZ - h.z) < wall
+      const limit = wall + (inside ? -.19 : .19)
+      if (inside ? radius > limit : radius < limit) {
+        cx = h.x + dx * limit / radius
+        cz = h.z + dz * limit / radius
+      }
+    }
+    if (prevZ < -4) {
+      const withinRails = (x: number, z: number, inner = true) => forestBridgeSurfaces(x, z, inner)
+        .some(hit => blocks(hit.y))
+      // 跳落在欄邊窄帶時仍可往內走，步行不能越過外緣。
+      if (!withinRails(cx, cz) && (withinRails(prevX, prevZ) ||
+        (!airborne && withinRails(prevX, prevZ, false) && !withinRails(cx, cz, false)))) {
+        if (withinRails(cx, prevZ)) cz = prevZ
+        else if (withinRails(prevX, cz)) cx = prevX
+        else { cx = prevX; cz = prevZ }
+      }
+    }
+
+    for (const h of NEAR_TREEHOUSES) {
+      if (!blocks(h.y)) continue
+      const dx = cx - h.bx, dz = cz - h.bz
+      const radius = Math.hypot(dx, dz)
+      if (radius < h.br - .20 || radius > h.br + .85) continue
+      // forestVillage 只在前半圈每 15 度立柱，梯口與引道不連繩。
+      const angle = Math.atan2(dx, dz)
+      const pitch = Math.PI / 12
+      const post = Math.floor(angle / pitch)
+      if (post < (h.bx === 6.40 ? -5 : -6) || post >= 6) continue
+      if (h.gaps.some(g => Math.abs(post * pitch - g) < .22 || Math.abs((post + 1) * pitch - g) < .22)) continue
+      if (h.bx < -8 && angle > .8) continue // 左圓木引道
+      if (h.bx === 6.40 && cx >= 7.15 && cz <= 2.80) continue // 右梯腳橫木
+      const prev = Math.hypot(prevX - h.bx, prevZ - h.bz)
+      const k = rail(prev, radius, h.br - .20, h.br + .20) / radius
+      cx = h.bx + dx * k
+      cz = h.bz + dz * k
+    }
+
+    const rCandCabin = Math.hypot(cx, cz - 5.55)
+    const inPorchCenter = Math.abs(cx) <= 1.25 && cz >= -0.2 && cz < 2.2
+    const onNearTreehouse = NEAR_TREEHOUSES.some(h =>
+      feetY >= h.y - 0.55 && feetY <= h.y + 2.2
+      && (cx - h.bx) ** 2 + (cz - h.bz) ** 2 <= (h.br + 0.35) ** 2
+    ) || (feetY >= -1.1 && feetY <= 1.2 && cx >= 7.0 && cx <= 8.85 && cz >= 1.65 && cz <= 3.0)
+      || (feetY >= -2.55 && ((cx - 7.2) ** 2 + (cz - 3.7) ** 2 <= 1.45 ** 2 || (cx - 11.0) ** 2 + (cz - 2.86) ** 2 <= 1.45 ** 2))
+    const onConn = cz < 4.35 && feetY > -2.5 && isInConnectorMouth(cx, cz)
+    const useHenesysCol = (feetY < 1.9 || cz > 10 || Math.abs(cx) > 14) && cz >= 1.05 && !inPorchCenter && rCandCabin >= 4.28 && !onConn && !onNearTreehouse
+
+    if (useHenesysCol) {
+      // 走近 5 棟民居／風車門前自動推門開，避免碰撞比 draw() 先跑時被門擋一步
+      for (const c of windmillCottages.cottages) {
+        const dDoor = Math.hypot(cx - c.doorWorld.x, cz - c.doorWorld.z)
+        if (dDoor <= 1.65 && !c.state.doorOpen) {
+          const dx = cx - c.doorWorld.x, dz = cz - c.doorWorld.z
+          const fwd = dx * c.doorNormal.x + dz * c.doorNormal.z
+          const lat = dx * c.doorNormal.z - dz * c.doorNormal.x
+          if (fwd >= -0.25 && fwd <= 1.65 && Math.abs(lat) <= Math.max(1.15, c.doorHalfWidth + 0.75)) {
+            c.state.doorOpen = true
+          }
+        }
+      }
+      const hw = resolveHenesysWorldCollision(cx, cz, prevX, prevZ, 0.32, { allowCliffDrop: allowEdgeDrop, feetY, airborne })
+      cx = hw.x
+      cz = hw.z
+      offCliff = hw.offCliff
+      onBridge = hw.onBridge
+      drowning = hw.drowning
+      waterDepth = hw.waterDepth
+
+      const ws = weaponShop.resolveCollision(prevX, prevZ, cx, cz, 0.28)
+      cx = ws.x
+      cz = ws.z
+      if (ws.inside) insideHouseKey = 'weaponShop'
+
+      const wc = windmillCottages.resolveCollision(prevX, prevZ, cx, cz, 0.28)
+      cx = wc.x
+      cz = wc.z
+      const shop = townShops.resolveCollision(prevX, prevZ, cx, cz, .28)
+      cx = shop.x
+      cz = shop.z
+      insideHouseKey = shop.insideKey ?? wc.insideKey ?? insideHouseKey
+    } else {
+      const lib = magicLibrary.resolveCollision(prevX, prevZ, cx, cz, feetY, airborne, .28)
+      cx = lib.x
+      cz = lib.z
+      if (lib.inside) insideHouseKey = 'magicLibrary'
+      // 魔法森林區：4 棟近景樹屋雙面環牆碰撞（留真實門洞缺口，開放世界可直接步行進出室內！）
+      for (const h of NEAR_TREEHOUSES) {
+        if (feetY < h.y - 0.8 || feetY > h.y + 2.2) continue
+        const dx = cx - h.wx, dz = cz - h.wz
+        const radius = Math.hypot(dx, dz)
+        const forward = dx * Math.sin(h.doorA) + dz * Math.cos(h.doorA)
+        const side = dx * Math.cos(h.doorA) - dz * Math.sin(h.doorA)
+        if (forward > 0 && Math.abs(side) <= Math.max(0.28, 0.36 * h.scale)) continue
+        const inside = Math.hypot(prevX - h.wx, prevZ - h.wz) < h.wallR
+        const limit = h.wallR + (inside ? -0.18 : 0.19)
+        if (radius > 1e-6 && (inside ? radius > limit : radius < limit)) {
+          cx = h.wx + (dx * limit) / radius
+          cz = h.wz + (dz * limit) / radius
+        }
+      }
+      // 聖小熊小屋牆圓（留大門洞 |x| <= 0.80, z < 3.4）
+      if (feetY < 0.8 && rCandCabin < 4.27) {
+        const prevR = Math.hypot(prevX, prevZ - 5.55)
+        const curR = rCandCabin
+        const inDoor = Math.abs(cx) <= 0.80 && cz < 3.4
+        if (!inDoor) {
+          if (prevR < 3.28 && curR > 3.12) {
+            const k = 3.12 / Math.max(1e-6, curR)
+            cx *= k
+            cz = 5.55 + (cz - 5.55) * k
+          } else if (prevR >= 3.28) {
+            const k = 4.27 / Math.max(1e-6, curR)
+            cx *= k
+            cz = 5.55 + (cz - 5.55) * k
+          }
+        }
+      }
+    }
+
+    const deck = airborne ? null : underfoot?.surface(cx, cz)
+    const bestSurf = deck ?? pickBestSurface(queryAllSurfaces(cx, cz, feetY), feetY, 0.45)
+    return { cx, cz, offCliff, onBridge, drowning, waterDepth, insideHouseKey, bestSurf }
+  }
+
+  const resolveOpenWorldStep = (
+    prevX: number,
+    prevZ: number,
+    nextX: number,
+    nextZ: number,
+    feetY: number,
+    allowEdgeDrop = false,
+    airborne = false,
+  ): OpenWorldStepResult => {
+    // 暫停動畫時，圖書館與武器店的碰撞會瞬間推開門。手動關門後仍須擋住穿越門面的位移。
+    if (manuallyClosed) {
+      const { doorX, doorZ, nx, nz } = manuallyClosed
+      const before = (prevX - doorX) * nx + (prevZ - doorZ) * nz
+      const after = (nextX - doorX) * nx + (nextZ - doorZ) * nz
+      const side = before < 0 ? -1 : 1
+      const limit = Math.min(.28, Math.abs(before))
+      if (after * side < limit && Math.abs((nextX - doorX) * nz - (nextZ - doorZ) * nx) <= 1.15) {
+        nextX += (limit * side - after) * nx
+        nextZ += (limit * side - after) * nz
+      }
+    }
+    let step = resolvePhysicalAt(prevX, prevZ, nextX, nextZ, feetY, allowEdgeDrop, airborne)
+    const isDropEdge = (s: typeof step) => !s.bestSurf || (feetY - s.bestSurf.y > 0.65) || s.offCliff
+
+    if (!allowEdgeDrop && isDropEdge(step)) {
+      const prevBest = pickBestSurface(queryAllSurfaces(prevX, prevZ, feetY), feetY, 0.45)
+      if (prevBest && feetY - prevBest.y <= 0.65) {
+        // 能沿任一軸側滑就繼續走，僅兩軸都被擋下時回報崖緣阻擋。
+        const tryX = Math.abs(nextX - prevX) > 1e-5 ? resolvePhysicalAt(prevX, prevZ, nextX, prevZ, feetY, false, airborne) : null
+        const tryZ = Math.abs(nextZ - prevZ) > 1e-5 ? resolvePhysicalAt(prevX, prevZ, prevX, nextZ, feetY, false, airborne) : null
+        const xOk = tryX && !isDropEdge(tryX)
+        const zOk = tryZ && !isDropEdge(tryZ)
+        if (xOk && (!zOk || Math.abs(nextX - prevX) >= Math.abs(nextZ - prevZ))) {
+          step = tryX!
+        } else if (zOk) {
+          step = tryZ!
+        } else {
+          step = {
+            cx: prevX,
+            cz: prevZ,
+            offCliff: true,
+            onBridge: isOnHenesysBridge(prevX, prevZ, feetY),
+            drowning: false,
+            waterDepth: 0,
+            insideHouseKey: step.insideHouseKey,
+            bestSurf: prevBest,
+          }
+        }
+      }
+    }
+
+    // 碰撞模組本身會從門內或較遠處推門。等側滑選定落點後，統一套用本次靠近的開關狀態。
+    for (const door of entrances) {
+      const dx = step.cx - door.doorX, dz = step.cz - door.doorZ
+      const distance = Math.hypot(dx, dz)
+      if (distance > 2.6) {
+        if (door === manuallyClosed) manuallyClosed = undefined
+        if (step.insideHouseKey !== door.key) door.opened = false
+        continue
+      }
+      if (door.opened) continue
+      const outside = (nextX - door.doorX) * door.nx + (nextZ - door.doorZ) * door.nz
+      const approaching = (prevX - nextX) * door.nx + (prevZ - nextZ) * door.nz > 0
+      door.opened = door !== manuallyClosed && distance <= 1.75 && outside >= 0 && approaching
+        && Math.abs((nextX - door.doorX) * door.nz - (nextZ - door.doorZ) * door.nx) <= 1.15
+        && Math.abs(feetY - door.doorY) < 1
+      if (door.key === 'weaponShop') {
+        weaponShop.setDoorTarget(door.opened ? 1 : 0)
+      } else if (distance <= (door.key === 'magicLibrary' ? 2.35 : 1.80)) {
+        // 這兩種門只提供 toggle，回傳值是切換後的目標；同幀校正，避免反轉既有目標。
+        if (door.toggle() !== door.opened) door.toggle()
+      }
+    }
+    const nearDoorKey = nearestDoor(step.cx, step.cz, 2.25)
+
+    // 計算最近 4 條支橋入口（弓箭手村側 <= 1.8m）
+    let nearestConnector: OpenWorldStepResult['nearestConnector'] = null
+    let bestConnD = 1.8
+    for (const c of CONNECTOR_DECKS) {
+      const d = Math.hypot(step.cx - c.bx, step.cz - c.bz)
+      if (d <= bestConnD) {
+        bestConnD = d
+        nearestConnector = c.key
+      }
+    }
+
+    const insideInfo = step.insideHouseKey ? VILLAGE_ROOM_LABELS[step.insideHouseKey] : null
+    const doorInfo = nearDoorKey ? VILLAGE_ROOM_LABELS[nearDoorKey] : null
+    const inHenesysZone =
+      (step.insideHouseKey !== null && step.insideHouseKey !== 'magicLibrary')
+      || (step.bestSurf !== null && step.bestSurf.zone === 'henesys')
+      || (step.cz >= 1.2 && Math.hypot(step.cx, step.cz - 5.55) >= 4.28 && feetY < 2.2)
+
+    return {
+      x: step.cx,
+      z: step.cz,
+      floorY: step.bestSurf ? step.bestSurf.y : null,
+      eyeOffset: step.bestSurf ? step.bestSurf.eyeOffset : 1.40,
+      hasFloor: step.bestSurf !== null,
+      offCliff: step.offCliff,
+      onBridge: step.onBridge,
+      drowning: step.drowning,
+      waterDepth: step.waterDepth,
+      insideHouseKey: step.insideHouseKey,
+      insideHouseLabelZh: insideInfo?.zh ?? '',
+      insideHouseLabelEn: insideInfo?.en ?? '',
+      nearDoorKey,
+      nearDoorLabelZh: doorInfo?.doorZh ?? '',
+      nearDoorLabelEn: doorInfo?.doorEn ?? '',
+      inHenesysZone,
+      nearestStopIdx: nearestHenesysStopIndex(step.cx, step.cz),
+      nearestConnector,
+    }
+  }
+
+  const nearestDoor = (px: number, pz: number, maxDist: number) => {
+    if (magicLibrary.isNearDoor(px, pz, maxDist)) return 'magicLibrary'
+    let bestKey: string | null = null
+    let bestD = maxDist
+    const wsD = Math.hypot(px - wsAnchor.doorX, pz - wsAnchor.doorZ)
+    if (wsD <= bestD) {
+      bestD = wsD
+      bestKey = 'weaponShop'
+    }
+    for (const c of windmillCottages.cottages) {
+      const cd = Math.hypot(px - c.doorWorld.x, pz - c.doorWorld.z)
+      if (cd <= bestD) {
+        bestD = cd
+        bestKey = c.key
+      }
+    }
+    const shop = townShops.getNearestDoor(px, pz, bestD)
+    return shop && shop.key !== 'freeMarket' ? shop.key : bestKey
+  }
+  const toggleNearbyVillageDoor = (px: number, pz: number, immediate = false): VillageDoorToggleResult | null => {
+    const bestKey = nearestDoor(px, pz, 2.6)
+    if (!bestKey) return null
+    const info = VILLAGE_ROOM_LABELS[bestKey]
+    const door = entrances.find(d => d.key === bestKey)
+    if (door) {
+      const opened = door.toggle(immediate)
+      door.opened = opened
+      manuallyClosed = opened ? undefined : door
+      return { key: bestKey, opened, labelZh: info.doorZh, labelEn: info.doorEn }
+    }
+    const cottage = windmillCottages.cottages.find(c => c.key === bestKey)
+    if (!cottage) return null
+    const nextOpen = !cottage.state.doorOpen
+    if (immediate) windmillCottages.setDoorOpen(cottage.key, nextOpen)
+    else cottage.state.doorOpen = nextOpen
+    return { key: bestKey, opened: nextOpen, labelZh: info.doorZh, labelEn: info.doorEn }
+  }
+
+  const getVillageStopPose = (idx: number): VillageStopPose => {
+    const len = HENESYS_STOPS.length
+    const safeIdx = ((idx % len) + len) % len
+    const stop = HENESYS_STOPS[safeIdx]
+    const shop = townShops.specs.find(b => b.key === stop.key)
+    if (shop) {
+      const x = shop.x + Math.sin(shop.yaw) * (shop.wallR + 1.8)
+      const z = shop.z + Math.cos(shop.yaw) * (shop.wallR + 1.8)
+      return { x, z, floorY: sampleHenesysWalkY(x, z), yaw: -shop.yaw, pitch: -.23, stop }
+    }
+    const p = henesysLoop.pose(stop.progress)
+    const sx = p[0], sz = p[2]
+    const floorY = sampleHenesysWalkY(sx, sz)
+    // 自由模式相機朝向為 -x，對齊原本 -pose[3] - lookYaw -> x = pose[3] + lookYaw
+    return {
+      x: sx,
+      floorY,
+      z: sz,
+      yaw: p[3] + (stop.lookYaw ?? 0),
+      pitch: stop.lookPitch ?? 0,
+      stop,
+    }
+  }
+
+  const CANOPY_R = canopyPoint(0.8)
+  const LOWER_R = lowerPoint(0.76)
+  const CANOPY_L = canopyPoint(LEFT_TOP_T)
+  const LOWER_L = lowerPoint(LEFT_LOW_T)
+  const LADDER_MOUTHS: readonly {
+    x: number; y: number; z: number
+    path: number | 'bridge'; across?: number; height?: number; frontClimb?: boolean
+    zh: string; en: string
+  }[] = [
+    { x: -5.35, y: -0.80, z: 0.35, path: 0, height: -1, across: LEFT_LADDER_STOP, zh: '左樹屋梯', en: 'Left treehouse ladder' },
+    { x: -4.50, y: 2.08, z: 1.50, path: 0, height: 1, across: 0, zh: '左樹屋梯', en: 'Left treehouse ladder' },
+    { x: 7.20, y: -2.18, z: 3.70, path: 1, height: 0, across: 0, zh: '右短梯', en: 'Short ladder' },
+    { x: 7.12, y: -0.57, z: 2.68, path: 2, height: 0, across: 0, zh: '右短梯', en: 'Short ladder' },
+    { x: 7.72, y: -0.57, z: 2.55, path: 2, height: 0, across: 0, zh: '空中木梯', en: 'Sky ladder' },
+    { x: 8.98, y: 2.41, z: 2.46, path: 2, height: 1, across: 0, zh: '空中木梯', en: 'Sky ladder' },
+    { x: 11.00, y: -1.50, z: 2.86, path: 3, height: 0, across: 0, zh: '長繩梯', en: 'Rope ladder' },
+    { x: 10.54, y: 2.41, z: 2.26, path: 3, height: 1, across: 0, zh: '長繩梯', en: 'Rope ladder' },
+    { x: -4.22, y: 2.08, z: 1.12, path: 4, height: 0, across: 0, zh: '高空圓木梯', en: 'Canopy log ladder' },
+    { x: -2.025, y: 5.42, z: -1.15, path: 4, height: 1, across: 0, zh: '高空圓木梯', en: 'Canopy log ladder' },
+    { x: 3.32, y: 0.30, z: -10.15, path: 'bridge', across: 0, height: 0, zh: '林間右繩梯', en: 'Right rope ladder' },
+    { x: CANOPY_R[0], y: CANOPY_R[1] + 0.05, z: CANOPY_R[2], path: 'bridge', across: 0, height: upper, zh: '林間右繩梯', en: 'Right rope ladder' },
+    { x: LOWER_R[0], y: LOWER_R[1] + 0.14, z: LOWER_R[2], path: 'bridge', across: 0, height: lower, zh: '林間右繩梯', en: 'Right rope ladder' },
+    { x: -1.15, y: 0.30, z: -10.35, path: 'bridge', across: -5, height: LEFT_DECK_H, zh: '林間左繩梯', en: 'Left rope ladder' },
+    { x: CANOPY_L[0], y: CANOPY_L[1] + 0.05, z: CANOPY_L[2], path: 'bridge', across: -5, height: upper, zh: '林間左繩梯', en: 'Left rope ladder' },
+    { x: LOWER_L[0], y: LOWER_L[1] + 0.14, z: LOWER_L[2], path: 'bridge', across: -5, height: lower, zh: '林間左繩梯', en: 'Left rope ladder' },
+  ]
+
+  const getNearbyLadder = (px: number, feetY: number, pz: number): NearbyLadderInfo | null => {
+    let best: NearbyLadderInfo | null = null
+    for (const m of LADDER_MOUTHS) {
+      const dy = Math.abs(feetY - m.y)
+      if (dy > 1.25) continue
+      const d = Math.hypot(px - m.x, pz - m.z)
+      if (d <= 1.38 && (!best || d < best.dist)) {
+        best = { path: m.path, across: m.across, height: m.height, frontClimb: m.frontClimb, zh: m.zh, en: m.en, dist: d }
+      }
+    }
+    return best
+  }
+
+  const nearbyTreehouseDoor = (px: number, feetY: number, pz: number): number => {
+    for (const [i, door] of village.doors.entries()) {
+      if (Math.abs(feetY - door.y) > 0.85) continue
+      const doorX = door.x + Math.sin(door.angle) * door.scale * 1.45
+      const doorZ = door.z + Math.cos(door.angle) * door.scale * 1.45
+      if (Math.hypot(px - doorX, pz - doorZ) <= 1.25) return i
+    }
+    return -1
+  }
+
   return {
     villageClimbs,
-    canopyJump,
+    BRIDGE_UPPER: upper,
+    BRIDGE_LOWER: lower,
     lethalAt: portal.lethalAt,
+    bossAt: portal.bossAt,
+    hitBoss: portal.hitBoss,
+    defeatBoss: portal.defeatBoss,
+    resetBosses: portal.resetBosses,
     LEFT_DECK_H,
+    queryAllSurfaces,
+    resolveOpenWorldStep,
+    toggleNearbyVillageDoor,
+    getVillageStopPose, getNearbyNpc, MAGIC_LIBRARY_STAND_POSE,
+    nearbyMonster(px: number, py: number, pz: number, radius = 3.3) { return monsters.nearby(px, py, pz, radius) },
+    huntMonster(px: number, py: number, pz: number, radius = 3.3, rawAtk = 8) { return monsters.hunt(px, py, pz, radius, rawAtk) },
+    getNearbyLadder,
     nearbyDoor(walk: Walk) {
       if (walk.path === 0 && walk.height === 1) return 0
       if (walk.path === 0 && walk.height < 0 && walk.across >= .78) return 1
       if (walk.path === 2 && walk.height <= 0 && walk.height >= -.32) return 2
       if ((walk.path === 2 || walk.path === 3) && walk.height === 1) return 3
+      if (walk.path === null) {
+        const fy = typeof walk.feetY === 'number' ? walk.feetY : deckHeight(walk.z) + Math.max(0, walk.height)
+        return nearbyTreehouseDoor(walk.x, fy, walk.z)
+      }
       return -1
     },
     EAST_JOIN: eastLink.joinU,
@@ -646,11 +1907,41 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
     HENESYS_ROPE_U,
     HENESYS_SHORT_U,
     HENESYS_STOPS,
+    PARK_ENTRY_U: ringEntryU,
+    PARK_EXIT_U: ringExitU,
+    syncHenesysPark(walk: Walk) {
+      if (walk.path !== 'henesys') {
+        walk.parkSide = null
+        walk.parkDist = 0
+        return
+      }
+      if (walk.across > ringEntryU && walk.across < ringExitU) {
+        const side: -1 | 1 = walk.parkSide ?? 1
+        const len = parkBranchLength(side)
+        const frac = MathUtils.clamp((walk.across - ringEntryU) / (ringExitU - ringEntryU), 0, 1)
+        const sample = sampleParkBranch(side, frac * len)
+        walk.parkSide = side
+        walk.parkDist = sample.dist
+        walk.across = sample.progress
+      } else {
+        walk.parkSide = null
+        walk.parkDist = 0
+      }
+    },
     henesysYaw: (u: number) => -henesysLoop.pose(MathUtils.clamp(u, 0, 1))[3],
     pathYaw: (path: number) => -(path === 0 ? leftHouseWalk : villageClimbs[2].approach!).pose(0)[3],
-    moveOnLadder(walk: Walk, horizontal: number, forward: number, distance: number, vertical: number, lookX = 0, steer = false): 'upper' | 'lower' | 'balcony' | 'exit' | 'jump' | '' {
-      // 張望後再前進時逐步轉回正面，不在一幀內甩頭。
-      const settled = Math.sign(walk.pan)*Math.max(0,Math.abs(walk.pan)-distance*.6)
+    moveOnLadder(walk: Walk, turn: number, forward: number, distance: number, vertical: number, lookX = 0, drag = false): 'upper' | 'lower' | 'balcony' | 'exit' | 'jump' | '' {
+      // 轉頭時保留世界朝向，沿路走時跟隨彎道，逐步消除視線與行進軸的偏差。
+      const followPath = (yaw: number, nextYaw: number, along: number) => {
+        const delta = wrapAngle(yaw - nextYaw)
+        if (turn || drag) {
+          walk.pan = wrapAngle(walk.pan + delta)
+          return
+        }
+        const aim = along * forward < 0 ? Math.PI : 0
+        const offset = wrapAngle(lookX + walk.pan - aim)
+        walk.pan = wrapAngle(walk.pan + delta * .15 - offset * (1 - Math.exp(-distance * Math.abs(along) * .8)))
+      }
       const cadence = () => 1 + .24 * Math.sin(climbPhase * 2)
       const recordClimb = (deltaY: number) => {
         if (Math.abs(deltaY) <= 1e-5) return
@@ -658,8 +1949,7 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
         climbBias += (Math.sign(deltaY) - climbBias) * Math.min(1, distance * 3)
         climbMoved = true
       }
-      if (walk.path !== 'henesys') aligningConnector = null
-      if ((!vertical && forward <= 0) || horizontal || steer ||
+      if ((!vertical && forward <= 0) ||
         (walk.path !== 'westLink' && !(walk.path === 0 && walk.height < 0))) aligningLeft = null
       if (walk.path === 'eastLink' || walk.path === 'shortBridge' || walk.path === 'ropeBridge' || walk.path === 'westLink') {
         const isShort = walk.path === 'shortBridge'
@@ -671,11 +1961,11 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
         const pos = bridge.pose(walk.across)
         const camYaw = -pos[3] - walk.pan - lookX
         const [tx, tz] = routeTangent(bridge, walk.across)
-        const along = routeStep(horizontal, forward, camYaw, tx, tz, west ? .18 : !horizontal && forward !== 0 ? .5 : .2)
+        const along = routeStep(forward, camYaw, tx, tz, west ? .18 : .5)
         if (west && walk.across <= WEST_LADDER_RANGE) {
           const [lx, lz] = unitXZ(pos, LEFT_LADDER_FOOT)
-          const facing = routeDot(0, 1, camYaw, lx, lz)
-          if (vertical > 0 || (forward > 0 && !horizontal && !steer && facing > .8 && Math.abs(along) < .82)) {
+          const facing = routeDot(camYaw, lx, lz)
+          if (vertical > 0 || (forward > 0 && facing > .8 && Math.abs(along) < .82)) {
             aligningLeft = 'front'
           }
           if (aligningLeft === 'front') {
@@ -709,99 +1999,120 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
           walk.pan = wrapAngle(walk.pan + pos[3] - henesysLoop.pose(joinU)[3])
           walk.path = 'henesys'
           walk.across = joinU
+          const [jx, , jz] = henesysLoop.pose(joinU)
+          walk.x = jx
+          walk.z = jz
+          walk.feetY = walk.fallStartY = sampleHenesysWalkY(jx, jz)
+          walk.eyeOffset = HENESYS_EYE_HEIGHT
+          walk.height = Math.max(0, walk.feetY + 1.73)
           walk.vx = walk.vz = 0
           return ''
         }
         const next = MathUtils.clamp(walk.across + along * distance * .65 / bridge.length, 0, 1)
-        if (next !== walk.across) walk.pan += pos[3] - bridge.pose(next)[3]
+        if (next !== walk.across) followPath(pos[3], bridge.pose(next)[3], along)
         walk.across = next
         walk.vx = walk.vz = 0
         return ''
       }
       if (walk.path === 'henesys') {
-        const park = HENESYS_BUILDINGS.park
-        const ringCx = park.x - .2 * Math.sin(park.yaw)
-        const ringCz = park.z - .2 * Math.cos(park.yaw)
-        if (walk.parkAngle === null && walk.across >= ringStart && walk.across <= ringEnd) {
-          const base = henesysLoop.pose(walk.across)
-          const angle = Math.atan2(base[0] - ringCx, base[2] - ringCz)
-          walk.pan = wrapAngle(walk.pan + base[3] - parkPose(angle)[3])
-          walk.parkAngle = angle
-        }
-        if (walk.parkAngle !== null) {
-          const angle = walk.parkAngle
-          const ring = parkPose(angle)
-          const camYaw = -ring[3] - walk.pan - lookX
-          // 看向左邊就沿左邊石環走，看向另一邊就走另一邊。步速與村道相同。
-          const alongDot = routeDot(horizontal, forward, camYaw, Math.cos(angle), -Math.sin(angle))
-          const along = Math.abs(alongDot) < .2 ? 0 : Math.sign(alongDot)
-          if (along) walk.parkAngle = wrapAngle(angle + along * distance * .78 / parkRadius)
-          const next = walk.parkAngle
-          const passed = (gate: number) => {
-            const a = wrapAngle(gate - angle), b = wrapAngle(gate - next)
-            return a * b < 0 && Math.abs(a) < .6 && Math.abs(b) < .6
+        if (!forward) return ''
+        if (walk.parkSide !== null) {
+          const side = walk.parkSide
+          const b = sampleParkBranch(side, walk.parkDist)
+          const camYaw = -b.poseYaw - walk.pan - lookX
+          let along = routeStep(forward, camYaw, b.tx, b.tz, .35)
+          const front = b.dist < b.length / 2
+          const gate = front ? parkFront : parkBack
+          const inward = front ? 1 : -1
+          const gap = front ? b.dist : b.length - b.dist
+          // 門口可沿切線走往另一半圈。先走到兩線交點，保留轉頭方向再分流。
+          const outDot = routeDot(camYaw, Math.sin(gate), Math.cos(gate))
+          const otherSideDot = -side * inward * routeDot(camYaw, Math.cos(gate), -Math.sin(gate))
+          const switchSide = gap <= .85 && forward > 0 && otherSideDot > .35 && otherSideDot >= outDot
+          if (switchSide) along = -inward
+          else if (gap <= .85 && forward > 0 && -otherSideDot > .35 && -otherSideDot >= Math.abs(outDot)) along = inward
+          if (!along) return ''
+          const dist = b.dist + along * distance * .78
+          if (dist > 0 && dist < b.length) {
+            const next = sampleParkBranch(side, dist)
+            if (switchSide) walk.pan = wrapAngle(walk.pan + b.poseYaw - next.poseYaw)
+            else followPath(b.poseYaw, next.poseYaw, along)
+            walk.parkDist = next.dist
+            walk.across = next.progress
+          } else {
+            const overflow = Math.max(.001, front ? -dist : dist - b.length)
+            if (switchSide) {
+              const other = side === 1 ? -1 : 1
+              const next = sampleParkBranch(other, front ? overflow : parkBranchLength(other) - overflow)
+              walk.parkSide = other
+              walk.parkDist = next.dist
+              walk.across = next.progress
+              walk.pan = wrapAngle(walk.pan + b.poseYaw - next.poseYaw)
+            } else {
+              const u = front ? ringEntryU : ringExitU
+              walk.parkSide = null
+              walk.parkDist = 0
+              walk.across = u - inward * overflow / henesysMetersPerU(u)
+              followPath(b.poseYaw, henesysLoop.pose(walk.across)[3], along)
+            }
           }
-          const leave = along > 0 && passed(parkBack) ? 1
-            : along < 0 && passed(parkBack) ? 1
-            : along < 0 && passed(parkFront) ? -1
-            : 0
-          if (leave) {
-            walk.parkAngle = null
-            walk.across = leave < 0 ? Math.max(0, ringStart - .002) : Math.min(1, ringEnd + .002)
-            walk.pan = wrapAngle(walk.pan + parkPose(next)[3] - henesysLoop.pose(walk.across)[3])
-          }
-          walk.vx = walk.vz = 0
           return ''
         }
         const pos = henesysLoop.pose(walk.across)
         const camYaw = -pos[3] - walk.pan - lookX
+        const fx = -Math.sin(camYaw), fz = -Math.cos(camYaw)
         const [tx, tz] = routeTangent(henesysLoop, walk.across)
-        // 純前後移動在偏離橋面超過 60° 時自動停下，並補償軌道 yaw 增量保持玩家世界朝向不偷轉。
-        const along = routeStep(horizontal, forward, camYaw, tx, tz, !horizontal && forward !== 0 ? .5 : .2)
-        const connectors = [
-          ['eastLink', eastLink.joinU, eastLink.dir, eastLink.route],
-          ['westLink', westLink.joinU, westLink.dir, westLink.route],
-          ['shortBridge', HENESYS_SHORT_U, SHORT_BRIDGE_DIR, shortBridge],
-          ['ropeBridge', HENESYS_ROPE_U, ROPE_BRIDGE_DIR, ropeBridge],
-        ] as const
-        if (steer || (horizontal === 0 && forward === 0)) aligningConnector = null
-        else {
-          for (const [key, joinU, [bx, bz], bridge] of connectors) {
-            const downDot = routeDot(horizontal, forward, camYaw, -bx, -bz)
-            const inWindow = Math.abs(walk.across - joinU) <= (aligningConnector === key ? .016 : .015)
-            if (aligningConnector === key && (!inWindow || downDot <= .4)) aligningConnector = null
-            if (!inWindow) continue
-            const start = !aligningConnector && (key === 'westLink'
-              ? downDot > .8 && Math.abs(along) < .83
-              : !horizontal && forward > 0 && downDot > .55 && !along)
-            if (aligningConnector === key || start) {
-              aligningConnector = key
-              const diff = joinU - walk.across
-              const step = distance * .78 / henesysLoop.length
-              if (Math.abs(diff) > step) {
-                const nextU = walk.across + Math.sign(diff) * step
-                walk.pan += pos[3] - henesysLoop.pose(nextU)[3]
-                walk.across = nextU
-                return ''
-              }
-              const p1 = bridge.pose(1)
-              walk.pan = wrapAngle(walk.pan + pos[3] - p1[3])
-              walk.path = key
-              const next = Math.max(0, 1 - distance * .65 / bridge.length)
-              walk.pan += p1[3] - bridge.pose(next)[3]
-              walk.across = next
-              walk.height = walk.vx = walk.vz = 0
-              aligningConnector = null
-              return ''
-            }
+        const roadDot = fx * tx + fz * tz
+        const metersPerU = henesysMetersPerU(walk.across)
+        // 東木階與右短梯只相隔約一公尺，依視線對準度為主、距離為輔選出最契合的岔路。
+        let chosen: typeof connectors[number] | undefined
+        let bestScore = -Infinity
+        for (const connector of connectors) {
+          const [, joinU, [bx, bz]] = connector
+          const gap = Math.abs(walk.across - joinU) * metersPerU
+          const bridgeDot = fx * (-bx) + fz * (-bz)
+          const score = bridgeDot - gap * .14
+          if (forward > 0 && gap <= .85 && bridgeDot >= .70 && bridgeDot > Math.abs(roadDot) + .08 && score > bestScore) {
+            chosen = connector
+            bestScore = score
           }
         }
-        if (!walk.across && along < 0) return 'exit'
-        if (walk.across === 1 && along > 0) return 'exit'
-        const next = MathUtils.clamp(walk.across + along * distance * .78 / henesysLoop.length, 0, 1)
-        if (next !== walk.across) walk.pan += pos[3] - henesysLoop.pose(next)[3]
-        walk.across = next
-        walk.vx = walk.vz = 0
+        const step = distance * .78 / metersPerU
+        if (chosen) {
+          const [key, joinU, , bridge] = chosen
+          const diff = joinU - walk.across
+          if (Math.abs(diff) > step) {
+            walk.across += Math.sign(diff) * step
+            walk.pan = wrapAngle(walk.pan + pos[3] - henesysLoop.pose(walk.across)[3])
+          } else {
+            walk.path = key
+            walk.across = Math.max(0, 1 - distance * .65 / bridge.length)
+            walk.pan = wrapAngle(walk.pan + pos[3] - bridge.pose(walk.across)[3])
+            walk.height = walk.vx = walk.vz = 0
+          }
+          return ''
+        }
+        const along = routeStep(forward, camYaw, tx, tz, .5)
+        if (!along) return ''
+        if ((!walk.across && along < 0) || (walk.across === 1 && along > 0)) return 'exit'
+        const next = MathUtils.clamp(walk.across + along * step, 0, 1)
+        const front = walk.across <= ringEntryU && next > ringEntryU
+        if (front || (walk.across >= ringExitU && next < ringExitU)) {
+          const gate = front ? parkFront : parkBack
+          const rightDot = fx * Math.cos(gate) - fz * Math.sin(gate)
+          // 同一半圈從另一端看左右相反；視線居中時預設往右。
+          const right = rightDot >= -.105
+          const side = front === right ? 1 : -1
+          const remain = Math.abs(next - (front ? ringEntryU : ringExitU)) * metersPerU
+          const branch = sampleParkBranch(side, front ? remain : parkBranchLength(side) - remain)
+          walk.parkSide = side
+          walk.parkDist = branch.dist
+          walk.across = branch.progress
+          walk.pan = wrapAngle(walk.pan + pos[3] - branch.poseYaw)
+        } else {
+          followPath(pos[3], henesysLoop.pose(next)[3], along)
+          walk.across = next
+        }
         return ''
       }
       if (typeof walk.path === 'number') {
@@ -818,23 +2129,23 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
             const [ux, uz] = unitXZ(pos, target)
             return fx * ux + fz * uz
           }
-          const alongDot = routeDot(horizontal, forward, camYaw, tx, tz)
-          const toVillage = routeDot(horizontal, forward, camYaw, wx, wz)
+          const alongDot = forward * routeDot(camYaw, tx, tz)
+          const toVillage = forward * routeDot(camYaw, wx, wz)
           const fork = Math.abs(walk.across - LEFT_FORK) < .106
           const front = walk.across > (LEFT_LADDER_STOP + LEFT_FORK) / 2
           const aimedAtRungs = Math.max(aim(LEFT_LADDER_MID), aim(LEFT_LADDER_FOOT),
             front ? -1 : aim(LEFT_LADDER_TOP))
           // A straight step along either path wins over automatic climbing.
-          const autoUp = !horizontal && forward > 0 && !steer && aimedAtRungs > .78 &&
+          const autoUp = forward > 0 && aimedAtRungs > .78 &&
             Math.abs(alongDot) < .88 && (!fork || toVillage < .68)
           if (nearLeft && !aligningLeft && (vertical > 0 || autoUp)) aligningLeft = front ? 'front' : 'back'
-          if (!aligningLeft && !vertical && !steer && fork && toVillage > .52 &&
+          if (!aligningLeft && !vertical && fork && toVillage > .52 &&
             (toVillage > Math.abs(alongDot) || Math.abs(alongDot) < .35)) {
             const diff = LEFT_FORK - walk.across
             const step = distance * .68 / leftHouseWalk.length
             if (Math.abs(diff) > step) {
               walk.across += Math.sign(diff) * step
-              walk.pan += pos[3] - leftHouseWalk.pose(walk.across)[3]
+              walk.pan = wrapAngle(walk.pan + pos[3] - leftHouseWalk.pose(walk.across)[3])
             } else {
               walk.path = 'westLink'
               walk.height = walk.across = 0
@@ -849,7 +2160,7 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
             const step = distance * .68 / leftHouseWalk.length
             if (Math.abs(diff) > step) {
               walk.across += Math.sign(diff) * step
-              walk.pan += pos[3] - leftHouseWalk.pose(walk.across)[3]
+              walk.pan = wrapAngle(walk.pan + pos[3] - leftHouseWalk.pose(walk.across)[3])
               return ''
             }
             const next = Math.min(1, distance * .45 * cadence() / climbRoute.length)
@@ -860,19 +2171,19 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
             aligningLeft = null
             return ''
           }
-          const along = routeStep(horizontal, forward, camYaw, tx, tz, .15)
+          const along = routeStep(forward, camYaw, tx, tz, .15)
           if (!walk.across && along < 0) return 'exit'
           const next = MathUtils.clamp(walk.across + along * distance * .68 / leftHouseWalk.length, 0, 1)
-          if (next !== walk.across) walk.pan += pos[3] - leftHouseWalk.pose(next)[3]
+          if (next !== walk.across) walk.pan = wrapAngle(walk.pan + pos[3] - leftHouseWalk.pose(next)[3])
           walk.across = next
           return ''
         }
-        // 2. 左樹屋上層陽台 <-> 高空圓木梯腳（抵達端點先煞停；停住後按後退撞盡頭可下左梯，對梯按前進可上圓木梯）。
+        // 2. 左樹屋上層陽台 <-> 高空圓木梯腳，依朝向沿陽台走或上下梯。
         if ((walk.path === 0 && walk.height === 1) || (walk.path === 4 && !walk.height)) {
           const u = walk.path === 4 ? 1 : walk.across
           const [tx, tz] = routeTangent(leftBalcony, u)
           const camYaw = -leftBalcony.pose(u)[3] - walk.pan - lookX
-          const dir = walk.path === 0 && !horizontal && !steer ? forward : routeStep(horizontal, forward, camYaw, tx, tz, .2)
+          const dir = routeStep(forward, camYaw, tx, tz, .2)
           if (walk.path === 4) {
             footDir = dir
             camYaw4 = camYaw
@@ -886,7 +2197,7 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
             if (walk.path === 0 && (walk.across > 0 || dir > 0)) {
               const prevYaw = leftBalcony.pose(walk.across)[3]
               const next = MathUtils.clamp(walk.across + dir * distance * .55 / leftBalcony.length, 0, 1)
-              if (next !== walk.across && !forward) walk.pan += prevYaw - leftBalcony.pose(next)[3]
+              if (next !== walk.across) followPath(prevYaw, leftBalcony.pose(next)[3], dir)
               walk.across = next
               if (walk.across === 1) {
                 walk.path = 4
@@ -897,7 +2208,7 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
               if (!walk.across && dir < 0) return 'balcony'
               return ''
             }
-            if (!steer && walk.path === 0 && !walk.across && !horizontal && forward < 0 && (dir <= 0 || Math.abs(dir) < .25)) {
+            if (walk.path === 0 && !walk.across && forward < 0 && (dir <= 0 || Math.abs(dir) < .25)) {
               canClimbDownBalcony = true
             }
           }
@@ -906,8 +2217,7 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
         if (walk.path === 4 && walk.height === 1) {
           const camYaw = -walk.pan - lookX
           // Only a deliberate forward step can leave the 1.26-wide deck.
-          // Side steps, steering and backing up remain safe for lining up a jump.
-          if (!steer && !vertical && forward > 0 && !horizontal && Math.abs(Math.cos(camYaw)) > .707) {
+          if (forward > 0 && turn === 0 && !vertical && Math.abs(Math.cos(camYaw)) > .707) {
             walk.logOffset -= Math.cos(camYaw) * distance * .48
             walk.across = MathUtils.clamp(walk.across - Math.sin(camYaw) * distance * .48, -5.175, 7.8)
             if (Math.abs(walk.logOffset) >= .63) {
@@ -917,11 +2227,10 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
             return ''
           }
           walk.logOffset = Math.sign(walk.logOffset) * Math.max(0, Math.abs(walk.logOffset) - distance * .6)
-          const stepX = routeStep(horizontal, forward, camYaw, 1, 0, !horizontal && forward !== 0 ? .45 : .2)
-          const wantDown = vertical < 0 || (!steer && !vertical && !horizontal && forward < 0
-            && (Math.abs(stepX) < .25 || routeDot(0, 1, camYaw, 0, 1) > .45))
+          const stepX = routeStep(forward, camYaw, 1, 0, .45)
+          const wantDown = vertical < 0 || (!vertical && forward < 0
+            && (Math.abs(stepX) < .25 || routeDot(camYaw, 0, 1) > .45))
           if (wantDown && Math.abs(walk.across) <= .6) {
-            walk.pan = settled
             const step = distance * .75
             if (Math.abs(walk.across) > step) {
               walk.across -= Math.sign(walk.across) * step
@@ -936,11 +2245,11 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
           walk.across = MathUtils.clamp(walk.across + stepX * distance * .75, -5.175, 7.8)
           return ''
         }
-        // 4. 右上紅屋陽台（空中木梯頂 <-> 長繩梯頂），抵達兩端先煞停；停住後按後退撞盡頭可下梯。
+        // 4. 右上紅屋陽台（空中木梯頂 <-> 長繩梯頂），在梯口朝外後退可下梯。
         if (walk.height === 1 && !vertical && (walk.path === 2 || walk.path === 3)) {
           const u = walk.path === 3 ? 1 : walk.across
           const [tx, tz] = routeTangent(upperBalcony, u)
-          const dir = routeStep(horizontal, forward, -upperBalcony.pose(u)[3] - walk.pan - lookX, tx, tz, !horizontal && forward !== 0 ? .45 : .2)
+          const dir = routeStep(forward, -upperBalcony.pose(u)[3] - walk.pan - lookX, tx, tz, .45)
           if (walk.path === 3 && dir < 0) {
             walk.path = 2
             walk.across = 1
@@ -948,7 +2257,7 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
           if (walk.path === 2 && (walk.across > 0 || dir > 0)) {
             const prevYaw = upperBalcony.pose(walk.across)[3]
             const next = MathUtils.clamp(walk.across + dir * distance * .55 / upperBalcony.length, 0, 1)
-            if (next !== walk.across) walk.pan += prevYaw - upperBalcony.pose(next)[3]
+            if (next !== walk.across) walk.pan = wrapAngle(walk.pan + prevYaw - upperBalcony.pose(next)[3])
             walk.across = next
             if (walk.across === 1) {
               walk.path = 3
@@ -958,28 +2267,28 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
             if (!walk.across && dir < 0) return 'balcony'
             return ''
           }
-          if (!steer && !horizontal && forward < 0 && (
+          if (forward < 0 && (
             (walk.path === 2 && !walk.across && (dir <= 0 || Math.abs(dir) < .25))
             || (walk.path === 3 && (dir >= 0 || Math.abs(dir) < .25))
           )) {
             canClimbDownBalcony = true
           }
         }
-        // 5. 右樹屋引道（主吊橋 <-> skyFoot），走到梯腳自動停住；梯腳按爬下或轉頭對準右短梯按後退直下右短梯。
+        // 5. 右樹屋引道（主吊橋 <-> skyFoot），在梯腳對準右短梯按後退可下梯。
         if (walk.path === 2 && (walk.height < 0 || !walk.height)) {
-          const approach = ladder.approach!
+          const approach = villageClimbs[2].approach!
           const u = 1 + walk.height
           const [tx, tz] = routeTangent(approach, u)
           const camYaw = -approach.pose(u)[3] - walk.pan - lookX
-          const along = routeStep(horizontal, forward, camYaw, tx, tz, !horizontal && forward !== 0 ? .45 : .2)
-          if (!vertical && !steer && walk.height >= -.075 && forward > 0 &&
-              routeDot(horizontal, forward, camYaw, ...eastLink.dir) > .76) {
+          const along = routeStep(forward, camYaw, tx, tz, .45)
+          if (!vertical && walk.height >= -.075 && forward > 0 &&
+              routeDot(camYaw, ...eastLink.dir) > .76) {
             if (walk.height < 0) {
               const next = Math.min(0, walk.height + distance * .68 / approach.length)
-              walk.pan += approach.pose(u)[3] - approach.pose(1 + next)[3]
+              walk.pan = wrapAngle(walk.pan + approach.pose(u)[3] - approach.pose(1 + next)[3])
               walk.height = next
             } else {
-              walk.pan += approach.pose(1)[3] - eastLink.route.pose(0)[3]
+              walk.pan = wrapAngle(walk.pan + approach.pose(1)[3] - eastLink.route.pose(0)[3])
               walk.path = 'eastLink'
               walk.across = 0
             }
@@ -987,71 +2296,61 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
           }
           footDir = along
           camYaw2 = camYaw
-          const wantDownShort = !walk.height && (vertical < 0 || (!steer && !vertical && !horizontal && forward < 0
-            && routeDot(0, 1, camYaw, SKY_SHORT_DIR[0], SKY_SHORT_DIR[1]) > .5 && footDir > -.55))
+          const wantDownShort = !walk.height && (vertical < 0 || (!vertical && forward < 0
+            && routeDot(camYaw, SKY_SHORT_DIR[0], SKY_SHORT_DIR[1]) > .5 && footDir > -.55))
           if (wantDownShort) {
             const shortLadder = villageClimbs[1]
             const next = Math.max(0, 1 - distance * .45 * cadence() / shortLadder.length)
             recordClimb(shortLadder.pose(next)[1] - shortLadder.pose(1)[1])
             walk.path = 1
             walk.height = next
-            walk.pan = settled
             return ''
           }
           if (walk.height < 0 || (!vertical && along < -.25)) {
             if (walk.height === -1 && along < 0) return 'exit'
             const next = MathUtils.clamp(walk.height + along * distance * .68 / approach.length, -1, 0)
             const arrived = walk.height < 0 && next === 0
-            if (next !== walk.height) {
-              const turn = approach.pose(u)[3] - approach.pose(1 + next)[3]
-              if (horizontal || steer || u < approach.progressOf(3)) walk.pan += turn
+            if (next !== walk.height && (turn || drag || u < approach.progressOf(3))) {
+              walk.pan = wrapAngle(walk.pan + approach.pose(u)[3] - approach.pose(1 + next)[3])
             }
             walk.height = next
             return arrived ? 'balcony' : ''
           }
         }
-        // 梯底面向南側灰石支橋按前進即步上支橋；與 canClimbForward (cos > .25) 嚴格互斥，零干擾 2.7 測試。
-        if ((walk.path === 1 || walk.path === 3) && !walk.height && !vertical && !steer && forward > 0 && !horizontal) {
+        // 梯底面向南側灰石支橋按前進即步上支橋。
+        if ((walk.path === 1 || walk.path === 3) && !walk.height && !vertical && forward > 0) {
           const isShort = walk.path === 1
           const bridge = isShort ? shortBridge : ropeBridge
           const basePose = ladder.pose(0)
           const camYaw = -basePose[3] - walk.pan - lookX
           const [bx, bz] = routeTangent(bridge, 0)
-          if (Math.cos(lookX + walk.pan) <= .25 && routeDot(0, forward, camYaw, bx, bz) > .5) {
-            const p0 = bridge.pose(0)
-            walk.pan = wrapAngle(walk.pan + basePose[3] - p0[3])
+          if (Math.cos(lookX + walk.pan) <= .25 && routeDot(camYaw, bx, bz) > .5) {
+            const next = Math.min(1, distance * .65 / bridge.length)
+            walk.pan = wrapAngle(walk.pan + basePose[3] - bridge.pose(next)[3])
             walk.path = isShort ? 'shortBridge' : 'ropeBridge'
-            const next = MathUtils.clamp(distance * .65 / bridge.length, 0, 1)
-            walk.pan += p0[3] - bridge.pose(next)[3]
             walk.across = next
             walk.height = 0
             return ''
           }
         }
-        // 6. 一般梯身攀爬：中段支援方向鍵上下折返；梯底對準梯子允許前進上梯，陽台盡頭煞停後允許後退下梯。
+        // 6. 一般梯身攀爬：中段支援方向鍵上下折返；梯底對準梯子允許前進上梯，陽台盡頭允許後退下梯。
         const inMid = walk.height > 0 && walk.height < 1
-        const canClimbForward = !steer && !walk.height && !horizontal && (
+        const canClimbForward = !walk.height && (
           ((walk.path === 1 || walk.path === 3) && Math.cos(lookX + walk.pan) > .25)
-          || (walk.path === 2 && footDir >= -.25 && (footDir > .25 || routeDot(0, 1, camYaw2, SKY_LADDER_DIR[0], SKY_LADDER_DIR[1]) > .35))
-          || (walk.path === 4 && footDir >= -.25 && (Math.cos(lookX + walk.pan) > .25 || routeDot(0, 1, camYaw4, HIGH_LOG_LADDER_DIR[0], HIGH_LOG_LADDER_DIR[1]) > .35))
+          || (walk.path === 2 && footDir >= -.25 && (footDir > .25 || routeDot(camYaw2, SKY_LADDER_DIR[0], SKY_LADDER_DIR[1]) > .35))
+          || (walk.path === 4 && footDir >= -.25 && (Math.cos(lookX + walk.pan) > .25 || routeDot(camYaw4, HIGH_LOG_LADDER_DIR[0], HIGH_LOG_LADDER_DIR[1]) > .35))
         )
         const along = vertical || (inMid ? forward : canClimbForward && forward > 0 ? forward : canClimbDownBalcony && forward < 0 ? forward : 0)
-        if (!along) {
-          if (walk.height > 0 && horizontal) {
-            walk.pan = MathUtils.clamp(walk.pan + horizontal * distance * .35, Math.min(-1.45, walk.pan), Math.max(1.45, walk.pan))
-          }
-          return ''
-        }
+        if (!along) return ''
         const prev = walk.height
         const next = MathUtils.clamp(prev + along * distance * .45 * cadence() / ladder.length, 0, 1)
         recordClimb(ladder.pose(next)[1] - ladder.pose(prev)[1])
         walk.height = next
-        walk.pan = settled
         if (!next && along < 0) {
           if (walk.path === 0) {
             walk.height = -1
             walk.across = walk.frontClimb ? LEFT_FORK : LEFT_LADDER_STOP
-            walk.pan = 0
+            walk.pan = wrapAngle(walk.pan + ladder.pose(0)[3] - leftHouseWalk.pose(walk.across)[3])
           }
           return 'balcony'
         }
@@ -1064,7 +2363,7 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
         }
         return ''
       }
-      // 雙層林間步道：右梯 (across=0) 連主路，左梯 (across=-5) 連通上下層成環；抵端先煞停，再按方向或對準缺口即可離橋上／下梯。
+      // 雙層林間步道：右梯 (across=0) 連主路，左梯 (across=-5) 連通上下層成環。
       const landing = walk.height === upper || walk.height === lower
       let climbDir = 0
       if (landing) {
@@ -1075,14 +2374,13 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
         const [tx, tz] = top ? canopyDir : lowerDir
         const bridgeYaw = (a: number) => 1.7 + ((top ? LEFT_TOP_YAW : LEFT_LOW_YAW) - 1.7) * MathUtils.smoothstep(-a, 2.5, 5)
         const camYaw = bridgeYaw(walk.across) - walk.pan - walk.sway * .04 - lookX
-        const along = routeStep(horizontal, forward, camYaw, tx, tz, !horizontal && forward !== 0 ? .45 : .2)
-        const facingGap = routeDot(0, 1, camYaw, 0, 1) > .45 && Math.abs(routeDot(0, 1, camYaw, tx, tz)) < .65
+        const along = routeStep(forward, camYaw, tx, tz, .45)
+        const facingGap = routeDot(camYaw, 0, 1) > .45 && Math.abs(routeDot(camYaw, tx, tz)) < .65
         const atBlockedEnd = (walk.across === 0 && along >= 0) || (walk.across === -5 && along <= 0)
         const wantClimb = top
-          ? vertical < 0 || (!steer && !vertical && !horizontal && forward < 0 && (facingGap || atBlockedEnd || (walk.across === -5 && routeDot(0, 1, camYaw, 0, 1) > .45)))
-          : vertical > 0 || (!steer && !vertical && !horizontal && forward > 0 && (facingGap || atBlockedEnd))
+          ? vertical < 0 || (!vertical && forward < 0 && (facingGap || atBlockedEnd || (walk.across === -5 && routeDot(camYaw, 0, 1) > .45)))
+          : vertical > 0 || (!vertical && forward > 0 && (facingGap || atBlockedEnd))
         if ((nearRight || nearLeft) && wantClimb) {
-          walk.pan = settled
           const targetAcross = nearRight ? 0 : -5
           const diff = targetAcross - walk.across
           const step = distance * .85
@@ -1095,34 +2393,32 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
         } else {
           const next = MathUtils.clamp(walk.across + along * distance * .75, -5, 0)
           const arrived = (walk.across > -5 && next === -5) || (walk.across < 0 && next === 0)
-          if (next !== walk.across) walk.pan += bridgeYaw(next) - bridgeYaw(walk.across)
+          if (next !== walk.across) walk.pan = wrapAngle(walk.pan + bridgeYaw(next) - bridgeYaw(walk.across))
           walk.across = next
           return arrived ? 'balcony' : level
         }
       }
       const atRightMouth = !walk.across && !walk.height
       const atLeftDeck = walk.across === -5 && !landing && Math.abs(walk.height - LEFT_DECK_H) < 1e-4
-      const camYaw = (walk.across === -5 ? .1655 : 0) - walk.sway * .04 - lookX
+      const camYaw = (walk.across === -5 ? .1655 : 0) - walk.pan - walk.sway * .04 - lookX
       if (atRightMouth || atLeftDeck) {
-        // 右梯往 -X 回右側支平台，左梯往 +X 下到主路橋面；斜偏看梯時按 S 優先下爬而非誤退。
-        const exitDot = routeDot(horizontal, forward, camYaw, atLeftDeck ? 1 : -1, 0)
-        if (exitDot > .55 && (horizontal !== 0 || forward > 0 || exitDot > .9)) return 'exit'
-        if (!vertical && !forward) return ''
+        // 右梯往 -X 回支平台，左梯往 +X 回主路。後退只下梯。
+        const exitDot = routeDot(camYaw, atLeftDeck ? 1 : -1, 0)
+        if (!vertical && forward > 0 && exitDot > .55) return 'exit'
       }
-      const inMid = !landing && !atRightMouth && !atLeftDeck
-      const atMouth = (atRightMouth && routeDot(0, 1, camYaw, 0, -1) > .25)
-        || (atLeftDeck && Math.cos(walk.sway * .04 + lookX) > .25)
-      const climb = landing ? climbDir : (vertical || (inMid || atMouth ? forward : 0))
+      const climb = landing ? climbDir : vertical || forward
       const prev = walk.height
       const next = prev + climb * distance * .45 * cadence()
-      if (!walk.across && prev && next * prev <= 0) return 'exit'
+      if (!walk.across && prev && next * prev <= 0) {
+        walk.height = 0
+        return 'balcony'
+      }
       if (walk.across === -5 && Math.abs(prev - LEFT_DECK_H) >= 1e-4 && (prev - LEFT_DECK_H) * (next - LEFT_DECK_H) <= 0) {
         walk.height = LEFT_DECK_H
         return 'balcony'
       }
       const clamped = MathUtils.clamp(next, lower, upper)
       recordClimb(clamped - prev)
-      if (climb) walk.pan = settled
       walk.height = clamped
       return walk.height === upper ? 'upper' : walk.height === lower ? 'lower' : ''
     },
@@ -1130,17 +2426,15 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
       applyResize(w, h)
     },
     palette(dark: boolean) {
-      night = dark
-      entrance.setHex(dark ? 0x244367 : 0x9fd8e8)
-      twilight.setHex(dark ? 0x171837 : 0x31365f)
-      monsters.light(dark)
-      henesysWorld?.setNight(dark, atmosphere.usesComposer && atmosphere.tier !== 'low')
+      applyPalette(dark)
     },
-    draw(t:number,x:number,y:number,exploring:boolean,walk:Walk,weather:Weather,paused:boolean,backdrop:Backdrop='forest', jump?: ReturnType<typeof canopyJump>) {
+    draw(t:number,x:number,y:number,exploring:boolean,walk:Walk,weather:Weather,paused:boolean,backdrop:Backdrop='forest', drownProgress = 0) {
       const southView = !exploring && backdrop === 'henesys'
       valley.visible = southView || (exploring && walk.z > -99)
       homeCabin.visible = exploring && walk.z > -99
-      layers[2].visible = !exploring && !southView
+      // 非漫遊取消擋在鏡頭與主景之間的白霧片：魔法森林只留最遠 z=-19.2 襯景，弓箭手村全關巨幅橫切霧片。
+      layers[1].visible = exploring
+      layers[2].visible = false
       if (!exploring) {
         if (southView) {
           const [px, py, pz] = HENESYS_LAYOUT.southView.position
@@ -1152,15 +2446,14 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
           camera.position.set(center+x*1.45,2.2+y*.68+Math.sin(t*.35)*.08,14.75)
           camera.lookAt(center+x*.36,2.45-y*.48,0)
         }
-      } else if (walk.path === null) {
-        // 以腳下棧道為基準，保留近處木板與兩側護繩。
-        camera.position.set(walk.x,deckHeight(walk.z)+1.4+walk.bob+Math.max(0,walk.height),walk.z)
-        const slope = MathUtils.smoothstep(walk.z,-10,-7)
-        camera.rotation.set(-.28+slope*.14,-walk.sway*.04,-walk.sway*.011,'YXZ')
-      } else if (walk.path === 'henesys') {
-        const pose = walk.parkAngle === null ? henesysLoop.pose(walk.across) : parkPose(walk.parkAngle)
-        camera.position.set(pose[0], pose[1], pose[2])
-        camera.rotation.set(-.14, -pose[3] - walk.pan, 0, 'YXZ')
+      } else if (walk.path === null || walk.path === 'henesys') {
+        // 開放世界統一 3D 自由座標（涵蓋魔法森林、聖小熊小屋與弓箭手村全區，0° 朝向誤差無縫銜接）
+        const feetY = typeof walk.feetY === 'number' ? walk.feetY : deckHeight(walk.z) + Math.max(0, walk.height)
+        const eyeOff = typeof walk.eyeOffset === 'number' && walk.eyeOffset > 0 ? walk.eyeOffset : 1.4
+        const inHenesysFree = walk.path === 'henesys' || (walk.z > 2.2 && Math.hypot(walk.x, walk.z - 5.55) > 3.55)
+        const basePitch = inHenesysFree ? -.12 : (-.28 + MathUtils.smoothstep(walk.z, -10, -7) * .14)
+        camera.position.set(walk.x, feetY + eyeOff + (walk.airborne ? 0 : walk.bob), walk.z)
+        camera.rotation.set(basePitch, -walk.sway * .04, -walk.sway * .011, 'YXZ')
       } else if (walk.path === 'eastLink' || walk.path === 'shortBridge' || walk.path === 'ropeBridge' || walk.path === 'westLink') {
         const [cx, cy, cz, yaw, pitch] = (walk.path === 'eastLink' ? eastLink.route : walk.path === 'westLink' ? westLink.route : walk.path === 'shortBridge' ? shortBridge : ropeBridge).pose(walk.across)
         camera.position.set(cx, cy, cz)
@@ -1177,15 +2470,15 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
           const frac = MathUtils.clamp((walk.height-lower)/(upper-lower),0,1)
           const [tx,ty,tz] = canopyPoint(LEFT_TOP_T), [bx,by,bz] = lowerPoint(LEFT_LOW_T)
           const floor = MathUtils.lerp(by,ty,frac)
-          const px = MathUtils.lerp(MathUtils.lerp(-1.8105,bx,botLand),tx,topLand)
-          const pz = MathUtils.lerp(MathUtils.lerp(-10.0879,bz+.34,botLand),tz,topLand)
+          const px = MathUtils.lerp(MathUtils.lerp(tx - canopyDir[1] * 1.1,bx,botLand),tx,topLand)
+          const pz = MathUtils.lerp(MathUtils.lerp(tz + canopyDir[0] * 1.1,bz+.34,botLand),tz,topLand)
           const topTurn = MathUtils.smoothstep(walk.height,upper-1.25,upper)
           const botTurn = 1-MathUtils.smoothstep(walk.height,lower,lower+1.05)
           const deckPitch = 1 - MathUtils.smoothstep(Math.abs(walk.height - LEFT_DECK_H), 0, .55)
           const pitch = MathUtils.lerp(MathUtils.lerp(MathUtils.lerp(.28,-.22,botTurn),-.35,topTurn), -.05, deckPitch)
           const yaw = MathUtils.lerp(MathUtils.lerp(.1655,LEFT_LOW_YAW,botTurn),LEFT_TOP_YAW,topTurn)
           camera.position.set(px,floor+1.15,pz)
-          camera.rotation.set(pitch,yaw-walk.pan*Math.max(topLand,botLand)-walk.sway*.04,-walk.sway*.011,'YXZ')
+          camera.rotation.set(pitch,yaw-walk.pan-walk.sway*.04,-walk.sway*.011,'YXZ')
         } else {
           // 上梯高過梯口立柱頂端再滑入橋面，避免轉身擦柱。
           const landing = top ? MathUtils.smoothstep(walk.height,upper-.75,upper)
@@ -1195,12 +2488,12 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
           const mount = MathUtils.smoothstep(Math.abs(walk.height),0,.7)
           const turn = top ? MathUtils.smoothstep(walk.height,upper-1.25,upper)
             : 1-MathUtils.smoothstep(walk.height,lower,lower+1.25)
-          camera.position.set(MathUtils.lerp(MathUtils.lerp(3.32,3.36,mount),cx,landing),
+          camera.position.set(MathUtils.lerp(MathUtils.lerp(3.32,CANOPY_R[0] - canopyDir[1] * 1.06,mount),cx,landing),
             MathUtils.lerp(.3+1.4,floor+MathUtils.lerp(1.4,1.15,mount),MathUtils.smoothstep(Math.abs(walk.height),0,1.35)),
-            MathUtils.lerp(MathUtils.lerp(-10.15,-10.96,mount),cz+(top ? 0 : .34),landing))
+            MathUtils.lerp(MathUtils.lerp(-10.15,CANOPY_R[2] + canopyDir[0] * 1.06,mount),cz+(top ? 0 : .34),landing))
           const lookout = MathUtils.smoothstep(-walk.across,2.5,5)
           const endPitch = top ? -.24-.11*lookout : -.24+.02*lookout
-          camera.rotation.set(MathUtils.lerp(-.28,MathUtils.lerp(.38,endPitch,turn),mount),(1.7+(endYaw-1.7)*lookout-walk.pan)*turn-walk.sway*.04,-walk.sway*.011,'YXZ')
+          camera.rotation.set(MathUtils.lerp(-.28,MathUtils.lerp(.38,endPitch,turn),mount),(1.7+(endYaw-1.7)*lookout)*turn-walk.pan-walk.sway*.04,-walk.sway*.011,'YXZ')
         }
       } else if (walk.path === 4 && walk.height === 1) {
         // 高空圓木道漫步：沿波浪平滑曲線移動，拖曳環視可 360 度俯瞰森林與專屬小屋。
@@ -1220,10 +2513,18 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
         camera.position.set(cx,cy,cz)
         camera.rotation.set(pitch-.14*MathUtils.smoothstep(-walk.height,0,.1),-yaw-walk.pan,0,'YXZ')
       }
-      // First align on the porch, then pass straight through the open door.
+      const stepDt = Math.min(.08, Math.max(0, t - lastTime))
+      // First align on the porch, then pass straight through the open door; 開放世界走近門前亦自動平滑推開門扇迎客。
       for (const [i, door] of village.doors.entries()) {
-        const u = exploring && walk.room === i ? walk.entry : 0
-        door.hinge.rotation.y = -1.53 * MathUtils.smoothstep(u, 0, .4)
+        const trackU = exploring && walk.room === i ? walk.entry : 0
+        const doorX = door.x + Math.sin(door.angle) * door.scale * 1.28
+        const doorZ = door.z + Math.cos(door.angle) * door.scale * 1.28
+        const nearOpen = exploring && walk.path === null && Math.abs((walk.feetY ?? -1.73) - door.y) < 1.2
+          && (Math.hypot(walk.x - doorX, walk.z - doorZ) <= 1.65 || Math.hypot(walk.x - door.x, walk.z - door.z) <= door.scale * 1.25)
+        const targetOpen = trackU > 0 ? MathUtils.smoothstep(trackU, 0, .4) : (nearOpen ? 1 : 0)
+        nearDoorOpen[i] = paused ? targetOpen : nearDoorOpen[i] + (targetOpen - nearDoorOpen[i]) * (1 - Math.exp(-8 * (stepDt || 0.016)))
+        door.hinge.rotation.y = -1.53 * nearDoorOpen[i]
+        const u = trackU
         if (!u) continue
         const align = MathUtils.smoothstep(u, 0, .44)
         const enter = MathUtils.smoothstep(u, .44, 1)
@@ -1236,17 +2537,23 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
         camera.rotation.y += wrapAngle(door.angle - camera.rotation.y) * align
         camera.rotation.x = MathUtils.lerp(camera.rotation.x, -.24, align)
       }
-      const stepDt = Math.min(.08, Math.max(0, t - lastTime))
+      // 自動天氣模式與菇菇鐘（本地真實時間）同步：06:00–15:00 白天、15:00–17:00 午後陽光、17:00–18:30 黃金夕陽、18:30–06:00 星夜。
+      const auto = weather === 'auto'
+      const hour = auto ? syncClockHour() : 12
+      if (auto) {
+        const clockNight = hour < 6 || hour >= 18.5
+        if (clockNight !== night) applyPalette(clockNight)
+      }
       // 以世界座標控制光線，沿原路折返時也會逐漸走出暮色。
-      const sunset = weather === 'sunset'
-      const sunDir = sunset ? SUNSET_DIR : weather === 'sunny' ? AFTERNOON_DIR : SUN_DIR
+      const sunset = weather === 'sunset' || (auto && hour >= 17 && hour < 18.5)
+      const sunny = weather === 'sunny' || (auto && hour >= 15 && hour < 17)
+      const sunDir = sunset ? SUNSET_DIR : sunny ? AFTERNOON_DIR : SUN_DIR
       const dusk = MathUtils.smoothstep(-camera.position.z, 4, 62)
       // BOSS 附近天光熄滅、濃霧收攏，只剩牠的光隨心跳照在棧道上。
       const boss = portal.dread(camera.position.z)
       const dread = exploring ? boss.level : 0
       // 網頁背景與漫遊共用六分鐘的天氣循環，先變天再降水；非漫遊自動模式壓低風雪強度以免干擾閱讀。
       const cycle = t%360
-      const auto = weather === 'auto'
       const calm = auto && !exploring
       const rainTarget = auto ? MathUtils.smoothstep(cycle,65,76)*(1-MathUtils.smoothstep(cycle,102,114)) : Number(weather === 'rain')
       const snowTarget = auto ? MathUtils.smoothstep(cycle,210,224)*(1-MathUtils.smoothstep(cycle,286,304)) : Number(weather === 'snow' || weather === 'blizzard')
@@ -1277,7 +2584,7 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
       uniforms.gust.value = gust
       uniforms.shelter.value = homeCabin.visible ? 1 : 0
       weatherField.visible = rain+snow > 0
-      const narrow = innerWidth < 768
+      const narrow = typeof innerWidth === 'number' && innerWidth < 768
       uniforms.box.value = rain > 0 ? 14 : narrow ? 5.2 : 7.2
       const count = (narrow ? 3600 : 4800)*(.5+.5*Math.max(storm,rain))
       uniforms.count.value = count
@@ -1343,126 +2650,228 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
         camera.rotation.y -= x
         camera.rotation.x = MathUtils.clamp(camera.rotation.x-y,-1.5,1.5)
       }
-      if (exploring && jump) {
-        jump.sample(jump.elapsed, camera.position)
-        const u = jump.elapsed / jump.duration
-        camera.rotation.set(MathUtils.lerp(camera.rotation.x, -.98, Math.sin(Math.PI * u)), -jump.yaw, 0, 'YXZ')
+      if (exploring && drownProgress > 0) {
+        // 掉入河流沉水演出：相機由水面緩沉至河床上方，輕微水波搖晃並微仰望向水面天光
+        const p = MathUtils.clamp(drownProgress, 0, 1)
+        const eased = 1 - (1 - p) * (1 - p)
+        const startY = Math.max(HENESYS_RIVER_Y + 0.25, camera.position.y)
+        const sinkY = HENESYS_RIVER_BED_Y + 0.35
+        camera.position.y = MathUtils.lerp(startY, sinkY, eased) + Math.sin(t * 5.2) * 0.04 * (1 - p * 0.4)
+        camera.rotation.x = MathUtils.lerp(camera.rotation.x, 0.56, MathUtils.smoothstep(p, 0.08, 0.85))
+        camera.rotation.z = Math.sin(t * 4.4) * 0.14 * (0.35 + 0.65 * p)
       }
       const beat = Math.max(0,Math.sin(t*3.1))**8+.6*Math.max(0,Math.sin(t*3.1-.85))**8
       bossGlow.setHex(boss.color)
       const inCabin = exploring && homeCabin.visible && Math.hypot(camera.position.x, camera.position.z - 5.55) < 3.45 && camera.position.y < 3.4
+      const cottageProx = windmillCottages.updateProximity(camera.position.x, camera.position.y, camera.position.z, stepDt, { paused, autoOpen: exploring })
+      const inWeaponShop = exploring && weaponShop.isInside(camera.position.x, camera.position.z)
+      const insideCottage = exploring ? cottageProx.insideCottageKey : null
+      const shopRoom = exploring && townShops.getInsideShop(camera.position.x, camera.position.z)
+      const inLibrary = exploring && magicLibrary.isInside(camera.position.x, camera.position.z)
+      const inAnyVillageRoom = inWeaponShop || insideCottage !== null || !!shopRoom || inLibrary
+      if (inLibrary) {
+        uniforms.roomShelter.value.set(library.x, library.y + 9, library.z, 6)
+      } else if (shopRoom) {
+        uniforms.roomShelter.value.set(shopRoom.x, shopRoom.y + 4, shopRoom.z, shopRoom.wallR + .7)
+      } else if (inWeaponShop) {
+        uniforms.roomShelter.value.set(B.weaponShop.x, B.weaponShop.y + 3.4, B.weaponShop.z, 2.8)
+      } else if (insideCottage !== null) {
+        const curCottage = windmillCottages.cottages.find(c => c.key === insideCottage)
+        if (curCottage) uniforms.roomShelter.value.set(curCottage.center.x, curCottage.center.y + 3.4, curCottage.center.z, curCottage.collisionRadius + 0.9)
+        else uniforms.roomShelter.value.set(0, 0, 0, 0)
+      } else {
+        uniforms.roomShelter.value.set(0, 0, 0, 0)
+      }
       if (t === strikeTime) sky.uniforms.boltYaw.value = Math.PI + camera.rotation.y + (Math.random() - .5) * 1.2
       const inHenesys = southView || (exploring && (walk.path === 'henesys' || walk.path === 'eastLink' || walk.path === 'shortBridge' || walk.path === 'ropeBridge' || walk.path === 'westLink' || (!inCabin && camera.position.z > 2.2)))
       weatherMist.lerpColors(rainMist,snowMist,snow).lerp(nightMist,night ? 1 : dusk)
       mist.copy(entrance).lerp(twilight, dusk)
+      for (const w of backWisps) w.visible = exploring && !inHenesys
       if (!night && inHenesys) mist.lerp(henesysMist, .38 * (1 - dusk))
       if (sunset) mist.setHex(0xffb183).lerp(twilight, dusk)
       mist.lerp(weatherMist,overcast*.55)
         .lerp(abyss, dread*.93).lerp(bossGlow, dread*(.035+.03*beat))
       const fog = scene.fog as Fog
       fog.color.copy(mist)
-      fog.near = (night ? 13 : 19)-8*dread-7*overcast*(1-dread)
-      fog.far = (inHenesys && !night ? 64 : night ? 43 : 56)-15*dread-(10*overcast+12*storm)*(1-dread)
-      if (southView && !night) {
-        fog.near = Math.max(fog.near, 26 - 16 * overcast)
-        fog.far = 78 - 24 * overcast - 10 * dread
+      fog.near = (night ? 16 : 22)-8*dread-7*overcast*(1-dread)
+      fog.far = (inHenesys && !night ? 72 : night ? 48 : 62)-15*dread-(10*overcast+12*storm)*(1-dread)
+      if (!exploring) {
+        if (southView) {
+          fog.near = (night ? 46 : 60) - 22 * overcast
+          fog.far = (night ? 115 : 148) - 42 * overcast
+        } else {
+          fog.near = (night ? 28 : 38) - 14 * overcast
+          fog.far = (night ? 78 : 96) - 28 * overcast
+        }
       }
-      const nextFar = southView ? 95 : 70
+      const nextFar = southView ? 165 : !exploring ? 155 : 148
       if (camera.far !== nextFar) {
         camera.far = nextFar
         camera.updateProjectionMatrix()
       }
       atmosphere.applyMood({
-        night, dusk, dread, overcast, snow, storm, exploring, southView, inHenesys, inCabin, paused,
+        night, dusk, dread, overcast, snow, storm, sunset, sunDir, exploring, southView, inHenesys, inCabin: inCabin || inAnyVillageRoom, paused,
         fogColor: fog.color, fogNear: fog.near, fogFar: fog.far
-      })
-      if (sunset) {
-        sun.color.setHex(0xff904d)
-        sun.intensity *= .8
-        daylight.color.setHex(0xffc6b1)
-        daylight.intensity *= .68
-      }
+      }, stepDt)
       daylight.intensity += flash * 1.2
+      if (!paused) {
+        animTime += stepDt
+        air.windTravel.value += stepDt*gust
+        air.uGust.value = gust
+      }
+      const k = paused || animTime === stepDt ? 1 : 1-Math.exp(-stepDt*4)
+      const wet = Math.max(rain, snow, storm, overcast)
+      air.time.value = animTime
+      air.uSunDir.value = sunDir
+      air.warm.value = MathUtils.lerp(air.warm.value, sunset ? 1 : dusk, k)
+      air.dark.value = MathUtils.lerp(air.dark.value, Number(night), k)
+      air.wet.value = wet
+      air.dread.value = dread
+      air.rays.value = MathUtils.lerp(air.rays.value, night ? 0 : (1-wet)*(1-dread)*(1-dusk), k)
+      air.birdsAlpha.value = MathUtils.lerp(air.birdsAlpha.value, night ? 0 : (1-storm)*(1-dread), k)
+      shafts.visible = air.rays.value > .002
+      butterflies.visible = !night && rain+snow+dread === 0
+      const warmth = air.warm.value, moon = air.dark.value
+      const rimStrength = (1-.7*wet)*(1-.9*dread)
+      style.shadowTint.setHex(0x4ea2eb).lerp(blendColor.setHex(0x7658a8),warmth).lerp(targetColor.setHex(0x1d2b54),moon)
+      style.rimColor.setHex(0xffe2a6).lerp(blendColor.setHex(0xff9b52),warmth).lerp(targetColor.setHex(0x9ac6ff),moon).multiplyScalar(rimStrength)
+      style.topBounceColor.setHex(0xfff0cc).lerp(blendColor.setHex(0xffc690),warmth).lerp(targetColor.setHex(0x5c7ec0),moon)
+      style.sunScatterColor.setHex(0xffebc2).lerp(blendColor.setHex(0xff9e66),warmth).lerp(targetColor.setHex(0x5b78b8),moon)
+      style.fogBaseY = exploring ? -1.6 : southView ? -3.8 : -3.2
+      style.sunScatterStrength = (exploring ? .18 : .14)*rimStrength*(1-.65*moon)
+      pbr!.setAtmosphereStyle?.(style)
       pbr!.setSun(sunDir, sun.color, sun.intensity)
       pbr!.setGobo?.(
         (night ? 0.16 : 0.78) * (1 - overcast * 0.55) * (1 - dread),
         t,
         inHenesys ? 48 : 4.5,
       )
+      northGate.update(t, Number(night), dusk)
+      village.update(t, Number(night), dusk)
+      disposeBridges.update(t, Number(night), dusk)
       banners.update(t, storm, gust, night, dusk, dread, fog.color, fog.near, fog.far, exploring)
       const bloom = atmosphere.usesComposer && atmosphere.tier !== 'low'
       if (homeCabin.visible) {
         cabinAppliances.update(t, paused)
         for (const decor of cabinSeason) decor.update(t, paused)
-        heroHouse.update(t, night, paused, bloom)
+        heroHouse.update(t, night, paused, bloom, dusk)
       }
-      mushroomClock.update(t, paused, night, bloom)
-      weaponShop.update(t, paused, night, bloom)
-      cupidPark.update(t, night, dusk, dread, fog.color, fog.near, fog.far, paused, bloom)
+      mushroomClock.update(t, paused, night, bloom, dusk)
+      weaponShop.update(t, paused, night, bloom, dusk, camera.position)
+      cupidPark.update(t, night, dusk, dread, fog.color, fog.near, fog.far, paused, bloom, sunDir)
       windmillCottages.update(t, storm, gust, night, dusk, dread, overcast, fog.color, fog.near, fog.far, paused, bloom)
-      henesysWorld?.update(t, paused)
-      henesysNature?.update(t, gust, paused)
+      henesysWorld?.update(t, paused, sunDir, dusk, dread)
+      henesysNature?.update(t, gust, paused, { sunDir, sunColor: sun.color, night: Number(night), dusk, storm })
       haze.uniforms.night.value = Math.max(gloom,dread,overcast*(1-snow))
       haze.uniforms.snow.value = snow*(1-Math.max(gloom,dread))
       haze.uniforms.far.value = fog.far
       sky.draw(t, night ? 0 : (1 - dusk) * (1 - dread), {
         night, dusk, dread, overcast, snow, southView,
         henesysWeight: atmosphere.henesysWeight,
-        sunset, sunDir, sunny: weather === 'sunny',
+        sunset, sunDir, sunny,
         stepDt, paused,
       })
-      dust.setDrawRange(0,240+Math.min(480,Math.ceil(480*dusk/.85)))
-      spark.uniforms.dusk.value = dusk
-      spark.uniforms.dread.value = dread
+      const fireflyWeight = Math.max(dusk, night ? 1 : 0)
+      dust.setDrawRange(0,240+Math.min(480,Math.ceil(480*Math.max(fireflyWeight,dread)/.85)))
+      spark.uniforms.fireflyWeight.value = fireflyWeight
       // 燈火像被風壓住般忽明忽暗，HDR 係數由 atmosphere 依情境控制以觸發柔和 Bloom。
       const flicker = 1-dread*(.42+.3*Math.sin(t*11)*Math.sin(t*4.7))
       litGlow.color.setScalar(atmosphere.hdrGlowScale * flicker)
       litWindow.color.setScalar(atmosphere.hdrWindowScale * flicker)
-      const loftWide = walk.path === null && camera.position.z > 3 ? 14 * MathUtils.smoothstep(walk.height, 1.9, 3.18) : 0
+      const loftWide = walk.path === null && inCabin ? 14 * MathUtils.smoothstep((walk.feetY ?? (-1.73 + walk.height)) + 1.73, 1.9, 3.18) : 0
       const fov = (exploring ? 65 + loftWide : southView ? 62 : 52)+Math.hypot(walk.vx,walk.vz)*.6-dread*(4+1.1*beat)
       if (Math.abs(camera.fov-fov) > .01) { camera.fov = fov; camera.updateProjectionMatrix() }
       haze.uniforms.time.value=t
-      spark.uniforms.time.value=t
       trail.follow(camera.position.z)
-      // 村內不繪製北方林道的巨木與遠處樹屋。保留吊橋兩端的支撐。
-      const villageView = southView || (exploring && (walk.path === 'henesys' ||
-        (inHenesys && camera.position.z > 2.2)))
-      ancient.setVillageView(villageView)
-      if (villageView) for (const section of trail.sections) section.visible = false
+      // 整個視錐都背向北側森林時才剔除，避免在門廊與支橋上看到巨樹切換。
+      const lookZ = -Math.cos(camera.rotation.y) * Math.cos(camera.rotation.x)
+      const span = Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.hypot(1, camera.aspect))
+      const facingAwayFromForest = exploring && camera.position.z > 4.0 && lookZ > Math.sin(span) + .08
+      const hideNorthForest = southView || facingAwayFromForest
+      magicLibrary.group.visible = !hideNorthForest
+      if (!hideNorthForest) magicLibrary.update(t, stepDt, paused, night, dusk, camera.position)
+      ancient.setForestVisible(!hideNorthForest)
+      if (hideNorthForest) for (const section of trail.sections) section.visible = false
       // BOSS 在距離 24 開始顯形，此時 dread 已超過 .5。折返時沿同一曲線恢復。
       monsters.move(t, 1-MathUtils.smoothstep(dread,.1,.5), exploring ? camera.position : undefined)
       const encounter = portal.move(t,camera.position.z)
+      const breathL = Math.sin(t * 1.9) * .32
+      const breathR = Math.sin(t * 2.1 + 1.4) * .32
       if (dread > 0) {
         lamp.position.set(0,2.2,boss.z+1.6)
         lamp.color.copy(bossGlow)
         lamp.distance = 15
         lamp.intensity = dread*(34+42*beat)
+        lampWest.intensity = 0
+      } else if (inWeaponShop) {
+        // 武器商店室內中央暖橘點光源：點亮店內銀劍戰斧與鍛鐵高光
+        lamp.position.set(B.weaponShop.x, B.weaponShop.y + 1.55, B.weaponShop.z)
+        lamp.color.setHex(0xffb866)
+        lamp.distance = 5.8
+        lamp.intensity = 6.0
+        lampWest.intensity = 0
       } else if (exploring && walk.z < -2) {
-        // 走進林道中段時，移用閒置點光源照亮右側支平台與繩梯入口。
-        lamp.position.set(3.1,1.5,-10.5)
-        lamp.color.setHex(0xffb454)
-        lamp.distance = 7
-        lamp.intensity = 7+Math.sin(t*2)*.5
+        // 走進林道中段時，移用兩盞暖光柔和照亮左右林道棧道與繩梯入口。
+        lamp.position.set(3.1, 1.8, -10.5)
+        lamp.color.setHex(0xffae52)
+        lamp.distance = 10
+        lamp.intensity = (night ? 6.2 : 3.6) + breathL
+        lampWest.position.set(-2.6, 1.8, -9.8)
+        lampWest.color.setHex(0xffae52)
+        lampWest.distance = 10
+        lampWest.intensity = (night ? 5.2 : 2.8) + breathR
+      } else if (inHenesys && !inCabin) {
+        // 弓箭手村夜間／黃昏：雙暖光自動跟隨離鏡頭最近的兩座地標／屋門前（距牆 ≥2.2m 絕不過曝），重現溫馨聖誕小鎮氛圍。
+        const warmAmt = night ? 1 : dusk * .65
+        let i1 = 0, i2 = 1, d1 = Infinity, d2 = Infinity
+        for (let i = 0; i < villageWarmAnchors.length; i++) {
+          const [ax, , az] = villageWarmAnchors[i]
+          const d = (ax - camera.position.x) ** 2 + (az - camera.position.z) ** 2
+          if (d < d1) { d2 = d1; i2 = i1; d1 = d; i1 = i }
+          else if (d < d2) { d2 = d; i2 = i }
+        }
+        const [x1, y1, z1] = villageWarmAnchors[i1]
+        const [x2, y2, z2] = villageWarmAnchors[i2]
+        lamp.position.set(x1, y1, z1)
+        lamp.color.setHex(0xffa64a)
+        lamp.distance = 13
+        lamp.intensity = (1.6 + 5.2 * warmAmt) + breathL
+        lampWest.position.set(x2, y2, z2)
+        lampWest.color.setHex(0xffa64a)
+        lampWest.distance = 13
+        lampWest.intensity = (1.2 + 4.4 * warmAmt) + breathR
       } else {
-        lamp.position.set(6,.7,2)
-        lamp.color.setHex(0xff9934)
-        lamp.distance = 6
-        lamp.intensity = 9+Math.sin(t*2)*.65
+        // 樹屋村落左右對稱雙聖誕暖光（置於左右陽台前下方開闊空域，避免高掛照出藍屋頂亮斑，溫柔照亮四棟樹屋門廊與吊橋）
+        const warmAmt = night ? 1 : Math.max(dusk * .7, sunset ? .65 : 0)
+        lamp.position.set(3.8, .15, 3.6)
+        lamp.color.setHex(0xffaa4e)
+        lamp.distance = 15
+        lamp.intensity = (1.6 + 4.4 * warmAmt) + breathL
+        lampWest.position.set(-4.6, .35, 2.6)
+        lampWest.color.setHex(0xffaa4e)
+        lampWest.distance = 15
+        lampWest.intensity = (1.6 + 4.4 * warmAmt) + breathR
       }
       cabinLamp.intensity = homeCabin.visible && camera.position.z > -6
         ? ((night ? 5.8 : 2.94) + Math.sin(t * 3.1) * .25) * 1.4
         : 0
       // 林谷位於主路後方，朝前時可略過。
-      const lookZ = -Math.cos(camera.rotation.y)*Math.cos(camera.rotation.x)
-      const span = Math.atan(Math.tan(camera.fov*Math.PI/360)*Math.hypot(1,camera.aspect))
       back.visible = southView || (valley.visible && (walk.path !== null || lookZ > -Math.sin(span)))
-      // Keep the village ground visible when looking out from the porch.
-      henesys.visible = back.visible || (exploring && camera.position.z > .5)
+      // Keep the village ground visible when looking out from the porch or walking anywhere in Henesys.
+      henesys.visible = back.visible || (exploring && (walk.path === 'henesys' || camera.position.z > .5))
+      air.cabinVis.value = Number(homeCabin.visible)
+      if (henesys.visible) {
+        townShops.update(t, stepDt, paused, night, dusk, camera.position)
+        townNpcs.update(t, paused, night, camera.position)
+      }
+      air.southVis.value = Number(henesys.visible)
+      sea.visible = mountainsGroup.visible = valley.visible
+      butterflies.visible &&= henesys.visible || homeCabin.visible
       foliageUpgrade!.update({
         t, paused, storm, gust, sunDir, sunColor: sun.color, sunIntensity: sun.intensity,
         night: night ? 1 : 0, dusk, overcast, dread,
         henesysVisible: false, cabinVisible: homeCabin.visible,
-        forestVisible: !villageView && dread < .92 && camera.position.z > -32
+        forestVisible: !hideNorthForest && camera.position.z > -46,
       })
       const visChanged = !shadowInit || prevCabinVis !== homeCabin.visible || prevHenesysVis !== henesys.visible || prevSouthView !== southView
       shadowInit = true
@@ -1477,11 +2886,20 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
       return encounter
     },
     dispose() {
+      disposed = true
+      for (const map of mountainMaps) map.dispose()
       northGate.dispose()
       village.dispose()
       disposeBridges()
+      deckNormal.dispose()
+      deckRoughness.dispose()
       deckWood.dispose()
       deckMaterial.dispose()
+      valleyLeafTex?.dispose()
+      valleyLeafMat.dispose()
+      valleyTrunkMat.dispose()
+      for (const mat of airMaterials) mat.dispose()
+      populations.clear()
       glassMat.dispose()
       ancient.dispose()
       trail.dispose()
@@ -1496,6 +2914,9 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
       heroHouse.dispose()
       banners.dispose()
       mushroomClock.dispose()
+      townNpcs.dispose()
+      townShops.dispose()
+      magicLibrary.dispose()
       weaponShop.dispose()
       cupidPark.dispose()
       windmillCottages.dispose()

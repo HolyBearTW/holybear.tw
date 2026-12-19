@@ -2,8 +2,10 @@
 import { LOFT_BED, NIGHTSTAND } from './components/forestLoftLayout'
 import { computed, inject, onMounted, onUnmounted, ref, shallowReactive, watch, type Ref } from 'vue'
 import { useData, useRoute } from 'vitepress'
-import { ArrowDown, ArrowLeft, ArrowLeftRight, ArrowRight, ArrowUp, CloudSun, Compass, Heart, Maximize2, Pause, Play, Volume2, VolumeX, X } from 'lucide-vue-next'
-import type { Backdrop, Weather } from './components/forestScene'
+import { ArrowDown, ArrowLeft, ArrowLeftRight, ArrowRight, ArrowUp, CloudSun, Compass, Eye, EyeOff, Heart, Maximize2, Pause, Play, Volume2, VolumeX, X } from 'lucide-vue-next'
+import type { Backdrop, Weather, NearbyNpcInfo, NearbyMonsterInfo, ActiveBossInfo } from './components/forestScene'
+import type { BossSkillSpec } from './components/forestBoss'
+import { canopyPoint, lowerPoint } from './components/forestBridges'
 import { WEST_LADDER_RANGE, LEFT_FORK, LEFT_LADDER_MAX, LEFT_LADDER_MIN, LEFT_LADDER_STOP } from './components/forestVillage'
 
 // 工具頁提供的控制列位置；其他頁面為空，控制列固定在左下角。
@@ -15,6 +17,7 @@ const canvas = ref<HTMLCanvasElement>()
 const viewer = ref<HTMLDialogElement>()
 const viewTools = ref<HTMLElement>()
 const exploring = ref(false)
+const cleanView = ref(false)
 const thunderEnabled = ref(false)
 let thunderAudio: AudioContext | undefined
 let rumble: AudioBufferSourceNode | undefined
@@ -68,31 +71,636 @@ const paused = ref(false)
 const available = ref(false)
 let scene: ReturnType<typeof import('./components/forestScene').buildForest> | undefined
 const injuries = ref(0)
-const walkState = ref<'ready' | 'air' | 'hurt' | 'lost' | 'fatal' | 'strike' | 'defeated'>('ready')
-const gameOver = computed(() => walkState.value === 'lost' || walkState.value === 'fatal' || walkState.value === 'defeated')
-const locked = computed(() => airborne.value || gameOver.value || walkState.value === 'strike')
-const airborne = computed(() => walkState.value === 'air')
-let jump: ReturnType<NonNullable<typeof scene>['canopyJump']> | undefined
+const nearbyNpc = ref<NearbyNpcInfo | null>(null)
+const nearbyMonster = ref<NearbyMonsterInfo | null>(null)
+const activeNpc = ref<NearbyNpcInfo | null>(null)
+const activeBoss = ref<ActiveBossInfo | null>(null)
+const bossHp = ref(0)
+const bossMaxHp = ref(0)
+const bossIndex = ref(-1)
+const bossWindup = ref(0) // > 0 表示 BOSS 正在詠唱必殺技（倒數秒數）
+const bossCooldown = ref(3.0)
+const currentSkill = ref<BossSkillSpec | null>(null)
+const bossPhase2 = computed(() => activeBoss.value !== null && bossMaxHp.value > 0 && bossHp.value <= bossMaxHp.value * 0.4)
+const defeatedBy = ref<{ zh: string; en: string; skillZh?: string; skillEn?: string }>({ zh: '黑魔法師', en: 'the Black Mage' })
+let lastAttackMs = 0
+let lastBossHitMs = 0
+let lastPotionMs = 0
+let lastTouchDmgMs = 0
+let skillSeq = 0
+
+// ===== 《新楓之谷》楓幣經濟、裝備商店、藥水背包與任務賞金系統 =====
+const RPG_STORAGE_KEY = 'hb-forest-rpg-v1'
+interface ShopGearItem {
+  readonly id: string
+  readonly slot: 'weapon' | 'armor'
+  readonly icon: string
+  readonly zh: string
+  readonly en: string
+  readonly descZh: string
+  readonly descEn: string
+  readonly price: number
+  readonly buyLine: Line
+}
+interface ShopPotionItem {
+  readonly id: 'redPotion' | 'bluePotion' | 'elixir' | 'heartContainer'
+  readonly icon: string
+  readonly zh: string
+  readonly en: string
+  readonly descZh: string
+  readonly descEn: string
+  readonly price: number
+  readonly buyLine: Line
+}
+const WEAPON_SHOP_ITEMS: readonly ShopGearItem[] = [
+  {
+    id: 'mapleSword', slot: 'weapon', icon: '⚔️', zh: '楓葉之劍', en: 'Maple Sword',
+    descZh: '攻擊 28（破綠水靈／粉豆防）・掉幣 +20%・移速 +8%', descEn: '28 ATK · +20% Mesos · +8% Speed', price: 3500,
+    buyLine: ['好眼光！這把楓葉之劍攻擊 28，能輕鬆破開守護天使綠水靈與粉豆的護甲！', 'Fine choice! 28 ATK breaks Slime & Pink Bean armor with +20% Mesos and +8% speed!'],
+  },
+  {
+    id: 'elvenBow', slot: 'weapon', icon: '🏹', zh: '精靈獵人長弓', en: 'Elven Longbow',
+    descZh: '攻擊 38・遠程 16.5m（破炎魔／黑龍防）・掉幣 +25%・跳躍 +12%', descEn: '38 ATK · 16.5m Range · +25% Mesos · +12% Jump', price: 7500,
+    buyLine: ['弓箭手村傳家神弓！38 攻加超遠 16.5m 射程，拉打殘暴炎魔與暗黑龍王最順手！', '38 ATK and 16.5m kiting range—ideal for Zakum and Horntail!'],
+  },
+  {
+    id: 'featherBoots', slot: 'armor', icon: '👢', zh: '飛羽輕旅戰靴', en: 'Feather Boots',
+    descZh: '移速大幅提升 +18%（閃避左右火柱＆後退神裝！）', descEn: '+18% Speed (Dodging boss lanes!)', price: 4500,
+    buyLine: ['穿上這雙飛羽戰靴，閃避炎魔左右火柱與黑龍吐息再也不會慢半拍！', 'With +18% speed, sidestepping flame pillars and sky barrages feels effortless!'],
+  },
+  {
+    id: 'paladinPlate', slot: 'armor', icon: '🛡️', zh: '白銀聖騎士鎧甲', en: 'Silversteel Plate',
+    descZh: '+1 護甲心・BOSS 必殺技減傷 -1 心・小怪 50% 格擋・耐摔 5.4m', descEn: '+1 Heart · -1 Boss DMG · 50% Mob Block · 5.4m Safe Fall', price: 12000,
+    buyLine: ['這套百煉銀鋼鎧甲不只多 1 顆心，連 BOSS 重擊都能直接減免 1 顆心傷害！', 'Silversteel Plate grants +1 Heart and reduces heavy boss hits by 1 Heart!'],
+  },
+  {
+    id: 'workGlove', slot: 'weapon', icon: '🧤', zh: '+10攻 工地手套', en: '+10 ATK Work Gloves',
+    descZh: '攻擊 66・32% 高暴擊（破露希妲／黑魔法師高防！）・掉幣 +40%', descEn: '66 ATK · 32% Crit (Pierces Lucid/Black Mage!) · +40% Mesos', price: 25000,
+    buyLine: ['內行人！！66 攻配 32% 超高暴擊，全維多利亞島唯有這雙傳說工地手套能貫穿黑魔法師 40 護甲！', '66 ATK & 32% crit—the legendary gloves built to shatter Lucid and the Black Mage’s armor!'],
+  },
+]
+const POTION_SHOP_ITEMS: readonly ShopPotionItem[] = [
+  {
+    id: 'redPotion', icon: '🧪', zh: '紅色藥水', en: 'Red Potion',
+    descZh: '存進背包・受傷可隨時按 H 補滿心（戰鬥 4 秒冷卻）', descEn: 'Stored in bag · Press H to full heal (4s boss CD)', price: 80,
+    buyLine: ['紅色藥水收好囉！在外面不小心受傷時，按 H 或點愛心旁的按鈕就能滿血復活！', 'Red Potion packed! Press H anytime you get hurt!'],
+  },
+  {
+    id: 'bluePotion', icon: '💧', zh: '藍色藥水', en: 'Blue Potion',
+    descZh: '立即飲用・60 秒輕身疾走 (+16% 速)', descEn: 'Drink now · 60s +16% Speed buff', price: 200,
+    buyLine: ['咕嚕咕嚕～魔力滿滿！接下來 60 秒腳步會變得超輕盈喔！', 'Refreshing! You feel light on your feet (+16% speed for 60s)!'],
+  },
+  {
+    id: 'elixir', icon: '✨', zh: '萬能療傷藥', en: 'All-Cure Elixir',
+    descZh: '補滿愛心＋90 秒疾走與輕跳雙祝福', descEn: 'Full heal + 90s Speed & Jump buff', price: 600,
+    buyLine: ['萬能藥一飲而盡！傷痛全消，還附帶 90 秒風行與跳躍祝福！', 'All-Cure Elixir worked wonders—full hearts plus 90s speed & jump blessing!'],
+  },
+  {
+    id: 'heartContainer', icon: '💖', zh: '心之容器（限購 2 顆）', en: 'Heart Container (Max 2)',
+    descZh: '永久擴充 +1 顆最大愛心上限並補滿血！', descEn: 'Permanently +1 Max Heart & full heal!', price: 8000,
+    buyLine: ['一道聖光照耀全身——最大愛心上限永久 +1 顆，生命力全部充滿啦！', 'A golden glow surrounds you—Max Hearts permanently increased by +1!'],
+  },
+]
+
+const mesos = ref(300)
+const ownedGear = ref<string[]>([])
+const equippedWeapon = ref('')
+const equippedArmor = ref('')
+const redPotions = ref(1)
+const bonusHearts = ref(0) // 薩爾達式永久心之容器擴充數（首殺 6 大王最高 +6、商店限購 +2）
+const shopHeartsBought = ref(0)
+const defeatedBossKeys = ref<string[]>([])
+const claimedRewards = ref<string[]>([])
+const speedBuffUntil = ref(0)
+const jumpBuffUntil = ref(0)
+const fmDividendCooldown = ref(0)
+const shopMode = ref<'none' | 'weapon' | 'potion'>('none')
+const toastText = ref('')
+let toastTimer: ReturnType<typeof setTimeout> | undefined
+
+function showToast(msg: string) {
+  toastText.value = msg
+  clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => { toastText.value = '' }, 3200)
+}
+function saveRpg() {
+  if (typeof localStorage === 'undefined') return
+  try {
+    localStorage.setItem(RPG_STORAGE_KEY, JSON.stringify({
+      mesos: mesos.value,
+      ownedGear: ownedGear.value,
+      equippedWeapon: equippedWeapon.value,
+      equippedArmor: equippedArmor.value,
+      redPotions: redPotions.value,
+      bonusHearts: bonusHearts.value,
+      shopHeartsBought: shopHeartsBought.value,
+      defeatedBossKeys: defeatedBossKeys.value,
+      claimedRewards: claimedRewards.value,
+    }))
+  } catch { /* ignore quota */ }
+}
+function loadRpg() {
+  if (typeof localStorage === 'undefined') return
+  try {
+    const raw = localStorage.getItem(RPG_STORAGE_KEY)
+    if (!raw) return
+    const d = JSON.parse(raw)
+    if (typeof d.mesos === 'number' && Number.isFinite(d.mesos)) mesos.value = Math.max(0, Math.round(d.mesos))
+    if (Array.isArray(d.ownedGear)) ownedGear.value = d.ownedGear.filter((x: unknown): x is string => typeof x === 'string')
+    if (typeof d.equippedWeapon === 'string') equippedWeapon.value = d.equippedWeapon
+    if (typeof d.equippedArmor === 'string') equippedArmor.value = d.equippedArmor
+    if (typeof d.redPotions === 'number' && Number.isFinite(d.redPotions)) redPotions.value = Math.max(0, Math.round(d.redPotions))
+    if (typeof d.bonusHearts === 'number' && Number.isFinite(d.bonusHearts)) bonusHearts.value = Math.max(0, Math.min(8, Math.round(d.bonusHearts)))
+    if (typeof d.shopHeartsBought === 'number' && Number.isFinite(d.shopHeartsBought)) shopHeartsBought.value = Math.max(0, Math.min(2, Math.round(d.shopHeartsBought)))
+    if (Array.isArray(d.defeatedBossKeys)) defeatedBossKeys.value = d.defeatedBossKeys.filter((x: unknown): x is string => typeof x === 'string')
+    if (Array.isArray(d.claimedRewards)) claimedRewards.value = d.claimedRewards.filter((x: unknown): x is string => typeof x === 'string')
+  } catch { /* ignore corrupt */ }
+}
+const maxHearts = computed(() => 2 + bonusHearts.value + (equippedArmor.value === 'paladinPlate' ? 1 : 0))
+const safeDropHeight = computed(() => equippedArmor.value === 'paladinPlate' ? 5.4 : SAFE_DROP_HEIGHT)
+const weaponBadge = computed(() => WEAPON_SHOP_ITEMS.find(g => g.id === equippedWeapon.value)?.icon ?? '')
+const armorBadge = computed(() => WEAPON_SHOP_ITEMS.find(g => g.id === equippedArmor.value)?.icon ?? '')
+function speedMultiplier() {
+  let m = 1
+  if (equippedWeapon.value === 'mapleSword') m += 0.08
+  if (equippedWeapon.value === 'workGlove') m += 0.10
+  if (equippedArmor.value === 'featherBoots') m += 0.18
+  if (Date.now() < speedBuffUntil.value) m += 0.16
+  return m
+}
+function jumpMultiplier() {
+  let m = 1
+  if (equippedWeapon.value === 'elvenBow') m += 0.12
+  if (equippedWeapon.value === 'workGlove') m += 0.06
+  if (Date.now() < jumpBuffUntil.value) m += 0.08
+  return m
+}
+function lootMultiplier() {
+  if (equippedWeapon.value === 'workGlove') return 1.40
+  if (equippedWeapon.value === 'elvenBow') return 1.25
+  if (equippedWeapon.value === 'mapleSword') return 1.20
+  return 1.0
+}
+function drinkRedPotion() {
+  if (redPotions.value <= 0 || injuries.value <= 0) return
+  const now = performance.now()
+  if (activeBoss.value && now - lastPotionMs < 4000) {
+    const left = Math.ceil((4000 - (now - lastPotionMs)) / 1000)
+    showToast(en.value ? `⏳ Potion cooldown (${left}s)!` : `⏳ 戰鬥中喝藥冷卻中（剩 ${left} 秒）！`)
+    return
+  }
+  lastPotionMs = now
+  redPotions.value--
+  injuries.value = 0
+  saveRpg()
+  showToast(en.value ? '🧪 Drank Red Potion! Full hearts restored!' : '🧪 喝下紅色藥水！愛心全部補滿啦！')
+}
+function weaponCombatStats() {
+  if (equippedWeapon.value === 'workGlove') return { dmg: 66, crit: 0.32, critMul: 1.8, range: 13.5 }
+  if (equippedWeapon.value === 'elvenBow') return { dmg: 38, crit: 0.22, critMul: 1.6, range: 16.5 }
+  if (equippedWeapon.value === 'mapleSword') return { dmg: 28, crit: 0.16, critMul: 1.6, range: 12.0 }
+  return { dmg: 8, crit: 0.05, critMul: 1.4, range: 10.0 }
+}
+function skillHintText(skill: BossSkillSpec) {
+  if (skill.kind === 'jump') return en.value ? 'Jump (Space) to dodge ground shockwave!' : '按 Space 起跳躲避地裂震波！'
+  if (skill.kind === 'retreat') return en.value ? 'DO NOT JUMP! Stay grounded & retreat >14.5m!' : '嚴禁起跳（空中雙倍傷）！雙腳踩地快後退 >14.5m！'
+  if (skill.kind === 'left') return en.value ? 'Move LEFT (x < -0.5m)! Jumping will NOT save you!' : '快往棧道左側閃避！站中間或起跳必中！'
+  return en.value ? 'Move RIGHT (x > +0.5m)! Jumping will NOT save you!' : '快往棧道右側閃避！站中間或起跳必中！'
+}
+function strikeActiveBoss() {
+  const b = activeBoss.value
+  if (!available.value || !b || locked.value || activeNpc.value) return
+  const now = performance.now()
+  if (now - lastAttackMs < 360) return
+  const stats = weaponCombatStats()
+  if (b.dist > stats.range) {
+    showToast(en.value ? `📏 Too far! Move within ${stats.range}m (or equip Elven Longbow)` : `📏 距離太遠！請靠近至 ${stats.range}m 內（或換精靈長弓遠程輸出）`)
+    return
+  }
+  lastAttackMs = now
+  lastBossHitMs = now
+  const isCrit = Math.random() < stats.crit
+  const rawAtk = stats.dmg * (isCrit ? stats.critMul : 1) * (0.92 + Math.random() * 0.16)
+  // 真實防禦力減傷：空手打高防王只會刮出 1 點傷害，逼玩家回村升級神裝破防！
+  const dmg = Math.max(1, Math.round(rawAtk - b.def))
+  scene!.hitBoss(b.index)
+  bossHp.value = Math.max(0, bossHp.value - dmg)
+  if (bossHp.value <= 0) {
+    scene!.defeatBoss(b.index)
+    mesos.value += b.reward
+    const bossKey = `boss-${b.en}`
+    const firstKill = !defeatedBossKeys.value.includes(bossKey)
+    if (firstKill) {
+      defeatedBossKeys.value = [...defeatedBossKeys.value, bossKey]
+      bonusHearts.value = Math.min(8, bonusHearts.value + 1)
+      injuries.value = 0
+    }
+    saveRpg()
+    activeBoss.value = null
+    bossIndex.value = -1
+    bossWindup.value = 0
+    currentSkill.value = null
+    showToast(firstKill
+      ? (en.value ? `🏆 Slayed ${b.en}! +${b.reward.toLocaleString()} Mesos & 💖 +1 Heart Container!` : `🏆 首殺【${b.zh}】！+${b.reward.toLocaleString()} 楓幣＆獲得 💖 心之容器 +1！`)
+      : (en.value ? `🏆 Defeated ${b.en}! +${b.reward.toLocaleString()} Mesos!` : `🏆 討伐【${b.zh}】成功！獲得 +${b.reward.toLocaleString()} 楓幣！`))
+    return
+  }
+  if (dmg <= 2) {
+    showToast(en.value ? `🛡️ Armor blocked (-${dmg})! Upgrade your weapon at Weapon Shop!` : `🛡️ 被【${b.zh}】護甲（防 ${b.def}）擋下只扣 -${dmg}！快回武器店買神兵破防！`)
+  } else {
+    showToast(isCrit
+      ? (en.value ? `💥 CRIT -${dmg} to ${b.en}!` : `💥 爆擊 -${dmg}！${b.zh} 剩餘 ${bossHp.value} HP`)
+      : (en.value ? `⚔️ -${dmg} to ${b.en} (${bossHp.value}/${bossMaxHp.value})` : `⚔️ 造成 -${dmg} 傷害！${b.zh} 剩餘 ${bossHp.value} HP`))
+  }
+}
+function updateBossEncounter(dtSec: number) {
+  if (!exploring.value || !available.value || locked.value || activeNpc.value || walk.path !== null) {
+    if (!exploring.value) { activeBoss.value = null; bossIndex.value = -1; bossWindup.value = 0; currentSkill.value = null }
+    return
+  }
+  const b = scene!.bossAt(walk.z)
+  if (!b) {
+    activeBoss.value = null
+    bossWindup.value = 0
+    currentSkill.value = null
+    return
+  }
+  activeBoss.value = b
+  if (bossIndex.value !== b.index) {
+    bossIndex.value = b.index
+    bossMaxHp.value = b.maxHp
+    bossHp.value = b.maxHp
+    bossWindup.value = 0
+    currentSkill.value = null
+    bossCooldown.value = Math.max(1.8, b.interval * 0.65)
+    lastBossHitMs = performance.now()
+  }
+  // 脫戰或超過 5 秒沒攻擊時 BOSS 會開始自我再生，防止拉遠龜著磨死王
+  const now = performance.now()
+  if (bossHp.value < bossMaxHp.value && (b.dist > 16.8 || now - lastBossHitMs > 5500)) {
+    bossHp.value = Math.min(bossMaxHp.value, Math.round(bossHp.value + bossMaxHp.value * 0.04 * dtSec))
+  }
+  const p2 = bossHp.value <= bossMaxHp.value * 0.4
+  if (bossWindup.value > 0 && currentSkill.value) {
+    bossWindup.value = Math.max(0, bossWindup.value - dtSec)
+    if (bossWindup.value <= 0) {
+      const sk = currentSkill.value
+      let dodged = false
+      let airPunish = false
+      if (sk.kind === 'jump') {
+        dodged = walk.airborne
+      } else if (sk.kind === 'retreat') {
+        airPunish = walk.airborne // 高空轟炸反跳躍制裁：跳在空中必吃雙倍傷害！
+        dodged = !walk.airborne && b.dist > 14.5
+      } else if (sk.kind === 'left') {
+        dodged = !walk.airborne && walk.x < -0.55
+      } else {
+        dodged = !walk.airborne && walk.x > 0.55
+      }
+      if (dodged) {
+        showToast(en.value ? `✨ MISS! Dodged ${b.en}’s ${sk.en}!` : `✨ MISS！完美拆招閃過【${sk.zh}】！`)
+      } else {
+        const rawDmg = airPunish ? sk.dmg * 2 : sk.dmg
+        const finalDmg = Math.max(1, rawDmg - (equippedArmor.value === 'paladinPlate' ? 1 : 0))
+        injuries.value += finalDmg
+        if (injuries.value >= maxHearts.value) {
+          bossStrike({ ...b, skillZh: sk.zh, skillEn: sk.en })
+          return
+        }
+        walkState.value = 'hurt'
+        clearTimeout(walkTimer)
+        walkTimer = setTimeout(() => { if (walkState.value === 'hurt') walkState.value = 'ready' }, 1200)
+        showToast(airPunish
+          ? (en.value ? `⚡ ANTI-AIR CRIT! Jumped into ${sk.en} (-${finalDmg} ♥)!` : `⚡ 空中遭狙擊！跳進【${sk.zh}】重傷（-${finalDmg} ♥）！`)
+          : (en.value ? `🔥 Hit by ${sk.en} (-${finalDmg} ♥)! Press H to heal!` : `🔥 中了【${sk.zh}】（-${finalDmg} ♥）！快按 H 喝紅水！`))
+      }
+      currentSkill.value = null
+      bossCooldown.value = p2 ? b.interval * 0.72 : b.interval
+    }
+  } else if (b.dist <= 16.8) {
+    bossCooldown.value -= dtSec
+    if (bossCooldown.value <= 0) {
+      // 輪換不同招式類型（地裂跳／高空勿跳退／左閃／右閃），無法靠單一按鍵逃課！
+      const pick = b.skills[skillSeq++ % b.skills.length]
+      currentSkill.value = pick
+      bossWindup.value = p2 ? 1.05 : 1.32
+    }
+  }
+}
+function mobAttackRange() {
+  if (equippedWeapon.value === 'elvenBow') return 5.6
+  if (equippedWeapon.value === 'workGlove') return 3.8
+  if (equippedWeapon.value === 'mapleSword') return 3.6
+  return 2.9
+}
+function huntNearby() {
+  if (!available.value || locked.value || activeNpc.value) return
+  if (activeBoss.value) return strikeActiveBoss()
+  const now = performance.now()
+  if (now - lastAttackMs < 420) return
+  const stats = weaponCombatStats()
+  const range = mobAttackRange()
+  const isCrit = Math.random() < stats.crit
+  const rawAtk = stats.dmg * (isCrit ? stats.critMul : 1) * (0.92 + Math.random() * 0.16)
+  const hit = scene!.huntMonster(walk.x, walk.feetY, walk.z, range, rawAtk)
+  if (!hit) return
+  lastAttackMs = now
+  nearbyMonster.value = scene!.nearbyMonster(walk.x, walk.feetY, walk.z, range)
+  if (hit.killed) {
+    const gain = Math.round(hit.mesos * lootMultiplier())
+    mesos.value += gain
+    saveRpg()
+    showToast(en.value ? `⚔️ Defeated ${hit.en}! +${gain.toLocaleString()} Mesos` : `⚔️ 擊倒 ${hit.zh}！獲得 +${gain.toLocaleString()} 楓幣`)
+  } else {
+    showToast(isCrit
+      ? (en.value ? `💥 CRIT -${hit.dmg} to ${hit.en} (${hit.hp}/${hit.maxHp})` : `💥 爆擊 -${hit.dmg}！${hit.zh} HP ${hit.hp}/${hit.maxHp}`)
+      : (en.value ? `⚔️ -${hit.dmg} to ${hit.en} (${hit.hp}/${hit.maxHp})` : `⚔️ 攻擊 ${hit.zh} -${hit.dmg}（HP ${hit.hp}/${hit.maxHp}）`))
+  }
+}
+function buyOrEquipGear(item: ShopGearItem) {
+  const owned = ownedGear.value.includes(item.id)
+  if (owned) {
+    if (item.slot === 'weapon') equippedWeapon.value = equippedWeapon.value === item.id ? '' : item.id
+    else equippedArmor.value = equippedArmor.value === item.id ? '' : item.id
+    saveRpg()
+    const active = item.slot === 'weapon' ? equippedWeapon.value === item.id : equippedArmor.value === item.id
+    reply.value = active
+      ? [`已為你換上「${item.zh}」（${item.descZh}），祝冒險順利！`, `Equipped ${item.en} (${item.descEn})!`]
+      : [`已暫時卸下「${item.zh}」，隨時可再換上。`, `Unequipped ${item.en}.`]
+    return
+  }
+  if (mesos.value < item.price) {
+    const lack = item.price - mesos.value
+    reply.value = [
+      `還差 ${lack.toLocaleString()} 楓幣喔！可以去外面草坡按 X 打綠水靈／菇菇寶貝、找長老斯坦領新人旅費，或逛新地標賺楓幣！`,
+      `You need ${lack.toLocaleString()} more Mesos! Hunt slimes outside (press X), visit Chief Stan, or explore new shops to earn Mesos!`,
+    ]
+    return
+  }
+  mesos.value -= item.price
+  ownedGear.value = [...ownedGear.value, item.id]
+  if (item.slot === 'weapon') equippedWeapon.value = item.id
+  else equippedArmor.value = item.id
+  saveRpg()
+  reply.value = item.buyLine
+  showToast(en.value ? `${item.icon} Bought & equipped ${item.en}!` : `${item.icon} 購買並裝備【${item.zh}】！`)
+}
+function buyPotion(item: ShopPotionItem) {
+  if (item.id === 'heartContainer' && shopHeartsBought.value >= 2) {
+    reply.value = ['商店限購的 2 顆心之容器你都拿滿囉！想再擴充愛心上限，就去深林棧道討伐 6 大 BOSS 拿首殺心之容器吧！', 'You already bought both shop Heart Containers! Defeat the 6 Deep Forest Bosses for more!']
+    return
+  }
+  if (mesos.value < item.price) {
+    reply.value = [
+      `楓幣不夠喔！去草坡按 X 打幾隻菇菇寶貝或綠水靈馬上就賺夠了！`,
+      `Not enough Mesos! Press X to hunt a few Orange Mushrooms or Slimes outside!`,
+    ]
+    return
+  }
+  mesos.value -= item.price
+  if (item.id === 'heartContainer') {
+    shopHeartsBought.value++
+    bonusHearts.value = Math.min(8, bonusHearts.value + 1)
+    injuries.value = 0
+  } else if (item.id === 'redPotion') {
+    if (injuries.value > 0) injuries.value = 0
+    else redPotions.value++
+  } else if (item.id === 'bluePotion') {
+    speedBuffUntil.value = Date.now() + 60_000
+  } else {
+    injuries.value = 0
+    speedBuffUntil.value = Date.now() + 90_000
+    jumpBuffUntil.value = Date.now() + 90_000
+  }
+  saveRpg()
+  reply.value = item.buyLine
+  showToast(en.value ? `${item.icon} Purchased ${item.en}!` : `${item.icon} 已購買【${item.zh}】！`)
+}
+
+type Line = readonly [zh: string, en: string]
+type Topic = readonly [label: Line, reply: Line, action?: 'heal' | 'style' | 'portal' | 'shopWeapon' | 'shopPotion' | 'questStan' | 'questMing' | 'questGrendel' | 'questFm']
+const dialogues: Record<NearbyNpcInfo['kind'], { greeting: Line; topics: Topic[] }> = {
+  grendel: {
+    greeting: ['噓，書頁翻動的聲音，就是魔法森林的呼吸。', 'Hush. Hear those pages turning? That’s the forest breathing.'],
+    topics: [
+      [['我想成為法師！（領獎學金）', 'Can I become a mage? (Scholarship)'], ['先點亮掌心的一小簇火，再用它替迷路的人照亮整座森林。這 500 楓幣拿去當見習法師旅費吧！', 'Kindle a spark in your palm. Take these 500 Mesos as your apprentice mage stipend!'], 'questGrendel'],
+      [['這裡藏了哪些書？', 'What’s in the collection?'], ['千年前，精靈把星光縫進書脊。上樓繞一圈，找找哪一本還在發亮。', 'A thousand years ago, elves stitched starlight into the bindings. Walk the gallery and see which ones still glow.']],
+    ],
+  },
+  chiefStan: {
+    greeting: ['年輕人，坐一會兒吧。今天可有阿勒斯的消息？', 'Rest a moment, traveler. Any news of Alex?'],
+    topics: [
+      [['💰 領取弓箭手村冒險旅費', '💰 Claim Henesys Traveler Stipend'], ['', ''], 'questStan'],
+      [['阿勒斯去哪了？', 'Where did Alex go?'], ['那孩子和我吵了一架就離家了。他知道村裡的小祕密，沿草坡走，不必跟著木道也能到市場。', 'He ran away after an argument. He knew our village secret. You can cross the meadow to the market without ever taking the boardwalk.']],
+      [['長老，最近好嗎？', 'How are you, Chief?'], ['腿腳還硬朗！等他回家，我要親自走到村口迎接他。', 'Still steady on my feet! When he comes back, I’ll meet him at the village gate.']],
+    ],
+  },
+  mrsMingMing: {
+    greeting: ['慶典就快到了，誰又把緞帶全拿走啦？', 'The festival is almost here. Who took all my ribbons?'],
+    topics: [
+      [['🎀 幫忙籌備慶典（領賞金）', '🎀 Help prepare the festival (Reward)'], ['', ''], 'questMing'],
+      [['草坡上好熱鬧！', 'The meadow is lively!'], ['綠水靈和菇菇寶貝正比誰跳得高。去按 X 教訓牠們還能順便賺楓幣喔！', 'Slimes and Orange Mushrooms are hopping all over the meadow—press X to hunt them for Mesos!']],
+    ],
+  },
+  blacksmith: {
+    greeting: ['進來瞧瞧，爐火正旺！想挑把趁手的武器，還是換套耐摔的好鎧甲？', 'Come closer while the forge is hot! Looking to buy a weapon or sturdy armor?'],
+    topics: [
+      [['🛒 挑選武器與防具（開啟商店）', '🛒 Browse Weapons & Armor Shop'], ['架上的神兵與白銀鎧甲全都明碼標價！買了立刻穿戴生效，挑挑看吧！', 'Everything on the rack is for sale and equips immediately—take your pick!'], 'shopWeapon'],
+      [['怎麼賺更多楓幣？', 'How do I earn Mesos?'], ['去外面草坡按 X 打綠水靈、菇菇寶貝最直接！逛新商店、找長老斯坦或幫自由市場顧攤也都能領賞金喔！', 'Press X outside to hunt Slimes & Mushrooms, explore new shops, visit Chief Stan, or earn Free Market dividends!']],
+      [['森林深處有什麼消息？', 'News from the deep woods?'], ['獵人說，林子深處又出現黑魔法師的印記。若連鳥都不唱了，就趕緊回頭。', 'Hunters spotted the Black Mage’s mark again. If the birds fall silent, turn back.']],
+    ],
+  },
+  potionClerk: {
+    greeting: ['一路辛苦了，要補點紅藍藥水，還是先試喝一瓶？', 'Long walk? Need to stock up on potions, or try a warm sample?'],
+    topics: [
+      [['🛒 購買冒險藥水（開啟商店）', '🛒 Open Potion Shop'], ['紅水隨身補血、藍水輕身疾走、萬能藥雙重祝福，出門冒險必備喔！', 'Red potions heal on the go, blue potions boost speed, and elixirs grant both!'], 'shopPotion'],
+      [['免費試喝活力紅水', 'Try a free red potion'], ['愛心都補滿啦！慢慢走，別讓我擔心喔。', 'Your hearts are all full! Take it easy out there.'], 'heal'],
+      [['紅水怎麼調？', 'What’s the recipe?'], ['晨露、紅莓，再加一滴蜂蜜。最後一味是讓你願意喝第二口的祕密。', 'Morning dew, red berries and a drop of honey. That last bit keeps you coming back.']],
+    ],
+  },
+  bigHeadward: {
+    greeting: ['哼哼，本王子比克・艾德華的剪刀從不失手——頭髮交給我，勇氣你自己帶！', 'Heh, Prince Big Headward never misses—I’ve got the scissors, you bring the courage!'],
+    topics: [
+      [['試試比克・艾德華的隨機驚喜髮型！', 'Try Big Headward’s random hairstyle!'], ['', ''], 'style'],
+      [['王子，你的大頭跟紅玫瑰超有氣勢！', 'Love the rose and royal look, Prince!'], ['有眼光！這顆高貴的大頭每天得抹三層晨露髮蠟，才配得上維多利亞島第一美髮王子的稱號！', 'Sharp eye! This royal mane takes three coats of morning-dew pomade every single sunrise!']],
+    ],
+  },
+  nursePretty: {
+    greeting: ['來，讓我看看有沒有擦傷。', 'Let me check those scrapes.'],
+    topics: [
+      [['接受漂亮護士療癒護理', 'Get a healing treatment'], ['貼上小熊貼布，所有愛心都滿啦！', 'One bear bandage and all hearts are full!'], 'heal'],
+      [['最近流行什麼妝？', 'What’s the latest look?'], ['莓果腮紅配一點星光眼影，眨眼就像小精靈！', 'Berry blush and a touch of starlight on the lids. Every blink sparkles!']],
+    ],
+  },
+  fmGuide: {
+    greeting: ['精靈商人攤位慢慢逛，想賺外快或趕時間就找我！', 'Browse the Elf Merchant stalls, collect market dividends, or warp via the portal!'],
+    topics: [
+      [['啟動次元傳送門！', 'Activate the portal!'], ['想去哪裡？', 'Where to?'], 'portal'],
+      [['🪙 幫精靈商人巡店領分紅（+250 楓幣）', '🪙 Collect Elf Stall Dividend (+250 Mesos)'], ['', ''], 'questFm'],
+      [['今天行情如何？', 'How’s business?'], ['1 洞 60% 手套攻卷剛被秒殺！日鏢跟工地手套也正熱賣中呢。', '60% Gloves for ATT scrolls in Room 1 sold out in seconds! Ilbi and Work Gloves are booming too.']],
+    ],
+  },
+}
+const hairResults: Line[] = [
+  ['菇菇寶貝妹妹頭！下雨記得別站在樹下，會被採走。', 'Mushroom bob! Avoid foragers on rainy days.'],
+  ['綠水靈果凍捲！你停下來了，瀏海還在跳。', 'Slime curls! You stopped moving, but your bangs didn’t.'],
+  ['豎琴尾巴沖天炮！小心經過低矮的門框。', 'A sky-high ponytail! Duck under doorframes.'],
+]
+const reply = ref<Line>(['', ''])
+const portalOpen = ref(false)
+const portals = [['魔法圖書館', 'Magic Library'], ['聖小熊小屋', 'HolyBear Cabin'], ['邱比特公園', 'Cupid Park'], ['武器商店', 'Weapon Shop'], ['🔥 深林討伐戰（6大BOSS）', '🔥 Deep Forest Boss Raid']] as const
+function talk() {
+  if (!nearbyNpc.value || locked.value) return
+  stop()
+  drag = null
+  targetX = x
+  targetY = y
+  walk.vx = walk.vz = 0
+  activeNpc.value = nearbyNpc.value
+  reply.value = dialogues[activeNpc.value.kind].greeting
+  portalOpen.value = false
+  shopMode.value = 'none'
+}
+function claimOnce(key: string, amount: number, firstLine: Line, againLine: Line) {
+  if (!claimedRewards.value.includes(key)) {
+    claimedRewards.value = [...claimedRewards.value, key]
+    mesos.value += amount
+    saveRpg()
+    reply.value = firstLine
+    showToast(en.value ? `💰 Received +${amount.toLocaleString()} Mesos!` : `💰 獲得賞金 +${amount.toLocaleString()} 楓幣！`)
+  } else {
+    reply.value = againLine
+  }
+}
+function chooseTopic([, line, action]: Topic) {
+  if (action === 'heal') injuries.value = 0
+  portalOpen.value = action === 'portal'
+  shopMode.value = action === 'shopWeapon' ? 'weapon' : action === 'shopPotion' ? 'potion' : 'none'
+  if (action === 'style') {
+    reply.value = hairResults[Math.floor(Math.random() * hairResults.length)]
+    return
+  }
+  if (action === 'questGrendel') {
+    claimOnce('quest-grendel', 500, line, ['你的魔力氣息越來越沉穩了！去圖書館二樓星象迴廊走走吧。', 'Your mana grows steadier! Take a stroll along the upper celestial gallery.'])
+    return
+  }
+  if (action === 'questStan') {
+    if (!claimedRewards.value.includes('quest-stan')) {
+      claimOnce('quest-stan', 600,
+        ['年輕人出外冒險辛苦啦！這 600 楓幣新手旅費拿去買紅水或存錢換武器吧！', 'Safe travels, adventurer! Take 600 Mesos to buy potions or save for a weapon!'],
+        ['', ''])
+    } else if (mesos.value < 200) {
+      mesos.value += 200
+      saveRpg()
+      reply.value = ['錢袋空啦？拿這 200 楓幣應急，也可以去外面草坡按 X 打綠水靈賺錢喔！', 'Running low? Take 200 Mesos—and remember you can hunt Slimes outside with X!']
+      showToast(en.value ? '💰 Chief Stan gave +200 Mesos!' : '💰 長老斯坦給了急難旅費 +200 楓幣！')
+    } else {
+      reply.value = ['錢袋還鼓鼓的呢！好好善用楓幣去武器店和藥水店補貨吧。', 'Your pouch is already healthy! Visit the Weapon and Potion shops to gear up.']
+    }
+    return
+  }
+  if (action === 'questMing') {
+    claimOnce('quest-ming', 500,
+      ['太感謝你幫忙整理慶典緞帶啦！這 500 楓幣酬勞請收下！', 'Thank you so much for helping with the festival ribbons! Here are 500 Mesos!'],
+      ['慶典佈置得超漂亮，多虧了你的幫忙呢！', 'The festival decorations look wonderful thanks to you!'])
+    return
+  }
+  if (action === 'questFm') {
+    const now = Date.now()
+    if (now >= fmDividendCooldown.value) {
+      fmDividendCooldown.value = now + 45_000
+      mesos.value += 250
+      saveRpg()
+      reply.value = ['剛幫四位精靈商人結算完 1 洞賣卷收益，這是你的巡店分紅 +250 楓幣！', 'Settled the Elf Merchants’ scroll sales—here is your +250 Mesos dividend!']
+      showToast(en.value ? '🪙 Free Market dividend +250 Mesos!' : '🪙 自由市場精靈商人分紅 +250 楓幣！')
+    } else {
+      const wait = Math.ceil((fmDividendCooldown.value - now) / 1000)
+      reply.value = [`精靈商人正在清點剛賣出的日鏢，再過 ${wait} 秒就能領下一波分紅！`, `The Elf Merchants are counting Ilbi sales—check back in ${wait}s for the next dividend!`]
+    }
+    return
+  }
+  reply.value = line
+}
+function travel(i: number) {
+  activeNpc.value = null
+  shopMode.value = 'none'
+  if (i < 2) visit(i === 0 ? 6 : 0)
+  else if (i === 4) {
+    enterPath(null)
+    walk.x = 0
+    walk.z = -31.5
+    walk.feetY = walk.fallStartY = 0.30
+    walk.eyeOffset = 1.40
+    x = targetX = 0
+    y = targetY = 0
+    destination.value = 2
+    refresh()
+    showToast(en.value ? '🔥 Entered Deep Forest Boss Trail! Walk north to challenge 6 Bosses!' : '🔥 已傳送至深林討伐棧道！往前直走迎戰 6 大經典 BOSS！')
+  } else {
+    destination.value = 4
+    teleportHenesysStop(henesysStops.value.findIndex(s => s.key === (i === 2 ? 'cupid' : 'shop')))
+  }
+}
+let npcDismissedAt = 0
+function dismissNpc(event: Event) {
+  const recent = performance.now() - npcDismissedAt < 350
+  if (!activeNpc.value && !recent) return
+  event.preventDefault()
+  event.stopPropagation()
+  if (activeNpc.value) {
+    activeNpc.value = null
+    shopMode.value = 'none'
+    npcDismissedAt = performance.now()
+  }
+}
+const walkState = ref<'ready' | 'air' | 'hurt' | 'lost' | 'fatal' | 'strike' | 'defeated' | 'drowning' | 'drowned'>('ready')
+const drownProgress = ref(0)
+const gameOver = computed(() => walkState.value === 'lost' || walkState.value === 'fatal' || walkState.value === 'defeated' || walkState.value === 'drowned')
+const locked = computed(() => gameOver.value || walkState.value === 'strike' || walkState.value === 'drowning')
+
 let walkTimer: ReturnType<typeof setTimeout> | undefined
+const GRAVITY = 16.5
+const JUMP_VY = 5.6
+const MAX_FALL_VY = -24
+const AIR_CONTROL = 0.28
+const EDGE_HOLD_THRESHOLD = 0.55
+const SAFE_DROP_HEIGHT = 3.6
+const VALLEY_DEATH_Y = -9.5
 const ladders = computed(() => available.value ? scene!.villageClimbs : [])
 let context: WebGL2RenderingContext | null = null
-const arrows = [['ArrowLeft', ArrowLeft, '往左', 'Left'], ['ArrowUp', ArrowUp, '前進', 'Forward'], ['ArrowDown', ArrowDown, '後退', 'Back'], ['ArrowRight', ArrowRight, '往右', 'Right']] as const
+const arrows = [['ArrowLeft', ArrowLeft, '左轉', 'Turn left'], ['ArrowUp', ArrowUp, '前進', 'Forward'], ['ArrowDown', ArrowDown, '後退', 'Back'], ['ArrowRight', ArrowRight, '右轉', 'Turn right']] as const
 const moveKeys = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyS', 'KeyA', 'KeyD'])
 const held = new Set<string>()
+function movementKey(event: KeyboardEvent) {
+  if (moveKeys.has(event.code)) return event.code
+  // NumLock 或 Shift 在按住期間切換，放開時仍以實體鍵配對。
+  if (/^Numpad[8246]$/.test(event.code)) {
+    return event.type === 'keyup' || event.key.startsWith('Arrow') ? event.code : ''
+  }
+  return moveKeys.has(event.key) ? event.key : ''
+}
 // Start ahead of the rotated sofa collision volume, including the player radius.
 const cabinStartZ = 3.36
-const walk = shallowReactive({ x: 0, z: cabinStartZ, vx: 0, vz: 0, sway: 0, bob: 0, path: null as number | 'bridge' | 'henesys' | 'shortBridge' | 'ropeBridge' | 'eastLink' | 'westLink' | null, height: 0, across: 0, pan: 0, returning: false, frontClimb: false, logOffset: 0, parkAngle: null as number | null, room: -1, entry: 0 })
-const junction = computed(() => walk.z >= -.3 && walk.z <= .55 ? 'village' : walk.z >= .85 && walk.z <= 2.3 ? 'porch' : walk.z < -3 && walk.z > -13.8 ? 'bridge' : '')
+const walk = shallowReactive({
+  x: 0, z: cabinStartZ, vx: 0, vz: 0, sway: 0, bob: 0,
+  feetY: -1.73, vy: 0, airborne: false, fallStartY: -1.73, edgeHoldTimer: 0, eyeOffset: 1.4,
+  henesysRoom: null as string | null, henesysRoomLabel: '', henesysRoomLabelEn: '',
+  nearVillageDoor: null as string | null, nearVillageDoorLabel: '', nearVillageDoorLabelEn: '',
+  nearestStopIdx: 0, nearestConnector: null as 'westLink' | 'eastLink' | 'shortBridge' | 'ropeBridge' | null,
+  path: null as number | 'bridge' | 'henesys' | 'shortBridge' | 'ropeBridge' | 'eastLink' | 'westLink' | null,
+  height: 0, across: 0, pan: 0, returning: false, frontClimb: false, logOffset: 0,
+  parkSide: null as -1 | 1 | null, parkDist: 0, room: -1, entry: 0,
+})
+const isOpenWorld = computed(() => walk.path === null || walk.path === 'henesys')
+const junction = computed(() => walk.path !== null ? '' : (walk.z >= -.3 && walk.z <= .55 && Math.abs(walk.x) <= 2.2) ? 'village' : (walk.z >= .85 && walk.z <= 2.3 && Math.abs(walk.x) <= 1.6) ? 'porch' : (walk.z < -3 && walk.z > -13.8 && Math.abs(walk.x) <= 4.5 && walk.feetY > -1 && walk.feetY < 2) ? 'bridge' : '')
 const henesysStops = computed(() => available.value ? scene!.HENESYS_STOPS : [])
 const currentHenesysIdx = computed(() => {
   const list = henesysStops.value
   if (!list.length) return -1
-  const i = list.findIndex(stop => walk.across >= stop.from && walk.across <= stop.to)
-  return i >= 0 ? i : list.length - 1
+  return Math.max(0, Math.min(list.length - 1, walk.nearestStopIdx))
 })
 const currentHenesysStop = computed(() => currentHenesysIdx.value >= 0 ? henesysStops.value[currentHenesysIdx.value] : null)
-const nearHenesysShort = computed(() => walk.path === 'henesys' && available.value && Math.abs(walk.across - scene!.HENESYS_SHORT_U) <= .015)
-const nearHenesysRope = computed(() => walk.path === 'henesys' && available.value && Math.abs(walk.across - scene!.HENESYS_ROPE_U) <= .015)
+const nearbyLadder = computed(() => available.value && isOpenWorld.value && walk.room < 0 ? scene!.getNearbyLadder(walk.x, walk.feetY, walk.z) : null)
 const climbing = ref(0)
 const nearLeftLadder = computed(() => walk.path === 'westLink' ? walk.across <= WEST_LADDER_RANGE : walk.path === 0 && walk.height < 0 && walk.across >= LEFT_LADDER_MIN && walk.across <= LEFT_LADDER_MAX)
 const nearShortLadder = computed(() => walk.path === 2 && walk.height === 0)
@@ -101,13 +709,16 @@ const nearBridgeLeft = computed(() => walk.path === 'bridge' && walk.across <= -
 const nearBridgeRight = computed(() => walk.path === 'bridge' && walk.across >= -.8)
 const LEFT_DECK_Z_MIN = -11.2, LEFT_DECK_Z_MAX = -9.85
 const atLeftDeck = computed(() => walk.path === 'bridge' && walk.across === -5 && !level.value && available.value && Math.abs(walk.height - scene!.LEFT_DECK_H) < 1e-4)
-const nearLeftDeckEntry = computed(() => walk.path === null && walk.x <= 0 && walk.z >= LEFT_DECK_Z_MIN && walk.z <= LEFT_DECK_Z_MAX)
+const nearLeftDeckEntry = computed(() => walk.path === null && walk.x <= 0 && walk.z >= LEFT_DECK_Z_MIN && walk.z <= LEFT_DECK_Z_MAX && walk.feetY > -0.5 && walk.feetY < 1.5)
 const nearbyDoor = computed(() => available.value ? scene!.nearbyDoor(walk) : -1)
 const doorwayDirection = ref(0)
+let wading = false
 function toggleDoor() {
   if (nearbyDoor.value < 0) return
   stop()
   if (walk.room < 0) {
+    x = Math.atan2(Math.sin(x + walk.pan), Math.cos(x + walk.pan))
+    walk.pan = 0
     walk.room = nearbyDoor.value
     doorwayDirection.value = 1
   } else doorwayDirection.value = doorwayDirection.value < 0 ? 1 : -1
@@ -126,7 +737,6 @@ const facingLadder = computed(() =>
   || (typeof walk.path === 'number' && walk.height > 0 && walk.height < 1)
   || (walk.path === 'bridge' && !level.value)
 )
-const canTurnLeave = computed(() => (walk.path === 'bridge' && !walk.height && !walk.across) || atLeftDeck.value || (typeof walk.path === 'number' && !walk.height))
 const canClimbUp = computed(() =>
   walk.path === 'bridge' ? level.value !== 'upper'
     : nearLeftLadder.value || (typeof walk.path === 'number' && walk.height >= 0 && walk.height < 1)
@@ -139,435 +749,510 @@ let running = false, stride = 0
 let frame = 0, time = 0, last = 0, x = 0, y = 0, targetX = 0, targetY = 0
 let drag: { id: number; x: number; y: number } | null = null
 let turning = false
-let weatherPointer = false
+let stopLookBias = false
+let requireForwardRelease = false
 
 function step(seconds: number) {
-  const inStairs = walk.path === null && walk.x >= .98 && walk.x <= 1.52 && walk.z >= 3.44 && walk.z < 6.04
-  const speed = inStairs ? 1.85 : running ? 8.5 : 4.8
-  const ease = Math.min(1,seconds*5)
-  const horizontal = Number(held.has('ArrowRight') || held.has('KeyD'))-Number(held.has('ArrowLeft') || held.has('KeyA'))
-  const forward = Number(held.has('ArrowUp') || held.has('KeyW'))-Number(held.has('ArrowDown') || held.has('KeyS'))
+  const turn = Number(held.has('ArrowRight') || held.has('KeyD') || held.has('Numpad6'))
+    - Number(held.has('ArrowLeft') || held.has('KeyA') || held.has('Numpad4'))
+  const forward = Number(held.has('ArrowUp') || held.has('KeyW') || held.has('Numpad8'))
+    - Number(held.has('ArrowDown') || held.has('KeyS') || held.has('Numpad2'))
+  turning = turn !== 0
+  if (turning || drag || walk.path !== 'henesys') stopLookBias = false
+  if (turning) {
+    x += walk.pan
+    targetX += walk.pan
+    walk.pan = 0
+    targetX += turn * (running ? 2.6 : 2.1) * seconds
+  }
   if (walk.room >= 0) {
-    if (!doorwayDirection.value && forward) doorwayDirection.value = Math.cos(x) * forward < 0 ? -1 : 1
-    if (horizontal) targetX += horizontal * seconds * 1.9
-    walk.entry = Math.min(1, Math.max(0, walk.entry + doorwayDirection.value * seconds * .8))
-    if (walk.entry === 0 || walk.entry === 1) {
-      if (!walk.entry) walk.room = -1
-      doorwayDirection.value = 0
-      held.clear()
+    if (!doorwayDirection.value && forward * Math.cos(x) < 0) doorwayDirection.value = -1
+    if (doorwayDirection.value) {
+      walk.entry = Math.min(1, Math.max(0, walk.entry + doorwayDirection.value * seconds * .8))
+      if (walk.entry === 0 || walk.entry === 1) {
+        if (!walk.entry) walk.room = -1
+        doorwayDirection.value = 0
+      }
     }
     return
   }
-  const canSteer = !drag && forward > 0 && horizontal !== 0 && (!facingLadder.value || canTurnLeave.value)
-  turning = canSteer
-  if (turning) {
-    if (walk.pan) {
-      x += walk.pan
-      targetX += walk.pan
-      walk.pan = 0
+  // 站點觀賞偏角（如菇菇鐘正面視角）：首次按 W/S 行走時平滑回正至道路前方，避免卡在側視角度。
+  if (stopLookBias && forward !== 0 && !drag) {
+    const rec = Math.min(1, seconds * 5.2)
+    targetX += (0 - targetX) * rec
+    targetY += (0 - targetY) * rec
+    if (Math.abs(targetX) < .01 && Math.abs(targetY) < .01) {
+      targetX = targetY = 0
+      stopLookBias = false
     }
-    const turnSpeed = running ? 2.8 : 2.1
-    targetX += horizontal * turnSpeed * seconds
   }
-  // 撞欄杆或抓住梯子時 vx 立即歸零，鏡頭側傾另外緩動才不會跳一下；自由行走以相機本地側移驅動，轉向直走不歪頭。
-  const strafe = walk.path === null ? walk.vx*Math.cos(x)-walk.vz*Math.sin(x) : walk.vx
+  const inStairs = isOpenWorld.value && Math.hypot(walk.x, walk.z - 5.55) < 3.45 && walk.x >= .98 && walk.x <= 1.52 && walk.z >= 3.44 && walk.z < 6.04
+  const speed = (inStairs ? 1.85 : running ? 8.5 : 4.8) * (!walk.airborne && wading ? 0.68 : 1) * speedMultiplier()
+  const ease = Math.min(1, seconds * 5)
+  // 撞欄杆時只緩動鏡頭側傾。
+  const strafe = isOpenWorld.value ? walk.vx*Math.cos(x)-walk.vz*Math.sin(x) : walk.vx
   walk.sway = paused.value ? 0 : walk.sway+(strafe-walk.sway)*ease
-  if (walk.path !== null) {
+  if (!isOpenWorld.value) {
+    // 非開放世界：僅保留 7 座梯子攀爬與舊支橋軌道平滑動畫
+    if (forward <= 0) requireForwardRelease = false
+    const effectiveForward = requireForwardRelease && forward > 0 ? 0 : forward
     const isShaft = () =>
       (typeof walk.path === 'number' && !walk.across && walk.height > 0 && walk.height < 1)
       || (walk.path === 'bridge' && !level.value && (walk.across !== 0 || walk.height !== 0) && !atLeftDeck.value)
     const wasShaft = isShaft()
-    const moveH = turning ? 0 : horizontal
-    const moveF = turning ? (canTurnLeave.value ? 0 : forward * .6) : forward
-    const result = scene!.moveOnLadder(walk, moveH, moveF, seconds*speed, climbing.value, x, turning)
-    if (result === 'jump') return leap()
-    if (result === 'balcony') stop()
-    else if (result === 'exit') {
-      // 從岔路按鈕直接上梯時仍停在主路座標，爬回平台要以梯口為準。
+    const result = scene!.moveOnLadder(walk, turn, effectiveForward, seconds * speed, climbing.value, x, !!drag)
+    if (result === 'jump') return triggerJump()
+    if (result && result !== level.value) {
+      climbing.value = 0
+      walk.vx = walk.vz = 0
+      if (result === 'balcony' && walk.path === 4 && walk.height === 1 && forward > 0) requireForwardRelease = true
+    }
+    if (result === 'exit') {
+      // 從梯子或支橋走回開放世界時，精準對齊當前 3D 落點並保留玩家視角朝向
       let preservedYaw: number | null = null
+      let outX = walk.x, outZ = walk.z, outFeetY = -1.73, outEye = 1.4
       if (walk.path === 'bridge') {
         if (walk.across === -5) {
-          walk.x = -.95
-          walk.z = -10.25
+          outX = -.95
+          outZ = -10.25
+          outFeetY = .3
           if (!paused.value) { x -= .1655; y -= .23 }
         } else {
-          walk.x = 3.32
-          walk.z = -10.15
+          outX = 3.32
+          outZ = -10.15
+          outFeetY = .3
         }
-      } else if (walk.path === 'henesys' && available.value) {
-        preservedYaw = scene!.henesysYaw(walk.across) - walk.pan - x
-        walk.x = walk.across > .5 ? .88 : -.88
-        walk.z = scene!.HENESYS_ENTRY_Z
-        walk.sway = 0
       } else if ((walk.path === 0 || walk.path === 2) && available.value) {
         preservedYaw = scene!.pathYaw(walk.path) - walk.pan - x
-        walk.x = walk.path === 0 ? -.95 : .95
-        walk.z = .35
+        outX = walk.path === 0 ? -.95 : .95
+        outZ = .35
+        outFeetY = -1.73
         walk.sway = 0
       }
-      // 走回來時保留拖曳中的視角，只有 E 鍵與按鈕才回正。
-      stop()
       enterPath(null, true)
+      walk.x = outX
+      walk.z = outZ
+      walk.feetY = walk.fallStartY = outFeetY
+      walk.eyeOffset = outEye
+      walk.height = Math.max(0, outFeetY + 1.73)
       if (preservedYaw !== null) x = targetX = Math.atan2(Math.sin(-preservedYaw), Math.cos(-preservedYaw))
+    } else if (result !== 'balcony') level.value = result
+    // 若沿舊支橋走進弓箭手村終點（moveOnLadder 切為 'henesys'），立即對齊 3D 開放世界座標
+    if (walk.path === 'henesys' && available.value) {
+      x = targetX = -scene!.henesysYaw(walk.across) + walk.pan
+      walk.pan = 0
+      const hitPos = scene!.resolveOpenWorldStep(walk.x, walk.z, walk.x, walk.z, walk.feetY, false)
+      walk.feetY = walk.fallStartY = hitPos.floorY ?? walk.feetY
+      walk.eyeOffset = hitPos.eyeOffset
+      walk.nearestStopIdx = hitPos.nearestStopIdx
     }
-    else if (result !== level.value) {
-      if (result) stop()
-      level.value = result
-    }
-    if (!wasShaft && isShaft() && !drag) {
-      x = walk.path === 0 ? 0 : Math.atan2(Math.sin(x + walk.pan), Math.cos(x + walk.pan))
+    if (!wasShaft && isShaft() && !drag && !turning) {
+      x = Math.atan2(Math.sin(x + walk.pan), Math.cos(x + walk.pan))
       walk.pan = 0
       targetX = targetY = 0
     }
     return
   }
-  const cos = Math.cos(x), sin = Math.sin(x)
-  const lateral = turning ? 0 : horizontal*.75
-  const thrust = turning ? forward*.65 : forward
-  const moveX = lateral*cos+thrust*sin
-  const moveZ = thrust*cos-lateral*sin
-  walk.vx += (moveX*speed-walk.vx)*ease
-  walk.vz += (moveZ*speed-walk.vz)*ease
-  const sideIntent = Math.abs(moveX) > .01 && Math.abs(moveX) >= Math.abs(moveZ)*.99
-  // 漫遊從聖小熊專屬小屋起步，經門廊踏上主吊橋與林道；抵達牆面或欄杆時只停止該方向，不瞬移。
-  const platform = walk.x > .95 && walk.z < -9
-  // 一樓到閣樓的高度差與木階共用。
+
+  // ===== 全地圖開放世界統一 3D 自由移動、跳躍、邊緣防手滑與重力落體 =====
+  const moveX = forward * Math.sin(x)
+  const moveZ = forward * Math.cos(x)
+  if (!walk.airborne) {
+    walk.vx += (moveX * speed - walk.vx) * ease
+    walk.vz += (moveZ * speed - walk.vz) * ease
+  } else {
+    // 空中保有起跳水平動量，保留輕微方向微調（AIR_CONTROL = 0.28）
+    const airEase = Math.min(1, seconds * 4.5 * AIR_CONTROL)
+    if (forward !== 0) {
+      walk.vx += (moveX * speed - walk.vx) * airEase
+      walk.vz += (moveZ * speed - walk.vz) * airEase
+    } else {
+      const dragAir = Math.exp(-seconds * 0.45)
+      walk.vx *= dragAir
+      walk.vz *= dragAir
+    }
+  }
   const loftLift = 3.18 // 樓板面 1.45 - 一樓地板 -1.73
-  const onLoft = walk.height > loftLift * .55
+  const onLoft = (walk.feetY - (-1.73)) > loftLift * .55
   const prevX = walk.x, prevZ = walk.z
-  const maxZ = platform ? -9.76 : walk.z <= .35 && Math.abs(walk.x) > .88 ? .35 : onLoft ? 8.08 : 7.58 // 閣樓可走到後圓窗窗邊座前
-  const minZ = platform ? -10.4-1.4*Math.max(0,1-(walk.x-.95)/1.25)
-    : walk.z >= 3.1 && Math.abs(walk.x) > .88 ? 3.1 : -Infinity
-  let depth = Math.max(minZ,Math.min(maxZ,walk.z-walk.vz*seconds))
-  const hitZ = depth === maxZ || depth === minZ
-  const nextX = walk.x+walk.vx*seconds
-  if (!turning && sideIntent && junction.value === 'village') {
-    // 先沿橋走到梯口再上梯，不直接瞬移過去。
-    const glide = seconds*speed*.75
-    depth = walk.z < .35 ? Math.min(.35,walk.z+glide) : Math.max(.35,walk.z-glide)
-    walk.vz = 0
-    if (depth === .35 && Math.sign(moveX)*nextX >= .95) {
-      const path = moveX < 0 ? 0 : 2
-      const curYaw = -walk.sway * .04 - x
-      const shouldStop = forward < 0 || (Math.abs(Math.atan2(Math.sin(x), Math.cos(x))) > Math.PI / 2 && (path === 0 ? horizontal > 0 : horizontal < 0))
-      enterPath(path, true)
-      walk.sway = 0
-      walk.height = -1
-      // 保留玩家進入前的世界朝向，不強制拉正視角。
-      if (available.value) {
-        const pYaw = scene!.pathYaw(path)
-        x = targetX = Math.atan2(Math.sin(pYaw - curYaw), Math.cos(pYaw - curYaw))
-      }
-      if (shouldStop) stop()
-      return
-    }
-  }
-  walk.z = depth
+  let nextX = walk.x + walk.vx * seconds
+  let nextZ = walk.z - walk.vz * seconds
   if (junction.value !== 'village') choosing.value = false
-  const inCabin = depth > 3.1 || (depth === 3.1 && Math.abs(walk.x) > .88)
-  const onPorch = !inCabin && depth > .35
-  const left = inCabin ? (onLoft ? -2.38 : -1.5) : onPorch ? -.88 : -.95 // 閣樓樓板近完整，圓形邊界另行把關
-  const right = inCabin ? (onLoft ? 2.38 : 1.5) : onPorch ? .88
-    : platform || (moveX > .01 && depth >= -11.8 && depth <= -9.76) ? 3.32 : .95
-  walk.x = Math.max(left,Math.min(right,nextX))
-  if (!turning && sideIntent && onPorch && available.value) {
-    const entryZ = scene!.HENESYS_ENTRY_Z
-    if (Math.abs(walk.z - entryZ) <= .42 && ((walk.x === -.88 && moveX < 0) || (walk.x === .88 && moveX > 0))) {
-      const rightSide = walk.x > 0
-      const glide = seconds * speed * .75
-      walk.z = walk.z < entryZ ? Math.min(entryZ, walk.z + glide) : Math.max(entryZ, walk.z - glide)
-      walk.vx = walk.vz = 0
-      if (walk.z === entryZ) enterHenesys(rightSide ? 1 : 0, true)
-      return
-    }
-  }
-  if (walk.x === 3.32 && moveX > 0) {
-    // 先沿平台邊走到梯口再抓梯，不在一幀內側移。
-    const glide = seconds*speed*.75
-    walk.z = walk.z < -10.15 ? Math.min(-10.15,walk.z+glide) : Math.max(-10.15,walk.z-glide)
-    walk.vx = walk.vz = 0
-    if (walk.z === -10.15) {
-      enterPath('bridge', true)
-      stop()
-    }
-    return
-  }
-  if (!turning && sideIntent && walk.x === -.95 && moveX < 0 && walk.z >= LEFT_DECK_Z_MIN && walk.z <= LEFT_DECK_Z_MAX && available.value) {
-    // 主路左側護繩缺口可直接抓上左林間繩梯，對齊後先停於橋面高度供選擇上下。
-    const glide = seconds*speed*.75
-    walk.z = walk.z < -10.25 ? Math.min(-10.25,walk.z+glide) : Math.max(-10.25,walk.z-glide)
-    walk.vx = walk.vz = 0
-    if (walk.z === -10.25) {
-      enterPath('bridge', true)
-      walk.across = -5
-      walk.height = scene!.LEFT_DECK_H
-      if (!paused.value) { x += .1655; y += .23 }
-      stop()
-    }
-    return
-  }
-  if (nextX !== walk.x) walk.vx = 0
-  if (hitZ) walk.vz = 0
-  // 小屋碰撞（僅小屋範圍，路徑／橋面不套用）：軸向分離，先 Z 後 X，
-  // 撞牆只擋該軸、另一軸照常滑動；矩形／圓柱用掃掠區間擋，幀距大也不穿透。
-  // 以下座標皆為身體中心可達界（已含身體半徑擴張），不是幾何表面本身。
-  if (Math.max(prevZ, walk.z) > 2.4 && Math.min(Math.abs(prevX), Math.abs(walk.x)) < 3.2) {
+
+  // 小屋室內傢俱碰撞（僅在聖小熊小屋室內範圍內套用；門外青苔庭院與屋外由開放世界牆圓保護）
+  // 軸向分離，先 Z 後 X，撞牆只擋該軸、另一軸照常滑動；完整保留一樓沙發／茶几／立扇／聖誕樹與二樓床鋪書架碰撞。
+  const prevCabinR = Math.hypot(prevX, prevZ - 5.55)
+  const nextCabinR = Math.hypot(nextX, nextZ - 5.55)
+  if (Math.max(prevZ, nextZ) > 2.4 && Math.min(prevCabinR, nextCabinR) < 3.38) {
     const eps = .001
-    // 平面穿越：origin 在平面任一側、destination 跨到另一側才擋，夾回 origin 側。
+    let cx = nextX
+    let cz = nextZ
     const planeZ = (plane: number, blockedX: boolean) => {
       if (!blockedX) return
-      if (prevZ <= plane && walk.z > plane) { walk.z = plane - eps; walk.vz = 0 }
-      else if (prevZ >= plane && walk.z < plane) { walk.z = plane + eps; walk.vz = 0 }
+      if (prevZ <= plane && cz > plane) { cz = plane - eps; walk.vz = 0 }
+      else if (prevZ >= plane && cz < plane) { cz = plane + eps; walk.vz = 0 }
     }
-    // 矩形掃掠：固定軸座標在矩形範圍內且移動區間掃過矩形，夾回進入邊；
-    // origin 已在矩形內不擋（可自行走出，不困死）。
     const rectZ = (x0: number, x1: number, z0: number, z1: number) => {
       if (prevX <= x0 || prevX >= x1 || (prevZ > z0 && prevZ < z1)) return
-      if (Math.min(prevZ, walk.z) < z1 && Math.max(prevZ, walk.z) > z0) {
-        walk.z = prevZ <= z0 ? z0 - eps : z1 + eps
+      if (Math.min(prevZ, cz) < z1 && Math.max(prevZ, cz) > z0) {
+        cz = prevZ <= z0 ? z0 - eps : z1 + eps
         walk.vz = 0
       }
     }
     const rectX = (x0: number, x1: number, z0: number, z1: number) => {
-      if (walk.z <= z0 || walk.z >= z1 || (prevX > x0 && prevX < x1)) return
-      if (Math.min(prevX, walk.x) < x1 && Math.max(prevX, walk.x) > x0) {
-        walk.x = prevX <= x0 ? x0 - eps : x1 + eps
+      if (cz <= z0 || cz >= z1 || (prevX > x0 && prevX < x1)) return
+      if (Math.min(prevX, cx) < x1 && Math.max(prevX, cx) > x0) {
+        cx = prevX <= x0 ? x0 - eps : x1 + eps
         walk.vx = 0
       }
     }
-    // 支撐柱圓柱掃掠（預設 r .30，立扇傳 .40）：同矩形，夾回圓弦進入邊。
-    const postZ = (cx: number, cz: number, r = .30) => {
-      const dx = prevX - cx
-      if (Math.abs(dx) >= r || Math.hypot(dx, prevZ - cz) < r) return
+    const postZ = (ox: number, oz: number, r = .30) => {
+      const dx = prevX - ox
+      if (Math.abs(dx) >= r || Math.hypot(dx, prevZ - oz) < r) return
       const dz = Math.sqrt(r * r - dx * dx)
-      if (Math.min(prevZ, walk.z) < cz + dz && Math.max(prevZ, walk.z) > cz - dz) {
-        walk.z = prevZ <= cz ? cz - dz - eps : cz + dz + eps
+      if (Math.min(prevZ, cz) < oz + dz && Math.max(prevZ, cz) > oz - dz) {
+        cz = prevZ <= oz ? oz - dz - eps : oz + dz + eps
         walk.vz = 0
       }
     }
-    const postX = (cx: number, cz: number, r = .30) => {
-      const dz = walk.z - cz
-      if (Math.abs(dz) >= r || Math.hypot(prevX - cx, dz) < r) return
+    const postX = (ox: number, oz: number, r = .30) => {
+      const dz = cz - oz
+      if (Math.abs(dz) >= r || Math.hypot(prevX - ox, dz) < r) return
       const dx = Math.sqrt(r * r - dz * dz)
-      if (Math.min(prevX, walk.x) < cx + dx && Math.max(prevX, walk.x) > cx - dx) {
-        walk.x = prevX <= cx ? cx - dx - eps : cx + dx + eps
+      if (Math.min(prevX, cx) < ox + dx && Math.max(prevX, cx) > ox - dx) {
+        cx = prevX <= ox ? ox - dx - eps : ox + dx + eps
         walk.vx = 0
       }
     }
-    // 旋轉矩形（OBB）掃掠：床／沙發皆斜放，用 AABB 會封死前橋，故以局部座標求
-    // 固定軸下進入區間再夾回進入邊；origin 已在內不擋（可自行走出，不困死）。
-    // 半長／半寬已含身體半徑 .15 擴張（同上方矩形慣例）。
     const obbSpan = (a: number, b: number, h: number): [number, number] | null => {
-      // |a + b*t| <= h 的 t 區間
       if (Math.abs(b) < 1e-9) return Math.abs(a) <= h ? [-Infinity, Infinity] : null
       const t0 = (-h - a) / b, t1 = (h - a) / b
       return t0 <= t1 ? [t0, t1] : [t1, t0]
     }
-    const obbZ = (cx: number, cz: number, yaw: number, hx: number, hz: number) => {
-      const c = Math.cos(yaw), s = Math.sin(yaw), dx = prevX - cx
-      // 局部座標（對齊 forestCabin localToWorld）：lx = dx*c - (z-cz)*s、lz = dx*s + (z-cz)*c
-      if (Math.abs(dx * c - (prevZ - cz) * s) < hx && Math.abs(dx * s + (prevZ - cz) * c) < hz) return
-      const sx = obbSpan(dx * c + cz * s, -s, hx), sz = obbSpan(dx * s - cz * c, c, hz)
+    const obbZ = (ox: number, oz: number, yaw: number, hx: number, hz: number) => {
+      const c = Math.cos(yaw), s = Math.sin(yaw), dx = prevX - ox
+      if (Math.abs(dx * c - (prevZ - oz) * s) < hx && Math.abs(dx * s + (prevZ - oz) * c) < hz) return
+      const sx = obbSpan(dx * c + oz * s, -s, hx), sz = obbSpan(dx * s - oz * c, c, hz)
       if (!sx || !sz) return
       const z0 = Math.max(sx[0], sz[0]), z1 = Math.min(sx[1], sz[1])
-      if (z0 >= z1 || Math.min(prevZ, walk.z) >= z1 || Math.max(prevZ, walk.z) <= z0) return
-      walk.z = prevZ <= z0 ? z0 - eps : z1 + eps
+      if (z0 >= z1 || Math.min(prevZ, cz) >= z1 || Math.max(prevZ, cz) <= z0) return
+      cz = prevZ <= z0 ? z0 - eps : z1 + eps
       walk.vz = 0
     }
-    const obbX = (cx: number, cz: number, yaw: number, hx: number, hz: number) => {
-      const c = Math.cos(yaw), s = Math.sin(yaw), dz = walk.z - cz
-      if (Math.abs((prevX - cx) * c - dz * s) < hx && Math.abs((prevX - cx) * s + dz * c) < hz) return
-      const sx = obbSpan(-cx * c - dz * s, c, hx), sz = obbSpan(-cx * s + dz * c, s, hz)
+    const obbX = (ox: number, oz: number, yaw: number, hx: number, hz: number) => {
+      const c = Math.cos(yaw), s = Math.sin(yaw), dz = cz - oz
+      if (Math.abs((prevX - ox) * c - dz * s) < hx && Math.abs((prevX - ox) * s + dz * c) < hz) return
+      const sx = obbSpan(-ox * c - dz * s, c, hx), sz = obbSpan(-ox * s + dz * c, s, hz)
       if (!sx || !sz) return
       const x0 = Math.max(sx[0], sz[0]), x1 = Math.min(sx[1], sz[1])
-      if (x0 >= x1 || Math.min(prevX, walk.x) >= x1 || Math.max(prevX, walk.x) <= x0) return
-      walk.x = prevX <= x0 ? x0 - eps : x1 + eps
+      if (x0 >= x1 || Math.min(prevX, cx) >= x1 || Math.max(prevX, cx) <= x0) return
+      cx = prevX <= x0 ? x0 - eps : x1 + eps
       walk.vx = 0
     }
-    // 支撐柱實際位置（forestCabin）：壁爐正前方的舊柱 (1.35,6.35)/(2.55,6.35) 已移除、
-    // 改右牆邊 (2.72,6.35)，爐口前方保持可達，不要再加回舊柱 footprint。
     const posts = [[-2.28, 6.35], [2.60, 6.35]] as const
     // --- Z 軸 ---
-    planeZ(2.54, Math.abs(prevX) > .80) // 大門：開口 x[-.80,.80]
-    // 閣樓畫廊欄杆 z=5.98（中心界 6.04）：樓梯口 x[.92,1.52] 可通過，其餘擋（開口外即擋，不留縫）。
+    if (prevCabinR < 3.38) planeZ(2.54, Math.abs(prevX) > .80)
+    // 閣樓畫廊欄杆 z=5.98（中心界 6.04）：地面步行擋住，按 Space 起跳可安全躍下一樓（3.18m < 3.6m）
     if (!onLoft && prevZ >= 6.04) planeZ(6.04, prevX > .74)
-    if (onLoft) planeZ(6.04, prevX < .98 || prevX > 1.52)
-    else if (prevX > .74 && prevX < .98) planeZ(3.58, true)
+    if (onLoft && !walk.airborne) planeZ(6.04, prevX < .98 || prevX > 1.52)
+    else if (!onLoft && prevX > .74 && prevX < .98) planeZ(3.58, true)
     if (onLoft) {
-      rectZ(1.43, 2.61, 6.54, 7.78) // 壁爐煙罩領口（視覺 x[1.58,2.46] z[6.69,7.63] 擴張後）
-      rectZ(-1.65, 1.65, 7.40, 8.53) // 後圓窗窗邊座 (0.02,8.24)
-      // 只在閣樓高度擋，床正下方一樓不套用（一樓舊床位已改沙發，見下）。
+      rectZ(1.43, 2.61, 6.54, 7.78) // 壁爐煙罩領口
+      rectZ(-1.65, 1.65, 7.40, 8.53) // 後圓窗窗邊座
       obbZ(LOFT_BED.x, LOFT_BED.z, LOFT_BED.yaw, .97, .62)
       obbZ(-2.42, 6.95, 2.09, .51, .27) // 左牆小書架
       postZ(NIGHTSTAND.x, NIGHTSTAND.z, .32) // 床頭小圓桌
       postZ(0.58, 8.02, .30) // 窗邊小盆栽
       postZ(2.45, 6.32, .28) // 東畫廊角落落地燈
     } else {
-      // 一樓沙發（舊床位，中心 -1.86,7.36 yaw -1.06，幾何半長/半寬 .81/.34）：
-      // 只在一樓擋；其 footprint z>=6.28 本在步行上限 z<=6.1 外，此為防 bounds 放寬後穿沙發。
-      obbZ(-1.54, 6.76, -1.76, .96, .49) // 沙發正對電視（移離繩梯區）
-      // 立扇 (-1.35,4.05)：底座 r.175、扇頭 r.215 擺頭 ±.55 包絡 r~.26，
-      // 加身體半徑取 r.40；東側與門口動線（x~0）不受影響。
-      postZ(-0.41, 6.74, .48) // 茶几（沙發與電視之間）
-      postZ(-1.35, 4.05, .40)
-      postZ(-2.59, 5.85, .52) // 聖誕樹（電腦桌北端旁，樹冠 r.38+身體半徑；非聖誕檔期亦擋該角落）
+      obbZ(-1.54, 6.76, -1.76, .96, .49) // 一樓沙發
+      postZ(-0.41, 6.74, .48) // 茶几
+      postZ(-1.35, 4.05, .40) // 立扇
+      postZ(-2.59, 5.85, .52) // 聖誕樹
     }
-    // 支撐柱只到閣樓樓板下（抬升 1.91），樓梯上段／閣樓高度不擋，否則封死樓梯口。
-    if (walk.height < 2.93) for (const [cx, cz] of posts) postZ(cx, cz)
-    // 閣樓圓形邊界 hypot(x,z-5.55)<=2.62（另有 |x|<=2.38、z<=8.08 由上方 clamp）。
-    if (onLoft && Math.abs(prevX) < 2.62 && Math.hypot(prevX, prevZ - 5.55) <= 2.62 && Math.hypot(prevX, walk.z - 5.55) > 2.62) {
+    const curHeight = Math.max(0, walk.feetY - (-1.73))
+    if (curHeight < 2.93) for (const [px, pz] of posts) postZ(px, pz)
+    if (onLoft && Math.abs(prevX) < 2.62 && Math.hypot(prevX, prevZ - 5.55) <= 2.62 && Math.hypot(prevX, cz - 5.55) > 2.62) {
       const dz = Math.sqrt(2.62 * 2.62 - prevX * prevX)
-      walk.z = prevZ >= 5.55 ? 5.55 + dz - eps : 5.55 - dz + eps
+      cz = prevZ >= 5.55 ? 5.55 + dz - eps : 5.55 - dz + eps
       walk.vz = 0
     }
-    // --- X 軸（以 Z 軸結算後的 z 為準） ---
-    // 只從木階兩端進出，不能從側邊跳上半層。
-    if (walk.z > 3.58 && walk.z < 6.04 && prevX >= .98 && prevX <= 1.52) {
-      walk.x = Math.max(.98, Math.min(1.52, walk.x)); walk.vx = 0
-    } else if (walk.z > 3.58 && walk.z < 6.04 && prevX < .98 && walk.x > .74) {
-      walk.x = Math.min(prevX, .74)
+    // --- X 軸 ---
+    if (!walk.airborne && cz > 3.58 && cz < 6.04 && prevX >= .98 && prevX <= 1.52) {
+      if (cx < .98 || cx > 1.52) {
+        cx = Math.max(.98, Math.min(1.52, cx))
+        walk.vx = 0
+      }
+    } else if (!onLoft && cz > 3.58 && cz < 6.04 && prevX < .98 && cx > .74) {
+      cx = Math.min(prevX, .74)
       walk.vx = 0
     }
     if (onLoft) {
       rectX(1.43, 2.61, 6.54, 7.78)
       rectX(-1.65, 1.65, 7.40, 8.53)
-      obbX(LOFT_BED.x, LOFT_BED.z, LOFT_BED.yaw, .97, .62) // 二樓床（同 Z 軸，僅閣樓高度）
-      obbX(-2.42, 6.95, 2.09, .51, .27) // 左牆小書架
+      obbX(LOFT_BED.x, LOFT_BED.z, LOFT_BED.yaw, .97, .62)
+      obbX(-2.42, 6.95, 2.09, .51, .27)
       postX(NIGHTSTAND.x, NIGHTSTAND.z, .32)
       postX(0.58, 8.02, .30)
       postX(2.45, 6.32, .28)
     } else {
-      obbX(-1.54, 6.76, -1.76, .96, .49) // 沙發（僅一樓）
-      postX(-0.41, 6.74, .48) // 茶几
-      postX(-1.35, 4.05, .40) // 立扇（同 Z 軸）
-      postX(-2.59, 5.85, .52) // 聖誕樹（同 Z 軸）
+      obbX(-1.54, 6.76, -1.76, .96, .49)
+      postX(-0.41, 6.74, .48)
+      postX(-1.35, 4.05, .40)
+      postX(-2.59, 5.85, .52)
     }
-    if (walk.height < 2.93) for (const [cx, cz] of posts) postX(cx, cz)
-    if (onLoft && Math.abs(walk.z - 5.55) < 2.62 && Math.hypot(prevX, walk.z - 5.55) <= 2.62 && Math.hypot(walk.x, walk.z - 5.55) > 2.62) {
-      const dx = Math.sqrt(2.62 * 2.62 - (walk.z - 5.55) * (walk.z - 5.55))
-      walk.x = Math.sign(prevX || walk.x) * (dx - eps)
+    if (curHeight < 2.93) for (const [px, pz] of posts) postX(px, pz)
+    if (onLoft && Math.abs(cz - 5.55) < 2.62 && Math.hypot(prevX, cz - 5.55) <= 2.62 && Math.hypot(cx, cz - 5.55) > 2.62) {
+      const dx = Math.sqrt(2.62 * 2.62 - (cz - 5.55) * (cz - 5.55))
+      cx = Math.sign(prevX || cx) * (dx - eps)
       walk.vx = 0
     }
+    nextX = cx
+    nextZ = cz
   }
-  if (inCabin && walk.x >= .98 && walk.x <= 1.52 && walk.z <= 6.04) {
-    walk.height = loftLift * Math.max(0, Math.min(1, (walk.z - 3.58) / 2.4))
+
+  // 門廊與支橋口只能跳出。其餘崖緣需持續向外頂住，轉向或側滑即重新計時。
+  let res = scene!.resolveOpenWorldStep(prevX, prevZ, nextX, nextZ, walk.feetY, walk.airborne, walk.airborne)
+  const nearNorthGate = prevZ >= -0.5 && prevZ < 6.8 && Math.abs(prevX) <= 13.5 // 含西支橋起點的圓木道
+  const pushingOut = moveX * (nextX - res.x) - moveZ * (nextZ - res.z) > 0
+  const heldAtEdge = !walk.airborne && !nearNorthGate && res.offCliff && pushingOut
+    && Math.hypot(res.x - prevX, res.z - prevZ) < 0.012
+  walk.edgeHoldTimer = heldAtEdge ? walk.edgeHoldTimer + seconds : 0
+  if (walk.edgeHoldTimer >= EDGE_HOLD_THRESHOLD) {
+    res = scene!.resolveOpenWorldStep(prevX, prevZ, nextX, nextZ, walk.feetY, true)
+  }
+
+  const corrX = res.x - nextX
+  const corrZ = res.z - nextZ
+  const corrSq = corrX * corrX + corrZ * corrZ
+  if (corrSq > 1e-8) {
+    // 僅扣除指向牆內的法線速度分量，完整保留沿圓形噴泉／長椅／斜牆／護欄的切線滑行速度，避免擦邊變龜速
+    const invCorr = 1 / Math.sqrt(corrSq)
+    const nx = corrX * invCorr
+    const nz = corrZ * invCorr
+    // 世界空間位移速度為 (walk.vx, -walk.vz)
+    const vDotN = walk.vx * nx - walk.vz * nz
+    if (vDotN < 0) {
+      walk.vx -= vDotN * nx
+      walk.vz += vDotN * nz
+    }
+  }
+  walk.x = res.x
+  walk.z = res.z
+  wading = !walk.airborne && res.waterDepth > 0 && !res.drowning
+  walk.henesysRoom = res.insideHouseKey
+  walk.henesysRoomLabel = res.insideHouseLabelZh
+  walk.henesysRoomLabelEn = res.insideHouseLabelEn
+  walk.nearVillageDoor = res.nearDoorKey
+  walk.nearVillageDoorLabel = res.nearDoorLabelZh
+  walk.nearVillageDoorLabelEn = res.nearDoorLabelEn
+  walk.nearestStopIdx = res.nearestStopIdx
+  walk.nearestConnector = res.nearestConnector
+  walk.path = res.inHenesysZone ? 'henesys' : null
+
+  // 垂直重力與著陸／摔傷／墜谷／溺水結算
+  if (!walk.airborne) {
+    if (!res.hasFloor || (res.floorY !== null && walk.feetY - res.floorY > 0.65)) {
+      walk.airborne = true
+      walk.fallStartY = walk.feetY
+      walk.vy = 0
+      walk.edgeHoldTimer = 0
+    } else if (res.floorY !== null) {
+      const dy = res.floorY - walk.feetY
+      walk.feetY = Math.abs(dy) <= 0.14 ? res.floorY : walk.feetY + dy * Math.min(1, seconds * 18)
+      walk.fallStartY = walk.feetY
+      walk.eyeOffset += (res.eyeOffset - walk.eyeOffset) * Math.min(1, seconds * 12)
+      walk.height = Math.max(0, walk.feetY - (-1.73))
+      if (res.drowning) return waterDrown()
+    }
   } else {
-    walk.height = inCabin && walk.z >= 6.04 && onLoft ? loftLift : 0
+    const prevFeetY = walk.feetY
+    walk.vy = Math.max(MAX_FALL_VY, walk.vy - GRAVITY * seconds)
+    walk.feetY += walk.vy * seconds
+    // 聖小熊小屋室內穹頂防護，避免二樓起跳頂穿屋頂
+    if (Math.hypot(walk.x, walk.z - 5.55) < 3.3 && walk.feetY > 2.35) {
+      walk.feetY = 2.35
+      if (walk.vy > 0) walk.vy = 0
+    }
+    if (walk.vy <= 0) {
+      const hits = scene!.queryAllSurfaces(walk.x, walk.z, prevFeetY)
+      let land: (typeof hits)[number] | null = null
+      for (const h of hits) {
+        if (h.y <= prevFeetY + 0.18 && h.y >= walk.feetY - 0.12) {
+          if (!land || h.y > land.y) land = h
+        }
+      }
+      if (land) {
+        const drop = walk.fallStartY - land.y
+        walk.feetY = land.y
+        walk.vy = 0
+        walk.airborne = false
+        walk.eyeOffset = land.eyeOffset
+        walk.height = Math.max(0, walk.feetY - (-1.73))
+        if (drop >= safeDropHeight.value) {
+          injuries.value++
+          if (injuries.value >= maxHearts.value) {
+            finishWalk('fatal')
+            return
+          }
+          walkState.value = 'hurt'
+          clearTimeout(walkTimer)
+          walkTimer = setTimeout(() => { if (walkState.value === 'hurt') walkState.value = 'ready' }, 1700)
+        }
+        if (res.drowning) return waterDrown()
+      } else if (walk.feetY < VALLEY_DEATH_Y) {
+        finishWalk('lost')
+        return
+      }
+    }
   }
-  const pace = Math.hypot(walk.vx,walk.vz)
-  stride += pace*seconds*1.9
-  walk.bob = paused.value ? 0 : Math.sin(stride)*Math.min(1,pace/5)*.075
+
+  const pace = Math.hypot(walk.vx, walk.vz)
+  stride += pace * seconds * 1.9
+  walk.bob = paused.value || walk.airborne ? 0 : Math.sin(stride) * Math.min(1, pace / 5) * .075
 }
-function leap() {
-  if (!scene || !exploring.value || walk.path !== 4 || walk.height !== 1 || jump) return
-  clearTimeout(walkTimer)
-  stop()
-  drag = null
-  jump = scene.canopyJump(walk.across, x + walk.pan, walk.logOffset)
-  walkState.value = 'air'
+function triggerJump() {
+  if (!scene || !exploring.value || locked.value) return
+  if (walk.path === 4 && walk.height === 1) {
+    // 從高空圓木道起跳直接無縫轉入開放世界自由落體
+    const wx = -2.025 + walk.across
+    const wy = 5.74 + .58 * Math.sin(wx * .45) + .14
+    const curYaw = -walk.pan - x
+    walk.path = null
+    walk.x = wx
+    const side = Math.cos(curYaw) < 0 ? 1 : -1
+    walk.z = -1.15 + side * .78
+    walk.vz = -side * 2.4
+    walk.feetY = wy
+    walk.fallStartY = wy
+    walk.eyeOffset = 1.12
+    walk.height = Math.max(0, wy + 1.73)
+    walk.pan = walk.across = walk.logOffset = 0
+    x = targetX = Math.atan2(Math.sin(-curYaw), Math.cos(-curYaw))
+  }
+  if (!isOpenWorld.value) return
+  if (walk.airborne || walk.room >= 0 || walk.henesysRoom !== null) return
+  walk.airborne = true
+  walk.fallStartY = walk.feetY
+  walk.vy = JUMP_VY * jumpMultiplier()
+  walk.edgeHoldTimer = 0
   if (paused.value) refresh()
 }
-function finishWalk(reason: 'lost' | 'fatal' | 'defeated') {
+function finishWalk(reason: 'lost' | 'fatal' | 'defeated' | 'drowned') {
+  stop()
+  drag = null
+  walk.airborne = false
+  walk.vx = walk.vz = walk.vy = 0
   walkState.value = reason
   clearTimeout(walkTimer)
   walkTimer = setTimeout(() => viewer.value?.close(), 2600)
 }
-function bossStrike() {
+function bossStrike(killer?: { zh: string; en: string; skillZh?: string; skillEn?: string }) {
+  defeatedBy.value = killer
+    ? { zh: killer.zh, en: killer.en, skillZh: killer.skillZh, skillEn: killer.skillEn }
+    : { zh: '黑魔法師', en: 'the Black Mage' }
   stop()
   drag = null
   walk.vx = walk.vz = 0
+  walk.airborne = false
+  walk.vy = 0
   clearTimeout(walkTimer)
   walkState.value = 'strike'
   walkTimer = setTimeout(() => finishWalk('defeated'), motion.matches ? 550 : 1350)
 }
-function updateJump(seconds: number) {
-  if (!jump || !airborne.value) return
-  jump.elapsed = Math.min(jump.duration, jump.elapsed + seconds)
-  if (jump.elapsed < jump.duration) return
-  if (jump.onBridge) injuries.value++
-  if (!jump.onBridge || injuries.value >= 2) {
-    finishWalk(jump.onBridge ? 'fatal' : 'lost')
-    return
-  }
-  const landing = jump
-  jump = undefined
+function waterDrown() {
+  if (walkState.value === 'drowning' || gameOver.value) return
   stop()
-  enterPath(landing.path, true)
-  walk.x = landing.x
-  walk.z = landing.z
-  if (landing.path !== null) {
-    walk.height = landing.path === 0 ? -1 : landing.progress - 1
-    walk.across = landing.path === 0 ? landing.progress : 0
-  }
-  destination.value = 2
-  x = targetX = landing.yaw - landing.baseYaw
-  y = targetY = 0
-  walkState.value = 'hurt'
-  walkTimer = setTimeout(() => { walkState.value = 'ready' }, 1700)
-}
-function endWalk() {
+  drag = null
+  walk.vx = walk.vz = 0
+  walk.airborne = false
+  walk.vy = 0
+  targetY = 0
   clearTimeout(walkTimer)
-  jump = undefined
+  drownProgress.value = 0
+  walkState.value = 'drowning'
+  if (paused.value) refresh()
+}
+function retryWalk() {
+  clearTimeout(walkTimer)
+  drownProgress.value = 0
   walkState.value = 'ready'
   injuries.value = 0
+  wading = false
+  drag = null
+  visit(destination.value)
+}
+function endWalk() {
+  activeNpc.value = nearbyNpc.value = null
+  clearTimeout(walkTimer)
+  drownProgress.value = 0
+  walkState.value = 'ready'
+  injuries.value = 0
+  wading = false
   drag = null
   exploring.value = false
   visit(0)
 }
-function walking() { return exploring.value && (airborne.value || doorwayDirection.value !== 0 || climbing.value !== 0 || held.size > 0 || Math.hypot(walk.vx,walk.vz) > .02 || Math.abs(targetX - x) > .002 || Math.abs(targetY - y) > .002) }
+function walking() { return exploring.value && (walk.airborne || walkState.value === 'drowning' || doorwayDirection.value !== 0 || climbing.value !== 0 || held.size > 0 || Math.hypot(walk.vx,walk.vz) > .02 || Math.abs(targetX - x) > .002 || Math.abs(targetY - y) > .002) }
 function press(event: KeyboardEvent) {
+  if (activeNpc.value) {
+    if (movementKey(event)) event.preventDefault()
+    if (event.code === 'Escape') dismissNpc(event)
+    return
+  }
   if (!exploring.value) return
-  if (event.target instanceof HTMLSelectElement) return
+  const target = event.target
+  if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement ||
+      target instanceof HTMLSelectElement || (target instanceof HTMLElement && target.isContentEditable)) return
   running = event.shiftKey
   if (event.ctrlKey || event.metaKey || event.altKey) return
   if (locked.value) {
     if (event.code === 'Space') event.preventDefault()
     return
   }
-  if (event.code === 'Space' && walk.path === 4 && walk.height === 1) {
+  if (event.code === 'Space') {
     event.preventDefault()
-    if (!event.repeat) leap()
+    if (!event.repeat) triggerJump()
     return
   }
+  if (event.code === 'KeyF' && !event.repeat && nearbyNpc.value) return talk()
+  if (event.code === 'KeyX' && !event.repeat && (activeBoss.value || nearbyMonster.value)) return huntNearby()
+  if (event.code === 'KeyH' && !event.repeat && injuries.value > 0 && redPotions.value > 0) return drinkRedPotion()
   if (event.code === 'KeyR') resetLook()
   if (event.code === 'KeyQ' && !event.repeat) turnAround()
   if (event.code === 'KeyE' && !event.repeat) {
     if (nearbyDoor.value >= 0) return toggleDoor()
-    if (walk.path !== null) enterPath(null)
-    else if (nearLeftDeckEntry.value) enterLeftLadder()
-    else if (junction.value === 'bridge') enterPath('bridge')
-    else if (junction.value === 'village') choosing.value = !choosing.value
+    if (isOpenWorld.value && walk.nearVillageDoor && available.value) {
+      scene!.toggleNearbyVillageDoor(walk.x, walk.z, paused.value)
+      if (paused.value) refresh()
+      return
+    }
+    if (isOpenWorld.value && nearbyLadder.value) return grabNearbyLadder()
+    if (!isOpenWorld.value) return exitLadderToOpenWorld()
+    if (junction.value === 'village') choosing.value = !choosing.value
   }
   if (atLadder.value && (event.code === 'PageUp' || event.code === 'PageDown')) {
     event.preventDefault()
     if (!event.repeat) climb(event.code === 'PageUp' ? 1 : -1)
     return
   }
-  if (!moveKeys.has(event.code)) return
+  const key = movementKey(event)
+  if (!key) return
   event.preventDefault()
-  if (!event.repeat) go(event.code)
+  if (!event.repeat) go(key)
 }
 function release(event: KeyboardEvent) {
   if (!exploring.value) return
   running = event.shiftKey
-  held.delete(event.code)
+  held.delete(movementKey(event))
 }
 function climb(direction: number) {
   if ((direction > 0 && !canClimbUp.value) || (direction < 0 && !canClimbDown.value)) return
-  held.clear()
   climbing.value = climbing.value === direction ? 0 : direction
   if (paused.value) refresh()
 }
 function go(key: string) {
-  if (atLadder.value) {
-    const direction = key === 'ArrowUp' && canClimbUp.value ? 1
-      : key === 'ArrowDown' && canClimbDown.value ? -1 : 0
-    if (direction) {
-      if (climbing.value !== direction) climb(direction)
-      return
-    }
-  }
-  climbing.value = 0
+  if (key === 'ArrowUp' || key === 'ArrowDown' || key === 'KeyW' || key === 'KeyS' || key === 'Numpad8' || key === 'Numpad2') climbing.value = 0
   const idle = paused.value && !walking()
   held.add(key)
   if (idle) refresh()
@@ -577,27 +1262,111 @@ function stop() {
   held.clear()
   running = false
   turning = false
+  requireForwardRelease = false
 }
-function enterHenesys(progress: number, walkingIn = false, lookYaw?: number) {
-  if (!available.value) return
-  const curYaw = (walk.path === null ? -walk.sway * .04 : 0) - x
-  enterPath('henesys', walkingIn)
-  walk.across = progress
-  if (walkingIn) {
-    walk.sway = 0
-    const pYaw = scene!.henesysYaw(progress)
-    x = targetX = Math.atan2(Math.sin(pYaw - curYaw), Math.cos(pYaw - curYaw))
-    targetY = 0
-  } else if (lookYaw !== undefined) {
-    x = targetX = lookYaw
+function toggleVillageDoor() {
+  if (!available.value || !walk.nearVillageDoor) return
+  scene!.toggleNearbyVillageDoor(walk.x, walk.z, paused.value)
+  if (paused.value) refresh()
+}
+function grabNearbyLadder() {
+  const info = nearbyLadder.value
+  if (!info) return
+  enterPath(info.path)
+  if (info.across !== undefined) walk.across = info.across
+  if (info.height !== undefined) walk.height = info.height
+  if (info.path === 'bridge') {
+    level.value = info.height === scene!.BRIDGE_UPPER ? 'upper' : info.height === scene!.BRIDGE_LOWER ? 'lower' : ''
   }
+  if (info.frontClimb !== undefined) walk.frontClimb = info.frontClimb
+  if (info.path === 'bridge' && info.across === -5 && info.height === scene?.LEFT_DECK_H && !paused.value) {
+    x += .1655; y += .23
+  }
+  if (paused.value) refresh()
+}
+function exitLadderToOpenWorld() {
+  let outX = walk.x, outZ = walk.z, outFeetY = walk.feetY, outEye = 1.4
+  if (walk.path === 'bridge') {
+    if (level.value === 'upper') {
+      const [bx, by, bz] = canopyPoint(.8 + (walk.across / 5) * (.8 - 5.4 / 26))
+      outX = bx; outZ = bz; outFeetY = by + .05; outEye = 1.2
+    } else if (level.value === 'lower') {
+      const [bx, by, bz] = lowerPoint(.76 + (walk.across / 5) * (.76 - .33))
+      outX = bx; outZ = bz; outFeetY = by + .14; outEye = 1.2
+    } else if (walk.across === -5) {
+      outX = -.95; outZ = -10.25; outFeetY = .3; outEye = 1.4
+    } else {
+      outX = 3.32; outZ = -10.15; outFeetY = .3; outEye = 1.4
+    }
+  } else if (walk.path === 4 && walk.height === 1) {
+    outX = -2.025 + walk.across
+    outZ = -1.15 + walk.logOffset
+    outFeetY = 5.74 + .58 * Math.sin(outX * .45) + .14
+    outEye = 1.12
+  } else if ((walk.path === 0 && walk.height === 1) || (walk.path === 4 && !walk.height)) {
+    outX = -4.50; outZ = 1.50; outFeetY = 2.08; outEye = 1.02
+  } else if (walk.path === 2 && walk.height === 1) {
+    outX = 8.98; outZ = 2.46; outFeetY = 2.41; outEye = 1.0
+  } else if (walk.path === 3 && walk.height === 1) {
+    outX = 10.54; outZ = 2.26; outFeetY = 2.41; outEye = 1.0
+  } else if (walk.path === 1 && !walk.height) {
+    outX = 7.20; outZ = 3.70; outFeetY = -2.18; outEye = 1.15
+  } else if (walk.path === 3 && !walk.height) {
+    outX = 11.00; outZ = 2.86; outFeetY = -1.50; outEye = 1.15
+  } else if (walk.path === 2 && !walk.height) {
+    outX = 7.72; outZ = 2.55; outFeetY = -0.57; outEye = 1.05
+  } else if (walk.path === 0 && walk.height === -1 && walk.across === LEFT_LADDER_STOP) {
+    outX = -5.35; outZ = .35; outFeetY = -.80; outEye = 1.15
+  } else if (walk.path === 0 || walk.path === 'westLink') {
+    outX = -.95; outZ = .35; outFeetY = -1.73; outEye = 1.4
+  } else {
+    outX = .95; outZ = .35; outFeetY = -1.73; outEye = 1.4
+  }
+  enterPath(null)
+  walk.x = outX
+  walk.z = outZ
+  walk.feetY = walk.fallStartY = outFeetY
+  walk.eyeOffset = outEye
+  walk.height = Math.max(0, outFeetY + 1.73)
+  if (paused.value) refresh()
+}
+function teleportHenesysStop(idx: number) {
+  if (!available.value) return
+  stop()
+  nearbyNpc.value = null
+  const pose = scene!.getVillageStopPose(idx)
+  walk.path = 'henesys'
+  walk.x = pose.x
+  walk.z = pose.z
+  walk.feetY = walk.fallStartY = pose.floorY
+  walk.vy = 0
+  walk.airborne = false
+  walk.edgeHoldTimer = 0
+  walk.eyeOffset = 1.4
+  walk.vx = walk.vz = walk.bob = walk.sway = walk.height = walk.across = walk.pan = 0
+  walk.parkSide = null
+  walk.parkDist = 0
+  walk.room = -1
+  walk.entry = doorwayDirection.value = 0
+  walk.henesysRoom = null
+  walk.henesysRoomLabel = walk.henesysRoomLabelEn = ''
+  walk.nearVillageDoor = null
+  walk.nearVillageDoorLabel = walk.nearVillageDoorLabelEn = ''
+  walk.nearestStopIdx = ((idx % henesysStops.value.length) + henesysStops.value.length) % henesysStops.value.length
+  walk.nearestConnector = null
+  wading = false
+  level.value = ''
+  choosing.value = false
+  x = targetX = pose.yaw
+  y = targetY = pose.pitch
+  stopLookBias = false
   if (paused.value) refresh()
 }
 function stepHenesys(dir: -1 | 1) {
   const list = henesysStops.value
   if (!list.length) return
   const next = (currentHenesysIdx.value + dir + list.length) % list.length
-  enterHenesys(list[next].progress, false, 0)
+  teleportHenesysStop(next)
 }
 function enterConnector(target: 'shortBridge' | 'ropeBridge' | 'eastLink' | 'westLink', startAcross: 0 | 1) {
   if (!available.value) return
@@ -620,18 +1389,26 @@ function enterPath(path: typeof walk.path, walkingIn = false) {
   if (!walkingIn && path === null && walk.path === 'henesys' && available.value) {
     walk.x = 0
     walk.z = scene!.HENESYS_ENTRY_Z
+    walk.feetY = walk.fallStartY = -1.73
+    walk.eyeOffset = 1.4
   }
   if (!walkingIn && path === null && walk.path === 'westLink') {
     walk.x = -.95
     walk.z = .35
+    walk.feetY = walk.fallStartY = -1.73
+    walk.eyeOffset = 1.4
   }
   if (!walkingIn && path === null && (walk.path === 'eastLink' || walk.path === 'shortBridge' || walk.path === 'ropeBridge')) {
     walk.x = .95
     walk.z = .35
+    walk.feetY = walk.fallStartY = -1.73
+    walk.eyeOffset = 1.4
   }
   if (!walkingIn && path === null && walk.path === 'bridge' && walk.across === -5) {
     walk.x = -.95
     walk.z = -10.25
+    walk.feetY = walk.fallStartY = .3
+    walk.eyeOffset = 1.4
   }
   if (typeof path === 'number') {
     walk.x = path === 0 ? -.95 : .95
@@ -641,17 +1418,28 @@ function enterPath(path: typeof walk.path, walkingIn = false) {
     walk.sway = 0
     resetLook()
     if (leavingLeftDeck && !paused.value) { x -= .1655; y -= .23 }
-  } else if (path !== null) {
+  } else if (path !== null && !turning && !drag) {
     x = Math.atan2(Math.sin(x), Math.cos(x))
     targetX = targetY = 0
   }
   choosing.value = false
+  requireForwardRelease = false
   walk.returning = false
   walk.frontClimb = false
   walk.logOffset = 0
-  walk.parkAngle = null
+  walk.parkSide = null
+  walk.parkDist = 0
   walk.room = -1
   walk.entry = doorwayDirection.value = 0
+  walk.airborne = false
+  walk.vy = 0
+  walk.edgeHoldTimer = 0
+  walk.henesysRoom = null
+  walk.henesysRoomLabel = walk.henesysRoomLabelEn = ''
+  walk.nearVillageDoor = null
+  walk.nearVillageDoorLabel = walk.nearVillageDoorLabelEn = ''
+  walk.nearestConnector = null
+  wading = false
   walk.path = path
   level.value = ''
   walk.vx = walk.vz = walk.bob = walk.height = walk.across = walk.pan = 0
@@ -662,12 +1450,31 @@ function enterPath(path: typeof walk.path, walkingIn = false) {
   }
 }
 function visit(index: number) {
-  if (index === 4 && !available.value) return
+  if ((index === 4 || index === 6 || index === 7) && !available.value) return
+  nearbyNpc.value = null
+  clearTimeout(walkTimer)
+  drownProgress.value = 0
+  if (gameOver.value || walkState.value === 'drowning' || walkState.value === 'strike') {
+    walkState.value = 'ready'
+    injuries.value = 0
+  }
+  if (walkState.value === 'hurt' || walkState.value === 'air') walkState.value = 'ready'
   destination.value = index
-  if (index === 5) {
+  if (index === 6) {
+    enterPath(null)
+    const pose = scene!.MAGIC_LIBRARY_STAND_POSE
+    walk.x = pose.x
+    walk.z = pose.z
+    walk.feetY = walk.fallStartY = pose.floorY
+    walk.eyeOffset = pose.eyeOffset
+    x = targetX = pose.yaw
+    y = targetY = pose.pitch
+  } else if (index === 5) {
     enterPath(null)
     walk.x = 1.12
     walk.z = 6.085
+    walk.feetY = walk.fallStartY = 1.45
+    walk.eyeOffset = 1.4
     walk.height = 3.18
     x = targetX = -2.54
     y = targetY = .12
@@ -675,50 +1482,85 @@ function visit(index: number) {
     enterPath(null)
     walk.x = 0
     walk.z = index === 0 ? cabinStartZ : .35
+    walk.feetY = walk.fallStartY = -1.73
+    walk.eyeOffset = 1.4
   } else if (index === 4) {
-    walk.x = 0
-    walk.z = scene!.HENESYS_ENTRY_Z
-    const stop = henesysStops.value[1]
-    enterHenesys(stop ? stop.progress : 0, false, 0)
+    teleportHenesysStop(1)
+  } else if (index === 7) {
+    const fmIdx = henesysStops.value.findIndex(s => s.key === 'freeMarket')
+    teleportHenesysStop(fmIdx >= 0 ? fmIdx : 1)
   } else {
     enterPath(index === 1 ? 0 : 2)
+    walk.feetY = walk.fallStartY = -1.73
     if (index !== 1) walk.height = -.8
   }
   refresh()
 }
 
 function draw(now: number) {
+  frame = 0
   const elapsed = now-last
   if (!last || elapsed >= (innerWidth < 768 ? 32 : exploring.value ? 14 : 32)) {
     const dt = last ? Math.min(80, elapsed) : 0
     if (dt && !paused.value) time += dt / 1000
     if (dt && exploring.value) {
-      if (jump) updateJump(dt / 1000)
-      else if (!locked.value) {
+      if (walkState.value === 'drowning') {
+        const dur = motion.matches ? 0.5 : 1.25
+        drownProgress.value = Math.min(1, drownProgress.value + (dt / 1000) / dur)
+        if (drownProgress.value >= 1) finishWalk('drowned')
+      } else if (!locked.value && !activeNpc.value) {
         step(dt / 1000)
-        if (walk.path === null && scene!.lethalAt(walk.z)) bossStrike()
+        updateBossEncounter(dt / 1000)
+        if (walk.path === null && walk.feetY > -3 && scene!.lethalAt(walk.z)) bossStrike()
+      }
+    }
+    const npc = exploring.value && isOpenWorld.value && !locked.value ? scene!.getNearbyNpc(walk.x, walk.feetY, walk.z) : null
+    if (npc?.id !== nearbyNpc.value?.id) nearbyNpc.value = npc
+    const mob = exploring.value && isOpenWorld.value && !locked.value && !activeNpc.value ? scene!.nearbyMonster(walk.x, walk.feetY, walk.z, mobAttackRange()) : null
+    if (mob?.zh !== nearbyMonster.value?.zh || mob?.hp !== nearbyMonster.value?.hp || Boolean(mob) !== Boolean(nearbyMonster.value)) nearbyMonster.value = mob
+    // 小怪貼身碰撞受傷（Touch Damage，< 1.15m，1.8s 無敵緩衝；穿白銀聖騎士鎧甲有 50% 格擋率！）
+    if (mob && mob.dist < 1.15 && !walk.airborne && exploring.value && !locked.value && !activeNpc.value) {
+      const nowMs = performance.now()
+      if (nowMs - lastTouchDmgMs >= 1800) {
+        lastTouchDmgMs = nowMs
+        if (equippedArmor.value === 'paladinPlate' && Math.random() < 0.5) {
+          showToast(en.value ? `🛡️ BLOCK! Shrugged off ${mob.en}!` : `🛡️ BLOCK！聖騎士鎧甲格擋了 ${mob.zh} 的衝撞！`)
+        } else {
+          injuries.value++
+          if (injuries.value >= maxHearts.value) {
+            bossStrike({ zh: mob.zh, en: mob.en, skillZh: '野蠻衝撞', skillEn: 'Body Slam' })
+          } else {
+            walkState.value = 'hurt'
+            clearTimeout(walkTimer)
+            walkTimer = setTimeout(() => { if (walkState.value === 'hurt') walkState.value = 'ready' }, 900)
+            showToast(en.value ? `💥 Bumped by ${mob.en} (-1 ♥)! Keep distance or jump!` : `💥 被 ${mob.zh} 撞傷（-1 ♥）！注意走位拉距或按 H 喝紅水！`)
+          }
+        }
       }
     }
     last = now
-    const follow = exploring.value ? (paused.value ? 1 : 1 - Math.exp(-dt / (drag ? 48 : turning ? 70 : Math.abs(targetX - x) > .6 ? 380 : 140))) : .09
-    let stepX = (targetX - x) * follow
-    if (exploring.value && !paused.value && !drag && !turning && facingLadder.value && Math.abs(targetX - x) > .6) {
-      const cap = 2.6 * dt / 1000
-      stepX = Math.max(-cap, Math.min(cap, stepX))
-    }
-    x += stepX
+    const follow = exploring.value ? (paused.value ? 1 : 1 - Math.exp(-dt / (drag ? 48 : turning ? 65 : 150))) : .09
+    x += (targetX - x) * follow
     y += (targetY-y)*follow
-    const boss = scene!.draw(time,x,y,exploring.value,walk,weather.value,paused.value,backdrop.value,jump)
+    const boss = scene!.draw(time,x,y,exploring.value,walk,weather.value,paused.value,backdrop.value,walkState.value === 'drowning' || walkState.value === 'drowned' ? drownProgress.value : 0)
     encounter.value = boss ? (en.value ? boss.en : boss.zh) : ''
   }
   if (!paused.value || walking()) frame = requestAnimationFrame(draw)
+}
+function isClockNight() {
+  const now = new Date()
+  const h = now.getHours() + now.getMinutes() / 60
+  return h < 6 || h >= 18.5
 }
 function refresh() {
   if (document.hidden) stopThunder()
   cancelAnimationFrame(frame)
   last = 0
   if (!scene || document.hidden) return
-  scene.palette(weather.value === 'starry' || (isDark.value && weather.value !== 'sunny' && weather.value !== 'sunset'))
+  const darkScene = weather.value === 'starry'
+    || (weather.value === 'auto' ? isClockNight()
+      : (isDark.value && weather.value !== 'sunny' && weather.value !== 'sunset' && weather.value !== 'clear'))
+  scene.palette(darkScene)
   draw(performance.now())
 }
 function resize() {
@@ -726,20 +1568,21 @@ function resize() {
   refresh()
 }
 function resetLook() {
+  stopLookBias = false
   walk.pan = x = y = targetX = targetY = 0
   if (paused.value) refresh()
 }
 function turnAround() {
-  if (facingLadder.value && !canTurnLeave.value) return
-  if (walk.pan) { x += walk.pan; targetX += walk.pan; walk.pan = 0 }
-  const base = Math.atan2(Math.sin(targetX), Math.cos(targetX))
-  x += base - targetX
-  targetX = base + Math.PI
+  stopLookBias = false
+  x = Math.atan2(Math.sin(x + walk.pan), Math.cos(x + walk.pan))
+  walk.pan = 0
+  targetX = x + Math.PI
   if (paused.value) { x = targetX; refresh() }
 }
 function startLook(event: PointerEvent) {
   // 另一手按著方向鍵時，拖曳的手指不是主要指標。
-  if (drag || event.button !== 0) return
+  if (activeNpc.value || drag || event.button !== 0) return
+  stopLookBias = false
   viewer.value!.setPointerCapture(event.pointerId)
   drag = { id: event.pointerId, x: event.clientX, y: event.clientY }
 }
@@ -750,33 +1593,72 @@ function move(event: PointerEvent) {
     targetY = Math.max(-1.35,Math.min(1.35,targetY+(event.clientY-drag.y)*Math.PI/innerHeight))
     drag.x = event.clientX
     drag.y = event.clientY
-    if (paused.value && !walking()) refresh()
+    if (paused.value && !frame) refresh()
     return
   }
   if (paused.value || event.pointerType === 'touch') return
   targetX = event.clientX/innerWidth*2-1
   targetY = event.clientY/innerHeight*2-1
 }
+function focusViewer(event: Event) {
+  if (!exploring.value || !viewer.value?.open) return
+  const control = event.type === 'click' ? (event.target as Element).closest('button') : event.target
+  if (control instanceof HTMLElement) {
+    control.blur()
+    viewer.value.focus()
+  }
+}
 function setMotion() { paused.value = motion.matches }
 
 watch([weather, paused], stopThunder)
-watch([isDark,paused,exploring,weather,backdrop,() => walk.path], refresh)
+watch([isDark,paused,exploring,weather,backdrop], refresh)
 const announceWalk = (walking: boolean) => window.dispatchEvent(new CustomEvent('holybear-forest-walk', { detail: walking }))
 const announceTreehouse = (inside: boolean) => window.dispatchEvent(new CustomEvent('holybear-treehouse', { detail: inside }))
-const inTreeHollow = computed(() => walk.room >= 0 || (exploring.value && walk.path === null && walk.height > 2.7))
-watch(exploring, announceWalk)
+const announceHenesys = (inside: boolean) => window.dispatchEvent(new CustomEvent('holybear-henesys', { detail: inside }))
+const inHenesysMusic = computed(() =>
+  exploring.value
+    ? (walk.path === 'henesys' || (walk.z > 2.8 && Math.hypot(walk.x, walk.z - 5.55) > 4.2))
+    : backdrop.value === 'henesys'
+)
+const inTreeHollow = computed(() => walk.room >= 0 || (exploring.value && walk.path === null && walk.height > 2.7 && Math.hypot(walk.x, walk.z - 5.55) < 3.45))
+watch(exploring, (walking) => {
+  if (walking && cleanView.value) cleanView.value = false
+  announceWalk(walking)
+})
+watch(cleanView, (clean) => {
+  if (typeof document !== 'undefined') document.documentElement.classList.toggle('forest-clean-view', clean)
+})
+function onCleanKey(event: KeyboardEvent) {
+  if (cleanView.value && !exploring.value && event.key === 'Escape') {
+    event.preventDefault()
+    cleanView.value = false
+  }
+}
 watch(inTreeHollow, announceTreehouse)
 watch(() => route.path, () => viewer.value?.close())
 // 部分頁面間是整頁重載，天氣與背景視角存在分頁裡才能延續。
 watch(weather, value => sessionStorage.setItem('hb-forest-weather',value))
 watch(backdrop, value => sessionStorage.setItem('hb-forest-backdrop',value))
+watch(() => walk.henesysRoom, (room) => {
+  if (!exploring.value || !room) return
+  const rewardKey = `discover-${room}`
+  if (claimedRewards.value.includes(rewardKey)) return
+  claimedRewards.value = [...claimedRewards.value, rewardKey]
+  mesos.value += 150
+  saveRpg()
+  const label = en.value ? walk.henesysRoomLabelEn : walk.henesysRoomLabel
+  showToast(en.value ? `✨ Discovered ${label}! +150 Mesos` : `✨ 探索新地點【${label}】！獲得 +150 楓幣`)
+})
 onMounted(async () => {
+  loadRpg()
   motion = window.matchMedia('(prefers-reduced-motion: reduce)')
   setMotion()
   const savedWeather = sessionStorage.getItem('hb-forest-weather')
   weather.value = savedWeather === 'sunny' || savedWeather === 'sunset' || savedWeather === 'starry' || savedWeather === 'clear' || savedWeather === 'rain' || savedWeather === 'snow' || savedWeather === 'blizzard' ? savedWeather : 'auto' // 預設自動天氣；舊/壞值一律回 auto
   const savedBackdrop = sessionStorage.getItem('hb-forest-backdrop')
   if (savedBackdrop === 'forest' || savedBackdrop === 'henesys') backdrop.value = savedBackdrop
+  if (inHenesysMusic.value) announceHenesys(true)
+  watch(inHenesysMusic, announceHenesys)
   const surface = canvas.value!
   context = surface.getContext('webgl2', { antialias: true, alpha: false })
   if (!context) return
@@ -789,6 +1671,7 @@ onMounted(async () => {
   window.addEventListener('blur',stop)
   // 岔路按鈕會隨位置卸載，按住方向鍵經過時仍要收到放開事件。
   window.addEventListener('keydown',press)
+  window.addEventListener('keydown',onCleanKey)
   window.addEventListener('keyup',release)
   window.addEventListener('pointermove',move)
   document.addEventListener('visibilitychange',refresh)
@@ -799,10 +1682,14 @@ onUnmounted(() => {
   void thunderAudio?.close()
   clearTimeout(walkTimer)
   if (exploring.value) announceWalk(false)
+  if (inHenesysMusic.value) announceHenesys(false)
+  if (inTreeHollow.value) announceTreehouse(false)
   cancelAnimationFrame(frame)
   window.removeEventListener('resize',resize)
   window.removeEventListener('blur',stop)
+  if (cleanView.value && typeof document !== 'undefined') document.documentElement.classList.remove('forest-clean-view')
   window.removeEventListener('keydown',press)
+  window.removeEventListener('keydown',onCleanKey)
   window.removeEventListener('keyup',release)
   window.removeEventListener('pointermove',move)
   document.removeEventListener('visibilitychange',refresh)
@@ -815,30 +1702,108 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <dialog ref="viewer" class="forest-viewer" :class="{ 'boss-near': encounter }" :aria-label="en ? 'Forest walk' : '森林漫遊'"
+  <dialog ref="viewer" tabindex="-1" @click="focusViewer" class="forest-viewer" :class="{ 'boss-near': encounter }" :aria-label="en ? 'Forest walk' : '森林漫遊'"
     @pointerdown.self="startLook" @lostpointercapture.self="drag = null" @dblclick.self="resetLook"
-    @close="endWalk">
+    @cancel="dismissNpc" @close="endWalk">
     <div v-if="locked" class="forest-fall" :class="{ ended: gameOver }" role="status">
       <div v-if="walkState === 'strike'" class="forest-strike">
         <i v-for="n in 3" :key="n"></i>
         <b>{{ en ? 'Dark magic' : '黑暗魔法' }}</b>
       </div>
+      <div v-if="walkState === 'drowning'" class="forest-drown" :style="{ '--drown': drownProgress }">
+        <i v-for="n in 8" :key="n"></i>
+        <b>{{ en ? 'Sinking into the river...' : '掉入河中...' }}</b>
+      </div>
       <template v-if="gameOver">
         <strong>GAME OVER</strong>
-        <span>{{ walkState === 'defeated' ? (en ? 'Defeated by the Black Mage' : '被黑魔法師擊殺') : walkState === 'lost' ? (en ? 'Fell into the valley' : '墜入谷底') : (en ? 'Two hard landings' : '第二次摔傷') }}</span>
-        <button @click="viewer?.close()">{{ en ? 'Exit walk' : '結束漫遊' }}</button>
+        <span>{{ walkState === 'defeated'
+          ? (en ? `Defeated by ${defeatedBy.en}${defeatedBy.skillEn ? `’s ${defeatedBy.skillEn}` : ''}` : `被 ${defeatedBy.zh}${defeatedBy.skillZh ? ` 的【${defeatedBy.skillZh}】` : ''}擊殺`)
+          : walkState === 'drowned' ? (en ? 'Drowned in the river' : '掉入河流溺水')
+          : walkState === 'lost' ? (en ? 'Fell into the valley' : '墜入谷底')
+          : (en ? 'Fatal hard landing' : '從高處重摔身亡') }}</span>
+        <div class="forest-fall-actions">
+          <button @click="retryWalk">{{ en ? 'Retry' : '重新出發' }}</button>
+          <button @click="viewer?.close()">{{ en ? 'Exit walk' : '結束漫遊' }}</button>
+        </div>
       </template>
     </div>
-    <div v-else-if="injuries || (walk.path === 4 && walk.height === 1)" class="forest-hearts" role="status">
-      <Heart v-for="n in 2" :key="n" :size="18" :fill="n <= 2 - injuries ? 'currentColor' : 'none'" />
-      <span v-if="injuries">{{ en ? 'Injured · One life left' : '摔傷了 · 剩一顆心' }}</span>
+    <div v-else-if="exploring && !activeNpc" class="forest-hearts" role="status">
+      <Heart v-for="n in maxHearts" :key="n" :size="17" :fill="n <= maxHearts - injuries ? 'currentColor' : 'none'" />
+      <span v-if="injuries">{{ en ? `${maxHearts - injuries}/${maxHearts}` : `${maxHearts - injuries}/${maxHearts}` }}</span>
+      <button v-if="injuries && redPotions > 0" class="forest-pot-btn" @click="drinkRedPotion">{{ en ? `🧪 Heal · H (${redPotions})` : `🧪 喝紅水 · H (${redPotions})` }}</button>
     </div>
+    <div v-if="activeBoss && !locked && !activeNpc" class="forest-boss-hud" :class="{ danger: bossWindup > 0, phase2: bossPhase2 }" role="status">
+      <div class="forest-boss-head">
+        <strong>🔥 {{ en ? activeBoss.en : activeBoss.zh }}<em v-if="bossPhase2"> {{ en ? '· ENRAGED' : '· 狂暴' }}</em></strong>
+        <span>DEF {{ activeBoss.def }} · HP {{ bossHp.toLocaleString() }} / {{ bossMaxHp.toLocaleString() }}</span>
+      </div>
+      <div class="forest-boss-bar"><i :style="{ width: `${Math.max(0, (bossHp / Math.max(1, bossMaxHp)) * 100)}%` }"></i></div>
+      <p v-if="bossWindup > 0 && currentSkill" class="forest-boss-warn">
+        ⚠️ 【{{ en ? currentSkill.en : currentSkill.zh }}】{{ skillHintText(currentSkill) }}（{{ bossWindup.toFixed(1) }}s）
+      </p>
+    </div>
+    <div v-if="toastText" class="forest-toast" role="status">{{ toastText }}</div>
     <div v-if="walkState === 'hurt'" class="forest-impact" aria-hidden="true"></div>
-    <div :inert="locked" :style="{ display: locked ? 'none' : 'contents' }">
+    <section v-if="activeNpc" class="forest-chat" role="dialog" :aria-label="en ? activeNpc.nameEn : activeNpc.nameZh" @click.stop>
+      <figure>
+        <img :src="activeNpc.portraitUrl" alt="">
+        <figcaption>{{ en ? activeNpc.nameEn : activeNpc.nameZh }}<small>{{ en ? activeNpc.roleEn : activeNpc.roleZh }}</small></figcaption>
+      </figure>
+      <div>
+        <div class="forest-chat-wallet">
+          <span>❤️ {{ maxHearts - injuries }}/{{ maxHearts }}</span>
+          <span>💰 {{ mesos.toLocaleString() }} {{ en ? 'Mesos' : '楓幣' }}</span>
+          <span v-if="weaponBadge || armorBadge">{{ weaponBadge }} {{ armorBadge }}</span>
+          <span v-if="redPotions > 0">🧪 ×{{ redPotions }}</span>
+        </div>
+        <p aria-live="polite">{{ reply[en ? 1 : 0] }}</p>
+        <template v-if="shopMode === 'weapon'">
+          <div class="forest-shop-list">
+            <div v-for="item in WEAPON_SHOP_ITEMS" :key="item.id" class="forest-shop-row">
+              <span><strong>{{ item.icon }} {{ en ? item.en : item.zh }}</strong><small>{{ en ? item.descEn : item.descZh }}</small></span>
+              <button @click="buyOrEquipGear(item)">
+                <template v-if="equippedWeapon === item.id || equippedArmor === item.id">{{ en ? 'Equipped ✓' : '裝備中 ✓' }}</template>
+                <template v-else-if="ownedGear.includes(item.id)">{{ en ? 'Equip' : '裝備' }}</template>
+                <template v-else>💰 {{ item.price.toLocaleString() }}</template>
+              </button>
+            </div>
+          </div>
+          <button @click="shopMode = 'none'">{{ en ? '← Back' : '← 返回對話' }}</button>
+        </template>
+        <template v-else-if="shopMode === 'potion'">
+          <div class="forest-shop-list">
+            <div v-for="item in POTION_SHOP_ITEMS" :key="item.id" class="forest-shop-row">
+              <span><strong>{{ item.icon }} {{ en ? item.en : item.zh }}</strong><small>{{ en ? item.descEn : item.descZh }}</small></span>
+              <button @click="buyPotion(item)">
+                <template v-if="item.id === 'heartContainer' && shopHeartsBought >= 2">{{ en ? 'Sold Out ✓' : '已購滿 ✓' }}</template>
+                <template v-else>💰 {{ item.price.toLocaleString() }}</template>
+              </button>
+            </div>
+          </div>
+          <button @click="shopMode = 'none'">{{ en ? '← Back' : '← 返回對話' }}</button>
+        </template>
+        <template v-else-if="portalOpen">
+          <button v-for="(place,i) in portals" :key="place[0]" @click="travel(i)">{{ place[en ? 1 : 0] }}</button>
+        </template>
+        <template v-else>
+          <button v-for="topic in dialogues[activeNpc.kind].topics" :key="topic[0][0]" @click="chooseTopic(topic)">{{ topic[0][en ? 1 : 0] }}</button>
+        </template>
+        <button @click="activeNpc = null; shopMode = 'none'">{{ en ? 'Leave' : '離開' }} · Esc</button>
+      </div>
+    </section>
+    <div :inert="locked || !!activeNpc" :style="{ display: locked || activeNpc ? 'none' : 'contents' }">
     <div ref="viewTools" class="forest-controls forest-view-tools">
       <button :aria-label="en ? 'Reset view' : '視角回正'" title="R" @click="resetLook"><Compass :size="18" /></button>
+      <span class="forest-wallet-pill" :title="en ? 'Mesos & Equipped Gear (Press X near monsters to hunt!)' : '楓幣與裝備（走近怪物按 X 可打怪賺楓幣！）'">💰 {{ mesos.toLocaleString() }}<template v-if="weaponBadge || armorBadge"> {{ weaponBadge }}{{ armorBadge }}</template></span>
     </div>
-    <div v-if="junction || walk.path !== null" class="forest-controls forest-routes">
+    <div v-if="nearbyNpc || activeBoss || nearbyMonster || walk.henesysRoom || junction || walk.path !== null || nearbyDoor >= 0 || walk.nearVillageDoor || nearbyLadder" class="forest-controls forest-routes">
+      <button v-if="nearbyNpc" class="forest-talk" aria-keyshortcuts="F" @click="talk">{{ en ? `Talk to ${nearbyNpc.nameEn}` : `與 ${nearbyNpc.nameZh} 交談` }} · F</button>
+      <button v-if="activeBoss" class="forest-hunt" aria-keyshortcuts="X" @click="strikeActiveBoss">{{ en ? `⚔️ Attack ${activeBoss.en}` : `⚔️ 決戰 ${activeBoss.zh}` }} · X</button>
+      <button v-else-if="nearbyMonster" class="forest-hunt" aria-keyshortcuts="X" @click="huntNearby">{{ en ? `⚔️ ${nearbyMonster.en} (${nearbyMonster.hp}/${nearbyMonster.maxHp})` : `⚔️ 攻擊 ${nearbyMonster.zh} (${nearbyMonster.hp}/${nearbyMonster.maxHp})` }} · X</button>
+      <template v-if="walk.path === null">
+        <span v-if="walk.henesysRoom">{{ en ? walk.henesysRoomLabelEn : walk.henesysRoomLabel }}</span>
+        <button v-if="walk.nearVillageDoor" @click="toggleVillageDoor">{{ en ? walk.nearVillageDoorLabelEn : '開關' + walk.nearVillageDoorLabel }} · E</button>
+      </template>
       <template v-if="walk.path !== null">
         <button v-if="nearbyDoor >= 0" class="forest-climb-cta" aria-keyshortcuts="E" @click="toggleDoor">
           {{ walk.room >= 0 ? (en ? 'Exit room' : '走出樹屋') : (en ? 'Open door' : '開門進屋') }} · E
@@ -846,11 +1811,14 @@ onUnmounted(() => {
         <span v-if="walk.room >= 0">{{ en ? 'Treehouse' : '樹屋內' }}</span>
         <template v-else-if="walk.path === 'henesys'">
           <button @click="stepHenesys(-1)">← {{ en ? 'Prev' : '上一站' }}</button>
-          <span>{{ currentHenesysStop ? (en ? currentHenesysStop.en : currentHenesysStop.zh) : (en ? 'Henesys' : '弓箭手村') }}</span>
-          <button v-if="available && Math.abs(walk.across - scene!.WEST_JOIN) < .015" class="forest-climb-cta" @click="enterConnector('westLink', 1)">{{ en ? 'Left treehouse' : '往左樹屋' }}</button>
-          <button v-if="available && Math.abs(walk.across - scene!.EAST_JOIN) < .009" class="forest-climb-cta" @click="enterConnector('eastLink', 1)">{{ en ? 'Right treehouse' : '往右樹屋' }}</button>
-          <button v-if="nearHenesysShort" class="forest-climb-cta" @click="enterConnector('shortBridge', 1)">{{ en ? '← Short ladder' : '← 下往右短梯' }}</button>
-          <button v-else-if="nearHenesysRope" class="forest-climb-cta" @click="enterConnector('ropeBridge', 1)">{{ en ? '← Rope ladder' : '← 下往長繩梯' }}</button>
+          <span>{{ walk.henesysRoom ? (en ? walk.henesysRoomLabelEn : walk.henesysRoomLabel) : currentHenesysStop ? (en ? currentHenesysStop.en : currentHenesysStop.zh) : (en ? 'Henesys' : '弓箭手村') }}</span>
+          <button v-if="walk.nearVillageDoor" class="forest-climb-cta" aria-keyshortcuts="E" @click="toggleVillageDoor">
+            {{ en ? `Door (${walk.nearVillageDoorLabelEn})` : `開關${walk.nearVillageDoorLabel}` }} · E
+          </button>
+          <button v-if="walk.nearestConnector === 'westLink'" class="forest-climb-cta" @click="enterConnector('westLink', 1)">{{ en ? 'Left treehouse' : '往左樹屋' }}</button>
+          <button v-else-if="walk.nearestConnector === 'eastLink'" class="forest-climb-cta" @click="enterConnector('eastLink', 1)">{{ en ? 'Right treehouse' : '往右樹屋' }}</button>
+          <button v-else-if="walk.nearestConnector === 'shortBridge'" class="forest-climb-cta" @click="enterConnector('shortBridge', 1)">{{ en ? '← Short ladder' : '← 下往右短梯' }}</button>
+          <button v-else-if="walk.nearestConnector === 'ropeBridge'" class="forest-climb-cta" @click="enterConnector('ropeBridge', 1)">{{ en ? '← Rope ladder' : '← 下往長繩梯' }}</button>
           <button @click="stepHenesys(1)">{{ en ? 'Next' : '下一站' }} →</button>
         </template>
         <template v-else-if="walk.path === 'westLink'">
@@ -877,7 +1845,7 @@ onUnmounted(() => {
           <span>{{ en ? 'Lower deck' : '下層棧道' }}</span>
           <button class="forest-climb-cta" :aria-pressed="climbing === 1" @click="climb(1)">{{ en ? '↑ Climb to trail' : '↑ 爬回主路' }}</button>
         </template>
-        <span v-else-if="level">{{ level === 'upper' ? (en ? 'Canopy · Look & walk' : '橫橋 · 拖曳轉向後前進') : (en ? 'Lower deck · Look & walk' : '下層棧道 · 拖曳轉向後前進') }}</span>
+        <span v-else-if="level">{{ level === 'upper' ? (en ? 'Canopy · Look & walk' : '橫橋 · 轉向後前進') : (en ? 'Lower deck · Look & walk' : '下層棧道 · 轉向後前進') }}</span>
         <template v-else-if="walk.path === 'bridge' && !walk.height && !walk.across">
           <span>{{ en ? 'Rope ladder' : '林間繩梯' }}</span>
           <button class="forest-climb-cta" :aria-pressed="climbing === 1" @click="climb(1)">{{ en ? '↑ Canopy' : '↑ 橫橋' }}</button>
@@ -885,7 +1853,7 @@ onUnmounted(() => {
         </template>
         <template v-else-if="atLeftDeck">
           <span>{{ en ? 'Left ladder · Trail' : '左繩梯 · 橋面' }}</span>
-          <button class="forest-climb-cta" @click="enterPath(null)">{{ en ? '→ Step to trail' : '→ 下到橋面' }}</button>
+          <button class="forest-climb-cta" @click="exitLadderToOpenWorld">{{ en ? '→ Step to trail' : '→ 下到橋面' }}</button>
           <button class="forest-climb-cta" :aria-pressed="climbing === 1" @click="climb(1)">{{ en ? '↑ Canopy' : '↑ 橫橋' }}</button>
           <button class="forest-climb-cta" :aria-pressed="climbing === -1" @click="climb(-1)">{{ en ? '↓ Lower' : '↓ 下層' }}</button>
         </template>
@@ -893,7 +1861,7 @@ onUnmounted(() => {
         <span v-else-if="walk.path === 'bridge'">{{ en ? 'Rope ladder · Canopy / lower' : '林間繩梯 · 往橫橋或下層' }}</span>
         <template v-else-if="walk.path === 4 && walk.height === 1">
           <span>{{ en ? 'Canopy logs' : '高空圓木道' }}</span>
-          <button class="forest-jump" aria-keyshortcuts="Space" @click="leap">{{ en ? 'Jump ↓' : '往下跳 ↓' }}</button>
+          <button class="forest-jump" aria-keyshortcuts="Space" @click="triggerJump">{{ en ? 'Jump ↓' : '往下跳 ↓' }}</button>
           <button v-if="nearHighLogLadder" class="forest-climb-cta" :aria-pressed="climbing === -1" @click="climb(-1)">{{ en ? '↓ Descend' : '↓ 爬下' }}</button>
         </template>
         <template v-else-if="walk.path === 4 && !walk.height">
@@ -940,45 +1908,53 @@ onUnmounted(() => {
         </template>
         <span v-else-if="walk.path === 1 || walk.path === 3">{{ en ? `${ladders[walk.path].en} · Climbing` : `${ladders[walk.path].zh} · 攀爬中` }}</span>
         <span v-else>{{ typeof walk.path === 'number' && ladders[walk.path] ? (en ? `${ladders[walk.path].en} · Climbing` : `${ladders[walk.path].zh} · 攀爬中`) : (en ? 'Climbing ladder' : '攀爬梯子') }}</span>
-        <button v-if="!atLeftDeck" @click="enterPath(null)">{{ walk.path === 'henesys' ? (en ? 'Back to porch' : '回門廊') : (en ? 'Back to trail' : '回主路') }}</button>
-      </template>
-      <template v-else-if="junction === 'porch'">
-        <button @click="enterHenesys(0, false, 0)">← {{ en ? 'Clock · Park' : '菇菇鐘・公園' }}</button>
-        <button @click="enterHenesys(1, false, Math.PI)">{{ en ? 'Weapon Shop' : '武器商店' }} →</button>
-      </template>
-      <template v-else-if="junction === 'bridge'">
-        <span>{{ walk.x > .95 ? (en ? '→ Keep going · E' : '→ 續走上梯 · E')
-          : nearLeftDeckEntry ? (en ? '← Left ladder · Right deck →' : '← 左繩梯 · 右支平台 →')
-          : walk.z <= -9.76 && walk.z >= -11.8 ? (en ? 'Right to side deck → · E' : '往右走上支平台 → · E')
-          : (en ? 'Side deck ahead →' : '前方右轉支平台 →') }}</span>
-        <button v-if="nearLeftDeckEntry" class="forest-climb-cta" @click="enterLeftLadder">{{ en ? '← Left ladder' : '← 攀左繩梯' }}</button>
-        <button @click="enterPath('bridge')">{{ en ? 'Rope ladder · Canopy / lower deck' : '攀繩梯 · 橫橋／下層棧道' }}</button>
+        <button v-if="!atLeftDeck" @click="walk.path === 'henesys' ? enterPath(null) : exitLadderToOpenWorld()">{{ walk.path === 'henesys' ? (en ? 'Back to porch' : '回門廊') : (en ? 'Step off · E' : '自由漫步 · E') }}</button>
       </template>
       <template v-else>
-        <span v-if="!choosing">← {{ en ? 'Left house' : '左樹屋' }} · {{ en ? 'Right house' : '右樹屋' }} →</span>
-        <button :aria-expanded="choosing" @click="choosing = !choosing">{{ en ? 'Climb a treehouse' : '爬樹屋梯' }} {{ choosing ? '−' : '+' }}</button>
-        <button v-for="(ladder,i) in choosing ? ladders : []" :key="ladder.zh" @click="enterPath(i)">{{ en ? ladder.en : ladder.zh }}</button>
+        <button v-if="nearbyDoor >= 0" class="forest-climb-cta" aria-keyshortcuts="E" @click="toggleDoor">
+          {{ walk.room >= 0 ? (en ? 'Exit room' : '走出樹屋') : (en ? 'Open door' : '開門進屋') }} · E
+        </button>
+        <button v-if="nearbyLadder" class="forest-climb-cta" aria-keyshortcuts="E" @click="grabNearbyLadder">
+          {{ en ? `Climb ${nearbyLadder.en}` : `攀爬${nearbyLadder.zh}` }} · E
+        </button>
+        <template v-if="junction === 'porch'">
+          <button @click="teleportHenesysStop(1)">← {{ en ? 'Clock · Park' : '菇菇鐘・公園' }}</button>
+          <button @click="teleportHenesysStop(8)">{{ en ? 'Weapon Shop' : '武器商店' }} →</button>
+        </template>
+        <template v-else-if="junction === 'bridge'">
+          <span>{{ walk.x > .95 ? (en ? '→ Keep going · E' : '→ 續走上梯 · E')
+            : nearLeftDeckEntry ? (en ? '← Left ladder · Right deck →' : '← 左繩梯 · 右支平台 →')
+            : walk.z <= -9.76 && walk.z >= -11.8 ? (en ? 'Right to side deck → · E' : '往右走上支平台 → · E')
+            : (en ? 'Side deck ahead →' : '前方右轉支平台 →') }}</span>
+          <button v-if="nearLeftDeckEntry" class="forest-climb-cta" @click="enterLeftLadder">{{ en ? '← Left ladder' : '← 攀左繩梯' }}</button>
+          <button @click="enterPath('bridge')">{{ en ? 'Rope ladder · Canopy / lower deck' : '攀繩梯 · 橫橋／下層棧道' }}</button>
+        </template>
+        <template v-else-if="junction === 'village'">
+          <span v-if="!choosing">← {{ en ? 'Left house' : '左樹屋' }} · {{ en ? 'Right house' : '右樹屋' }} →</span>
+          <button :aria-expanded="choosing" @click="choosing = !choosing">{{ en ? 'Climb a treehouse' : '爬樹屋梯' }} {{ choosing ? '−' : '+' }}</button>
+          <button v-for="(ladder,i) in choosing ? ladders : []" :key="ladder.zh" @click="enterPath(i)">{{ en ? ladder.en : ladder.zh }}</button>
+        </template>
       </template>
     </div>
     <p v-if="encounter" class="forest-guardian" role="status">
       <span>WARNING · BOSS</span>{{ encounter }}
     </p>
     <div class="forest-controls places">
-      <button v-for="(place,i) in (en ? ['My cabin','Ladders','Bridge','Village','Henesys','Loft'] : ['我的小屋','林間木梯','林間吊橋','樹屋村落','弓箭手村','二樓臥室'])" :key="place" :aria-pressed="destination === i" @click="visit(i)">{{ place }}</button>
+      <button v-for="(place,i) in (en ? ['My cabin','Ladders','Bridge','Village','Henesys','Loft','Magic Library','Free Market'] : ['我的小屋','林間木梯','林間吊橋','樹屋村落','弓箭手村','二樓臥室','魔法圖書館','自由市場'])" :key="place" :aria-pressed="destination === i" @click="visit(i)">{{ place }}</button>
       <button :aria-label="en ? 'Close' : '返回頁面'" @click="viewer?.close()"><X :size="18" /></button>
     </div>
-    <p class="forest-hint keyboard">{{ walk.room >= 0 ? (en ? 'A / D to look around · E to leave' : 'A / D 或拖曳環視 · E 出屋')
+    <p class="forest-hint keyboard">{{ walk.room >= 0
+      ? (en ? 'A/D or ←/→ to turn · Face the door and press W/↑ or E to leave' : 'A/D 或 ←/→ 轉向 · 面向門按 W/↑ 或按 E 出屋')
       : walk.path === 4 && walk.height === 1
-      ? (en ? 'Walk over the edge or press Space · Two hits end the walk' : '朝邊緣直走或按空白鍵跳下 · 摔傷兩次會死亡')
-      : atLeftDeck
-      ? (en ? 'W/S climb · →/D/E step to trail · Up+L/R turn' : 'W/S 上下 · → / D / E 下到橋面 · 上+左/右轉向')
-      : facingLadder ? (canTurnLeave
-      ? (en ? 'W/S, ↑/↓ or Page Up/Down to climb · Up+L/R turn to leave' : 'W/S・↑/↓ 或 Page Up/Down 爬梯 · 上+左/右轉向離開')
-      : (en ? '↑/↓ to climb · Tap the active climb button to stop' : '↑ / ↓ 爬梯 · 點亮起的爬梯按鈕暫停'))
-      : atLadder ? (en ? '↑/↓ to climb · W/S to walk' : '↑ / ↓ 直接爬梯 · W / S 沿路走')
-      : (en ? 'WASD/Arrows walk · Up+L/R turn · Q 180° · R reset' : 'WASD / 方向鍵走動 · 上+左/右轉向 · Q 回頭 · R 回正') }}</p>
-    <p class="forest-hint touch">{{ walk.room >= 0 ? (en ? 'Drag to look around · Tap Exit room to leave' : '拖曳環視 · 點上方走出樹屋') : atLadder ? (en ? 'Tap Climb above or right · Arrows to walk' : '點 ↑ / ↓ 爬梯或使用右側按鈕')
-      : (en ? 'Hold arrows to walk · Drag to look · Double-tap to reset' : '按住方向鍵走動 · 拖曳環視 · 雙擊回正') }}</p>
+      ? (en ? 'A/D or ←/→ to turn · W/↑ over the edge or Space to jump · Two hits end the walk' : 'A/D 或 ←/→ 轉向 · 朝邊緣按 W/↑ 或空白鍵跳下 · 摔傷兩次會死亡')
+      : atLadder || facingLadder
+      ? (en ? 'W/S or ↑/↓ to walk or climb · A/D or ←/→ to turn · Page Up/Down to auto-climb' : 'W/S 或 ↑/↓ 走路、爬梯 · A/D 或 ←/→ 轉向 · Page Up/Down 自動爬梯')
+      : (en ? 'W/S or ↑/↓ to walk · A/D or ←/→ to turn · Space to jump · Q turn around · R reset' : 'W/S 或 ↑/↓ 前後走 · A/D 或 ←/→ 轉向 · Space 跳躍 · Q 回頭 · R 回正') }}</p>
+    <p class="forest-hint touch">{{ walk.room >= 0
+      ? (en ? '←/→ or drag to look around · Tap Exit room to leave' : '←/→ 或拖曳環視 · 點上方走出樹屋')
+      : atLadder || facingLadder
+      ? (en ? 'Hold ↑/↓ to walk or climb · ←/→ to turn · Tap Climb to auto-climb' : '按住 ↑/↓ 走路、爬梯 · ←/→ 轉向 · 點爬上／爬下自動爬梯')
+      : (en ? 'Hold ↑/↓ to walk · ←/→ or drag to turn · Double-tap to reset' : '按住 ↑/↓ 前後走 · ←/→ 或拖曳轉向 · 雙擊回正') }}</p>
     <div v-if="atLadder" class="forest-controls forest-climb">
       <button :disabled="!canClimbUp" :aria-pressed="climbing === 1" aria-keyshortcuts="PageUp" title="Page Up" @click="climb(1)">
         <ArrowUp :size="17" />{{ en ? 'Climb up' : '爬上' }}
@@ -999,8 +1975,9 @@ onUnmounted(() => {
   <Teleport :to="exploring ? viewer! : '#maple-scene-host'">
     <canvas ref="canvas" class="forest-world" aria-hidden="true"></canvas>
   </Teleport>
-  <Teleport :to="controlsSlot" :disabled="!controlsSlot">
-  <div v-if="available" class="forest-controls" :class="{ 'global-forest': !controlsSlot }">
+  <Teleport :to="controlsSlot" :disabled="!controlsSlot || cleanView">
+  <div v-if="available" class="forest-controls" :class="{ 'global-forest': !controlsSlot || cleanView, 'is-clean-view': cleanView }">
+    <template v-if="!cleanView">
     <button @click="x = y = targetX = targetY = 0; exploring = true; viewer?.showModal()"><Maximize2 :size="15" />{{ en ? 'Forest walk' : '森林漫遊' }}</button>
     <button :aria-label="backdrop === 'henesys' ? (en ? 'Switch backdrop to Ellinia' : '目前：弓箭手村，點擊切換為魔法森林') : (en ? 'Switch backdrop to Henesys' : '目前：魔法森林，點擊切換為弓箭手村')"
       :title="backdrop === 'henesys' ? (en ? 'Current: Henesys · Switch to Ellinia' : '目前：弓箭手村 · 點擊切至魔法森林') : (en ? 'Current: Ellinia · Switch to Henesys' : '目前：魔法森林 · 點擊切至弓箭手村')"
@@ -1008,7 +1985,8 @@ onUnmounted(() => {
     <Teleport :to="viewTools!" :disabled="!exploring">
       <label class="forest-weather">
         <CloudSun :size="17" aria-hidden="true" />
-        <select v-model="weather" :aria-label="en ? 'Weather' : '天氣'" @pointerdown="weatherPointer = true" @keydown="weatherPointer = false" @change="if (exploring && weatherPointer) { weatherPointer = false; ($event.target as HTMLSelectElement).blur(); viewer?.focus() }">
+        <select v-model="weather" :aria-label="en ? 'Weather' : '天氣'"
+          @change="focusViewer" @blur="focusViewer" @keydown.esc="exploring && ($event.preventDefault(), focusViewer($event))">
           <option value="auto">{{ en ? 'Auto weather' : '自動天氣' }}</option>
           <option value="clear">{{ en ? 'Clear' : '晴天' }}</option>
           <option value="sunny">{{ en ? 'Sunshine' : '陽光' }}</option>
@@ -1024,11 +2002,51 @@ onUnmounted(() => {
         @click="toggleThunder"><component :is="thunderEnabled ? Volume2 : VolumeX" :size="16" /></button>
     </Teleport>
     <button :aria-label="paused ? (en ? 'Play animation' : '播放場景動畫') : (en ? 'Pause animation' : '暫停場景動畫')" @click="paused = !paused"><component :is="paused ? Play : Pause" :size="16" /></button>
+    </template>
+    <button :aria-pressed="cleanView"
+      :aria-label="cleanView ? (en ? 'Show page UI (Esc)' : '顯示畫面文字 (Esc)') : (en ? 'Hide page text (pure view)' : '隱藏畫面文字（純景模式）')"
+      :title="cleanView ? (en ? 'Show page UI (Esc)' : '顯示畫面文字 (Esc)') : (en ? 'Hide page text (pure view)' : '隱藏畫面文字（純景模式）')"
+      @click="cleanView = !cleanView"><component :is="cleanView ? Eye : EyeOff" :size="16" /></button>
   </div>
   </Teleport>
 </template>
 
 <style>
+.forest-viewer .forest-controls .forest-talk { background: #ffcf72; color: #452600; font-weight: 750 }
+.forest-viewer .forest-controls .forest-hunt { background: #ff7e67; color: #fff; font-weight: 750 }
+.forest-wallet-pill { display: inline-flex; align-items: center; gap: 4px; padding: 0 10px; font-size: 13px; font-weight: 700; color: #6c4300; white-space: nowrap }
+.forest-pot-btn { margin-left: 6px; padding: 2px 9px; border-radius: 999px; background: #ff6b6b; color: #fff; font-size: 12px; font-weight: 700; cursor: pointer }
+.forest-toast { position: fixed; top: 68px; left: 50%; transform: translateX(-50%); z-index: 40; padding: 8px 18px; border-radius: 999px; border: 1.5px solid #ffd97d; background: #1c2c44eb; color: #ffebaa; font-weight: 700; font-size: 14px; box-shadow: 0 8px 24px #08152266; pointer-events: none; white-space: nowrap }
+.forest-chat-wallet { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 8px; font-size: 13px; font-weight: 700; color: #ffd97d }
+.forest-shop-list { display: grid; gap: 6px; margin: 0 0 10px }
+.forest-shop-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 11px; border-radius: 12px; background: #ffffff14; border: 1px solid #f8d79944 }
+.forest-shop-row strong { display: block; font-size: 14px; color: #fff4d2 }
+.forest-shop-row small { display: block; font-size: 12px; color: #cfe2f5 }
+.forest-shop-row button, .forest-shop-row button:last-child { flex-shrink: 0; margin: 0; background: #ffd475; color: #402713 }
+.forest-boss-hud { position: fixed; top: 68px; left: 50%; transform: translateX(-50%); z-index: 35; width: min(460px, 88vw); padding: 10px 16px; border-radius: 16px; border: 1.5px solid #ff8c7a; background: linear-gradient(135deg, #250b16e8, #141932e8); color: #fff; box-shadow: 0 10px 30px #00000080; pointer-events: none }
+.forest-boss-hud.danger { border-color: #ffdf5d; box-shadow: 0 0 28px #ff334499 }
+.forest-boss-hud.phase2 .forest-boss-bar i { background: linear-gradient(90deg, #ff1133, #ff44aa) }
+.forest-boss-head em { font-style: normal; color: #ff6b8b; font-size: 12px }
+.forest-boss-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 14px; margin-bottom: 6px; color: #ffe3b8 }
+.forest-boss-bar { height: 11px; border-radius: 999px; background: #ffffff22; overflow: hidden }
+.forest-boss-bar i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #ff3355, #ff9944); transition: width .16s ease-out }
+.forest-boss-warn { margin: 7px 0 0; font-size: 13px; font-weight: 800; color: #ffe96b; text-align: center }
+.forest-chat {
+  position: fixed; inset: auto 0 max(22px, env(safe-area-inset-bottom)); margin: auto;
+  width: min(690px, 94vw); display: grid; grid-template-columns: 28% 1fr; align-items: end;
+  border: 2px solid #f8d799; border-radius: 24px; color: #fff;
+  background: linear-gradient(120deg, #153444ea, #152039df); backdrop-filter: blur(16px);
+  box-shadow: 0 12px 40px #08152266; text-align: left; pointer-events: auto;
+}
+.forest-chat figure { margin: 0; text-align: center; align-self: end }
+.forest-chat img { display: block; width: 100%; height: min(35dvh, 270px); object-fit: contain; object-position: bottom; margin-top: -8dvh }
+.forest-chat figcaption { border: 1px solid #efc875; border-radius: 16px; background: #492e22; color: #ffe2a1; font-weight: bold; padding: 5px }
+.forest-chat small { display: block; color: #fff4df; font-weight: normal }
+.forest-chat > div { padding: clamp(10px, 3vw, 24px); max-height: 70dvh; overflow: auto }
+.forest-chat p { line-height: 1.65; margin: 0 0 12px }
+.forest-chat button { padding: 6px 12px; margin: 3px; border-radius: 12px; background: #ffe6a9; color: #402713; font-weight: 600 }
+.forest-chat button:last-child { background: #41566b; color: white }
+.forest-chat button:is(:hover,:focus-visible) { outline: 2px solid #fff; background: #fff; color: #193659 }
 .forest-world, .forest-viewer {
   position: fixed;
   inset: 0;
@@ -1063,9 +2081,38 @@ onUnmounted(() => {
   to { clip-path: inset(0 0 0 100%); opacity: 0 }
 }
 @keyframes forest-eclipse { to { background-color: #100515 } }
+.forest-drown {
+  position: absolute; inset: 0; display: grid; place-items: center; overflow: hidden;
+  background: radial-gradient(ellipse at 50% 24%, rgba(84, 198, 232, calc(.36 + var(--drown, 0) * .24)) 0%, rgba(15, 76, 118, calc(.66 + var(--drown, 0) * .26)) 56%, rgba(4, 24, 46, calc(.82 + var(--drown, 0) * .16)) 100%);
+  pointer-events: none;
+}
+.forest-drown i {
+  position: absolute; bottom: -36px; width: 14px; height: 14px; border-radius: 50%;
+  border: 1.5px solid rgba(215, 247, 255, .75);
+  background: radial-gradient(circle at 32% 30%, rgba(255, 255, 255, .75), rgba(130, 224, 255, .15) 68%, transparent);
+  animation: forest-bubble 1.2s ease-in infinite;
+}
+.forest-drown i:nth-child(1) { left: 16%; width: 12px; height: 12px; animation-delay: .05s }
+.forest-drown i:nth-child(2) { left: 28%; width: 20px; height: 20px; animation-delay: .22s }
+.forest-drown i:nth-child(3) { left: 39%; width: 11px; height: 11px; animation-delay: .45s }
+.forest-drown i:nth-child(4) { left: 51%; width: 24px; height: 24px; animation-delay: .12s }
+.forest-drown i:nth-child(5) { left: 63%; width: 15px; height: 15px; animation-delay: .36s }
+.forest-drown i:nth-child(6) { left: 74%; width: 18px; height: 18px; animation-delay: .18s }
+.forest-drown i:nth-child(7) { left: 83%; width: 13px; height: 13px; animation-delay: .52s }
+.forest-drown i:nth-child(8) { left: 46%; width: 10px; height: 10px; animation-delay: .65s }
+.forest-drown b {
+  align-self: end; margin-bottom: 20vh; font-size: 20px; letter-spacing: .16em;
+  color: #e4f8ff; text-shadow: 0 2px 12px #03223a;
+}
+@keyframes forest-bubble {
+  from { transform: translateY(0) translateX(0) scale(.7); opacity: 0 }
+  20% { opacity: .88 }
+  to { transform: translateY(-96vh) translateX(18px) scale(1.25); opacity: 0 }
+}
+.forest-fall-actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center }
 @media (prefers-reduced-motion: reduce) {
-  .forest-strike, .forest-strike i { animation: none }
-  .forest-strike i { display: none }
+  .forest-strike, .forest-strike i, .forest-drown i { animation: none }
+  .forest-strike i, .forest-drown i { display: none }
 }
 .forest-fall, .forest-impact {
   position: fixed; inset: 0; z-index: 55; display: grid; place-items: center;
@@ -1075,9 +2122,13 @@ onUnmounted(() => {
 .forest-fall strong { font: 1000 clamp(36px, 8vw, 92px)/1.1 system-ui; letter-spacing: .045em; text-shadow: 0 4px #a33533, 0 8px #481827 }
 .forest-fall button { color: inherit; padding: 8px 22px; border: 1px solid #ffe6a58c; border-radius: 24px; cursor: pointer }
 .forest-hearts {
-  position: fixed; top: calc(env(safe-area-inset-top) + 96px); left: 50%; transform: translateX(-50%);
-  z-index: 32; display: flex; gap: 6px; align-items: center; padding: 7px 12px;
-  color: #ff7671; background: #291d2ed9; border-radius: 20px; pointer-events: none; white-space: nowrap;
+  position: fixed;
+  top: calc(max(12px, env(safe-area-inset-top)) + 48px);
+  left: max(12px, env(safe-area-inset-left));
+  max-width: min(290px, 72vw);
+  z-index: 32; display: flex; flex-wrap: wrap; gap: 5px; align-items: center; padding: 6px 11px;
+  color: #ff6b6b; background: #1d1a2bd9; border: 1px solid #ffffff26; border-radius: 18px;
+  backdrop-filter: blur(10px); box-shadow: 0 6px 18px #08152248; pointer-events: auto;
 }
 .forest-hearts span { color: #fff4d5; font-size: 13px }
 .forest-impact { pointer-events: none; box-shadow: inset 0 0 12vmin #cc2020; animation: forest-impact .8s ease-out forwards }
@@ -1139,6 +2190,16 @@ body:has(.forest-viewer[open]) { overflow: hidden }
   box-shadow: 0 8px 24px #021a2540;
 }
 .forest-controls.global-forest { position: fixed; bottom: max(12px, env(safe-area-inset-bottom)); left: 12px }
+.forest-controls.is-clean-view { opacity: .34; transition: opacity .25s ease; z-index: 60 }
+.forest-controls.is-clean-view:hover, .forest-controls.is-clean-view:focus-within { opacity: 1 }
+html.forest-clean-view #app > :not(#maple-scene-host):not(.forest-viewer):not(.forest-controls),
+html.forest-clean-view :is(.Layout, .VPNav, .VPLocalNav, .VPContent, .VPFooter, .BlogVPFooter, .music-container, .theme-music-prompt, .sidebar-toggle, .global-scroll-cue) {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+  transition: opacity .28s ease;
+}
+html.forest-clean-view body { overflow: hidden }
 .forest-controls.forest-routes {
   position: fixed;
   top: max(12px, env(safe-area-inset-top));

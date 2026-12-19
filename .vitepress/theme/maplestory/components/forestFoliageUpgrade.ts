@@ -28,10 +28,12 @@ import grassUrl from '../assets/pbr/grass-tuft.webp?url'
 import flowerUrl from '../assets/pbr/flower-tuft.webp?url'
 import { MEADOW_TREES } from './forestHenesysRiver'
 import { northWallZ } from './forestHenesysWorld'
+import { ancientCrownClearance, treeHouseClearance } from './forestTrees'
+import type { AncientCrownPuff, AncientCrownSpecs } from './forestTrees'
 
 export type QualityTier = 'high' | 'mid' | 'low'
 
-export interface FoliageFrame {
+export interface FoliageUpgradeFrame {
   t: number
   paused: boolean
   storm: number
@@ -48,14 +50,19 @@ export interface FoliageFrame {
   forestVisible: boolean
 }
 
+export type FoliageFrame = FoliageUpgradeFrame
+
 export interface FoliageUpgradeOptions {
   tier: QualityTier
+  ancientCrowns?: AncientCrownSpecs
   maxAnisotropy?: number
   onTextureLoad?: () => void
+  /** 是否建構已由 forestHenesysNature.ts 接管的南側弓箭手村群組；預設 false 以回收 2,500+ 閒置實例顯存與啟動計算。 */
+  enableHenesys?: boolean
 }
 
 export interface FoliageUpgradeHandle {
-  update(frame: FoliageFrame): void
+  update(frame: FoliageUpgradeFrame): void
   setTier(tier: QualityTier): void
   dispose(): void
 }
@@ -675,6 +682,7 @@ interface InstanceRecord {
 interface StratifiedBucket {
   readonly items: readonly InstanceRecord[]
   readonly lowCount: number
+  readonly midCount?: number
 }
 
 interface StratifiedResult {
@@ -707,7 +715,7 @@ function stratifyBuckets(buckets: readonly StratifiedBucket[], rng: () => number
     }
     const n = copy.length
     const lowN = MathUtils.clamp(bucket.lowCount, 0, n)
-    const midN = MathUtils.clamp(round(lowN + (n - lowN) * MID_LERP_RATIO), lowN, n)
+    const midN = MathUtils.clamp(bucket.midCount ?? round(lowN + (n - lowN) * MID_LERP_RATIO), lowN, n)
     for (let i = 0; i < lowN; i++) tier0.push(copy[i])
     for (let i = lowN; i < midN; i++) tier1.push(copy[i])
     for (let i = midN; i < n; i++) tier2.push(copy[i])
@@ -801,6 +809,7 @@ const SUNLIT_LEAF_PALETTE = [0xc4dc74, 0xcde37e, 0xd5e888, 0xdced92, 0xe2ef9c] a
 const PARK_TREE_LEAF_PALETTE = [0xcfe386, 0xbdd66e, 0xdceb9a, 0xc7df7c, 0xd6e890] as const
 const SOUTH_CANOPY_PALETTE = [0xa8cc62, 0xb1d269, 0xbcd871, 0xc4dd77, 0xcce27e] as const
 const FOREST_LEAF_PALETTE = [0x8fb854, 0x99c05a, 0xa3c760, 0xadd066, 0xb6d46c] as const
+const MAX_CANOPY_SWAY = 2.8 * hypot(1.3, .35)
 const GRASS_PALETTE = [0xc8e27c, 0xd0e685, 0xd8eb8e, 0xdfee96, 0xe6f29e] as const
 const FLOWER_PALETTE = [0xffffff, 0xfff5ec, 0xffeef4, 0xfff9e2, 0xfef4f8] as const
 
@@ -1245,6 +1254,7 @@ function buildLayerDSouth(
 function buildLayerB(
   bridge: BridgeSpatialData,
   rng: () => number,
+  includeHenesys = true,
 ): {
   henesysGrassBuckets: StratifiedBucket[]
   henesysFlowerBuckets: StratifiedBucket[]
@@ -1716,8 +1726,10 @@ function buildLayerB(
     flowerOut.push({ items: flowerRecs, lowCount: min(spec.flowerLow, flowerRecs.length) })
   }
 
-  for (const spec of henesysDiscs) {
-    populateDisc(spec, henesysGrassBuckets, henesysFlowerBuckets)
+  if (includeHenesys) {
+    for (const spec of henesysDiscs) {
+      populateDisc(spec, henesysGrassBuckets, henesysFlowerBuckets)
+    }
   }
   populateDisc(cabinDisc, cabinGrassBuckets, cabinFlowerBuckets)
 
@@ -1891,6 +1903,58 @@ function buildLayerC(
   }
 }
 
+function buildAncientLeaves(puffs: AncientCrownPuff[], rng: () => number) {
+  const bucketsA: StratifiedBucket[] = [], bucketsB: StratifiedBucket[] = []
+  const shade = [0x87ba74, 0x99c981, 0xaad382, 0xb4db8d]
+  const light = [0xc1e980, 0xd8f390, 0xe8f7a2, 0xfff3a7]
+  let total = 0
+  for (const p of puffs) {
+    const hero = p.tier === 'hero'
+    const core = p.outer ? 0 : hero ? 4 : p.tier === 'mid' ? 2 : 1
+    const fringe = hero ? (p.outer ? 2 : 3) : 1
+    const inner: InstanceRecord[] = [], outer: InstanceRecord[] = []
+    const start = rng() * TAU
+    const heading = atan2(p.z - p.crownCz, p.x - p.crownCx)
+    for (let i = 0; i < core + fringe; i++) {
+      // 葉心交疊，透光層沿枝端向外打散。用葉簇自身的橢球法線，避免整個樹冠同向。
+      const rim = i >= core
+      const a = start + i * 2.39996
+      const spread = p.outer ? .35 : rim ? .61 + rng() * .25 : .18 + rng() * .24
+      const dx = cos(a) * spread + (rim ? cos(heading) * .16 : 0)
+      const dz = sin(a) * spread + (rim ? sin(heading) * .16 : 0)
+      const dy = rim ? .13 + rng() * .78 : -.48 + rng() * .82
+      const x = p.x + p.rx * dx, y = p.y + p.ry * dy, z = p.z + p.rz * dz
+      const sway = (rim ? .067 : .038) + rng() * .025
+      // 最強陣風 2.8 倍，水平位移上限 1.3、垂直 .35，另預留微拱卡片的厚度。
+      const room = ancientCrownClearance(x, y, z) - sway * MAX_CANOPY_SWAY
+      const aspect = .78 + rng() * .18
+      const width = min(
+        p.rx * ((rim ? 1.55 : 2.08) + rng() * .38) * (hero ? 1 : 1.22),
+        2 * (room - .08) / hypot(1, aspect),
+      )
+      if (width < .38) continue
+      const rec = makeCanopyRecord(
+        x, y, z, p.x, p.y - .12 * p.ry, p.z, width, width * aspect,
+        rim ? light : shade, sway, rim ? 1.05 : .64, rng, .82, rim ? .24 : .08,
+      )
+      if (rim) outer.push(rec)
+      else inner.push(rec)
+    }
+    // 每簇保留深色骨架，按累計數分配零頭，避免遠景小簇各自四捨五入後失去層次。
+    const n = inner.length + outer.length
+    const low = round((total + n) * .45) - round(total * .45)
+    const mid = max(low, round((total + n) * .70) - round(total * .70))
+    const lowA = min(low, round(inner.length * .5))
+    const midA = MathUtils.clamp(min(mid - (low - lowA), round(inner.length * .75)), lowA, inner.length)
+    const lowB = low - lowA
+    const midB = MathUtils.clamp(mid - midA, lowB, outer.length)
+    if (inner.length) bucketsA.push({ items: inner, lowCount: lowA, midCount: midA })
+    if (outer.length) bucketsB.push({ items: outer, lowCount: lowB, midCount: midB })
+    total += n
+  }
+  return { bucketsA, bucketsB }
+}
+
 /**
  * 層 D-北：魔法森林北側近中景 8 棵實心巨樹附生叢簇（每簇 4 張緊密交叉貼皮，徹底移除懸空散葉）。
  * 嚴格執行 4 重淨空：首頁中央安全窗（含左右極值視差）、布條 A/B 視線走廊、
@@ -2008,20 +2072,6 @@ function buildLayerDNorth(rng: () => number): {
     [7.22, -2.54, 4.18, 8.55, -1.15, 5.98],
   ]
 
-  // 4) 全部 10 座近遠景樹屋保護球 [x, y, z, r]
-  const treeHouses: readonly (readonly [number, number, number, number])[] = [
-    [-5.38, 3.3, 0.45, 2.3],
-    [-8.55, 0.7, -0.08, 2.6],
-    [6.4, 0.9, 1.25, 2.9],
-    [9.65, 3.8, 1.05, 2.6],
-    [-4.95, 4.1, -10.75, 2.3],
-    [5.5, 4.1, -12.2, 2.35],
-    [-7.5, 6.0, -3.2, 2.1],
-    [3.55, 7.6, -7.4, 2.55],
-    [-4.4, -1.3, -8.5, 2.15],
-    [6.65, -0.2, -12.0, 2.35],
-  ]
-
   const projVec = new Vector3()
   const isNorthCardSafe = (x: number, y: number, z: number, cardRadius: number): boolean => {
     // 1. 桌機首頁（含左右極限視差）中央安全窗檢查
@@ -2055,14 +2105,6 @@ function buildLayerDNorth(rng: () => number): {
     for (let i = 0; i < walkwaySegs.length; i++) {
       const s = walkwaySegs[i]
       if (pointSegDist3D(x, y, z, s[0], s[1], s[2], s[3], s[4], s[5]) < pathClear) {
-        return false
-      }
-    }
-
-    // 4. 10 座樹屋球形保護區
-    for (let i = 0; i < treeHouses.length; i++) {
-      const th = treeHouses[i]
-      if (hypot(x - th[0], y - th[1], z - th[2]) < th[3] + 0.5 * cardRadius) {
         return false
       }
     }
@@ -2115,6 +2157,13 @@ function buildLayerDNorth(rng: () => number): {
           break
         }
 
+        const width = size * (0.94 + rng() * 0.14)
+        const height = size * (0.88 + rng() * 0.14)
+        const sway = 0.08 + rng() * 0.06
+        if (treeHouseClearance(px, py, pz) < hypot(width / 2, height / 2, .06) + sway * MAX_CANOPY_SWAY) {
+          tuftOk = false
+          break
+        }
         const rec = makeCanopyRecord(
           px,
           py,
@@ -2122,10 +2171,10 @@ function buildLayerDNorth(rng: () => number): {
           axisX,
           ay - 0.3,
           axisZ,
-          size * (0.94 + rng() * 0.14),
-          size * (0.88 + rng() * 0.14),
+          width,
+          height,
           FOREST_LEAF_PALETTE,
-          0.08 + rng() * 0.06,
+          sway,
           0.78,
           rng,
           0.6,
@@ -2191,10 +2240,7 @@ vec4 localPos = vec4( transformed, 1.0 );
 #endif
 vec4 wp = modelMatrix * localPos;
 
-vec2 leafUv = vec2( 0.5, 0.5 );
-#ifdef USE_UV
-  leafUv = uv;
-#endif
+vec2 leafUv = uv;
 
 if ( uIsCanopy < 0.5 ) {
   // 草叢／野花：uv.y = 0 根部完全鎖死，草尖隨世界行進風波拋物線搖曳
@@ -2237,6 +2283,9 @@ const VERT_WORLDPOS_INJECT = /* glsl */ `
 
 const FRAG_COMMON_INJECT = /* glsl */ `
 #include <common>
+uniform float uTime;
+uniform float uWindStrength;
+uniform vec2 uWindDir;
 uniform vec3 uSunDir;
 uniform vec3 uSunColor;
 uniform float uSunIntensity;
@@ -2258,7 +2307,7 @@ const FRAG_ALPHATEST_INJECT = /* glsl */ `
   #ifdef USE_FOG
     mipBias = clamp( vFogDepth * 0.0045, 0.0, 0.14 );
   #endif
-  if ( diffuseColor.a < max( 0.24, alphaTest - mipBias ) ) discard;
+  if ( diffuseColor.a < max( uIsCanopy > 0.5 ? 0.40 : 0.24, alphaTest - mipBias ) ) discard;
 #endif
 `
 
@@ -2288,8 +2337,22 @@ vec3 baseSssTint = mix( vec3( 0.42, 0.52, 0.14 ), vec3( 0.62, 0.36, 0.12 ), uDus
 vec3 sssTint = baseSssTint * mix( vec3( 1.0 ), clamp( uSunColor, vec3( 0.55 ), vec3( 1.20 ) ), 0.35 );
 float sssEnv = uSunIntensity * ( 1.0 - uNight ) * ( 1.0 - uOvercast * 0.7 ) * ( 1.0 - uDread );
 vec3 sssGlow = diffuseColor.rgb * sssTint * sssMask * sssEnv;
-// 線性上限壓在 EffectComposer Bloom 門檻 1.12 以下，防過曝爆白
-outgoingLight = min( outgoingLight + sssGlow, vec3( 1.04 ) );
+
+// BOTW 風浪葉尖亮帶（Traveling Wind Gust Sheen）：世界空間行進風波於葉尖疊加柔和暖金綠微光。
+float gustCoord = dot( vWorldPos.xz, uWindDir ) * 0.24 - uTime * 1.45;
+float gustCross = dot( vWorldPos.xz, vec2( -uWindDir.y, uWindDir.x ) ) * 0.11;
+float gustWave = 0.5 + 0.5 * sin( gustCoord + sin( gustCross + uTime * 0.35 ) * 0.95 );
+float gustCrest = smoothstep( 0.52, 0.96, gustWave );
+float gustWindBoost = clamp( ( uWindStrength - 0.6 ) * 0.55, 0.35, 1.35 );
+float sheenTip = uIsCanopy > 0.5
+  ? ( 0.42 + 0.58 * clamp( length( vLeafUv - 0.5 ) * 2.0, 0.0, 1.0 ) ) * clamp( vWorldNormal.y * 0.45 + 0.65, 0.25, 1.0 )
+  : smoothstep( 0.38, 0.98, vLeafUv.y );
+vec3 sheenTint = mix( vec3( 0.72, 0.94, 0.36 ), vec3( 0.96, 0.72, 0.34 ), uDusk * ( 1.0 - uNight ) );
+float sheenAmt = gustCrest * sheenTip * gustWindBoost * sssEnv * ( uIsCanopy > 0.5 ? 0.19 : 0.24 );
+vec3 gustSheen = mix( diffuseColor.rgb, vec3( 0.85, 0.95, 0.52 ), 0.35 ) * sheenTint * sheenAmt;
+
+// 線性上限嚴格壓在 < 1.04（EffectComposer Bloom 門檻 1.12 以下），防過曝爆白
+outgoingLight = min( outgoingLight + sssGlow + gustSheen, vec3( 1.03 ) );
 
 #include <opaque_fragment>
 `
@@ -2302,11 +2365,12 @@ function createFoliageMaterial(
     color: 0xffffff,
     fog: true,
     side: DoubleSide,
+    transparent: false,
     alphaTest: 0.42,
     depthWrite: true,
   })
   const isCanopyVal = kind === 'canopy' ? 1.0 : 0.0
-  const cacheKey = kind === 'canopy' ? 'maple-foliage-canopy-v1' : 'maple-foliage-ground-v1'
+  const cacheKey = kind === 'canopy' ? 'maple-foliage-canopy-v2' : 'maple-foliage-ground-v2'
   mat.customProgramCacheKey = () => cacheKey
   mat.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms) => {
     shader.uniforms.uTime = shared.uTime
@@ -2347,6 +2411,7 @@ export function addFoliageUpgrade(
 ): FoliageUpgradeHandle {
   const rng = mulberry32(20261219)
   const maxAniso = max(1, opts.maxAnisotropy ?? 4)
+  const enableHenesys = opts.enableHenesys ?? false
   let currentTier: QualityTier = opts.tier
   let disposed = false
 
@@ -2401,67 +2466,90 @@ export function addFoliageUpgrade(
     flower: matFlower,
   }
 
-  // 建構地形離散網格與灰石環橋淨空資料
-  const { meshTerrainY, meshTerrainNormal } = buildTerrainGrid()
+  // 建構灰石環橋淨空資料；僅在 enableHenesys 啟用時才計算 68×48 地形網格與 2,500+ 閒置弓箭手村實例
   const bridge = computeBridgeSpatialData()
+  const managed: ManagedInstancedMesh[] = []
 
-  // 建構全部四大植被分層
-  const layerA = buildLayerA(rng)
-  const layerDSouth = buildLayerDSouth(bridge, rng)
-  const layerB = buildLayerB(bridge, rng)
-  const layerC = buildLayerC(meshTerrainY, meshTerrainNormal, bridge, rng)
+  if (enableHenesys) {
+    const { meshTerrainY, meshTerrainNormal } = buildTerrainGrid()
+    const layerA = buildLayerA(rng)
+    const layerDSouth = buildLayerDSouth(bridge, rng)
+    const layerB = buildLayerB(bridge, rng, true)
+    const layerC = buildLayerC(meshTerrainY, meshTerrainNormal, bridge, rng)
+    managed.push(
+      createManagedInstancedMesh(
+        'henesysCanopyA',
+        'canopy',
+        matLeafA,
+        'leafA',
+        stratifyBuckets([...layerA.bucketsA, ...layerDSouth.bucketsA], rng),
+        henesysGroup,
+      ),
+      createManagedInstancedMesh(
+        'henesysCanopyB',
+        'canopy',
+        matLeafB,
+        'leafB',
+        stratifyBuckets([...layerA.bucketsB, ...layerDSouth.bucketsB], rng),
+        henesysGroup,
+      ),
+      createManagedInstancedMesh(
+        'henesysGrass',
+        'ground',
+        matGrass,
+        'grass',
+        stratifyBuckets([...layerB.henesysGrassBuckets, ...layerC.grassBuckets], rng),
+        henesysGroup,
+      ),
+      createManagedInstancedMesh(
+        'henesysFlowers',
+        'ground',
+        matFlower,
+        'flower',
+        stratifyBuckets([...layerB.henesysFlowerBuckets, ...layerC.flowerBuckets], rng),
+        henesysGroup,
+      ),
+      createManagedInstancedMesh(
+        'cabinGrass',
+        'ground',
+        matGrass,
+        'grass',
+        stratifyBuckets(layerB.cabinGrassBuckets, rng),
+        cabinGroup,
+      ),
+      createManagedInstancedMesh(
+        'cabinFlowers',
+        'ground',
+        matFlower,
+        'flower',
+        stratifyBuckets(layerB.cabinFlowerBuckets, rng),
+        cabinGroup,
+      ),
+    )
+  } else {
+    const layerB = buildLayerB(bridge, rng, false)
+    managed.push(
+      createManagedInstancedMesh(
+        'cabinGrass',
+        'ground',
+        matGrass,
+        'grass',
+        stratifyBuckets(layerB.cabinGrassBuckets, rng),
+        cabinGroup,
+      ),
+      createManagedInstancedMesh(
+        'cabinFlowers',
+        'ground',
+        matFlower,
+        'flower',
+        stratifyBuckets(layerB.cabinFlowerBuckets, rng),
+        cabinGroup,
+      ),
+    )
+  }
+
   const layerDNorth = buildLayerDNorth(rng)
-
-  // 分層交錯排列並建立 8 個 InstancedMesh（8 Draw Calls）
-  const managed: ManagedInstancedMesh[] = [
-    createManagedInstancedMesh(
-      'henesysCanopyA',
-      'canopy',
-      matLeafA,
-      'leafA',
-      stratifyBuckets([...layerA.bucketsA, ...layerDSouth.bucketsA], rng),
-      henesysGroup,
-    ),
-    createManagedInstancedMesh(
-      'henesysCanopyB',
-      'canopy',
-      matLeafB,
-      'leafB',
-      stratifyBuckets([...layerA.bucketsB, ...layerDSouth.bucketsB], rng),
-      henesysGroup,
-    ),
-    createManagedInstancedMesh(
-      'henesysGrass',
-      'ground',
-      matGrass,
-      'grass',
-      stratifyBuckets([...layerB.henesysGrassBuckets, ...layerC.grassBuckets], rng),
-      henesysGroup,
-    ),
-    createManagedInstancedMesh(
-      'henesysFlowers',
-      'ground',
-      matFlower,
-      'flower',
-      stratifyBuckets([...layerB.henesysFlowerBuckets, ...layerC.flowerBuckets], rng),
-      henesysGroup,
-    ),
-    createManagedInstancedMesh(
-      'cabinGrass',
-      'ground',
-      matGrass,
-      'grass',
-      stratifyBuckets(layerB.cabinGrassBuckets, rng),
-      cabinGroup,
-    ),
-    createManagedInstancedMesh(
-      'cabinFlowers',
-      'ground',
-      matFlower,
-      'flower',
-      stratifyBuckets(layerB.cabinFlowerBuckets, rng),
-      cabinGroup,
-    ),
+  managed.push(
     createManagedInstancedMesh(
       'forestCanopyA',
       'canopy',
@@ -2478,7 +2566,15 @@ export function addFoliageUpgrade(
       stratifyBuckets(layerDNorth.bucketsB, rng),
       forestGroup,
     ),
-  ]
+  )
+
+  if (opts.ancientCrowns) {
+    const { bucketsA, bucketsB } = buildAncientLeaves(opts.ancientCrowns.forestPuffs, rng)
+    managed.push(
+      createManagedInstancedMesh('forestCrownA', 'canopy', matLeafA, 'leafA', stratifyBuckets(bucketsA, rng), forestGroup),
+      createManagedInstancedMesh('forestCrownB', 'canopy', matLeafB, 'leafB', stratifyBuckets(bucketsB, rng), forestGroup),
+    )
+  }
 
   // 追蹤貼圖載入狀態，載入完成前對應 InstancedMesh 嚴格維持 visible = false 防黑塊閃現
   const texLoaded: Record<TexSlot, boolean> = {
@@ -2561,7 +2657,7 @@ export function addFoliageUpgrade(
   let lastTime: number | null = null
 
   return {
-    update(frame: FoliageFrame): void {
+    update(frame: FoliageUpgradeFrame): void {
       if (disposed) return
 
       const dt = lastTime === null || frame.paused ? 0 : MathUtils.clamp(frame.t - lastTime, 0, 0.1)
@@ -2592,7 +2688,7 @@ export function addFoliageUpgrade(
       shared.uOvercast.value = MathUtils.clamp(frame.overcast, 0, 1)
       shared.uDread.value = MathUtils.clamp(frame.dread, 0, 1)
 
-      henesysGroup.visible = frame.henesysVisible
+      henesysGroup.visible = enableHenesys && frame.henesysVisible
       cabinGroup.visible = frame.cabinVisible
       forestGroup.visible = frame.forestVisible
     },
@@ -2612,6 +2708,7 @@ export function addFoliageUpgrade(
       }
 
       root.removeFromParent()
+      forestGroup.clear()
 
       const meshSet = new Set<InstancedMesh>()
       const geoSet = new Set<BufferGeometry>()

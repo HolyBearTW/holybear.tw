@@ -2,9 +2,9 @@ import {
   BoxGeometry, CatmullRomCurve3, Color, ConeGeometry, CylinderGeometry,
   ExtrudeGeometry, Group, InstancedMesh, LatheGeometry, Matrix4, Mesh,
   MeshBasicMaterial, MeshStandardMaterial, Object3D,
-  PlaneGeometry, Quaternion, RepeatWrapping, Shape, SphereGeometry, SRGBColorSpace, TextureLoader,
+  PlaneGeometry, Quaternion, RepeatWrapping, Shape, SphereGeometry, SRGBColorSpace, Texture, TextureLoader,
   TorusGeometry, TubeGeometry, Vector2, Vector3, CanvasTexture,
-  type BufferGeometry, type Material, type Texture,
+  type BufferGeometry, type Material,
 } from 'three'
 import newyearBalloonUrl from '../assets/newyear-balloon.webp?url'
 import newyearBuntingUrl from '../assets/newyear-bunting.webp?url'
@@ -13,6 +13,8 @@ import newyearLabelUrl from '../assets/newyear-label.webp?url'
 import newyearFoilUrl from '../assets/newyear-foil.webp?url'
 import newyearBannerFabricUrl from '../assets/newyear-bannerfabric.webp?url'
 import newyearStreamerUrl from '../assets/newyear-streamer.webp?url'
+import atlas3BrassUrl from '../assets/atlas3-brass.webp?url'
+import xmasSnowFluffUrl from '../assets/xmas-snow-fluff.webp?url'
 
 // 與 forestCabin.ts / forestCabinAppliances.ts 完全對齊的空間與時區常數
 const CZ = 5.55
@@ -24,13 +26,12 @@ const TAU = PI * 2
 // 優雅跨年配色（深午夜藍、香檳金、香檳白、玫瑰金、霧銀）
 const MIDNIGHT = 0x1c2842
 const CHAMPAGNE_GOLD = 0xe8c468
-const DEEP_GOLD = 0xc59a42
 const CHAMPAGNE_WHITE = 0xf7ecd2
 const ROSE_GOLD = 0xe0a194
 const MIST_SILVER = 0xd2dae4
-const BOTTLE_GREEN = 0x1d402c
+const BOTTLE_GREEN = 0x164a30
 const CHAMPAGNE_LIQUID = 0xf6d87d
-const GLASS_TINT = 0xf2f5f8
+const GLASS_TINT = 0xf8f0dc
 
 // 星芒燈與紙花柔光色票
 const BULB_PALETTE = [
@@ -289,12 +290,13 @@ export function addCabinNewYear(parent: Object3D, force = false): {
   const materials = new Set<Material>()
   const textures = new Set<Texture>()
   const instances = new Set<InstancedMesh>()
+  let disposed = false
 
   const root = new Group()
   root.name = 'cabinNewYear'
   parent.add(root)
 
-  // 共用幾何
+  // 共用幾何（建立即註冊，確保 dispose() 無遺漏）
   const cylGeo = new CylinderGeometry(0.5, 0.5, 1, 14)
   const ballGeo = new SphereGeometry(0.5, 12, 8)
   const boxGeo = new BoxGeometry(1, 1, 1)
@@ -306,15 +308,13 @@ export function addCabinNewYear(parent: Object3D, force = false): {
   const balloonGeo = buildBalloonGeometry()
   const ribbonGeo = buildRibbonGeometry()
   const confettiGeo = buildStarConfettiGeometry()
+  for (const g of [cylGeo, ballGeo, boxGeo, coneGeo, torusGeo, planeGeo, pennantGeo, bulbGeo, balloonGeo, ribbonGeo, confettiGeo]) {
+    geometries.add(g)
+  }
 
   // 共用材質
-  const matteMat = new MeshStandardMaterial({
-    color: 0xffffff,
-    roughness: 0.46,
-    metalness: 0.16,
-    envMapIntensity: 0.55,
-  })
-  const balloonTex = new TextureLoader().load(newyearBalloonUrl)
+  const texLoader = typeof document !== 'undefined' ? new TextureLoader() : null
+  const balloonTex = texLoader ? texLoader.load(newyearBalloonUrl) : new Texture()
   balloonTex.colorSpace = SRGBColorSpace
   balloonTex.wrapS = balloonTex.wrapT = RepeatWrapping
   textures.add(balloonTex)
@@ -328,9 +328,9 @@ export function addCabinNewYear(parent: Object3D, force = false): {
     emissiveIntensity: 0.18,
   })
   const bulbMat = new MeshBasicMaterial({ color: 0xffffff })
-  // 生圖材質：三角旗布/派對帽/香檳酒標/金箔/玫瑰金彩帶（instanceColor 近白 tint）
+  // 生圖材質：三角旗布/派對帽/香檳酒標/金箔/黃銅/玫瑰金彩帶（instanceColor 近白 tint）
   const loadTex = (url: string, rx = 1, ry = 1) => {
-    const t = new TextureLoader().load(url)
+    const t = texLoader ? texLoader.load(url) : new Texture()
     t.colorSpace = SRGBColorSpace
     t.wrapS = t.wrapT = RepeatWrapping
     t.repeat.set(rx, ry)
@@ -342,12 +342,46 @@ export function addCabinNewYear(parent: Object3D, force = false): {
   const partyHatTex = loadTex(newyearPartyHatUrl, 2, 1)
   const labelTex = loadTex(newyearLabelUrl, 1, 1)
   const foilTex = loadTex(newyearFoilUrl, 1.6, 1.6)
+  const brassTex = loadTex(atlas3BrassUrl, 1.6, 1.6)
   const streamerTex = loadTex(newyearStreamerUrl, 1, 3)
+  const snowFluffTex = loadTex(xmasSnowFluffUrl, 2, 2)
   const buntingMat = new MeshStandardMaterial({ map: buntingTex, roughness: 0.72, metalness: 0.02, envMapIntensity: 0.4 })
   const partyHatMat = new MeshStandardMaterial({ map: partyHatTex, roughness: 0.55, metalness: 0.08, envMapIntensity: 0.5 })
   const labelMat = new MeshStandardMaterial({ map: labelTex, roughness: 0.5, metalness: 0.18, envMapIntensity: 0.55 })
-  const foilMat = new MeshStandardMaterial({ map: foilTex, roughness: 0.3, metalness: 0.72, envMapIntensity: 0.8 })
+  const foilMat = new MeshStandardMaterial({ map: foilTex, roughness: 0.28, metalness: 0.72, envMapIntensity: 0.85 })
+  const brassMat = new MeshStandardMaterial({ map: brassTex, roughness: 0.28, metalness: 0.72, envMapIntensity: 0.85 })
   const streamerMat = new MeshStandardMaterial({ map: streamerTex, roughness: 0.42, metalness: 0.3, envMapIntensity: 0.6 })
+  const snowFluffMat = new MeshStandardMaterial({
+    map: snowFluffTex,
+    color: 0xffffff,
+    roughness: 0.88,
+    metalness: 0.0,
+    envMapIntensity: 0.42,
+  })
+  // 香檳瓶深祖母綠反光玻璃與高腳香檳杯通透淡金玻璃＋杯內微亮香檳液體
+  const bottleGlassMat = new MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 0.14,
+    metalness: 0.15,
+    envMapIntensity: 1.15,
+  })
+  const champagneGlassMat = new MeshStandardMaterial({
+    color: 0xffffff,
+    transparent: true,
+    opacity: 0.58,
+    roughness: 0.12,
+    metalness: 0.1,
+    depthWrite: false,
+    envMapIntensity: 1.15,
+  })
+  const champagneLiquidMat = new MeshStandardMaterial({
+    color: 0xffffff,
+    emissive: 0xd8a842,
+    emissiveIntensity: 0.28,
+    roughness: 0.16,
+    metalness: 0.08,
+    envMapIntensity: 0.85,
+  })
   // 星形紙花 ExtrudeGeometry UV 為形狀座標（±0.038），金箔紋需放大 repeat 才鋪滿
   const confettiTex = foilTex.clone()
   confettiTex.repeat.set(14, 14)
@@ -381,7 +415,11 @@ export function addCabinNewYear(parent: Object3D, force = false): {
       envMapIntensity: 0.25,
     })
     // 生圖絲絨星光布載入後重繪橫幅底圖（HAPPY NEW YEAR/年份文字維持 canvas，保證可讀）
-    new TextureLoader().load(newyearBannerFabricUrl, (fabricTex) => {
+    new TextureLoader().load(newyearBannerFabricUrl, (fabricTex: Texture) => {
+      if (disposed) {
+        fabricTex.dispose()
+        return
+      }
       bannerTex.image = createBannerCanvas(year, fabricTex.image as HTMLImageElement)
       bannerTex.needsUpdate = true
       fabricTex.dispose()
@@ -393,6 +431,24 @@ export function addCabinNewYear(parent: Object3D, force = false): {
       metalness: 0.08,
       envMapIntensity: 0.25,
     })
+  }
+  for (const m of [
+    snowFluffMat,
+    balloonMat,
+    bulbMat,
+    buntingMat,
+    partyHatMat,
+    labelMat,
+    foilMat,
+    brassMat,
+    streamerMat,
+    bottleGlassMat,
+    champagneGlassMat,
+    champagneLiquidMat,
+    confettiMat,
+    bannerMat,
+  ]) {
+    materials.add(m)
   }
 
   const mountMesh = <T extends Mesh>(mesh: T): T => {
@@ -421,13 +477,22 @@ export function addCabinNewYear(parent: Object3D, force = false): {
   }
 
   // 靜態批次收集器
-  const cylItems: InstanceItem[] = []
   const ballItems: InstanceItem[] = []
-  const boxItems: InstanceItem[] = []
   const torusItems: InstanceItem[] = []
   const pennantItems: InstanceItem[] = []
   const labelItems: InstanceItem[] = []
   const foilItems: InstanceItem[] = []
+  const foilBoxItems: InstanceItem[] = []
+  const foilBallItems: InstanceItem[] = []
+  const brassBoxItems: InstanceItem[] = []
+  const brassCylItems: InstanceItem[] = []
+  const brassBallItems: InstanceItem[] = []
+  const bottleCylItems: InstanceItem[] = []
+  const bottleBallItems: InstanceItem[] = []
+  const glassCylItems: InstanceItem[] = []
+  const glassBallItems: InstanceItem[] = []
+  const liquidCylItems: InstanceItem[] = []
+  const liquidBallItems: InstanceItem[] = []
   const bannerMatrices: Matrix4[] = []
   const balloons: BalloonSpec[] = []
   const bulbs: BulbSpec[] = []
@@ -490,9 +555,9 @@ export function addCabinNewYear(parent: Object3D, force = false): {
       return [wx, cy + ly, wz]
     }
 
-    // 午夜藍背板（厚 0.012m，lz ∈ [-0.006, +0.006]）
+    // 深香檳銅黃銅金屬背板（厚 0.012m，lz ∈ [-0.006, +0.006]）
     const [bx, by, bz] = toW(0, 0, 0)
-    pushItem(boxItems, MIDNIGHT, bx, by, bz, w, h, 0.012, 0, yaw, 0)
+    pushItem(brassBoxItems, 0x9c8258, bx, by, bz, w, h, 0.012, 0, yaw, 0)
 
     // 正面貼圖面（lz = +0.012，距背板前表面 6 mm >= 5 mm，法線朝局部 +Z）
     const [fx, fy, fz] = toW(0, 0, 0.012)
@@ -512,44 +577,44 @@ export function addCabinNewYear(parent: Object3D, force = false): {
       bannerMatrices.push(pose.matrix.clone())
     }
 
-    // 上下香檳金外框條（深 0.040m，前後各凸出貼圖面 8 mm，與背板 Y 軸拉開不共面）
+    // 上下香檳金箔外框條（深 0.040m，前後各凸出貼圖面 8 mm，與背板 Y 軸拉開不共面）
     const barH = 0.020
     const barW = w + 0.044
     for (const s of [-1, 1]) {
       const [ux, uy, uz] = toW(0, s * (h * 0.5 + barH * 0.5 + 0.005), 0)
-      pushItem(boxItems, CHAMPAGNE_GOLD, ux, uy, uz, barW, barH, 0.040, 0, yaw, 0)
+      pushItem(foilBoxItems, 0xfff0c8, ux, uy, uz, barW, barH, 0.040, 0, yaw, 0)
     }
 
-    // 左右深金外框條（深 0.036m，前後各凸出貼圖面 6 mm，Y 軸嚴格落於上下框條之間）
+    // 左右深金黃銅外框條（深 0.036m，前後各凸出貼圖面 6 mm，Y 軸嚴格落於上下框條之間）
     const sideW = 0.020
     const sideH = h - 0.002
     for (const s of [-1, 1]) {
       const [sx, sy, sz] = toW(s * (w * 0.5 + sideW * 0.5 + 0.005), 0, 0)
-      pushItem(boxItems, DEEP_GOLD, sx, sy, sz, sideW, sideH, 0.036, 0, yaw, 0)
+      pushItem(brassBoxItems, 0xffe4a8, sx, sy, sz, sideW, sideH, 0.036, 0, yaw, 0)
     }
 
-    // 頂端金色掛桿與左右兩端金珠（比照 forestBanners.ts）
+    // 頂端黃銅掛桿與左右兩端香檳金箔金珠（比照 forestBanners.ts）
     const rodY = h * 0.5 + barH + rodOffsetY
     const rodLen = w + 0.14
     const [gx, gy, gz] = toW(0, rodY, 0)
-    pushItem(cylItems, DEEP_GOLD, gx, gy, gz, 0.018, rodLen, 0.018, 0, yaw, PI * 0.5)
+    pushItem(brassCylItems, 0xffe4a8, gx, gy, gz, 0.018, rodLen, 0.018, 0, yaw, PI * 0.5)
     for (const s of [-1, 1]) {
       const [px, py, pz] = toW(s * (rodLen * 0.5 + 0.014), rodY, 0)
-      pushItem(ballItems, CHAMPAGNE_GOLD, px, py, pz, 0.038, 0.038, 0.038)
+      pushItem(foilBallItems, 0xfff2cc, px, py, pz, 0.038, 0.038, 0.038)
       // 兩條垂直細吊環柱連接頂框與掛桿（上下各嵌入 0.003m 視覺緊密且圓柱側壁非共面）
       const anchorX = s * (w * 0.34)
       const [hx, hy, hz] = toW(anchorX, h * 0.5 + barH + 0.005 + (rodY - (h * 0.5 + barH + 0.005)) * 0.5, 0)
-      pushItem(cylItems, CHAMPAGNE_GOLD, hx, hy, hz, 0.010, rodOffsetY - 0.004, 0.010)
+      pushItem(foilItems, 0xfff0c8, hx, hy, hz, 0.010, rodOffsetY - 0.004, 0.010)
     }
 
-    // 背面水平短托桿（以兩點向量建構，避免 XYZ Euler 順序忽略 yaw，並與後方既有結構保留 >= 8 mm 淨空）
+    // 背面水平黃銅短托桿（以兩點向量建構，避免 XYZ Euler 順序忽略 yaw，並與後方既有結構保留 >= 8 mm 淨空）
     if (bracketDepth > 0) {
       const bracketY = h * 0.5 + barH * 0.5 + 0.005
       for (const s of [-1, 1]) {
         const anchorX = s * (w * 0.34)
         const [x0, y0, z0] = toW(anchorX, bracketY, -0.020)
         const [x1, y1, z1] = toW(anchorX, bracketY, -0.020 - bracketDepth)
-        pushSegment(cylItems, DEEP_GOLD, new Vector3(x0, y0, z0), new Vector3(x1, y1, z1), 0.012)
+        pushSegment(brassCylItems, 0xffe0a0, new Vector3(x0, y0, z0), new Vector3(x1, y1, z1), 0.012)
       }
     }
   }
@@ -586,9 +651,9 @@ export function addCabinNewYear(parent: Object3D, force = false): {
     const baseBottom = FLOOR_Y + 0.008
     const baseH = 0.044
     pushItem(foilItems, 0xfff0d0, bx, baseBottom + baseH * 0.5, bz, 0.19, baseH, 0.19) // 生圖金箔配重底座
-    // 配重底座頂部收束金扣球（5 條絲帶沿球肩獨立孔位散開，避免底部管壁重疊共面與打結）
+    // 配重底座頂部收束黃銅金扣球（5 條絲帶沿球肩獨立孔位散開，避免底部管壁重疊共面與打結）
     const knotHubY = baseBottom + baseH + 0.010
-    pushItem(ballItems, DEEP_GOLD, bx, knotHubY, bz, 0.076, 0.036, 0.076)
+    pushItem(brassBallItems, 0xffe2a2, bx, knotHubY, bz, 0.076, 0.036, 0.076)
 
     balloonOffsets.forEach(([ox, oy, oz, scale, phase, ax, az], i) => {
       const radial = Math.hypot(ax, az)
@@ -624,13 +689,13 @@ export function addCabinNewYear(parent: Object3D, force = false): {
       return target
     }
 
-    // 細金繩微笑弧線段
+    // 細黃銅金繩微笑弧線段
     const a = new Vector3()
     const b = new Vector3()
     for (let i = 0; i < ropeSegs; i++) {
       sample(i / ropeSegs, a)
       sample((i + 1) / ropeSegs, b)
-      pushSegment(cylItems, DEEP_GOLD, a, b, 0.0055)
+      pushSegment(brassCylItems, 0xffe4a8, a, b, 0.0055)
     }
 
     // 計算旗面朝向四元數（局部 +Z 對齊 outNormal，局部 -Y 朝下）
@@ -679,7 +744,7 @@ export function addCabinNewYear(parent: Object3D, force = false): {
   const bkNodes = [-1.22, -0.41, 0.41, 1.22]
   const bkNormal = new Vector3(0, 0, -1)
   for (let i = 0; i < bkNodes.length; i++) {
-    pushItem(ballItems, CHAMPAGNE_GOLD, bkNodes[i], 0.056, bkArcZ, 0.022, 0.022, 0.022)
+    pushItem(foilBallItems, 0xfff2cc, bkNodes[i], 0.056, bkArcZ, 0.022, 0.022, 0.022)
     if (i < bkNodes.length - 1) {
       addBuntingArc(
         new Vector3(bkNodes[i], 0.054, bkArcZ),
@@ -695,7 +760,7 @@ export function addCabinNewYear(parent: Object3D, force = false): {
   const fpNormal = new Vector3(-Math.sin(fpYaw), 0, -Math.cos(fpYaw)).normalize()
   for (let i = 0; i < fpNodes.length; i++) {
     const [nx, nz] = localToWorld(fpX, fpZ, fpYaw, fpNodes[i], fpArcLz)
-    pushItem(ballItems, CHAMPAGNE_GOLD, nx, -0.534, nz, 0.020, 0.020, 0.020)
+    pushItem(foilBallItems, 0xfff2cc, nx, -0.534, nz, 0.020, 0.020, 0.020)
     if (i < fpNodes.length - 1) {
       const [x0, z0] = localToWorld(fpX, fpZ, fpYaw, fpNodes[i], fpArcLz)
       const [x1, z1] = localToWorld(fpX, fpZ, fpYaw, fpNodes[i + 1], fpArcLz)
@@ -712,8 +777,8 @@ export function addCabinNewYear(parent: Object3D, force = false): {
   for (const s of [-1, 1]) {
     const pIn = new Vector3(s * 0.59, 1.245, 1.12)
     const pOut = new Vector3(s * 1.06, 1.185, 1.12)
-    pushItem(ballItems, CHAMPAGNE_GOLD, pIn.x, pIn.y, pIn.z, 0.018, 0.018, 0.018)
-    pushItem(ballItems, CHAMPAGNE_GOLD, pOut.x, pOut.y, pOut.z, 0.018, 0.018, 0.018)
+    pushItem(foilBallItems, 0xfff2cc, pIn.x, pIn.y, pIn.z, 0.018, 0.018, 0.018)
+    pushItem(foilBallItems, 0xfff2cc, pOut.x, pOut.y, pOut.z, 0.018, 0.018, 0.018)
     addBuntingArc(
       s < 0 ? pOut : pIn,
       s < 0 ? pIn : pOut,
@@ -727,31 +792,34 @@ export function addCabinNewYear(parent: Object3D, force = false): {
   const ttZ = 6.74
   const ttBaseY = -1.138
 
-  // 4a. 深墨綠金箔封口香檳氣泡瓶＋金色酒標（採分段堆疊，酒標外徑略大且零同向共面重疊）
+  // 4a. 深祖母綠反光玻璃香檳氣泡瓶＋金色酒標＋金箔瓶頸封口（分段堆疊，零同向共面重疊）
   {
     const bx = ttX + 0.11
     const bz = ttZ - 0.02
-    pushItem(cylItems, BOTTLE_GREEN, bx, ttBaseY + 0.020, bz, 0.052, 0.040, 0.052)    // 瓶底段
-    pushItem(labelItems, 0xffffff, bx, ttBaseY + 0.060, bz, 0.054, 0.040, 0.054)  // 生圖酒標段（無字徽章紋）
-    pushItem(cylItems, BOTTLE_GREEN, bx, ttBaseY + 0.098, bz, 0.052, 0.036, 0.052)    // 瓶身上段
-    pushItem(ballItems, BOTTLE_GREEN, bx, ttBaseY + 0.118, bz, 0.052, 0.046, 0.052)   // 圓滑瓶肩
-    pushItem(cylItems, BOTTLE_GREEN, bx, ttBaseY + 0.146, bz, 0.020, 0.028, 0.020)    // 瓶頸下段
-    pushItem(foilItems, 0xffffff, bx, ttBaseY + 0.180, bz, 0.023, 0.040, 0.023)  // 生圖金箔封口
-    pushItem(ballItems, CHAMPAGNE_WHITE, bx, ttBaseY + 0.203, bz, 0.024, 0.018, 0.024) // 瓶塞頂
+    pushItem(bottleCylItems, BOTTLE_GREEN, bx, ttBaseY + 0.020, bz, 0.052, 0.040, 0.052)  // 瓶底段
+    pushItem(labelItems, 0xffffff, bx, ttBaseY + 0.060, bz, 0.054, 0.040, 0.054)          // 生圖酒標段（無字徽章紋）
+    pushItem(bottleCylItems, BOTTLE_GREEN, bx, ttBaseY + 0.098, bz, 0.052, 0.036, 0.052)  // 瓶身上段
+    pushItem(bottleBallItems, BOTTLE_GREEN, bx, ttBaseY + 0.118, bz, 0.052, 0.046, 0.052) // 圓滑瓶肩
+    pushItem(bottleCylItems, BOTTLE_GREEN, bx, ttBaseY + 0.146, bz, 0.020, 0.028, 0.020)  // 瓶頸下段
+    pushItem(foilItems, 0xffffff, bx, ttBaseY + 0.180, bz, 0.023, 0.040, 0.023)           // 生圖金箔封口
+    pushItem(foilBallItems, 0xfff6e0, bx, ttBaseY + 0.203, bz, 0.024, 0.018, 0.024)       // 香檳金箔瓶塞頂
   }
 
-  // 4b. 兩只細長高腳香檳杯（金黃氣泡液＋淡玻璃杯緣）
+  // 4b. 兩只細長高腳香檳杯（通透淡金玻璃外杯＋杯內溫暖微亮淡金香檳液體，內外壁淨空防共面）
   for (const [dx, dz] of [[0.195, -0.045], [0.220, 0.020]] as const) {
     const gx = ttX + dx
     const gz = ttZ + dz
-    pushItem(cylItems, MIST_SILVER, gx, ttBaseY + 0.003, gz, 0.034, 0.006, 0.034)      // 杯座（6 mm，避免浮點邊界共面警告）
-    pushItem(cylItems, GLASS_TINT, gx, ttBaseY + 0.030, gz, 0.0055, 0.048, 0.0055)     // 細高腳
-    pushItem(ballItems, CHAMPAGNE_LIQUID, gx, ttBaseY + 0.056, gz, 0.020, 0.016, 0.020) // 杯底弧
-    pushItem(cylItems, CHAMPAGNE_LIQUID, gx, ttBaseY + 0.083, gz, 0.020, 0.048, 0.020)  // 金黃氣泡液
-    pushItem(cylItems, GLASS_TINT, gx, ttBaseY + 0.114, gz, 0.021, 0.014, 0.021)       // 透明杯口緣
+    // 外層通透淡金玻璃（杯座、細高腳、外杯底弧、修長透明杯身與杯口）
+    pushItem(glassCylItems, GLASS_TINT, gx, ttBaseY + 0.003, gz, 0.034, 0.006, 0.034)     // 玻璃杯座（6 mm）
+    pushItem(glassCylItems, GLASS_TINT, gx, ttBaseY + 0.030, gz, 0.0055, 0.048, 0.0055)   // 細高腳
+    pushItem(glassBallItems, GLASS_TINT, gx, ttBaseY + 0.056, gz, 0.023, 0.018, 0.023)    // 外玻璃杯底弧
+    pushItem(glassCylItems, GLASS_TINT, gx, ttBaseY + 0.089, gz, 0.023, 0.064, 0.023)     // 修長透明杯壁＋杯口緣
+    // 內層溫暖微亮淡金香檳液體（直徑內縮 ~5.5 mm 零 Z-fighting，上方保留透明杯口空隙）
+    pushItem(liquidBallItems, CHAMPAGNE_LIQUID, gx, ttBaseY + 0.057, gz, 0.0175, 0.013, 0.0175)
+    pushItem(liquidCylItems, CHAMPAGNE_LIQUID, gx, ttBaseY + 0.082, gz, 0.0175, 0.046, 0.0175)
   }
 
-  // 4c. 午夜藍金色條紋派對小尖帽（附頂端小白球，位於茶几前側空位 (dx=0.03, dz=-0.215)）
+  // 4c. 午夜藍金色條紋派對小尖帽（附頂端蓬鬆白毛球，位於茶几前側空位 (dx=0.03, dz=-0.215)）
   const hatX = ttX + 0.03
   const hatZ = ttZ - 0.215
   const hatR = 0.035
@@ -761,11 +829,11 @@ export function addCabinNewYear(parent: Object3D, force = false): {
   hatMesh.position.set(hatX, ttBaseY + hatH * 0.5, hatZ)
   hatMesh.scale.set(hatR * 2, hatH, hatR * 2)
   mountMesh(hatMesh)
-  // 4 圈立體金色條紋與近底緣滾邊環（底圈抬高至 frac = 0.11，距帽底圓盤 >= 6 mm 防同向共面）
+  // 4 圈立體金箔條紋與近底緣滾邊環（套用 newyear-foil.webp，底圈抬高至 frac = 0.11 防同向共面）
   for (const frac of [0.11, 0.34, 0.57, 0.79]) {
     const ringR = hatR * (1 - frac) + 0.0018
     pushItem(
-      torusItems, frac === 0.11 ? CHAMPAGNE_GOLD : DEEP_GOLD,
+      torusItems, frac === 0.11 ? 0xfff2cc : 0xffe09c,
       hatX, ttBaseY + hatH * frac, hatZ,
       ringR * 2, ringR * 2, 0.04,
       PI * 0.5, 0, 0,
@@ -799,8 +867,9 @@ export function addCabinNewYear(parent: Object3D, force = false): {
     })
   }
 
-  // === 組裝 InstancedMesh（共 10 個 InstancedMesh + 1 個派對帽 Mesh = 11 draw calls）===
+  // === 組裝 InstancedMesh（高質感貼圖與玻璃材質分桶批次合併）===
   const buildStaticInstanced = (geo: BufferGeometry, mat: Material, items: InstanceItem[], name: string) => {
+    if (items.length === 0) return
     const mesh = new InstancedMesh(geo, mat, items.length)
     mesh.name = name
     items.forEach(({ matrix, color }, i) => {
@@ -812,13 +881,22 @@ export function addCabinNewYear(parent: Object3D, force = false): {
     return mountInstanced(mesh)
   }
 
-  buildStaticInstanced(cylGeo, matteMat, cylItems, 'nyCylinders')
-  buildStaticInstanced(ballGeo, matteMat, ballItems, 'nySpheres')
-  buildStaticInstanced(boxGeo, matteMat, boxItems, 'nyBoxes')
-  buildStaticInstanced(torusGeo, matteMat, torusItems, 'nyRings')
+  buildStaticInstanced(ballGeo, snowFluffMat, ballItems, 'nySpheres')
+  buildStaticInstanced(torusGeo, foilMat, torusItems, 'nyFoilRings')
   buildStaticInstanced(pennantGeo, buntingMat, pennantItems, 'nyPennants')
   buildStaticInstanced(cylGeo, labelMat, labelItems, 'nyChampagneLabel')
   buildStaticInstanced(cylGeo, foilMat, foilItems, 'nyGoldFoil')
+  buildStaticInstanced(boxGeo, foilMat, foilBoxItems, 'nyFoilBoxes')
+  buildStaticInstanced(ballGeo, foilMat, foilBallItems, 'nyFoilBalls')
+  buildStaticInstanced(boxGeo, brassMat, brassBoxItems, 'nyBrassBoxes')
+  buildStaticInstanced(cylGeo, brassMat, brassCylItems, 'nyBrassCyls')
+  buildStaticInstanced(ballGeo, brassMat, brassBallItems, 'nyBrassBalls')
+  buildStaticInstanced(cylGeo, bottleGlassMat, bottleCylItems, 'nyBottleCyls')
+  buildStaticInstanced(ballGeo, bottleGlassMat, bottleBallItems, 'nyBottleShoulder')
+  buildStaticInstanced(cylGeo, champagneLiquidMat, liquidCylItems, 'nyChampagneLiquidCyls')
+  buildStaticInstanced(ballGeo, champagneLiquidMat, liquidBallItems, 'nyChampagneLiquidBases')
+  buildStaticInstanced(cylGeo, champagneGlassMat, glassCylItems, 'nyChampagneGlassCyls').userData.noAo = true
+  buildStaticInstanced(ballGeo, champagneGlassMat, glassBallItems, 'nyChampagneGlassBases').userData.noAo = true
 
   const bannerMesh = new InstancedMesh(planeGeo, bannerMat, bannerMatrices.length)
   bannerMesh.name = 'nyBanners'
@@ -919,7 +997,6 @@ export function addCabinNewYear(parent: Object3D, force = false): {
   // 初始化 t = 0 姿態
   applyAnimation(0)
 
-  let disposed = false
   return {
     update(t: number, paused: boolean): void {
       if (paused || disposed) return

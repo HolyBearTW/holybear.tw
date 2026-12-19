@@ -1,7 +1,9 @@
 import {
+  AdditiveBlending,
   BufferGeometry,
   CanvasTexture,
   CatmullRomCurve3,
+  ClampToEdgeWrapping,
   Color,
   CylinderGeometry,
   DataTexture,
@@ -10,6 +12,7 @@ import {
   ExtrudeGeometry,
   Float32BufferAttribute,
   Group,
+  InstancedBufferAttribute,
   InstancedMesh,
   LatheGeometry,
   MathUtils,
@@ -21,10 +24,12 @@ import {
   Object3D,
   PlaneGeometry,
   Quaternion,
+  RepeatWrapping,
   RGBAFormat,
   SRGBColorSpace,
   ShaderMaterial,
   Shape,
+  TextureLoader,
   TubeGeometry,
   Uint16BufferAttribute,
   Uint32BufferAttribute,
@@ -38,6 +43,10 @@ import {
 } from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import plaqueBgUrl from '../assets/cupid-park-plaque-bg.webp?url'
+import lanternGlassUrl from '../assets/lantern-warm-glass.webp?url'
+import flowerTuftUrl from '../assets/pbr/flower-tuft.webp?url'
+import grassTuftUrl from '../assets/pbr/grass-tuft.webp?url'
 
 export interface CupidParkOptions {
   x: number
@@ -59,6 +68,7 @@ export interface CupidParkHandle {
     fogFar: number,
     paused: boolean,
     bloom: boolean,
+    sunDir?: Vector3,
   ) => void
   dispose: () => void
 }
@@ -90,6 +100,10 @@ type PbrKind =
   | 'wood-plank'
   | 'plaster-cream'
   | 'meadow-grass'
+  | 'forged-iron'
+  | 'aged-brass'
+  | 'mushroom-cap'
+  | 'ancient-moss'
   | null
 
 type PbrLike = {
@@ -128,7 +142,7 @@ const TAU = PI * 2
 const FOUNTAIN_X = 0
 const FOUNTAIN_Z = -0.2
 const GATE_Z = 4.4
-const DEFAULT_SIDE_EXIT_ANGLE = -PI * 0.62
+const DEFAULT_SIDE_EXIT_ANGLE = 3.0497
 
 /** 5 棵公園外圈真實大樹的局部座標，避開正門拱門、側出口、噴泉與環形步道。 */
 export const CUPID_PARK_TREE_ANCHORS: readonly CupidParkTreeAnchor[] = [
@@ -143,7 +157,7 @@ export const CUPID_PARK_TREE_ANCHORS: readonly CupidParkTreeAnchor[] = [
 export const CUPID_PARK_FLOWER_BEDS: readonly CupidParkFlowerBed[] = [
   {
     x: 2.45,
-    z: 3.35,
+    z: 3.22,
     r: 0.72,
     radius: 0.72,
     innerR: 0.56,
@@ -153,7 +167,7 @@ export const CUPID_PARK_FLOWER_BEDS: readonly CupidParkFlowerBed[] = [
   },
   {
     x: -2.45,
-    z: 3.35,
+    z: 3.22,
     r: 0.72,
     radius: 0.72,
     innerR: 0.56,
@@ -497,8 +511,12 @@ function mergeAndDisposeParts(parts: BufferGeometry[]): BufferGeometry {
   return merged
 }
 
-/** 繪製 1024×384 拱門「邱比特公園 / Henesys Park」浮雕貼圖與高度圖（含無 DOM 環境安全退化）。 */
-function buildParkSignTextures(): { signMap: Texture; signBumpMap: Texture } {
+/** 繪製 1024×384 拱門「邱比特公園 / Henesys Park」浮雕貼圖與高度圖（含無 DOM 環境安全退化與巴洛克石雕底圖非同步合成）。 */
+function buildParkSignTextures(isDisposed: () => boolean): {
+  signMap: Texture
+  signBumpMap: Texture
+  cancel: () => void
+} {
   if (typeof document === 'undefined') {
     const blank = new Uint8Array(16)
     const signMap = new DataTexture(blank, 2, 2, RGBAFormat, UnsignedByteType)
@@ -507,7 +525,7 @@ function buildParkSignTextures(): { signMap: Texture; signBumpMap: Texture } {
     const signBumpMap = new DataTexture(blank.slice(), 2, 2, RGBAFormat, UnsignedByteType)
     signBumpMap.colorSpace = NoColorSpace
     signBumpMap.needsUpdate = true
-    return { signMap, signBumpMap }
+    return { signMap, signBumpMap, cancel: () => {} }
   }
 
   const W = 1024
@@ -522,7 +540,7 @@ function buildParkSignTextures(): { signMap: Texture; signBumpMap: Texture } {
   bumpCanvas.height = H
   const bump = bumpCanvas.getContext('2d')!
 
-  const lines = [
+  const fallbackLines = [
     [
       '邱比特公園',
       "900 176px 'Noto Sans TC', 'Microsoft JhengHei', 'PingFang TC', sans-serif",
@@ -530,6 +548,17 @@ function buildParkSignTextures(): { signMap: Texture; signBumpMap: Texture } {
       16,
     ],
     ['Henesys Park', "700 84px 'Georgia', 'Times New Roman', serif", 292, 10],
+  ] as const
+
+  const plaqueLines = [
+    [
+      '邱比特公園',
+      "900 118px 'Noto Sans TC', 'Microsoft JhengHei', 'PingFang TC', sans-serif",
+      158,
+      9,
+      710,
+    ],
+    ['Henesys Park', "700 56px 'Georgia', 'Times New Roman', serif", 258, 5, 680],
   ] as const
 
   sign.textAlign = 'center'
@@ -549,7 +578,7 @@ function buildParkSignTextures(): { signMap: Texture; signBumpMap: Texture } {
   drawFrameRule(sign, 344, 'rgba(54, 58, 68, 0.62)', 3)
   drawFrameRule(sign, 347, 'rgba(255, 252, 244, 0.72)', 2)
 
-  for (const [label, font, y, strokeW] of lines) {
+  for (const [label, font, y, strokeW] of fallbackLines) {
     sign.font = font
     // 1. 明顯右下石刻浮雕投影，對標陽光從左上斜射的立體感。
     sign.save()
@@ -598,47 +627,56 @@ function buildParkSignTextures(): { signMap: Texture; signBumpMap: Texture } {
   }
   sign.restore()
 
+  const drawBumpText = (
+    targetLines: readonly (readonly [string, string, number, number, number?])[],
+    withFrameRules: boolean,
+  ) => {
+    bump.fillStyle = '#000000'
+    bump.fillRect(0, 0, W, H)
+    bump.textAlign = 'center'
+    bump.textBaseline = 'middle'
+    bump.lineJoin = 'round'
+    if (withFrameRules) {
+      drawFrameRule(bump, 32, '#787878', 5)
+      drawFrameRule(bump, 346, '#787878', 5)
+    }
+    for (const [label, font, y, strokeW, maxW] of targetLines) {
+      const limitW = maxW ?? 964
+      bump.font = font
+      bump.save()
+      bump.shadowColor = '#666666'
+      bump.shadowBlur = 12
+      bump.strokeStyle = '#5a5a5a'
+      bump.lineWidth = strokeW + 6
+      bump.strokeText(label, 512, y, limitW)
+      bump.fillStyle = '#6c6c6c'
+      bump.fillText(label, 512, y, limitW)
+      bump.restore()
+
+      bump.save()
+      bump.shadowColor = '#b8b8b8'
+      bump.shadowBlur = 5
+      bump.strokeStyle = '#acacac'
+      bump.lineWidth = max(4, strokeW * 0.45)
+      bump.strokeText(label, 512, y, limitW)
+      bump.fillStyle = '#bdbdbd'
+      bump.fillText(label, 512, y, limitW)
+      bump.restore()
+
+      bump.fillStyle = '#f5f5f5'
+      bump.fillText(label, 512, y, limitW)
+    }
+
+    for (let i = 0; i < 360; i++) {
+      const px = (i * 223 + 17) % W
+      const py = (i * 139 + 53) % H
+      bump.fillStyle = i % 2 ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.08)'
+      bump.fillRect(px, py, 3, 2)
+    }
+  }
+
   // 同步建立灰階浮雕高度圖（NoColorSpace）。
-  bump.fillStyle = '#000000'
-  bump.fillRect(0, 0, W, H)
-  bump.textAlign = 'center'
-  bump.textBaseline = 'middle'
-  bump.lineJoin = 'round'
-  drawFrameRule(bump, 32, '#787878', 5)
-  drawFrameRule(bump, 346, '#787878', 5)
-
-  for (const [label, font, y, strokeW] of lines) {
-    bump.font = font
-    bump.save()
-    bump.shadowColor = '#666666'
-    bump.shadowBlur = 12
-    bump.strokeStyle = '#5a5a5a'
-    bump.lineWidth = strokeW + 6
-    bump.strokeText(label, 512, y, 964)
-    bump.fillStyle = '#6c6c6c'
-    bump.fillText(label, 512, y, 964)
-    bump.restore()
-
-    bump.save()
-    bump.shadowColor = '#b8b8b8'
-    bump.shadowBlur = 5
-    bump.strokeStyle = '#acacac'
-    bump.lineWidth = max(4, strokeW * 0.45)
-    bump.strokeText(label, 512, y, 964)
-    bump.fillStyle = '#bdbdbd'
-    bump.fillText(label, 512, y, 964)
-    bump.restore()
-
-    bump.fillStyle = '#f5f5f5'
-    bump.fillText(label, 512, y, 964)
-  }
-
-  for (let i = 0; i < 360; i++) {
-    const px = (i * 223 + 17) % W
-    const py = (i * 139 + 53) % H
-    bump.fillStyle = i % 2 ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.08)'
-    bump.fillRect(px, py, 3, 2)
-  }
+  drawBumpText(fallbackLines, true)
 
   const signMap = new CanvasTexture(signCanvas)
   signMap.colorSpace = SRGBColorSpace
@@ -646,7 +684,90 @@ function buildParkSignTextures(): { signMap: Texture; signBumpMap: Texture } {
   const signBumpMap = new CanvasTexture(bumpCanvas)
   signBumpMap.colorSpace = NoColorSpace
   signBumpMap.anisotropy = 4
-  return { signMap, signBumpMap }
+
+  let bgImg: HTMLImageElement | null = null
+  let cancelled = false
+
+  if (typeof Image !== 'undefined') {
+    bgImg = new Image()
+    bgImg.decoding = 'async'
+    bgImg.onload = () => {
+      if (cancelled || isDisposed() || !bgImg) return
+      sign.clearRect(0, 0, W, H)
+      sign.drawImage(bgImg, 0, 0, W, H)
+
+      sign.textAlign = 'center'
+      sign.textBaseline = 'middle'
+      sign.lineJoin = 'round'
+
+      // 於巴洛克石雕橫匾中央留白處重繪深青銅／鎏金立體雕刻字樣。
+      for (const [label, font, y, strokeW, maxW] of plaqueLines) {
+        sign.font = font
+        // 1. 柔和右下立體投影 + 深古銅基底描邊。
+        sign.save()
+        sign.shadowColor = 'rgba(34, 21, 9, 0.56)'
+        sign.shadowBlur = 6
+        sign.shadowOffsetX = 3
+        sign.shadowOffsetY = 5
+        sign.strokeStyle = '#33200f'
+        sign.lineWidth = strokeW + 2
+        sign.strokeText(label, 513, y + 3, maxW)
+        sign.restore()
+
+        // 2. 左上微暖鎏金受光斜邊。
+        sign.fillStyle = '#f2d38a'
+        sign.fillText(label, 510.5, y - 2, maxW)
+
+        // 3. 深青銅外輪廓收口。
+        sign.strokeStyle = '#3f2814'
+        sign.lineWidth = strokeW
+        sign.strokeText(label, 512, y, maxW)
+
+        // 4. 深青銅鎏金縱向金屬漸層字面。
+        if (typeof sign.createLinearGradient === 'function') {
+          const halfH = y === 158 ? 56 : 28
+          const grad = sign.createLinearGradient(0, y - halfH, 0, y + halfH)
+          grad.addColorStop(0, '#9c7132')
+          grad.addColorStop(0.28, '#5a3a18')
+          grad.addColorStop(0.58, '#855c24')
+          grad.addColorStop(0.84, '#432910')
+          grad.addColorStop(1, '#2a1808')
+          sign.fillStyle = grad
+        } else {
+          sign.fillStyle = '#4e3114'
+        }
+        sign.fillText(label, 512, y, maxW)
+
+        // 5. 細緻鎏金內亮邊提昇金屬光澤。
+        sign.strokeStyle = 'rgba(236, 198, 118, 0.42)'
+        sign.lineWidth = 1.6
+        sign.strokeText(label, 511.5, y - 1, maxW)
+      }
+
+      // 同步重繪浮雕高度圖，確保文字凹凸精準對齊橫匾留白區域。
+      drawBumpText(plaqueLines, false)
+      signMap.needsUpdate = true
+      signBumpMap.needsUpdate = true
+      bgImg = null
+    }
+    bgImg.onerror = () => {
+      bgImg = null
+    }
+    bgImg.src = plaqueBgUrl
+  }
+
+  return {
+    signMap,
+    signBumpMap,
+    cancel: () => {
+      cancelled = true
+      if (bgImg) {
+        bgImg.onload = null
+        bgImg.onerror = null
+        bgImg = null
+      }
+    },
+  }
 }
 
 /** 柔和徑向暗影遮罩貼圖（給噴泉底部接觸暗影環使用，確保邊緣自然羽化）。 */
@@ -670,6 +791,177 @@ function buildContactShadowAlphaTexture(): Texture {
   return tex
 }
 
+/**
+ * 將既有去背高質感花卡（flower-tuft.webp）與草叢卡（grass-tuft.webp）合批為單一 2×1 Atlas 貼圖，
+ * 讓拱門內側雙花圃繁花與托底草葉共處單一 InstancedMesh（1 DC），並確保 SSR 安全與釋放前可取消載入。
+ */
+function buildFlowerBedAtlasTexture(
+  isDisposed: () => boolean,
+  onReady: () => void,
+): {
+  atlasTex: Texture
+  cancel: () => void
+} {
+  if (typeof document === 'undefined') {
+    const blank = new Uint8Array(16)
+    const tex = new DataTexture(blank, 2, 2, RGBAFormat, UnsignedByteType)
+    tex.colorSpace = SRGBColorSpace
+    tex.needsUpdate = true
+    return { atlasTex: tex, cancel: () => {} }
+  }
+
+  const TILE = 512
+  const canvas = document.createElement('canvas')
+  canvas.width = TILE * 2
+  canvas.height = TILE
+  const ctx = canvas.getContext('2d')!
+  ctx.clearRect(0, 0, TILE * 2, TILE)
+
+  const atlasTex = new CanvasTexture(canvas)
+  atlasTex.colorSpace = SRGBColorSpace
+  atlasTex.wrapS = ClampToEdgeWrapping
+  atlasTex.wrapT = ClampToEdgeWrapping
+  atlasTex.anisotropy = 4
+
+  let cancelled = false
+  let flowerImg: HTMLImageElement | null = null
+  let grassImg: HTMLImageElement | null = null
+  let notified = false
+
+  const notifyReady = () => {
+    atlasTex.needsUpdate = true
+    if (!notified) {
+      notified = true
+      onReady()
+    }
+  }
+
+  if (typeof Image !== 'undefined') {
+    flowerImg = new Image()
+    flowerImg.decoding = 'async'
+    flowerImg.onload = () => {
+      if (cancelled || isDisposed() || !flowerImg) return
+      ctx.clearRect(0, 0, TILE, TILE)
+      ctx.drawImage(flowerImg, 0, 0, TILE, TILE)
+      flowerImg = null
+      notifyReady()
+    }
+    flowerImg.onerror = () => {
+      flowerImg = null
+    }
+    flowerImg.src = flowerTuftUrl
+
+    grassImg = new Image()
+    grassImg.decoding = 'async'
+    grassImg.onload = () => {
+      if (cancelled || isDisposed() || !grassImg) return
+      ctx.clearRect(TILE, 0, TILE, TILE)
+      ctx.drawImage(grassImg, TILE, 0, TILE, TILE)
+      grassImg = null
+      notifyReady()
+    }
+    grassImg.onerror = () => {
+      grassImg = null
+    }
+    grassImg.src = grassTuftUrl
+  }
+
+  return {
+    atlasTex,
+    cancel: () => {
+      cancelled = true
+      if (flowerImg) {
+        flowerImg.onload = null
+        flowerImg.onerror = null
+        flowerImg = null
+      }
+      if (grassImg) {
+        grassImg.onload = null
+        grassImg.onerror = null
+        grassImg = null
+      }
+    },
+  }
+}
+
+/** 複合立體交叉繁花叢幾何（2 片花卡 [左半 UV] + 2 片低矮托底草葉卡 [右半 UV]，朝上柔和法線）。 */
+function buildFlowerBedTuftGeometry(): BufferGeometry {
+  const parts: BufferGeometry[] = []
+  const makeCard = (
+    w: number,
+    h: number,
+    yaw: number,
+    tiltX: number,
+    uMin: number,
+    uMax: number,
+    offsetY = 0,
+  ): BufferGeometry => {
+    const g = new PlaneGeometry(w, h, 1, 1)
+    g.translate(0, h * 0.5 + offsetY, 0)
+    if (tiltX !== 0) g.rotateX(tiltX)
+    g.rotateY(yaw)
+    const uv = g.attributes.uv
+    for (let i = 0; i < uv.count; i++) {
+      const u = uv.getX(i)
+      const v = uv.getY(i)
+      uv.setXY(i, MathUtils.lerp(uMin, uMax, u), MathUtils.lerp(0.004, 0.996, v))
+    }
+    // 朝上柔和法線避免雙面交叉卡片在背光面變黑
+    const nor = g.attributes.normal
+    for (let i = 0; i < nor.count; i++) {
+      nor.setXYZ(i, 0, 1, 0)
+    }
+    return g
+  }
+
+  // 左半 [0.004, 0.496] 對應 flower-tuft.webp：雙片立體交錯花叢
+  parts.push(makeCard(0.56, 0.56, 0.12, 0.08, 0.004, 0.496, 0))
+  parts.push(makeCard(0.52, 0.50, PI * 0.54, -0.09, 0.004, 0.496, -0.01))
+  // 右半 [0.504, 0.996] 對應 grass-tuft.webp：底座斜展飽滿嫩草嚴實覆蓋沃土
+  parts.push(makeCard(0.62, 0.36, PI * 0.28, 0.14, 0.504, 0.996, -0.015))
+  parts.push(makeCard(0.58, 0.34, PI * 0.78, -0.14, 0.504, 0.996, -0.015))
+
+  const merged = mergeGeometries(parts, false)
+  for (const g of parts) g.dispose()
+  if (!merged) {
+    throw new Error('forestCupidPark: failed to merge flower bed tuft geometry')
+  }
+  merged.computeBoundingSphere()
+  return merged
+}
+
+/** 不規則貼地圓潤苔石／碎石幾何（用於柱基、環道外緣、長椅腳邊緣自然過渡，0 額外 DC）。 */
+function buildCobbleStone(rx: number, ry: number, rz: number, seed: number): BufferGeometry {
+  const geo = makeLathe(
+    [
+      [0, -0.35],
+      [0.72, -0.32],
+      [0.98, -0.05],
+      [0.96, 0.30],
+      [0.76, 0.68],
+      [0.38, 0.94],
+      [0, 1.0],
+    ],
+    10,
+  )
+  const pos = geo.attributes.position
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i)
+    const y = pos.getY(i)
+    const z = pos.getZ(i)
+    const a = atan2(z, x)
+    const bump =
+      1 +
+      0.16 * sin(a * 2 + seed * 3.1) +
+      0.10 * cos(a * 3 - seed * 4.7) +
+      0.06 * sin(y * 5.0 + seed * 2.3)
+    const topFlat = y > 0.6 ? 0.92 : 1.0
+    pos.setXYZ(i, x * rx * bump, y * ry * topFlat, z * rz * bump)
+  }
+  geo.computeVertexNormals()
+  return geo
+}
+
 // ============================================================================
 // 水系 Shader（100% NaN 防護 + tonemapping → colorspace → 0 偏差雙管線霧色）
 // ============================================================================
@@ -679,6 +971,11 @@ const WATER_COMMON_GLSL = `
     vec3 q = fract(p.xyx * vec3(0.1031, 0.1030, 0.0973));
     q += dot(q, q.yzx + 33.33);
     return fract((q.x + q.y) * q.z);
+  }
+  vec2 hash22(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.xx + p3.yz) * p3.zy);
   }
   float vnoise(vec2 p) {
     vec2 i = floor(p);
@@ -690,9 +987,44 @@ const WATER_COMMON_GLSL = `
       f.y
     );
   }
+  float fbm3(vec2 p) {
+    float v = 0.0;
+    float a = 0.5;
+    mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);
+    for (int i = 0; i < 3; i++) {
+      v += a * vnoise(p);
+      p = rot * p * 2.04 + vec2(13.7, 7.3);
+      a *= 0.5;
+    }
+    return v;
+  }
+  float voronoiCaustic(vec2 p, float t) {
+    vec2 n = floor(p);
+    vec2 f = fract(p);
+    float md = 8.0;
+    float md2 = 8.0;
+    for (int j = -1; j <= 1; j++) {
+      for (int i = -1; i <= 1; i++) {
+        vec2 g = vec2(float(i), float(j));
+        vec2 o = hash22(n + g);
+        o = 0.5 + 0.44 * sin(t + 6.2831853 * o);
+        vec2 r = g + o - f;
+        float d = dot(r, r);
+        if (d < md) {
+          md2 = md;
+          md = d;
+        } else if (d < md2) {
+          md2 = d;
+        }
+      }
+    }
+    float edge = sqrt(max(md2, 1e-6)) - sqrt(max(md, 1e-6));
+    return pow(max(clamp(1.0 - smoothstep(0.0, 0.34, edge), 0.0, 1.0), 1e-4), 2.1);
+  }
 `
 
 const WATERFALL_VERTEX = `
+  uniform float uTime;
   attribute float aLayer;
   varying vec2 vUv;
   varying float vLayer;
@@ -702,7 +1034,14 @@ const WATERFALL_VERTEX = `
   void main() {
     vUv = uv;
     vLayer = aLayer;
-    vec4 world = modelMatrix * vec4(position, 1.0);
+    // 微幅有機波盪（上盆唇緣與水面接觸端鎖定為 0，中段柔順起伏）
+    float a = uv.x * 6.2831853;
+    float v = clamp(uv.y, 0.0, 1.0);
+    float waveMask = sin(v * 3.14159265);
+    float swell = (sin(a * 7.0 + v * 6.5 - uTime * 3.8 + aLayer * 1.7) * 0.0068
+                 + cos(a * 13.0 - v * 9.0 - uTime * 5.2) * 0.0038) * waveMask;
+    vec3 displaced = position + normal * swell;
+    vec4 world = modelMatrix * vec4(displaced, 1.0);
     vWorldPos = world.xyz;
     vWorldNormal = normalize(mat3(modelMatrix) * normal + vec3(0.0, 0.0, 1e-6));
     vec4 view = viewMatrix * world;
@@ -713,7 +1052,7 @@ const WATERFALL_VERTEX = `
 
 const WATERFALL_FRAGMENT = `
   uniform float uTime, uNight, uDusk, uDread, uFogNear, uFogFar;
-  uniform vec3 uFogColor;
+  uniform vec3 uFogColor, uSunDir;
   varying vec2 vUv;
   varying float vLayer;
   varying float vDepth;
@@ -778,8 +1117,19 @@ const WATERFALL_FRAGMENT = `
     float light = 1.0 - 0.22 * uDusk * (1.0 - uNight) - 0.30 * uNight - 0.45 * uDread;
     vec3 col = mix(aqua, foamCol, whiteAmt) * max(light, 0.25);
 
+    // 逆光次表面透光（Backlit SSS）：穿透薄水簾透出翡翠青金日光
+    vec3 sunDir = normalize(uSunDir + vec3(0.0, 1e-6, 0.0));
+    vec3 viewDir = normalize(vWorldPos - cameraPosition + vec3(0.0, 0.0, 1e-6));
+    vec3 backDir = normalize(sunDir + N * 0.32);
+    float sssPhase = pow(max(clamp(dot(viewDir, backDir), 0.0, 1.0), 1e-4), 2.8);
+    float thinness = (1.0 - whiteAmt * 0.42) * (0.48 + 0.52 * fresnel) * sin(v * 3.14159265);
+    vec3 sssDay = mix(vec3(0.42, 0.95, 1.04), vec3(1.12, 0.96, 0.68), 0.38);
+    vec3 sssCol = mix(sssDay, vec3(1.18, 0.76, 0.42), uDusk * (1.0 - uNight));
+    float sssSun = smoothstep(-0.08, 0.28, sunDir.y) * (1.0 - 0.84 * uNight) * (1.0 - 0.72 * uDread);
+    col += sssCol * sssPhase * thinness * sssSun * 0.68;
+
     float layerAlphaScale = mix(1.0, 0.62, vLayer);
-    float alpha = clamp((0.18 + 0.56 * whiteAmt + 0.16 * fresnel) * layerAlphaScale * endSoft, 0.0, 0.92);
+    float alpha = clamp((0.18 + 0.56 * whiteAmt + 0.16 * fresnel + sssPhase * sssSun * 0.12) * layerAlphaScale * endSoft, 0.0, 0.92);
     if (alpha < 0.01) discard;
 
     gl_FragColor = vec4(col, alpha);
@@ -862,7 +1212,7 @@ const POOL_WATER_VERTEX = `
 
 const POOL_WATER_FRAGMENT = `
   uniform float uTime, uNight, uDusk, uDread, uFogNear, uFogFar;
-  uniform vec3 uFogColor;
+  uniform vec3 uFogColor, uSunDir;
   varying vec2 vLocalXZ;
   varying float vBasin;
   varying float vDepth;
@@ -891,41 +1241,350 @@ const POOL_WATER_FRAGMENT = `
     vec3 N = normalize(vec3(-dirXZ.x * dr, 1.0, -dirXZ.y * dr));
     vec3 V = normalize(cameraPosition - vWorldPos + vec3(0.0, 0.0, 1e-6));
     float ndv = clamp(dot(N, V), 0.0, 1.0);
-    float fresnel = pow(1.0 - ndv, 3.2);
+    float fresnel = pow(max(1.0 - ndv, 1e-4), 3.0);
 
-    vec3 sunDir = normalize(vec3(0.45, 0.78, 0.42));
+    vec3 sunDir = normalize(uSunDir + vec3(0.0, 1e-6, 0.0));
     vec3 H = normalize(sunDir + V + vec3(0.0, 0.0, 1e-6));
-    float spec = pow(clamp(dot(N, H), 0.0, 1.0), 42.0) * (1.0 - 0.65 * uNight) * (1.0 - 0.72 * uDread);
+    float spec = pow(max(clamp(dot(N, H), 0.0, 1.0), 1e-4), 46.0) * smoothstep(-0.05, 0.25, sunDir.y) * (1.0 - 0.65 * uNight) * (1.0 - 0.72 * uDread);
 
-    // 微透明淺青藍（看得見深灰池底與水下石柱）
-    vec3 shallowDay = vec3(0.46, 0.82, 0.94);
-    vec3 deepDay = vec3(0.20, 0.56, 0.76);
-    vec3 baseDay = mix(deepDay, shallowDay, clamp(0.35 + 0.45 * smoothstep(0.32, 1.32, r) + 0.25 * vBasin, 0.0, 1.0));
-    vec3 baseNight = mix(vec3(0.07, 0.18, 0.34), vec3(0.16, 0.34, 0.54), clamp(0.4 + 0.4 * vBasin, 0.0, 1.0));
+    // 池壁與中央石柱腳的細膩動態白沫貼邊
+    float foamBreath = sin(ang * 7.0 + uTime * 1.9) * 0.014 + (vnoise(vLocalXZ * 18.0 - vec2(uTime * 1.15, -uTime * 0.95)) - 0.5) * 0.036;
+    float lowerOuterWall = smoothstep(1.255, 1.362, r + foamBreath);
+    float lowerPillarEdge = 1.0 - smoothstep(0.355, 0.455, r - foamBreath);
+    float upperOuterWall = smoothstep(0.675, 0.758, r + foamBreath * 0.75);
+    float upperPillarEdge = 1.0 - smoothstep(0.115, 0.205, r - foamBreath * 0.7);
+    float edgeBand = mix(max(lowerOuterWall, lowerPillarEdge), max(upperOuterWall, upperPillarEdge), vBasin);
+    float laceNoise = vnoise(vec2(cos(ang) * 9.0 + uTime * 0.45, sin(ang) * 9.0 - uTime * 0.38)) * 0.55
+                    + vnoise(vLocalXZ * 24.0 + vec2(uTime * 1.1, uTime * 0.8)) * 0.45;
+    float wallFoam = smoothstep(0.28, 0.86, edgeBand * (0.68 + 0.64 * laceNoise));
+
+    // 通透淺青藍水色（正視透見深灰青石池底與動態焦散，斜視呈鏡面天空反射）
+    vec3 shallowDay = vec3(0.42, 0.82, 0.92);
+    vec3 deepDay = vec3(0.16, 0.54, 0.72);
+    vec3 baseDay = mix(deepDay, shallowDay, clamp(0.30 + 0.48 * smoothstep(0.32, 1.32, r) + 0.24 * vBasin, 0.0, 1.0));
+    vec3 baseNight = mix(vec3(0.06, 0.17, 0.32), vec3(0.15, 0.33, 0.52), clamp(0.4 + 0.4 * vBasin, 0.0, 1.0));
     vec3 baseCol = mix(baseDay, baseNight, uNight);
     baseCol = mix(baseCol, baseCol * vec3(1.06, 0.84, 0.68), uDusk * (1.0 - uNight) * 0.42);
 
     vec3 skyRefl = mix(vec3(0.68, 0.88, 1.02), vec3(0.18, 0.30, 0.52), uNight);
     skyRefl = mix(skyRefl, vec3(0.95, 0.68, 0.46), uDusk * (1.0 - uNight) * 0.50);
 
-    vec3 col = mix(baseCol, skyRefl, clamp(fresnel * 0.68, 0.0, 0.72));
-    col += mix(vec3(0.84, 0.96, 1.0), vec3(0.42, 0.62, 0.88), uNight) * clamp(caustic * 0.36 + max(ripple, 0.0) * 0.22, 0.0, 0.45);
-    col += mix(vec3(1.05, 1.02, 0.95), vec3(1.05, 0.78, 0.52), uDusk) * spec * 0.85;
+    vec3 col = mix(baseCol, skyRefl, clamp(fresnel * 0.74, 0.0, 0.78));
+    col += mix(vec3(0.84, 0.96, 1.0), vec3(0.42, 0.62, 0.88), uNight) * clamp(caustic * 0.32 + max(ripple, 0.0) * 0.20, 0.0, 0.42);
+    col += mix(vec3(1.05, 1.02, 0.95), vec3(1.05, 0.78, 0.52), uDusk) * spec * 0.92;
 
-    // 瀑布撞擊區與上盆唇緣的柔亮水光
+    // 瀑布撞擊區與貼邊白沫柔亮水光
     float rimGlow = mix(1.0 - smoothstep(0.04, 0.26, abs(r - 0.89)), smoothstep(0.56, 0.76, r), vBasin);
-    col = mix(col, mix(vec3(0.88, 0.97, 1.0), vec3(0.46, 0.64, 0.86), uNight), rimGlow * 0.30);
+    vec3 foamTint = mix(vec3(0.94, 0.99, 1.02), vec3(0.48, 0.66, 0.88), uNight);
+    foamTint = mix(foamTint, vec3(1.02, 0.88, 0.74), uDusk * (1.0 - uNight) * 0.38);
+    col = mix(col, foamTint, clamp(rimGlow * 0.28 + wallFoam * 0.74, 0.0, 0.86));
 
     float light = 1.0 - 0.20 * uDusk * (1.0 - uNight) - 0.22 * uNight - 0.45 * uDread;
     col *= max(light, 0.25);
 
-    // 正視 alpha ≈ 0.58 透見池底，斜視 Fresnel 升至 0.82
-    float alpha = clamp(mix(0.58, 0.82, fresnel) + rimGlow * 0.08 + spec * 0.12, 0.56, 0.86);
+    // 正視 alpha = 0.34 通透見底與焦散光網，斜視 Fresnel 維持 0.84
+    float alpha = clamp(mix(0.34, 0.84, fresnel) + rimGlow * 0.08 + wallFoam * 0.34 + spec * 0.14, 0.32, 0.88);
     gl_FragColor = vec4(col, alpha);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
     float fogFactor = smoothstep(uFogNear, max(uFogNear + 0.001, uFogFar), vDepth);
     gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(uFogColor, 1.0)).rgb, fogFactor);
+  }
+`
+
+const CAUSTICS_VERTEX = `
+  attribute float aZone;
+  varying vec3 vLocalPos;
+  varying float vZone;
+  varying float vFade;
+  varying float vDepth;
+  void main() {
+    vLocalPos = position;
+    vZone = aZone;
+    vFade = uv.y;
+    vec4 world = modelMatrix * vec4(position, 1.0);
+    vec4 view = viewMatrix * world;
+    vDepth = -view.z;
+    gl_Position = projectionMatrix * view;
+  }
+`
+
+const CAUSTICS_FRAGMENT = `
+  uniform float uTime, uNight, uDusk, uDread, uFogNear, uFogFar;
+  uniform vec3 uSunDir;
+  varying vec3 vLocalPos;
+  varying float vZone;
+  varying float vFade;
+  varying float vDepth;
+  ${WATER_COMMON_GLSL}
+
+  void main() {
+    vec2 pXZ = vLocalPos.xz;
+    float r = length(pXZ);
+    float ang = atan(pXZ.y, pXZ.x);
+    vec2 dirXZ = pXZ / max(r, 0.001);
+
+    vec3 sunDir = normalize(uSunDir + vec3(0.0, 1e-6, 0.0));
+    // 隨太陽入射斜角產生池底焦散折射偏移
+    vec2 sunShift = -sunDir.xz / max(sunDir.y + 0.35, 0.45) * 0.24;
+
+    // 下池底 (aZone=0) 與中央石柱水下環帶 (aZone=1) 由落水圈 r=0.89 擴散漣漪扭曲焦散；上盆 (aZone=2) 由中心擴散
+    float isUpper = step(1.5, vZone);
+    float isPillar = step(0.5, vZone) * (1.0 - isUpper);
+    float splashDist = mix(abs(r - 0.89), r, isUpper);
+    float ripWave = sin(splashDist * 22.0 - uTime * 4.2 + sin(ang * 6.0) * 0.55) * exp(-splashDist * 1.45);
+    vec2 rippleWarp = dirXZ * ripWave * 0.22;
+
+    // 雙層反向流動 Voronoi 焦散光網
+    vec2 baseCoord = mix(pXZ + sunShift, vec2(ang * 0.58, vLocalPos.y * 2.6), isPillar);
+    vec2 uv1 = baseCoord * mix(3.4, 5.2, isUpper) + rippleWarp + vec2(uTime * 0.26, -uTime * 0.19);
+    vec2 uv2 = baseCoord * mix(5.4, 7.6, isUpper) - rippleWarp * 0.85 + vec2(-uTime * 0.22, uTime * 0.31);
+    float c1 = voronoiCaustic(uv1, uTime * 1.45);
+    float c2 = voronoiCaustic(uv2 + vec2(3.7, 1.9), uTime * 1.85 + 1.4);
+    float net = clamp(c1 * 0.62 + c2 * 0.54 + c1 * c2 * 0.92, 0.0, 1.35);
+
+    // 搖曳青金光網色彩（白天翡翠青＋暖金峰，黃昏琥珀金青，夜晚微弱月藍）
+    vec3 dayCyan = vec3(0.24, 0.82, 0.92);
+    vec3 dayGold = vec3(1.06, 0.94, 0.62);
+    vec3 colDay = mix(dayCyan, dayGold, smoothstep(0.32, 1.05, net));
+    vec3 colDusk = mix(vec3(0.45, 0.72, 0.78), vec3(1.12, 0.78, 0.42), smoothstep(0.25, 0.95, net));
+    vec3 colNight = vec3(0.14, 0.36, 0.58);
+
+    vec3 col = mix(colDay, colDusk, uDusk * (1.0 - uNight));
+    col = mix(col, colNight, uNight);
+
+    float sunStrength = mix(smoothstep(-0.05, 0.35, sunDir.y) * 0.95 + 0.15, 0.22, uNight);
+    float zoneWeight = mix(0.72, 0.54, isPillar);
+    zoneWeight = mix(zoneWeight, 0.64, isUpper);
+    float intensity = net * vFade * zoneWeight * sunStrength * (1.0 - 0.72 * uDread);
+    if (intensity < 0.008) discard;
+
+    // AdditiveBlending 隨霧距衰減至 0，避免遠距發亮色塊
+    float fogFactor = smoothstep(uFogNear, max(uFogNear + 0.001, uFogFar), vDepth);
+    vec3 outCol = col * intensity * (1.0 - fogFactor);
+
+    gl_FragColor = vec4(outCol, 1.0);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }
+`
+
+const SPLASH_DROPS_VERTEX = `
+  uniform float uTime;
+  attribute vec4 aDropData;   // x: angle, y: phase, z: speed, w: peakH (0.16..0.34)
+  attribute vec4 aDropStyle;  // x: radVel, y: tanVel, z: size, w: r0
+  varying vec2 vUv;
+  varying float vLife;
+  varying float vDepth;
+  varying vec3 vWorldPos;
+  void main() {
+    vUv = uv;
+    float life = fract(uTime * aDropData.z + aDropData.y);
+    vLife = life;
+
+    float a = aDropData.x;
+    float ca = cos(a);
+    float sa = sin(a);
+    vec2 radial = vec2(ca, sa);
+    vec2 tangent = vec2(-sa, ca);
+
+    // 週期拋物線彈跳 16–34 cm，起落於水面 y = 0.455
+    float peakH = aDropData.w;
+    float yPos = 0.455 + 4.0 * peakH * life * (1.0 - life);
+    float rPos = aDropStyle.w + aDropStyle.x * life;
+    vec2 xzPos = radial * rPos + tangent * (aDropStyle.y * life);
+
+    // 起落平滑縮放（無突兀閃現）
+    float scaleFade = smoothstep(0.0, 0.14, life) * (1.0 - smoothstep(0.76, 1.0, life));
+    float dropSize = aDropStyle.z * scaleFade;
+
+    // 朝向相機 Billboard（純 GPU 驅動，0 CPU 負擔）
+    vec4 centerWorld = modelMatrix * vec4(xzPos.x, yPos, xzPos.y, 1.0);
+    vec3 camRight = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
+    vec3 camUp = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+    // 依上升/下墜微幅縱向拉長水滴動態感
+    float vy = abs(1.0 - 2.0 * life);
+    vec3 worldPos = centerWorld.xyz
+      + camRight * (position.x * dropSize)
+      + camUp * (position.y * dropSize * (1.0 + 0.32 * vy));
+
+    vWorldPos = worldPos;
+    vec4 viewPos = viewMatrix * vec4(worldPos, 1.0);
+    vDepth = -viewPos.z;
+    gl_Position = projectionMatrix * viewPos;
+  }
+`
+
+const SPLASH_DROPS_FRAGMENT = `
+  uniform float uNight, uDusk, uDread, uFogNear, uFogFar;
+  uniform vec3 uFogColor, uSunDir;
+  varying vec2 vUv;
+  varying float vLife;
+  varying float vDepth;
+  varying vec3 vWorldPos;
+
+  void main() {
+    vec2 p = vUv * 2.0 - 1.0;
+    float d = length(p);
+    if (d > 1.0) discard;
+
+    // 柔邊圓潤晶瑩水珠＋偏上高光點
+    float softDisc = smoothstep(1.0, 0.12, d);
+    float specDot = smoothstep(0.46, 0.0, length(p - vec2(-0.24, 0.28)));
+
+    vec3 sunDir = normalize(uSunDir + vec3(0.0, 1e-6, 0.0));
+    vec3 viewDir = normalize(vWorldPos - cameraPosition + vec3(0.0, 0.0, 1e-6));
+    float backlit = pow(max(clamp(dot(viewDir, sunDir), 0.0, 1.0), 1e-4), 3.0) * (1.0 - 0.8 * uNight);
+
+    vec3 dropDay = mix(vec3(0.76, 0.94, 1.02), vec3(1.08, 1.06, 1.02), clamp(specDot * 0.8 + backlit * 0.55, 0.0, 1.0));
+    vec3 dropNight = mix(vec3(0.36, 0.56, 0.82), vec3(0.74, 0.88, 1.02), specDot);
+    vec3 col = mix(dropDay, dropNight, uNight);
+    col = mix(col, col * vec3(1.08, 0.88, 0.72), uDusk * (1.0 - uNight) * 0.45);
+    float light = 1.0 - 0.16 * uDusk * (1.0 - uNight) - 0.24 * uNight - 0.45 * uDread;
+    col *= max(light, 0.28);
+
+    float lifeFade = smoothstep(0.0, 0.12, vLife) * (1.0 - smoothstep(0.78, 1.0, vLife));
+    float alpha = clamp(softDisc * (0.64 + 0.32 * specDot + 0.18 * backlit) * lifeFade, 0.0, 0.92);
+    if (alpha < 0.015) discard;
+
+    gl_FragColor = vec4(col, alpha);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+    float fogFactor = smoothstep(uFogNear, max(uFogNear + 0.001, uFogFar), vDepth);
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(uFogColor, 1.0)).rgb, fogFactor);
+  }
+`
+
+const MIST_HALO_VERTEX = `
+  attribute float aPart;
+  varying vec2 vUv;
+  varying float vPart;
+  varying float vDepth;
+  varying vec3 vWorldPos;
+  void main() {
+    vUv = uv;
+    vPart = aPart;
+    vec4 world = modelMatrix * vec4(position, 1.0);
+    vWorldPos = world.xyz;
+    vec4 view = viewMatrix * world;
+    vDepth = -view.z;
+    gl_Position = projectionMatrix * view;
+  }
+`
+
+const MIST_HALO_FRAGMENT = `
+  uniform float uTime, uNight, uDusk, uDread, uFogNear, uFogFar;
+  uniform vec3 uFogColor, uSunDir;
+  varying vec2 vUv;
+  varying float vPart;
+  varying float vDepth;
+  varying vec3 vWorldPos;
+  ${WATER_COMMON_GLSL}
+
+  void main() {
+    float a = vUv.x * 6.2831853;
+    float v = clamp(vUv.y, 0.0, 1.0);
+
+    // 雙層反向旋轉 fBm 羽化（圓周連續無接縫）
+    float a1 = a + uTime * 0.24;
+    float a2 = a - uTime * 0.19;
+    vec2 ring1 = vec2(cos(a1), sin(a1)) * 2.4 + vec2(0.0, v * 1.9 - uTime * 0.34);
+    vec2 ring2 = vec2(cos(a2), sin(a2)) * 3.8 + vec2(v * 2.2, -uTime * 0.48);
+    float n1 = fbm3(ring1);
+    float n2 = fbm3(ring2 + vec2(4.3, 2.7));
+    float mist = smoothstep(0.24, 0.84, n1 * 0.56 + n2 * 0.44);
+
+    // 垂直霧幕 (aPart = 0) 底部柔入水面、頂部羽化；水平霧暈 (aPart = 1) 內外雙緣羽化
+    float profile = mix(
+      smoothstep(0.0, 0.24, v) * pow(max(1.0 - smoothstep(0.22, 1.0, v), 1e-4), 1.4),
+      sin(v * 3.14159265) * sin(v * 3.14159265),
+      vPart
+    );
+
+    // 逆光米氏散射（Henyey-Greenstein Mie Phase）
+    vec3 sunDir = normalize(uSunDir + vec3(0.0, 1e-6, 0.0));
+    vec3 viewDir = normalize(vWorldPos - cameraPosition + vec3(0.0, 0.0, 1e-6));
+    float g = 0.62;
+    float mu = clamp(dot(viewDir, sunDir), -1.0, 1.0);
+    float denom = max(1.0 + g * g - 2.0 * g * mu, 0.08);
+    float mie = (1.0 - g * g) / (12.5663706 * pow(denom, 1.5));
+    float sunUp = smoothstep(-0.08, 0.26, sunDir.y);
+    float mieGlow = clamp(mie * 1.35, 0.0, 1.8) * sunUp * (1.0 - 0.80 * uNight) * (1.0 - 0.72 * uDread);
+
+    vec3 mistDay = vec3(0.84, 0.95, 1.02);
+    vec3 mistNight = vec3(0.32, 0.48, 0.72);
+    vec3 col = mix(mistDay, mistNight, uNight);
+    col = mix(col, vec3(1.02, 0.84, 0.68), uDusk * (1.0 - uNight) * 0.48);
+
+    vec3 scatterCol = mix(vec3(1.08, 0.98, 0.80), vec3(1.18, 0.78, 0.44), uDusk * (1.0 - uNight));
+    col += scatterCol * mieGlow * 0.52;
+    float light = 1.0 - 0.16 * uDusk * (1.0 - uNight) - 0.26 * uNight - 0.46 * uDread;
+    col *= max(light, 0.25);
+
+    float alpha = clamp(profile * mist * (0.22 + 0.24 * mieGlow), 0.0, 0.54);
+    if (alpha < 0.008) discard;
+
+    gl_FragColor = vec4(col, alpha);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+    float fogFactor = smoothstep(uFogNear, max(uFogNear + 0.001, uFogFar), vDepth);
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(uFogColor, 1.0)).rgb, fogFactor);
+  }
+`
+
+const WARM_POOL_VERTEX = `
+  attribute float aKind;
+  varying vec2 vUv;
+  varying float vKind;
+  varying float vDepth;
+  void main() {
+    vUv = uv;
+    vKind = aKind;
+    vec4 world = modelMatrix * vec4(position, 1.0);
+    vec4 view = viewMatrix * world;
+    vDepth = -view.z;
+    gl_Position = projectionMatrix * view;
+  }
+`
+
+const WARM_POOL_FRAGMENT = `
+  uniform float uTime, uNight, uDusk, uDread, uBloom, uFogNear, uFogFar;
+  varying vec2 vUv;
+  varying float vKind;
+  varying float vDepth;
+
+  void main() {
+    // 僅於黃昏（dusk）至夜晚（night）平滑浮現，白天完全透明 0 干擾
+    float nightBlend = clamp(max(uNight, smoothstep(0.08, 0.85, uDusk)), 0.0, 1.0);
+    if (nightBlend < 0.002) discard;
+
+    vec2 p = vUv * 2.0 - 1.0;
+    float d = length(p);
+    if (d >= 1.0) discard;
+
+    float isSignWash = step(0.5, vKind);
+    // 路燈地面光池：柔和暖金中心向暖橘外緣平滑羽化；石匾洗牆暖暈：向下略偏的微弱柔和洗牆光
+    float lampFalloff = exp(-d * d * 3.1) * (1.0 - smoothstep(0.52, 1.0, d));
+    vec2 washP = vec2(p.x * 1.05, (p.y + 0.14) * 1.18);
+    float washD = length(washP);
+    float washFalloff = exp(-washD * washD * 2.8) * (1.0 - smoothstep(0.45, 1.0, washD)) * smoothstep(0.95, -0.35, p.y);
+    float falloff = mix(lampFalloff, washFalloff, isSignWash);
+
+    // 輕微古典燈火呼吸感
+    float flicker = 0.965 + 0.035 * sin(uTime * 2.0 + vKind * 2.3) * cos(uTime * 1.35 + vUv.x * 1.8);
+    vec3 coreCol = mix(vec3(1.02, 0.78, 0.40), vec3(1.0, 0.74, 0.38), isSignWash);
+    vec3 rimCol = vec3(0.92, 0.46, 0.14);
+    vec3 col = mix(rimCol, coreCol, clamp(falloff * 1.35, 0.0, 1.0));
+
+    float baseGain = mix(0.42, 0.22, isSignWash);
+    float bloomScale = mix(1.0, 0.84, uBloom);
+    float fogFactor = smoothstep(uFogNear, max(uFogNear + 0.001, uFogFar), vDepth);
+    float strength = falloff * nightBlend * baseGain * bloomScale * flicker * (1.0 - 0.55 * uDread) * (1.0 - fogFactor);
+    if (strength < 0.004) discard;
+
+    gl_FragColor = vec4(col * strength, 1.0);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
   }
 `
 
@@ -1128,6 +1787,313 @@ function buildPoolWaterGeometry(): BufferGeometry {
   geo.setAttribute('normal', new Float32BufferAttribute(nor, 3))
   geo.setAttribute('uv', new Float32BufferAttribute(uv, 2))
   geo.setAttribute('aBasin', new Float32BufferAttribute(basins, 1))
+  return geo
+}
+
+/**
+ * 噴泉雙池底與中央水下石柱環帶單一焦散投影幾何（1 DC）：
+ * - aZone = 0：下池底（y = 0.146，高於池底石板 0.14 達 6mm）
+ * - aZone = 1：中央水下石柱環帶（貼合柱身外偏 8mm，y ∈ [0.145, 0.438]）
+ * - aZone = 2：上盆內底（貼合上盆內碗高於石面 8mm，y ∈ [1.330, 1.462]）
+ */
+function buildCausticsProjectionGeometry(): BufferGeometry {
+  const pos: number[] = []
+  const nor: number[] = []
+  const uv: number[] = []
+  const zones: number[] = []
+  const idx: number[] = []
+
+  const addRevolvedBand = (
+    rings: readonly (readonly [number, number, number])[], // [r, y, fade]
+    segU: number,
+    zoneVal: number,
+    upwardNormal: boolean,
+  ) => {
+    const base = pos.length / 3
+    const stride = segU + 1
+    for (let ir = 0; ir < rings.length; ir++) {
+      const [r, y, fade] = rings[ir]
+      for (let iu = 0; iu <= segU; iu++) {
+        const ut = iu / segU
+        const a = ut * TAU
+        const ca = cos(a)
+        const sa = sin(a)
+        pos.push(ca * r, y, sa * r)
+        if (upwardNormal) nor.push(0, 1, 0)
+        else nor.push(ca, 0.18, sa)
+        uv.push(ut, fade)
+        zones.push(zoneVal)
+      }
+    }
+    for (let ir = 0; ir < rings.length - 1; ir++) {
+      const rowA = base + ir * stride
+      const rowB = rowA + stride
+      for (let iu = 0; iu < segU; iu++) {
+        const a = rowA + iu
+        const b = rowB + iu
+        const c = rowB + iu + 1
+        const d = rowA + iu + 1
+        idx.push(a, d, b, b, d, c)
+      }
+    }
+  }
+
+  // 1. 下池底（y = 0.146）：從石柱腳 r = 0.435 鋪至池壁 r = 1.360，兩端柔化淡出
+  addRevolvedBand(
+    [
+      [0.435, 0.146, 0.18],
+      [0.54, 0.146, 0.92],
+      [0.89, 0.146, 1.0],
+      [1.18, 0.146, 0.88],
+      [1.36, 0.146, 0.10],
+    ],
+    48,
+    0,
+    true,
+  )
+
+  // 2. 中央水下石柱環帶（貼合 pedestalAndBasin 水下區段外偏 ~8mm）
+  addRevolvedBand(
+    [
+      [0.448, 0.145, 0.25],
+      [0.448, 0.24, 0.85],
+      [0.413, 0.28, 0.95],
+      [0.380, 0.36, 0.82],
+      [0.354, 0.438, 0.08],
+    ],
+    40,
+    1,
+    false,
+  )
+
+  // 3. 上盆內底（貼合上盆內凹碗面，高於石面 ~8mm）
+  addRevolvedBand(
+    [
+      [0.148, 1.330, 0.16],
+      [0.28, 1.334, 0.88],
+      [0.47, 1.344, 1.0],
+      [0.648, 1.390, 0.84],
+      [0.696, 1.458, 0.12],
+    ],
+    40,
+    2,
+    true,
+  )
+
+  const geo = new BufferGeometry()
+  geo.setIndex(idx)
+  geo.setAttribute('position', new Float32BufferAttribute(pos, 3))
+  geo.setAttribute('normal', new Float32BufferAttribute(nor, 3))
+  geo.setAttribute('uv', new Float32BufferAttribute(uv, 2))
+  geo.setAttribute('aZone', new Float32BufferAttribute(zones, 1))
+  geo.computeBoundingSphere()
+  return geo
+}
+
+/** 建立 GPU 驅動拋物線飛濺水珠幾何（140 顆實例共用單一 Plane + InstancedBufferAttribute）。 */
+function buildSplashDropGeometry(count: number): BufferGeometry {
+  const geo = new PlaneGeometry(1, 1, 1, 1)
+  const dropData = new Float32Array(count * 4)
+  const dropStyle = new Float32Array(count * 4)
+
+  for (let i = 0; i < count; i++) {
+    const h1 = hash1(i * 19.7 + 3.1)
+    const h2 = hash1(i * 37.3 + 11.7)
+    const h3 = hash1(i * 53.9 + 5.3)
+    const h4 = hash1(i * 71.1 + 17.9)
+    const h5 = hash1(i * 89.3 + 2.3)
+
+    // 均勻分佈於落水圈 r = 0.89 並附帶自然角度抖動
+    const angle = ((i + h1 * 0.85) / count) * TAU
+    const phase = h2
+    const speed = 1.18 + h3 * 0.68 // 週期 ~0.54..0.85 s
+    const peakH = 0.16 + h4 * 0.18 // 嚴格 16..34 cm
+
+    // 多數向外微濺、少數向內彈跳，營造自然立體水花層次
+    const radVel = -0.11 + h5 * 0.41
+    const tanVel = (hash1(i * 101.7 + 9.1) - 0.5) * 0.14
+    const size = 0.024 + hash1(i * 127.3 + 4.7) * 0.024
+    const r0 = 0.855 + hash1(i * 149.9 + 1.9) * 0.075
+
+    dropData[i * 4] = angle
+    dropData[i * 4 + 1] = phase
+    dropData[i * 4 + 2] = speed
+    dropData[i * 4 + 3] = peakH
+
+    dropStyle[i * 4] = radVel
+    dropStyle[i * 4 + 1] = tanVel
+    dropStyle[i * 4 + 2] = size
+    dropStyle[i * 4 + 3] = r0
+  }
+
+  geo.setAttribute('aDropData', new InstancedBufferAttribute(dropData, 4))
+  geo.setAttribute('aDropStyle', new InstancedBufferAttribute(dropStyle, 4))
+  return geo
+}
+
+/** 落水環柔邊水霧光暈幾何（垂直霧幕 aPart=0 + 水平貼水霧暈 aPart=1 合併為 1 DC）。 */
+function buildMistHaloGeometry(): BufferGeometry {
+  const pos: number[] = []
+  const nor: number[] = []
+  const uv: number[] = []
+  const parts: number[] = []
+  const idx: number[] = []
+  const segU = 56
+
+  const addRingStrip = (
+    profile: readonly (readonly [number, number, number])[], // [r, y, v]
+    partVal: number,
+  ) => {
+    const base = pos.length / 3
+    const stride = segU + 1
+    for (let iv = 0; iv < profile.length; iv++) {
+      const [r, y, vt] = profile[iv]
+      for (let iu = 0; iu <= segU; iu++) {
+        const ut = iu / segU
+        const a = ut * TAU
+        const ca = cos(a)
+        const sa = sin(a)
+        pos.push(ca * r, y, sa * r)
+        nor.push(ca, partVal > 0.5 ? 1 : 0.25, sa)
+        uv.push(ut, vt)
+        parts.push(partVal)
+      }
+    }
+    for (let iv = 0; iv < profile.length - 1; iv++) {
+      const rowA = base + iv * stride
+      const rowB = rowA + stride
+      for (let iu = 0; iu < segU; iu++) {
+        const a = rowA + iu
+        const b = rowB + iu
+        const c = rowB + iu + 1
+        const d = rowA + iu + 1
+        idx.push(a, d, b, b, d, c)
+      }
+    }
+  }
+
+  // 垂直微外張水霧環幕（沿落水圈 r = 0.89 升騰至 y = 0.96）
+  addRingStrip(
+    [
+      [0.86, 0.435, 0.0],
+      [0.91, 0.56, 0.28],
+      [0.98, 0.74, 0.65],
+      [1.06, 0.96, 1.0],
+    ],
+    0,
+  )
+
+  // 水平貼水柔邊水霧暈帶（浮於水面 y = 0.49..0.55，橫跨 r = 0.64..1.20）
+  addRingStrip(
+    [
+      [0.64, 0.485, 0.0],
+      [0.78, 0.535, 0.30],
+      [0.92, 0.548, 0.56],
+      [1.06, 0.525, 0.80],
+      [1.20, 0.485, 1.0],
+    ],
+    1,
+  )
+
+  const geo = new BufferGeometry()
+  geo.setIndex(idx)
+  geo.setAttribute('position', new Float32BufferAttribute(pos, 3))
+  geo.setAttribute('normal', new Float32BufferAttribute(nor, 3))
+  geo.setAttribute('uv', new Float32BufferAttribute(uv, 2))
+  geo.setAttribute('aPart', new Float32BufferAttribute(parts, 1))
+  geo.computeBoundingSphere()
+  return geo
+}
+
+/**
+ * 雙古典路燈夜間地面暖光池（aKind = 0）與拱門巴洛克石匾下方微弱洗牆暖暈（aKind = 1）
+ * 合批為單一 AdditiveBlending 幾何（1 DC）。
+ */
+function buildWarmLightPoolsGeometry(lintelY: number): BufferGeometry {
+  const pos: number[] = []
+  const nor: number[] = []
+  const uv: number[] = []
+  const kinds: number[] = []
+  const idx: number[] = []
+
+  const addGroundDisc = (cx: number, y: number, cz: number, radius: number, kindVal: number) => {
+    const base = pos.length / 3
+    // 4×4 細分正方形面片（Shader 內圓形高斯羽化，零方形邊）
+    const seg = 4
+    const stride = seg + 1
+    for (let iz = 0; iz <= seg; iz++) {
+      const vt = iz / seg
+      const dz = (vt * 2 - 1) * radius
+      for (let ix = 0; ix <= seg; ix++) {
+        const ut = ix / seg
+        const dx = (ut * 2 - 1) * radius
+        pos.push(cx + dx, y, cz + dz)
+        nor.push(0, 1, 0)
+        uv.push(ut, vt)
+        kinds.push(kindVal)
+      }
+    }
+    for (let iz = 0; iz < seg; iz++) {
+      const rowA = base + iz * stride
+      const rowB = rowA + stride
+      for (let ix = 0; ix < seg; ix++) {
+        const a = rowA + ix
+        const b = rowB + ix
+        const c = rowB + ix + 1
+        const d = rowA + ix + 1
+        idx.push(a, b, d, b, c, d)
+      }
+    }
+  }
+
+  // 1. 兩盞古典路燈正下方暖金地面光池（y = 0.056 高於入口石板 0.042 達 14mm，杜絕 Z-fighting）
+  for (const s of [-1, 1] as const) {
+    addGroundDisc(s * 2.22, 0.056, GATE_Z - 0.16, 2.05, 0)
+  }
+
+  // 2. 拱門巴洛克石匾下方曲面微弱洗牆暖暈（貼合招牌拱弧，淨空 z = GATE_Z + 0.228）
+  {
+    const base = pos.length / 3
+    const segX = 16
+    const segY = 4
+    const stride = segX + 1
+    const w = 2.45
+    const h = 1.18
+    const centerY = lintelY + 2.54
+    const planeZ = GATE_Z + 0.228
+    for (let iy = 0; iy <= segY; iy++) {
+      const vt = iy / segY
+      const ly = (vt - 0.5) * h
+      for (let ix = 0; ix <= segX; ix++) {
+        const ut = ix / segX
+        const lx = (ut - 0.5) * w
+        const archY = centerY + ly - 0.115 * lx * lx
+        pos.push(lx, archY, planeZ)
+        nor.push(0, 0, 1)
+        uv.push(ut, vt)
+        kinds.push(1)
+      }
+    }
+    for (let iy = 0; iy < segY; iy++) {
+      const rowA = base + iy * stride
+      const rowB = rowA + stride
+      for (let ix = 0; ix < segX; ix++) {
+        const a = rowA + ix
+        const b = rowA + ix + 1
+        const c = rowB + ix + 1
+        const d = rowB + ix
+        idx.push(a, b, d, b, c, d)
+      }
+    }
+  }
+
+  const geo = new BufferGeometry()
+  geo.setIndex(idx)
+  geo.setAttribute('position', new Float32BufferAttribute(pos, 3))
+  geo.setAttribute('normal', new Float32BufferAttribute(nor, 3))
+  geo.setAttribute('uv', new Float32BufferAttribute(uv, 2))
+  geo.setAttribute('aKind', new Float32BufferAttribute(kinds, 1))
+  geo.computeBoundingSphere()
   return geo
 }
 
@@ -1365,7 +2331,8 @@ export function addCupidPark(
   root.rotation.y = opts.yaw
 
   const pbrOwned = new Set<Material>()
-  const ownedResources = new Set<BufferGeometry | Material | Texture>()
+  const ownedResources = new Set<BufferGeometry | Material | Texture | InstancedMesh>()
+  let disposed = false
 
   const makePbrMat = (matOpts: PbrOpts): MeshStandardMaterial => {
     if (pbr) {
@@ -1407,7 +2374,7 @@ export function addCupidPark(
     normalScale: 0.48,
     tileScale: 0.9,
     triplanar: true,
-    albedoStrength: 0.34,
+    albedoStrength: 0.68,
     envMapIntensity: 0.78,
   })
 
@@ -1419,7 +2386,7 @@ export function addCupidPark(
     normalScale: 0.58,
     tileScale: 1.35,
     triplanar: true,
-    albedoStrength: 0.44,
+    albedoStrength: 0.75,
     envMapIntensity: 0.96,
   })
 
@@ -1429,49 +2396,47 @@ export function addCupidPark(
     roughness: 0.72,
     metalness: 0.0,
     normalScale: 0.54,
-    tileScale: 0.92,
+    tileScale: 0.58,
     triplanar: true,
-    albedoStrength: 0.48,
+    albedoStrength: 0.72,
     envMapIntensity: 0.72,
   })
 
   const ironMat = makePbrMat({
-    kind: 'stone-carved',
+    kind: 'forged-iron',
     vertexColors: true,
     color: 0xffffff,
     metalness: 0.78,
     roughness: 0.28,
-    normalScale: 0.4,
+    normalScale: 0.85,
     tileScale: 2.4,
-    normalOnly: true,
-    albedoStrength: 0,
+    albedoStrength: 0.65,
     envMapIntensity: 1.0,
     triplanar: true,
   })
 
   const bronzeStatueMat = makePbrMat({
-    kind: 'stone-carved',
+    kind: 'aged-brass',
     vertexColors: true,
     color: 0xffffff,
-    metalness: 0.48,
-    roughness: 0.38,
-    normalScale: 0.6,
+    metalness: 0.72,
+    roughness: 0.34,
+    normalScale: 0.72,
     tileScale: 1.7,
-    albedoStrength: 0.55,
+    albedoStrength: 0.58,
     triplanar: true,
-    envMapIntensity: 0.9,
+    envMapIntensity: 0.98,
   })
 
   const goldBronzeMat = makePbrMat({
-    kind: 'stone-carved',
+    kind: 'aged-brass',
     vertexColors: true,
     color: 0xffffff,
     metalness: 0.75,
     roughness: 0.3,
-    normalScale: 0.25,
+    normalScale: 0.72,
     tileScale: 3,
-    normalOnly: true,
-    albedoStrength: 0,
+    albedoStrength: 0.58,
     envMapIntensity: 1.08,
     triplanar: true,
   })
@@ -1484,31 +2449,31 @@ export function addCupidPark(
     normalScale: 0.38,
     tileScale: 1.05,
     triplanar: true,
-    albedoStrength: 0.26,
+    albedoStrength: 0.68,
     envMapIntensity: 0.66,
   })
 
   const plasterCapMat = makePbrMat({
-    kind: 'plaster-cream',
+    kind: 'mushroom-cap',
     vertexColors: true,
     roughness: 0.56,
     metalness: 0.04,
     normalScale: 0.24,
     tileScale: 0.8,
     triplanar: true,
-    albedoStrength: 0.18,
+    albedoStrength: 0.58,
     envMapIntensity: 0.8,
   })
 
   const organicMat = makePbrMat({
-    kind: 'meadow-grass',
+    kind: 'ancient-moss',
     vertexColors: true,
     roughness: 0.84,
     metalness: 0.0,
     normalScale: 0.42,
     tileScale: 1.2,
     triplanar: true,
-    albedoStrength: 0.36,
+    albedoStrength: 0.65,
     subsurface: 0.14,
     envMapIntensity: 0.58,
   })
@@ -1522,18 +2487,18 @@ export function addCupidPark(
     tileScale: 2.4,
     uvMapped: true,
     triplanar: false,
-    albedoStrength: 0.18,
+    albedoStrength: 0.55,
     subsurface: 0.28,
     side: DoubleSide,
     envMapIntensity: 0.65,
   })
 
-  const { signMap, signBumpMap } = buildParkSignTextures()
+  const { signMap, signBumpMap, cancel: cancelSignLoad } = buildParkSignTextures(() => disposed)
   ownedResources.add(signMap)
   ownedResources.add(signBumpMap)
-  // 招牌 canvas 面疊 wood-plank PBR 法線/粗度（uvMapped），保留原浮雕 bump。
+  // 招牌 canvas 面疊 stone-carved PBR 法線/粗度（uvMapped），保留原浮雕 bump。
   const signMat = makePbrMat({
-    kind: 'wood-plank',
+    kind: 'stone-carved',
     map: signMap,
     alphaTest: 0.32,
     roughness: 0.52,
@@ -1560,6 +2525,25 @@ export function addCupidPark(
     toneMapped: false,
   })
   ownedResources.add(lampGlowMat)
+  if (typeof document !== 'undefined') {
+    const lampGlassTex = new TextureLoader().load(lanternGlassUrl, (loaded: Texture) => {
+      if (disposed) {
+        loaded.dispose()
+        return
+      }
+      loaded.colorSpace = SRGBColorSpace
+      loaded.wrapS = RepeatWrapping
+      loaded.wrapT = RepeatWrapping
+      loaded.needsUpdate = true
+      lampGlowMat.map = loaded
+      lampGlowMat.emissiveMap = loaded
+      lampGlowMat.needsUpdate = true
+    })
+    lampGlassTex.colorSpace = SRGBColorSpace
+    lampGlassTex.wrapS = RepeatWrapping
+    lampGlassTex.wrapT = RepeatWrapping
+    ownedResources.add(lampGlassTex)
+  }
 
   const contactAlphaTex = buildContactShadowAlphaTexture()
   ownedResources.add(contactAlphaTex)
@@ -1572,6 +2556,7 @@ export function addCupidPark(
   })
   ownedResources.add(contactShadowMat)
 
+  const DEFAULT_SUN_DIR = new Vector3(0.45, 0.78, 0.42).normalize()
   const makeWaterUniforms = () => ({
     uTime: { value: 0 },
     uNight: { value: 0 },
@@ -1580,6 +2565,7 @@ export function addCupidPark(
     uFogColor: { value: new Color(0xcfe4f8) },
     uFogNear: { value: 18 },
     uFogFar: { value: 58 },
+    uSunDir: { value: DEFAULT_SUN_DIR.clone() },
   })
 
   const waterfallMat = new ShaderMaterial({
@@ -1605,9 +2591,55 @@ export function addCupidPark(
     transparent: true,
     depthWrite: false,
   })
+  const causticsMat = new ShaderMaterial({
+    uniforms: makeWaterUniforms(),
+    vertexShader: CAUSTICS_VERTEX,
+    fragmentShader: CAUSTICS_FRAGMENT,
+    blending: AdditiveBlending,
+    transparent: true,
+    depthWrite: false,
+    side: DoubleSide,
+  })
+  const splashDropsMat = new ShaderMaterial({
+    uniforms: makeWaterUniforms(),
+    vertexShader: SPLASH_DROPS_VERTEX,
+    fragmentShader: SPLASH_DROPS_FRAGMENT,
+    transparent: true,
+    depthWrite: false,
+    side: DoubleSide,
+  })
+  const mistHaloMat = new ShaderMaterial({
+    uniforms: makeWaterUniforms(),
+    vertexShader: MIST_HALO_VERTEX,
+    fragmentShader: MIST_HALO_FRAGMENT,
+    transparent: true,
+    depthWrite: false,
+    side: DoubleSide,
+  })
+  const warmLightPoolsMat = new ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uNight: { value: 0 },
+      uDusk: { value: 0 },
+      uDread: { value: 0 },
+      uBloom: { value: 0 },
+      uFogNear: { value: 18 },
+      uFogFar: { value: 58 },
+    },
+    vertexShader: WARM_POOL_VERTEX,
+    fragmentShader: WARM_POOL_FRAGMENT,
+    blending: AdditiveBlending,
+    transparent: true,
+    depthWrite: false,
+    side: DoubleSide,
+  })
   ownedResources.add(waterfallMat)
   ownedResources.add(foamRingMat)
   ownedResources.add(poolWaterMat)
+  ownedResources.add(causticsMat)
+  ownedResources.add(splashDropsMat)
+  ownedResources.add(mistHaloMat)
+  ownedResources.add(warmLightPoolsMat)
 
   // 各材質靜態合批桶
   const brickParts: BufferGeometry[] = []
@@ -1838,14 +2870,17 @@ export function addCupidPark(
     }
   }
 
-  // 140 片精細立體雙面小常春藤心形葉（InstancedMesh）
+  // 140 片愛心框常春藤葉 ＋ 兩處迎賓花圃磚緣共 96 片垂墜常春藤葉（合併單一 InstancedMesh，0 額外 DC）
   const ivyLeafProto = buildIvyLeafGeometry()
   ownedResources.add(ivyLeafProto)
-  const IVY_COUNT = 140
+  const HEART_IVY_COUNT = 140
+  const BED_IVY_PER_BED = 48
+  const IVY_COUNT = HEART_IVY_COUNT + CUPID_PARK_FLOWER_BEDS.length * BED_IVY_PER_BED
   const ivyMesh = new InstancedMesh(ivyLeafProto, ivyLeafMat, IVY_COUNT)
   ivyMesh.name = 'CupidHeartIvy'
   ivyMesh.castShadow = true
   ivyMesh.receiveShadow = true
+  ownedResources.add(ivyMesh)
 
   const ivyPalette = [
     new Color(0x8bc64c), // 暖嫩綠
@@ -1859,9 +2894,9 @@ export function addCupidPark(
   const tmpScale = new Vector3()
   const tmpEuler = new Euler()
 
-  for (let i = 0; i < IVY_COUNT; i++) {
+  for (let i = 0; i < HEART_IVY_COUNT; i++) {
     // 避開愛心最底端（u ≈ PI ± 0.24），均勻分佈於左右兩翼與上雙拱
-    const halfCount = IVY_COUNT / 2
+    const halfCount = HEART_IVY_COUNT / 2
     const isRight = i < halfCount
     const localFrac = (isRight ? i : i - halfCount) / (halfCount - 1)
     const u = isRight
@@ -1900,16 +2935,57 @@ export function addCupidPark(
     ivyMesh.setMatrixAt(i, tmpMat)
     ivyMesh.setColorAt(i, ivyPalette[i % ivyPalette.length])
   }
-  ivyMesh.instanceMatrix.needsUpdate = true
-  if (ivyMesh.instanceColor) ivyMesh.instanceColor.needsUpdate = true
   root.add(ivyMesh)
 
   // ============================================================================
-  // 1h. 高細分精雕暗青銅邱比特雕像（站姿拉弓朝 -X，高度 1.76..2.62 m）
+  // 1h. 高細分精雕古青銅包漿邱比特雕像（站姿拉弓朝 -X，高度 1.76..2.62 m）
   // ============================================================================
-  const statueColor = 0x5c646a
   const cupidBaseY = 1.76
   const cupidOrigin = makeMatrix(FOUNTAIN_X, cupidBaseY, FOUNTAIN_Z)
+  const patinaVerdigris = new Color(0x46635b) // 凹槽／背光處孔雀銅綠氧化
+  const patinaWarmBronze = new Color(0x8c734b) // 受光凸面暖金青銅
+  const patinaColorTmp = new Color()
+  const patinaSunRef = new Vector3(0.45, 0.78, 0.42).normalize()
+
+  const pushBronzePart = (
+    proto: BufferGeometry,
+    matrix: Matrix4 | null,
+    colorScale = 1,
+    warmBias = 0,
+    disposeProto = true,
+  ) => {
+    const geo = preparePartGeometry(proto, matrix, 0xffffff, 1)
+    if (disposeProto) proto.dispose()
+    const pos = geo.attributes.position
+    const nor = geo.attributes.normal
+    const col = geo.attributes.color
+    for (let i = 0; i < pos.count; i++) {
+      const px = pos.getX(i)
+      const py = pos.getY(i)
+      const pz = pos.getZ(i)
+      const nx = nor.getX(i)
+      const ny = nor.getY(i)
+      const nz = nor.getZ(i)
+
+      // 結合斜陽受光方向、朝上凸面法線與距雕像核心的外凸度，形成自然古銅包漿過渡
+      const ndotl = nx * patinaSunRef.x + ny * patinaSunRef.y + nz * patinaSunRef.z
+      const relX = px - FOUNTAIN_X
+      const relY = py - cupidBaseY
+      const relZ = pz - FOUNTAIN_Z
+      const outness = smoothstep(0.035, 0.16, hypot(relX, relZ))
+      const heightExposure = smoothstep(0.06, 0.74, relY)
+      const mottle = 0.08 * sin(px * 27.0 + py * 19.0) * cos(pz * 23.0 - py * 17.0)
+      const warmT = MathUtils.clamp(
+        0.46 + 0.34 * ndotl + 0.20 * ny + 0.12 * outness + 0.10 * heightExposure + warmBias + mottle,
+        0,
+        1,
+      )
+      patinaColorTmp.lerpColors(patinaVerdigris, patinaWarmBronze, warmT).multiplyScalar(colorScale)
+      col.setXYZ(i, patinaColorTmp.r, patinaColorTmp.g, patinaColorTmp.b)
+    }
+    col.needsUpdate = true
+    bronzeStatueParts.push(geo)
+  }
 
   // 軀幹與連身短袍（24 邊平滑 LatheGeometry + 有機解剖雕塑微變形）
   const torsoGeo = makeLathe(
@@ -1946,9 +3022,9 @@ export function addCupidPark(
     }
     torsoGeo.computeVertexNormals()
   }
-  pushPart(bronzeStatueParts, torsoGeo, cupidOrigin, statueColor, 1)
+  pushBronzePart(torsoGeo, cupidOrigin, 1.0, 0.04)
 
-  // 連身小短袍斜肩帶與腰束褶飾
+  // 連身小短袍斜肩帶與腰束褶飾（凹折處略增孔雀銅綠氧化感）
   const sashCurve = new CatmullRomCurve3([
     new Vector3(-0.045, 0.492, -0.042),
     new Vector3(-0.064, 0.422, 0.008),
@@ -1957,7 +3033,7 @@ export function addCupidPark(
     new Vector3(0.076, 0.376, -0.024),
     new Vector3(0.032, 0.468, -0.056),
   ], true)
-  pushPart(bronzeStatueParts, new TubeGeometry(sashCurve, 32, 0.011, 8, true), cupidOrigin, statueColor, 0.94)
+  pushBronzePart(new TubeGeometry(sashCurve, 32, 0.011, 8, true), cupidOrigin, 0.96, -0.14)
 
   // 支撐腿（左腿單腳俏皮踮立，從髖部流暢收至足尖 y = 0.002）
   const standLegGeo = buildTaperedTube(
@@ -1978,7 +3054,7 @@ export function addCupidPark(
     true,
     true,
   )
-  pushPart(bronzeStatueParts, standLegGeo, cupidOrigin, statueColor, 1)
+  pushBronzePart(standLegGeo, cupidOrigin, 1.0, -0.06)
 
   // 支撐足掌
   const standFoot = buildTaperedTube(
@@ -1993,7 +3069,7 @@ export function addCupidPark(
     true,
     true,
   )
-  pushPart(bronzeStatueParts, standFoot, cupidOrigin, statueColor, 0.96)
+  pushBronzePart(standFoot, cupidOrigin, 0.96, -0.18)
 
   // 後翹腿（右腿俏皮向後彎膝上翹！）
   const kickLegGeo = buildTaperedTube(
@@ -2013,7 +3089,7 @@ export function addCupidPark(
     true,
     true,
   )
-  pushPart(bronzeStatueParts, kickLegGeo, cupidOrigin, statueColor, 1)
+  pushBronzePart(kickLegGeo, cupidOrigin, 1.0, -0.04)
 
   // 後翹可愛小腳掌
   const kickFoot = buildTaperedTube(
@@ -2028,7 +3104,7 @@ export function addCupidPark(
     true,
     true,
   )
-  pushPart(bronzeStatueParts, kickFoot, cupidOrigin, statueColor, 0.96)
+  pushBronzePart(kickFoot, cupidOrigin, 0.96, -0.10)
 
   // 持弓手臂（左前臂前伸握弓）與拉弦手臂（右臂彎肘拉弦至頰前）
   const gripPt: readonly [number, number, number] = [-0.268, 0.498, -0.008]
@@ -2047,7 +3123,7 @@ export function addCupidPark(
     true,
     true,
   )
-  pushPart(bronzeStatueParts, leftArmGeo, cupidOrigin, statueColor, 1)
+  pushBronzePart(leftArmGeo, cupidOrigin, 1.0, 0.05)
 
   const rightArmGeo = buildTaperedTube(
     [
@@ -2062,9 +3138,9 @@ export function addCupidPark(
     true,
     true,
   )
-  pushPart(bronzeStatueParts, rightArmGeo, cupidOrigin, statueColor, 1)
+  pushBronzePart(rightArmGeo, cupidOrigin, 1.0, 0.06)
 
-  // 圓潤小手掌（24 邊小平滑橢球，無粗糙球塊）
+  // 圓潤小手掌（16 邊小平滑橢球，無粗糙球塊）
   const handProto = makeLathe(
     [
       [0, -0.024],
@@ -2078,11 +3154,11 @@ export function addCupidPark(
   )
   for (const hp of [gripPt, drawPt]) {
     const hm = makeMatrix(FOUNTAIN_X + hp[0], cupidBaseY + hp[1], FOUNTAIN_Z + hp[2], 0, 0, PI * 0.5)
-    pushPart(bronzeStatueParts, handProto, hm, statueColor, 1.02, undefined, false)
+    pushBronzePart(handProto, hm, 1.03, 0.12, false)
   }
   handProto.dispose()
 
-  // 豐滿圓潤嬰兒頭顱（24 邊平滑 LatheGeometry + 臉頰/下巴/小翹鼻雕塑）
+  // 豐滿圓潤嬰兒頭顱（32 邊高細分平滑 LatheGeometry + 臉頰／柔和眉弓／眼窩／小下巴雕塑）
   const headCx = -0.026
   const headCy = 0.674
   const headCz = 0.002
@@ -2094,15 +3170,18 @@ export function addCupidPark(
       [0, -0.106],
       [0.042, -0.101],
       [0.078, -0.082],
-      [0.102, -0.046],
-      [0.109, -0.006],
-      [0.107, 0.038],
-      [0.095, 0.076],
+      [0.098, -0.056],
+      [0.106, -0.026],
+      [0.109, -0.002],
+      [0.108, 0.016],
+      [0.107, 0.036],
+      [0.102, 0.056],
+      [0.093, 0.076],
       [0.068, 0.101],
       [0.034, 0.112],
       [0, 0.115],
     ],
-    24,
+    32,
   )
   {
     const pos = headGeo.attributes.position
@@ -2110,12 +3189,34 @@ export function addCupidPark(
       let x = pos.getX(i)
       let y = pos.getY(i)
       let z = pos.getZ(i)
-      // 局部 +Z 為臉部正面：豐滿嘟嘟臉頰、圓潤額頭、柔和小下巴
+      // 局部 +Z 為臉部正面：豐滿嘟嘟臉頰、柔和弧形眉弓、立體眼窩與微垂眼瞼、柔和小下巴
       if (z > 0) {
+        const frontMask = smoothstep(0.035, 0.095, z)
+        const ax = abs(x)
+
         const cheekMask = smoothstep(0.02, 0.09, z) * (1 - smoothstep(-0.07, 0.04, abs(y + 0.028)))
-        const cheekOut = smoothstep(0.015, 0.075, abs(x)) * (1 - smoothstep(0.075, 0.11, abs(x)))
+        const cheekOut = smoothstep(0.015, 0.075, ax) * (1 - smoothstep(0.075, 0.11, ax))
         z += cheekMask * cheekOut * 0.014
         x += Math.sign(x) * cheekMask * cheekOut * 0.008
+
+        // 柔和對稱眼窩內凹 + 溫柔微隆眼瞼輪廓（提升近拍神韻）
+        const eyeDx = (ax - 0.036) / 0.021
+        const eyeDy = (y - 0.010) / 0.016
+        const eyeSocket = Math.exp(-(eyeDx * eyeDx + eyeDy * eyeDy))
+        const lidDx = (ax - 0.035) / 0.011
+        const lidDy = (y - 0.007) / 0.009
+        const eyeLid = Math.exp(-(lidDx * lidDx + lidDy * lidDy))
+        z += frontMask * (-eyeSocket * 0.0115 + eyeLid * 0.0052)
+
+        // 弧形柔和眉弓隆起與鼻梁山根過渡
+        const browCurveY = 0.030 - 0.006 * ((ax - 0.034) / 0.030) ** 2
+        const browDx = (ax - 0.036) / 0.026
+        const browDy = (y - browCurveY) / 0.011
+        const browArch = Math.exp(-(browDx * browDx + browDy * browDy))
+        const bridge = Math.exp(-((ax / 0.013) ** 2 + ((y - 0.006) / 0.018) ** 2))
+        z += frontMask * (browArch * 0.0092 + bridge * 0.0042)
+        y += frontMask * browArch * 0.0018
+
         // 微微收尖的小下巴
         const chin = smoothstep(-0.055, -0.10, y) * smoothstep(0.02, 0.08, z)
         z += chin * 0.008
@@ -2127,7 +3228,7 @@ export function addCupidPark(
     }
     headGeo.computeVertexNormals()
   }
-  pushPart(bronzeStatueParts, headGeo, headMatrix, statueColor, 1.03)
+  pushBronzePart(headGeo, headMatrix, 1.04, 0.14)
 
   // 可愛小圓鼻、微微笑小唇與雙耳（均在頭顱局部座標內，+Z 為正面）
   const noseGeo = makeLathe(
@@ -2141,7 +3242,7 @@ export function addCupidPark(
     14,
   )
   const noseMat = headMatrix.clone().multiply(makeMatrix(0, -0.016, 0.111, 0.15, 0, 0, 1.05, 0.92, 1.15))
-  pushPart(bronzeStatueParts, noseGeo, noseMat, statueColor, 1.05)
+  pushBronzePart(noseGeo, noseMat, 1.06, 0.24)
 
   const lipGeo = buildTaperedTube(
     [
@@ -2155,7 +3256,7 @@ export function addCupidPark(
     true,
     true,
   )
-  pushPart(bronzeStatueParts, lipGeo, headMatrix, statueColor, 0.94)
+  pushBronzePart(lipGeo, headMatrix, 0.98, 0.08)
 
   const earProto = makeLathe(
     [
@@ -2169,11 +3270,11 @@ export function addCupidPark(
   )
   for (const s of [-1, 1] as const) {
     const em = headMatrix.clone().multiply(makeMatrix(s * 0.104, -0.012, -0.008, 0, 0, -s * 0.18, 0.55, 1.0, 0.85))
-    pushPart(bronzeStatueParts, earProto, em, statueColor, 0.98, undefined, false)
+    pushBronzePart(earProto, em, 0.98, -0.05, false)
   }
   earProto.dispose()
 
-  // 28 顆錯落小圓捲髮團（包覆頭頂、額前瀏海與後腦勺，還原圖 3 可愛蓬鬆小捲毛！）
+  // 28 顆錯落小圓捲髮團（包覆頭頂、額前瀏海與後腦勺，還原可愛蓬鬆小捲毛）
   const curlProto = makeLathe(
     [
       [0, -0.044],
@@ -2186,7 +3287,6 @@ export function addCupidPark(
     ],
     14,
   )
-  // 28 顆精心編排（黃金螺線 + 額前蓬鬆捲瀏海 + 鬢角與後腦豐滿捲毛）
   const curlSpecs: readonly (readonly [number, number, number, number])[] = [
     // 頭頂冠部（高點在局部 y ≈ 0.138 → 世界 y ≈ 2.61 m）
     [0.0, 0.128, 0.008, 1.16],
@@ -2229,13 +3329,13 @@ export function addCupidPark(
     const cm = headMatrix.clone().multiply(
       makeMatrix(cx, cy, cz, h * 0.6, i * 0.5, (h - 0.5) * 0.5, sc, sc * 0.92, sc * 1.04),
     )
-    pushPart(bronzeStatueParts, curlProto, cm, statueColor, shade, undefined, false)
+    // 頭頂捲髮受光偏暖金、後腦與髮縫偏孔雀銅綠氧化
+    pushBronzePart(curlProto, cm, shade, cy > 0.06 ? 0.08 : -0.12, false)
   }
   curlProto.dispose()
 
   // 層疊羽毛雙翼（左右各 8 片，共 16 片弧形彎曲尖端 ExtrudeGeometry 羽毛）
   for (const s of [-1, 1] as const) {
-    // 翼根在肩胛後方（+X 方向為背部，±Z 為左右展翼）
     const wingRoot = makeMatrix(
       FOUNTAIN_X + 0.052,
       cupidBaseY + 0.455,
@@ -2244,7 +3344,7 @@ export function addCupidPark(
       -s * 0.42,
       -0.38,
     )
-    // 上層主飛羽：5 片優雅展開扇形羽弧
+    // 上層主飛羽：5 片優雅展開扇形羽弧（羽尖暖金光澤）
     for (let i = 0; i < 5; i++) {
       const len = 0.215 - i * 0.024
       const wid = 0.044 - i * 0.0035
@@ -2259,9 +3359,9 @@ export function addCupidPark(
           -0.55 - i * 0.24,
         ),
       )
-      pushPart(bronzeStatueParts, featherGeo, fm, statueColor, 1.05 - i * 0.025)
+      pushBronzePart(featherGeo, fm, 1.05 - i * 0.025, 0.08 - i * 0.04)
     }
-    // 下層覆羽：3 片錯落覆蓋於外側翼根，增加真實羽翼厚度
+    // 下層覆羽：3 片錯落覆蓋於外側翼根（疊縫氧化銅綠層次）
     for (let i = 0; i < 3; i++) {
       const len = 0.128 - i * 0.018
       const wid = 0.038 - i * 0.003
@@ -2276,7 +3376,7 @@ export function addCupidPark(
           -0.68 - i * 0.26,
         ),
       )
-      pushPart(bronzeStatueParts, covertGeo, fm, statueColor, 0.96 + i * 0.02)
+      pushBronzePart(covertGeo, fm, 0.96 + i * 0.02, -0.16)
     }
   }
 
@@ -2541,9 +3641,10 @@ export function addCupidPark(
   signMesh.receiveShadow = true
   root.add(signMesh)
 
-  // 2d. 鍛鐵雙開門（向外優雅敞開 1.30 rad，淨通道寬 1.89 m 讓玩家直穿！）
+  // 2d. 鍛鐵雙開門（前移至 GATE_Z + 0.31 避開石柱交疊，向外敞開 1.42 rad，淨通道寬 > 2.11 m）
   const gateRailProto = new RoundedBoxGeometry(1.18, 0.042, 0.042, 2, 0.008)
   const hingeCollarProto = new CylinderGeometry(0.036, 0.036, 0.075, 14)
+  const hingeArmProto = new RoundedBoxGeometry(0.046, 0.048, 0.28, 1, 0.008)
   const finialProto = makeLathe(
     [
       [0, -0.02],
@@ -2557,8 +3658,8 @@ export function addCupidPark(
   )
 
   for (const s of [-1, 1] as const) {
-    // s = +1 右扇鉸鏈在 +1.26，轉 +1.30 rad 向 +Z（門外）敞開；s = -1 左扇對稱轉 -1.30 rad
-    const leafMat = makeMatrix(s * 1.26, 0, GATE_Z + 0.05, 0, s * 1.30, 0)
+    // s = +1 右扇鉸鏈在 +1.26, GATE_Z+0.31，轉 +1.42 rad 向 +Z（門外）敞開，零穿石柱；s = -1 左扇對稱
+    const leafMat = makeMatrix(s * 1.26, 0, GATE_Z + 0.31, 0, s * 1.42, 0)
     const topPts: Vector3[] = []
     for (let i = 0; i < 6; i++) {
       const px = -s * i * 0.228
@@ -2585,13 +3686,15 @@ export function addCupidPark(
       }
       pushPart(ironParts, new TubeGeometry(new CatmullRomCurve3(ringPts, true), 20, 0.012, 8, true), leafMat, ironTint, 1.06)
     }
-    // 鉸鏈柱雙套環（連接石柱）
+    // 鉸鏈柱雙套環與水平承重鐵臂（自石柱穩固外伸承接前移門扇）
     for (const hy of [0.46, 1.62]) {
       pushPart(ironParts, hingeCollarProto, leafMat.clone().multiply(makeMatrix(s * 0.03, hy, 0)), ironTint, 0.85, undefined, false)
+      pushPart(ironParts, hingeArmProto, makeMatrix(s * 1.28, hy, GATE_Z + 0.17, 0, 0, 0), ironTint, 0.82, undefined, false)
     }
   }
   gateRailProto.dispose()
   hingeCollarProto.dispose()
+  hingeArmProto.dispose()
   finialProto.dispose()
 
   // 2e. 拱門左右兩盞復古暖金玻璃路燈（高細分鍛鐵柱＋暖金燈罩＋倒角暖杏燈帽）
@@ -2681,7 +3784,7 @@ export function addCupidPark(
   // 3. 環形石板步道＋出入口石板路＋長椅＋弧形矮花圃＋外圈低矮白色木柵欄
   // ============================================================================
 
-  // 3a. 圍繞噴泉一圈（r ∈ [2.05, 3.25]）平滑圓環石板步道（y = 0.025，點序由外而內確保頂面朝 +Y）
+  // 3a. 圍繞噴泉一圈（r ∈ [2.05, 3.25]）平滑圓環石板步道（暖沙石調 0xd8cec0 與村道無縫融合）
   const ringWalkGeo = makeLathe(
     [
       [3.265, -0.016],
@@ -2693,15 +3796,15 @@ export function addCupidPark(
     ],
     64,
   )
-  pushPart(flagstoneParts, ringWalkGeo, fMat, 0xe2e4e6, 1, (x, _, z) => {
+  pushPart(flagstoneParts, ringWalkGeo, fMat, 0xd8cec0, 1, (x, _, z) => {
     const r = hypot(x - FOUNTAIN_X, z - FOUNTAIN_Z)
     const edgeFade = min(smoothstep(2.035, 2.15, r), 1 - smoothstep(3.15, 3.265, r))
     return MathUtils.lerp(0.88, 1.0, edgeFade)
   })
 
-  // 3b–c. 正門與側出口沿用環道石材，穿過開口並搭接村道。
-  pushPart(flagstoneParts, buildPavingApronGeometry(0, 2.4, 5.5), null, 0xe2e4e6)
-  pushPart(flagstoneParts, buildPavingApronGeometry(sideExitAngle, 2.2, 5.4), null, 0xe2e4e6)
+  // 3b–c. 正門與側出口沿用環道暖沙石材，穿過開口並無縫搭接村道。
+  pushPart(flagstoneParts, buildPavingApronGeometry(0, 2.4, 5.5), null, 0xd8cec0)
+  pushPart(flagstoneParts, buildPavingApronGeometry(sideExitAngle, 2.2, 5.4), null, 0xd8cec0)
 
   // 3d. 4 張實尺寸圓角深胡桃木長椅＋鍛鐵捲腳（分佈在環道外側 r ≈ 3.75 m，智慧避讓拱門與側出口）
   const seatPlankProto = new RoundedBoxGeometry(1.42, 0.052, 0.132, 2, 0.012)
@@ -2748,12 +3851,12 @@ export function addCupidPark(
   }
   const benchFrameProto = buildBenchIronFrame()
 
-  const rawBenchAngles = [0.88, 1.98, 2.92, -1.04]
+  const rawBenchAngles = [1.04, 1.98, 2.92, -1.04]
   const benchAngles = rawBenchAngles.map((ang) => {
     let a = ang
-    if (abs(wrapAngleDiff(a, sideExitAngle)) < 0.44) {
+    if (abs(wrapAngleDiff(a, sideExitAngle)) < 0.55) {
       const sign = wrapAngleDiff(a, sideExitAngle) >= 0 ? 1 : -1
-      a = sideExitAngle + sign * 0.50
+      a = sideExitAngle + sign * 0.58
     }
     if (abs(wrapAngleDiff(a, 0)) < 0.60) {
       a = a >= 0 ? 0.72 : -0.72
@@ -2798,6 +3901,61 @@ export function addCupidPark(
   benchFrameProto.dispose()
 
   // 3e. 拱門內側 2 處弧形低矮 cottage-brick 矮花圃石緣＋倒角淺灰石蓋沿＋微隆深暖沃土
+  //     同步密植合批去背繁花叢（1 DC）與磚緣垂墜常春藤葉（併入既有 ivyMesh，0 額外 DC）
+  const flowerBedMat = new MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 0.78,
+    metalness: 0.0,
+    alphaTest: 0.42,
+    depthWrite: true,
+    transparent: false,
+    side: DoubleSide,
+    envMapIntensity: 0.65,
+  })
+  const { atlasTex: flowerAtlasTex, cancel: cancelFlowerAtlasLoad } = buildFlowerBedAtlasTexture(
+    () => disposed,
+    () => {
+      flowerBedMat.visible = true
+      flowerBedMat.needsUpdate = true
+    },
+  )
+  flowerBedMat.map = flowerAtlasTex
+  if (typeof document !== 'undefined') flowerBedMat.visible = false
+  ownedResources.add(flowerAtlasTex)
+  ownedResources.add(flowerBedMat)
+
+  const flowerTuftGeo = buildFlowerBedTuftGeometry()
+  ownedResources.add(flowerTuftGeo)
+
+  const TUFTS_PER_BED = 24
+  const flowerBedMesh = new InstancedMesh(
+    flowerTuftGeo,
+    flowerBedMat,
+    CUPID_PARK_FLOWER_BEDS.length * TUFTS_PER_BED,
+  )
+  flowerBedMesh.name = 'CupidParkWelcomeFlowers'
+  flowerBedMesh.castShadow = false
+  flowerBedMesh.receiveShadow = false
+  flowerBedMesh.userData.noShadow = true
+  flowerBedMesh.userData.noAo = true
+  ownedResources.add(flowerBedMesh)
+
+  // 粉紅／奶油黃／暖白繁花調色盤
+  const flowerTintPalette = [
+    new Color(0xffd0de), // 柔嫩櫻花粉
+    new Color(0xfff1b6), // 溫潤奶油黃
+    new Color(0xfffaf0), // 清甜暖白
+    new Color(0xffc2d4), // 珊瑚粉紅
+    new Color(0xffe99d), // 暖陽奶油黃
+    new Color(0xfff4e2), // 象牙暖白
+  ]
+
+  let flowerIdx = 0
+  let bedIvyIdx = HEART_IVY_COUNT
+  const localPt = new Vector3()
+  const localOut = new Vector3()
+  const worldPt = new Vector3()
+
   for (let i = 0; i < CUPID_PARK_FLOWER_BEDS.length; i++) {
     const bed = CUPID_PARK_FLOWER_BEDS[i]
     const bedYaw = i === 0 ? -0.52 : 0.52
@@ -2818,7 +3976,113 @@ export function addCupidPark(
       1,
     )
     pushPart(organicParts, buildFlowerBedSoil(bed.innerR), bm, 0x4b3828, 1)
+
+    // 1) 於沃土內密植 24 叢高低錯落繁花（中心高挑 4 叢 + 中環 8 叢 + 內緣 12 叢嚴實覆蓋沃土）
+    const ringSpecs: readonly (readonly [number, number, number, number, number, number])[] = [
+      // [count, rMin, rMax, scaleMin, scaleMax, heightMul]
+      [4, 0.02, 0.18, 0.84, 1.06, 1.18],
+      [8, 0.20, 0.35, 0.72, 0.94, 0.96],
+      [12, 0.36, 0.49, 0.58, 0.80, 0.78],
+    ]
+    let localCount = 0
+    for (let rIdx = 0; rIdx < ringSpecs.length; rIdx++) {
+      const [cnt, rMin, rMax, sMin, sMax, hMul] = ringSpecs[rIdx]
+      for (let k = 0; k < cnt; k++) {
+        const seed = i * 211 + rIdx * 59 + k * 17.3 + 3.1
+        const h1 = hash1(seed)
+        const h2 = hash1(seed + 13.7)
+        const h3 = hash1(seed + 29.3)
+        const a = ((k + (h1 - 0.5) * 0.65) / cnt) * TAU + rIdx * 0.55 + i * 0.4
+        const r = MathUtils.lerp(rMin, rMax, h2)
+        const ex = cos(a) * r * 1.12
+        const ez = sin(a) * r * 0.86 - 0.09 * ex * ex
+        // 貼合 buildFlowerBedSoil 微隆土面並微埋 12mm 防懸空
+        const rNorm = MathUtils.clamp(r / bed.innerR, 0, 1)
+        const soilY = MathUtils.lerp(0.152, 0.105, rNorm * rNorm) - 0.012
+
+        worldPt.set(ex, soilY, ez).applyMatrix4(bm)
+        const s = MathUtils.lerp(sMin, sMax, h3)
+        const sy = s * hMul * (0.90 + h1 * 0.22)
+        // 外圈略向外自然舒展，柔化石緣內側
+        const outTilt = rIdx === 2 ? 0.14 : 0.04
+        tmpEuler.set((h2 - 0.5) * 0.14 + outTilt * sin(a), bedYaw + a + h1 * PI, (h3 - 0.5) * 0.14)
+        tmpQuat.setFromEuler(tmpEuler)
+        tmpScale.set(s, sy, s)
+        tmpMat.compose(worldPt, tmpQuat, tmpScale)
+        flowerBedMesh.setMatrixAt(flowerIdx, tmpMat)
+        flowerBedMesh.setColorAt(
+          flowerIdx,
+          flowerTintPalette[(localCount + i * 2 + Math.floor(h1 * 3)) % flowerTintPalette.length],
+        )
+        flowerIdx++
+        localCount++
+      }
+    }
+
+    // 2) 於矮磚花圃石蓋外緣加入 12 串垂墜常春藤葉（每串 4 片，共 48 片併入 ivyMesh）與細藤絲
+    const DRAPE_STRANDS = 12
+    const LEAVES_PER_STRAND = 4
+    for (let st = 0; st < DRAPE_STRANDS; st++) {
+      const sSeed = i * 313 + st * 23.1 + 5.7
+      const h1 = hash1(sSeed)
+      const a = ((st + (h1 - 0.5) * 0.35) / DRAPE_STRANDS) * TAU + i * 0.28
+      const outerR = bed.outerR + 0.018
+      const ex = cos(a) * outerR * 1.12
+      const ez = sin(a) * outerR * 0.86 - 0.09 * ex * ex
+      const nx = cos(a) / 1.12
+      const nz = sin(a) / 0.86 + 0.18 * ex * nx
+      const nLen = max(hypot(nx, nz), 1e-4)
+      const ox = nx / nLen
+      const oz = nz / nLen
+
+      // 每 2 串附一條貼磚外垂細藤絲（歸入 organicParts，0 額外 DC）
+      if (st % 2 === 0) {
+        const dropH = 0.14 + h1 * 0.055
+        const vinePts = [
+          new Vector3(ex - ox * 0.05, 0.222, ez - oz * 0.05),
+          new Vector3(ex + ox * 0.015, 0.212, ez + oz * 0.015),
+          new Vector3(ex + ox * 0.028, 0.212 - dropH * 0.52, ez + oz * 0.028),
+          new Vector3(ex + ox * 0.036, max(0.028, 0.212 - dropH), ez + oz * 0.036),
+        ]
+        pushPart(organicParts, new TubeGeometry(new CatmullRomCurve3(vinePts), 10, 0.0052, 5, false), bm, 0x355a27, 1)
+      }
+
+      for (let lf = 0; lf < LEAVES_PER_STRAND; lf++) {
+        const frac = lf / (LEAVES_PER_STRAND - 1)
+        const lSeed = sSeed + lf * 11.3
+        const hl1 = hash1(lSeed)
+        const hl2 = hash1(lSeed + 7.9)
+        const sway = (hl1 - 0.5) * 0.032
+        const outPush = 0.008 + frac * 0.026 + hl2 * 0.012
+        const ly = MathUtils.lerp(0.218, 0.042 + hl1 * 0.038, frac)
+        localPt.set(ex + ox * outPush - oz * sway, ly, ez + oz * outPush + ox * sway)
+        worldPt.copy(localPt).applyMatrix4(bm)
+
+        localOut.set(ox, 0, oz).applyAxisAngle(new Vector3(0, 1, 0), bedYaw)
+        const outYaw = atan2(localOut.x, localOut.z)
+        const leafSize = MathUtils.lerp(0.052, 0.038, frac) * (0.88 + hl2 * 0.26)
+        // 讓心形葉片自然沿磚牆向外垂墜微翻
+        tmpEuler.set(
+          MathUtils.lerp(0.95, 2.55, frac) + (hl1 - 0.5) * 0.35,
+          outYaw + (hl2 - 0.5) * 0.65,
+          (hl1 - 0.5) * 0.55,
+        )
+        tmpQuat.setFromEuler(tmpEuler)
+        tmpScale.set(leafSize, leafSize * (1.06 + hl2 * 0.24), leafSize)
+        tmpMat.compose(worldPt, tmpQuat, tmpScale)
+        ivyMesh.setMatrixAt(bedIvyIdx, tmpMat)
+        ivyMesh.setColorAt(bedIvyIdx, ivyPalette[(bedIvyIdx + lf) % ivyPalette.length])
+        bedIvyIdx++
+      }
+    }
   }
+
+  flowerBedMesh.instanceMatrix.needsUpdate = true
+  if (flowerBedMesh.instanceColor) flowerBedMesh.instanceColor.needsUpdate = true
+  root.add(flowerBedMesh)
+
+  ivyMesh.instanceMatrix.needsUpdate = true
+  if (ivyMesh.instanceColor) ivyMesh.instanceColor.needsUpdate = true
 
   // 3f. 外圈 r = 5.35 m 優雅低矮圓角白色木柵欄段（嚴格跳過拱門 ±0.42 rad 與 sideExitAngle ±0.32 rad）
   const FENCE_R = 5.35
@@ -2878,31 +4142,124 @@ export function addCupidPark(
     const segYaw = atan2(z0 - z1, x1 - x0)
     const segMat = makeMatrix(mx, 0, mz, 0, segYaw, 0)
 
-    // 兩端圓角白色主柱與四面尖頂帽
+    const fenceAo = (_x: number, y: number, _z: number) =>
+      MathUtils.lerp(0.72, 1.0, smoothstep(0.0, 0.28, y))
+
+    // 兩端圓角溫潤暖象牙主柱與四面尖頂帽（降明度 0xeae1cf + 底部 0.72 接地 AO）
     for (const s of [-1, 1] as const) {
       const px = s * segLen * 0.5
-      pushPart(woodParts, fencePostProto, segMat.clone().multiply(makeMatrix(px, 0.31, 0)), 0xf6f0e4, 1, undefined, false)
-      pushPart(woodParts, fencePostCapProto, segMat.clone().multiply(makeMatrix(px, 0.64, 0)), 0xfbf7ee, 1, undefined, false)
+      pushPart(woodParts, fencePostProto, segMat.clone().multiply(makeMatrix(px, 0.31, 0)), 0xeae1cf, 0.99, fenceAo, false)
+      pushPart(woodParts, fencePostCapProto, segMat.clone().multiply(makeMatrix(px, 0.64, 0)), 0xeae1cf, 1.01, fenceAo, false)
     }
     // 上下兩道圓角橫木
     const railGeo = new RoundedBoxGeometry(segLen, 0.056, 0.044, 1, 0.010)
-    pushPart(woodParts, railGeo, segMat.clone().multiply(makeMatrix(0, 0.16, -0.018)), 0xf2eadb, 1, undefined, false)
-    pushPart(woodParts, railGeo, segMat.clone().multiply(makeMatrix(0, 0.42, -0.018)), 0xf2eadb, 1, undefined, true)
+    pushPart(woodParts, railGeo, segMat.clone().multiply(makeMatrix(0, 0.16, -0.018)), 0xeae1cf, 0.96, fenceAo, false)
+    pushPart(woodParts, railGeo, segMat.clone().multiply(makeMatrix(0, 0.42, -0.018)), 0xeae1cf, 0.98, fenceAo, true)
 
-    // 5 根直立圓角尖頂白木條
+    // 5 根直立圓角尖頂暖象牙木條
     const picketCount = 5
     for (let k = 0; k < picketCount; k++) {
       const t = (k + 0.5) / picketCount - 0.5
       const px = t * (segLen - 0.16)
       const shade = 0.97 + hash1(i * 13 + k * 7) * 0.04
-      pushPart(woodParts, picketBodyProto, segMat.clone().multiply(makeMatrix(px, 0.27, 0.018)), 0xfbf7ee, shade, undefined, false)
-      pushPart(woodParts, picketTipProto, segMat.clone().multiply(makeMatrix(px, 0.495, 0.018)), 0xfffbf4, shade, undefined, false)
+      pushPart(woodParts, picketBodyProto, segMat.clone().multiply(makeMatrix(px, 0.27, 0.018)), 0xeae1cf, shade, fenceAo, false)
+      pushPart(woodParts, picketTipProto, segMat.clone().multiply(makeMatrix(px, 0.495, 0.018)), 0xeae1cf, shade * 1.01, fenceAo, false)
     }
   }
   fencePostProto.dispose()
   fencePostCapProto.dispose()
   picketBodyProto.dispose()
   picketTipProto.dispose()
+
+  // 3g. 拱門柱基、環道外緣、長椅腳與路燈基座旁補入不規則貼地苔石與碎石過渡（歸入既有靜態桶，0 額外 DC）
+  const pushGroundStone = (
+    x: number,
+    z: number,
+    rx: number,
+    ry: number,
+    rz: number,
+    yaw: number,
+    mossy: boolean,
+    seed: number,
+  ) => {
+    const stoneGeo = buildCobbleStone(rx, ry, rz, seed)
+    const mat = makeMatrix(x, 0.008, z, 0, yaw, 0)
+    const ao = (_px: number, py: number, _pz: number) => MathUtils.lerp(0.72, 1.0, smoothstep(-0.01, ry * 0.85, py))
+    if (mossy) {
+      const mossPalette = [0x587143, 0x4c663a, 0x677c4c]
+      pushPart(organicParts, stoneGeo, mat, mossPalette[Math.floor(hash1(seed * 7.3) * mossPalette.length)], 0.96 + hash1(seed * 3.1) * 0.08, ao)
+    } else {
+      const stonePalette = [0xbdb5a8, 0xc7bfb2, 0xa8a196]
+      pushPart(carvedStoneParts, stoneGeo, mat, stonePalette[Math.floor(hash1(seed * 11.1) * stonePalette.length)], 0.95 + hash1(seed * 5.7) * 0.1, ao)
+    }
+  }
+
+  // (i) 拱門雙側石柱基座與雙路燈基座周圍貼地苔石／碎石（嚴格避開正門通道 |x| < 1.18）
+  for (const s of [-1, 1] as const) {
+    const px = s * 1.56
+    const pillarStoneOffsets: readonly (readonly [number, number, number, number, boolean])[] = [
+      [s * 0.44, 0.16, 0.105, 0.048, true],
+      [s * 0.46, -0.18, 0.088, 0.040, false],
+      [s * 0.24, -0.44, 0.095, 0.044, true],
+      [s * 0.36, 0.38, 0.078, 0.036, false],
+      [s * 0.08, 0.46, 0.072, 0.034, true],
+      [s * 0.56, 0.02, 0.068, 0.032, false],
+    ]
+    for (let k = 0; k < pillarStoneOffsets.length; k++) {
+      const [dx, dz, rad, h, mossy] = pillarStoneOffsets[k]
+      const seed = (s > 0 ? 100 : 200) + k * 13.7
+      pushGroundStone(px + dx, GATE_Z + dz, rad, h, rad * (0.76 + hash1(seed) * 0.34), hash1(seed * 2.1) * TAU, mossy, seed)
+    }
+    // 路燈柱腳旁 3 顆貼地小苔石／碎石
+    const lx = s * 2.22
+    const lz = GATE_Z - 0.16
+    for (let k = 0; k < 3; k++) {
+      const ang = (k * 2.15) + (s > 0 ? 0.35 : 1.15)
+      const dist = 0.20 + hash1(k * 9.3 + s) * 0.10
+      const rad = 0.055 + hash1(k * 17.1 + s) * 0.035
+      pushGroundStone(lx + cos(ang) * dist, lz + sin(ang) * dist, rad, 0.028 + k * 0.006, rad * 0.85, ang, k !== 1, 310 + k * 11 + s)
+    }
+  }
+
+  // (ii) 環道外緣斷續貼地碎石與苔石（r ≈ 3.28..3.42，嚴格避開正門、側出口與長椅正面）
+  for (let i = 0; i < 32; i++) {
+    const ang = -PI + ((i + 0.35) / 32) * TAU
+    if (abs(wrapAngleDiff(ang, 0)) < 0.46) continue
+    if (abs(wrapAngleDiff(ang, sideExitAngle)) < 0.42) continue
+    const nearBench = benchAngles.some((ba) => abs(wrapAngleDiff(ang, ba)) < 0.24)
+    if (nearBench) continue
+    const h1 = hash1(i * 23.7 + 4.9)
+    const h2 = hash1(i * 41.3 + 8.1)
+    if (h1 < 0.22) continue
+    const r = 3.275 + h2 * 0.14
+    const sx = FOUNTAIN_X + sin(ang) * r
+    const sz = FOUNTAIN_Z + cos(ang) * r
+    const rad = 0.058 + h1 * 0.056
+    const ht = 0.024 + h2 * 0.026
+    pushGroundStone(sx, sz, rad, ht, rad * (0.72 + h1 * 0.38), ang + h2 * 1.6, i % 3 === 0, 500 + i * 7.3)
+  }
+
+  // (iii) 4 張長椅鍛鐵腳邊緣貼地碎石與小苔塊（僅置於椅腳外側／後方，絕不阻擋座位前方）
+  for (let bIdx = 0; bIdx < benchAngles.length; bIdx++) {
+    const ang = benchAngles[bIdx]
+    const bx = FOUNTAIN_X + sin(ang) * 3.75
+    const bz = FOUNTAIN_Z + cos(ang) * 3.75
+    const bMat = makeMatrix(bx, 0, bz, 0, ang + PI, 0)
+    const localPts: readonly (readonly [number, number, number, boolean])[] = [
+      [-0.66, -0.22, 0.074, true],
+      [-0.72, 0.12, 0.058, false],
+      [0.66, -0.22, 0.072, false],
+      [0.72, 0.14, 0.062, true],
+      [0.08, -0.34, 0.066, true],
+    ]
+    const vTmp = new Vector3()
+    for (let k = 0; k < localPts.length; k++) {
+      const [lx, lz, rad, mossy] = localPts[k]
+      vTmp.set(lx, 0, lz).applyMatrix4(bMat)
+      const seed = 700 + bIdx * 31 + k * 9.7
+      pushGroundStone(vTmp.x, vTmp.z, rad, 0.026 + hash1(seed) * 0.022, rad * 0.82, ang + k * 1.2, mossy, seed)
+    }
+  }
 
   // ============================================================================
   // 4. 靜態批次組裝（嚴格依材質合批）＋水系／暗影獨立 Mesh 掛載
@@ -2954,7 +4311,33 @@ export function addCupidPark(
   contactShadowMesh.renderOrder = 1
   root.add(contactShadowMesh)
 
-  // 下池＋上盆微透明水面
+  // 噴泉雙池底與中央水下石柱動態陽光焦散投影（+1 DC，renderOrder = 1.5 位於池底與水面之間）
+  const causticsGeo = buildCausticsProjectionGeometry()
+  ownedResources.add(causticsGeo)
+  const causticsMesh = new Mesh(causticsGeo, causticsMat)
+  causticsMesh.name = 'CupidFountainCaustics'
+  causticsMesh.position.set(FOUNTAIN_X, 0, FOUNTAIN_Z)
+  causticsMesh.castShadow = false
+  causticsMesh.receiveShadow = false
+  causticsMesh.userData.noShadow = true
+  causticsMesh.userData.noAo = true
+  causticsMesh.renderOrder = 1.5
+  root.add(causticsMesh)
+
+  // 雙古典路燈與拱門招牌夜間暖光池（+1 DC，白天自動隱藏 0 干擾）
+  const warmLightPoolsGeo = buildWarmLightPoolsGeometry(lintelY)
+  ownedResources.add(warmLightPoolsGeo)
+  const warmLightPoolsMesh = new Mesh(warmLightPoolsGeo, warmLightPoolsMat)
+  warmLightPoolsMesh.name = 'CupidParkWarmLightPools'
+  warmLightPoolsMesh.castShadow = false
+  warmLightPoolsMesh.receiveShadow = false
+  warmLightPoolsMesh.userData.noShadow = true
+  warmLightPoolsMesh.userData.noAo = true
+  warmLightPoolsMesh.renderOrder = 1.8
+  warmLightPoolsMesh.visible = false
+  root.add(warmLightPoolsMesh)
+
+  // 下池＋上盆通透水面
   const poolWaterGeo = buildPoolWaterGeometry()
   ownedResources.add(poolWaterGeo)
   const poolWaterMesh = new Mesh(poolWaterGeo, poolWaterMat)
@@ -2967,7 +4350,7 @@ export function addCupidPark(
   poolWaterMesh.renderOrder = 2
   root.add(poolWaterMesh)
 
-  // 雙層晶瑩細絲瀑布水簾
+  // 雙層晶瑩細絲瀑布水簾（含微幅波盪與逆光 Backlit SSS）
   const waterfallGeo = buildWaterfallCurtainGeometry()
   ownedResources.add(waterfallGeo)
   const waterfallMesh = new Mesh(waterfallGeo, waterfallMat)
@@ -2993,13 +4376,54 @@ export function addCupidPark(
   foamRingMesh.renderOrder = 4
   root.add(foamRingMesh)
 
+  // 落水環逆光水霧光暈（+1 DC，雙層旋轉 fBm 羽化＋逆光米氏散射）
+  const mistHaloGeo = buildMistHaloGeometry()
+  ownedResources.add(mistHaloGeo)
+  const mistHaloMesh = new Mesh(mistHaloGeo, mistHaloMat)
+  mistHaloMesh.name = 'CupidFountainMistHalo'
+  mistHaloMesh.position.set(FOUNTAIN_X, 0, FOUNTAIN_Z)
+  mistHaloMesh.castShadow = false
+  mistHaloMesh.receiveShadow = false
+  mistHaloMesh.userData.noShadow = true
+  mistHaloMesh.userData.noAo = true
+  mistHaloMesh.renderOrder = 4.5
+  root.add(mistHaloMesh)
+
+  // 噴泉純 GPU 驅動拋物線飛濺水珠（140 顆，+1 DC，CPU 零負擔）
+  const SPLASH_DROP_COUNT = 140
+  const splashDropGeo = buildSplashDropGeometry(SPLASH_DROP_COUNT)
+  ownedResources.add(splashDropGeo)
+  const splashDropsMesh = new InstancedMesh(splashDropGeo, splashDropsMat, SPLASH_DROP_COUNT)
+  splashDropsMesh.name = 'CupidFountainSplashDrops'
+  const identityMat = new Matrix4()
+  for (let i = 0; i < SPLASH_DROP_COUNT; i++) {
+    splashDropsMesh.setMatrixAt(i, identityMat)
+  }
+  splashDropsMesh.instanceMatrix.needsUpdate = true
+  splashDropsMesh.frustumCulled = false
+  splashDropsMesh.castShadow = false
+  splashDropsMesh.receiveShadow = false
+  splashDropsMesh.userData.noShadow = true
+  splashDropsMesh.userData.noAo = true
+  splashDropsMesh.renderOrder = 5
+  ownedResources.add(splashDropsMesh)
+  splashDropsMesh.position.set(FOUNTAIN_X, 0, FOUNTAIN_Z)
+  root.add(splashDropsMesh)
+
   parent.add(root)
 
-  const waterMaterials = [waterfallMat, foamRingMat, poolWaterMat] as const
+  const waterMaterials = [
+    waterfallMat,
+    foamRingMat,
+    poolWaterMat,
+    causticsMat,
+    splashDropsMat,
+    mistHaloMat,
+  ] as const
+  const activeSunDir = DEFAULT_SUN_DIR.clone()
   let hasLastTime = false
   let lastTime = 0
   let simTime = 0
-  let disposed = false
 
   return {
     group: root,
@@ -3013,6 +4437,7 @@ export function addCupidPark(
       fogFar: number,
       paused: boolean,
       bloom: boolean,
+      sunDir?: Vector3,
     ) {
       if (disposed) return
       const safeT = safeFinite(t, lastTime)
@@ -3031,11 +4456,33 @@ export function addCupidPark(
       const nearVal = safeFinite(fogNear, 18)
       const farVal = max(nearVal + 0.001, safeFinite(fogFar, 58))
 
+      if (
+        sunDir &&
+        Number.isFinite(sunDir.x) &&
+        Number.isFinite(sunDir.y) &&
+        Number.isFinite(sunDir.z) &&
+        sunDir.lengthSq() > 1e-8
+      ) {
+        activeSunDir.copy(sunDir).normalize()
+      } else {
+        activeSunDir.copy(DEFAULT_SUN_DIR)
+      }
+
       // 路燈暖金 HDR 亮度隨日夜、黃昏、恐懼與 Bloom 狀態動態調整
       const nightGlow = max(nightVal, duskVal)
       const baseMin = bloom ? 1.48 : 1.15
       const baseMax = bloom ? 2.10 : 1.55
       lampGlowMat.emissiveIntensity = MathUtils.lerp(baseMin, baseMax, nightGlow) * (1 - 0.5 * dreadVal)
+
+      // 停用地面人工黃光貼片，避免石板與路燈下浮現假貼紙光斑
+      warmLightPoolsMesh.visible = false
+      warmLightPoolsMat.uniforms.uTime.value = simTime
+      warmLightPoolsMat.uniforms.uNight.value = nightVal
+      warmLightPoolsMat.uniforms.uDusk.value = duskVal
+      warmLightPoolsMat.uniforms.uDread.value = dreadVal
+      warmLightPoolsMat.uniforms.uBloom.value = bloom ? 1 : 0
+      warmLightPoolsMat.uniforms.uFogNear.value = nearVal
+      warmLightPoolsMat.uniforms.uFogFar.value = farVal
 
       for (const mat of waterMaterials) {
         const u = mat.uniforms
@@ -3046,11 +4493,14 @@ export function addCupidPark(
         u.uFogColor.value.copy(fogColor)
         u.uFogNear.value = nearVal
         u.uFogFar.value = farVal
+        u.uSunDir.value.copy(activeSunDir)
       }
     },
     dispose() {
       if (disposed) return
       disposed = true
+      cancelSignLoad()
+      cancelFlowerAtlasLoad()
       root.removeFromParent()
       for (const res of ownedResources) {
         res.dispose()

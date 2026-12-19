@@ -40,10 +40,29 @@ import stoneCrazyWallRoughUrl from '../assets/pbr/stone-crazy-wall-r.webp?url'
 import stoneFlagstoneUrl from '../assets/pbr/stone-flagstone.webp?url'
 import stoneFlagstoneNormalUrl from '../assets/pbr/stone-flagstone-n.webp?url'
 import stoneFlagstoneRoughUrl from '../assets/pbr/stone-flagstone-r.webp?url'
+import agedBrassUrl from '../assets/pbr/aged-brass.webp?url'
+import agedBrassNormalUrl from '../assets/pbr/aged-brass-n.webp?url'
+import agedBrassRoughUrl from '../assets/pbr/aged-brass-r.webp?url'
+import riverbedPebblesUrl from '../assets/pbr/riverbed-pebbles.webp?url'
+import riverbedPebblesNormalUrl from '../assets/pbr/riverbed-pebbles-n.webp?url'
+import riverbedPebblesRoughUrl from '../assets/pbr/riverbed-pebbles-r.webp?url'
+import clockEnamelUrl from '../assets/pbr/clock-enamel.webp?url'
+import clockEnamelNormalUrl from '../assets/pbr/clock-enamel-n.webp?url'
+import clockEnamelRoughUrl from '../assets/pbr/clock-enamel-r.webp?url'
+import forestCanopyUrl from '../assets/pbr/forest-canopy.webp?url'
+import forestCanopyNormalUrl from '../assets/pbr/forest-canopy-n.webp?url'
+import forestCanopyRoughUrl from '../assets/pbr/forest-canopy-r.webp?url'
+import ancientBarkUrl from '../assets/pbr/ancient-bark.webp?url'
+import ancientBarkNormalUrl from '../assets/pbr/ancient-bark-n.webp?url'
+import ancientBarkRoughUrl from '../assets/pbr/ancient-bark-r.webp?url'
+import ancientMossUrl from '../assets/pbr/ancient-moss.webp?url'
+import ancientMossNormalUrl from '../assets/pbr/ancient-moss-n.webp?url'
+import ancientMossRoughUrl from '../assets/pbr/ancient-moss-r.webp?url'
 
 import {
-  Color, DataTexture, MeshStandardMaterial, NoColorSpace, RepeatWrapping,
-  RGBAFormat, SRGBColorSpace, TextureLoader, UnsignedByteType, Vector3,
+  ClampToEdgeWrapping, Color, DataTexture, LinearFilter, MeshStandardMaterial, NoColorSpace,
+  RepeatWrapping, RGBAFormat, SRGBColorSpace, TextureLoader, UnsignedByteType,
+  Vector2, Vector3, Vector4,
   type IUniform, type MeshStandardMaterialParameters, type Side,
   type Texture, type WebGLProgramParametersWithUniforms, type WebGLRenderer
 } from 'three'
@@ -63,6 +82,12 @@ export type PbrTextureKind =
   | 'timber-carved'
   | 'stone-crazy-wall'
   | 'stone-flagstone'
+  | 'aged-brass'
+  | 'riverbed-pebbles'
+  | 'clock-enamel'
+  | 'forest-canopy'
+  | 'ancient-bark'
+  | 'ancient-moss'
 
 export type PbrGroup =
   | 'wood'
@@ -116,12 +141,31 @@ export interface PbrLibraryOpts {
   onTextureLoad?: () => void
 }
 
+export interface PbrAtmosphereStyleOpts {
+  shadowTint?: Color
+  rimColor?: Color
+  topBounceColor?: Color
+  stylizeWeight?: number
+  fogBaseY?: number
+  fogHeightFalloff?: number
+  sunScatterColor?: Color
+  sunScatterStrength?: number
+  groundAoStrength?: number
+}
+
 export interface PbrLibrary {
   create: (opts: PbrMaterialOpts) => MeshStandardMaterial
   getGroupMaterial: (group: Exclude<PbrGroup, 'emissive'>, flat?: boolean) => MeshStandardMaterial
   setSun: (dir: Vector3, color: Color, intensity: number) => void
   setTier: (tier: QualityTier) => void
   setGobo?: (strength: number, time?: number, maxZ?: number) => void
+  setAtmosphereStyle?: (opts: PbrAtmosphereStyleOpts) => void
+  setTerrainHeightMap?: (
+    tex: DataTexture,
+    bounds: readonly [minX: number, maxX: number, minZ: number, maxZ: number],
+    minY: number,
+    maxY: number
+  ) => void
   dispose: () => void
 }
 
@@ -145,7 +189,13 @@ const PBR_URLS: Record<PbrTextureKind, TextureUrls> = {
   'cottage-brick': { albedo: cottageBrickUrl, normal: cottageBrickNormalUrl, rough: cottageBrickRoughUrl },
   'timber-carved': { albedo: timberCarvedUrl, normal: timberCarvedNormalUrl, rough: timberCarvedRoughUrl },
   'stone-crazy-wall': { albedo: stoneCrazyWallUrl, normal: stoneCrazyWallNormalUrl, rough: stoneCrazyWallRoughUrl },
-  'stone-flagstone': { albedo: stoneFlagstoneUrl, normal: stoneFlagstoneNormalUrl, rough: stoneFlagstoneRoughUrl }
+  'stone-flagstone': { albedo: stoneFlagstoneUrl, normal: stoneFlagstoneNormalUrl, rough: stoneFlagstoneRoughUrl },
+  'aged-brass': { albedo: agedBrassUrl, normal: agedBrassNormalUrl, rough: agedBrassRoughUrl },
+  'riverbed-pebbles': { albedo: riverbedPebblesUrl, normal: riverbedPebblesNormalUrl, rough: riverbedPebblesRoughUrl },
+  'clock-enamel': { albedo: clockEnamelUrl, normal: clockEnamelNormalUrl, rough: clockEnamelRoughUrl },
+  'forest-canopy': { albedo: forestCanopyUrl, normal: forestCanopyNormalUrl, rough: forestCanopyRoughUrl },
+  'ancient-bark': { albedo: ancientBarkUrl, normal: ancientBarkNormalUrl, rough: ancientBarkRoughUrl },
+  'ancient-moss': { albedo: ancientMossUrl, normal: ancientMossNormalUrl, rough: ancientMossRoughUrl }
 }
 
 interface TierScale {
@@ -165,12 +215,13 @@ const TIER_SCALE: Record<QualityTier, TierScale> = {
 interface GroupPreset extends PbrMaterialOpts {
   flatShading: boolean
   roughStrength?: number
+  skipStylize?: boolean
 }
 
 const GROUP_PRESETS: Record<Exclude<PbrGroup, 'emissive'>, GroupPreset> = {
   plank: {
-    kind: 'wood-plank', color: 0xe6c192, roughness: 0.80, metalness: 0, envMapIntensity: 0.24,
-    normalScale: 0.75, tileScale: 0.9, albedoStrength: 0.62, flatShading: false
+    kind: 'wood-plank', color: 0xe6c192, roughness: 0.84, metalness: 0, envMapIntensity: 0.24,
+    normalScale: 0.72, tileScale: 0.66, albedoStrength: 0.68, flatShading: false, roughStrength: 0.45
   },
   wood: {
     kind: 'wood-bark', color: 0xf4e3cc, roughness: 0.84, metalness: 0, envMapIntensity: 0.30,
@@ -178,22 +229,23 @@ const GROUP_PRESETS: Record<Exclude<PbrGroup, 'emissive'>, GroupPreset> = {
   },
   stone: {
     kind: 'stone-carved', roughness: 0.91, metalness: 0, envMapIntensity: 0.5,
-    normalScale: 0.85, tileScale: 0.65, albedoStrength: 0.75, flatShading: true
+    normalScale: 0.66, tileScale: 0.54, albedoStrength: 0.68, flatShading: true, roughStrength: 0.48
   },
   plaster: {
     kind: 'plaster-cream', color: 0xfff4e0, roughness: 0.88, metalness: 0, envMapIntensity: 0.38,
     normalScale: 0.45, tileScale: 1.1, albedoStrength: 0.55, flatShading: false
   },
   metal: {
-    kind: null, roughness: 0.30, metalness: 0.78, envMapIntensity: 0.72, flatShading: false
+    kind: 'aged-brass', roughness: 0.40, metalness: 0.70, envMapIntensity: 0.76,
+    normalScale: 1.00, tileScale: 1.05, albedoStrength: 0.65, flatShading: false, roughStrength: 0.65
   },
   foliage: {
-    kind: 'meadow-grass', roughness: 0.78, metalness: 0, envMapIntensity: 0.55,
-    normalScale: 0.55, tileScale: 0.75, albedoStrength: 0.6, subsurface: 0.22, flatShading: true
+    kind: 'meadow-grass', roughness: 0.86, metalness: 0, envMapIntensity: 0.38,
+    normalScale: 0.48, tileScale: 0.50, albedoStrength: 0.58, subsurface: 0.22, flatShading: true
   },
   mushroom: {
-    kind: 'mushroom-cap', roughness: 0.56, metalness: 0, envMapIntensity: 0.42,
-    normalScale: 0.45, tileScale: 0.95, albedoStrength: 0.55, subsurface: 0.14, flatShading: false
+    kind: 'mushroom-cap', roughness: 0.68, metalness: 0, envMapIntensity: 0.42,
+    normalScale: 1.25, tileScale: 0.68, albedoStrength: 0.65, subsurface: 0.14, flatShading: false, roughStrength: 0.65
   },
   roof: {
     // 升級為童話圓弧魚鱗木瓦；albedoStrength 0.68 保留屋頂原色明度（依 henesys-engine-v3-spec §6.2）。
@@ -202,14 +254,14 @@ const GROUP_PRESETS: Record<Exclude<PbrGroup, 'emissive'>, GroupPreset> = {
   },
   fabric: {
     kind: 'fabric-woven', roughness: 0.94, metalness: 0, envMapIntensity: 0.45,
-    normalScale: 0.65, tileScale: 1.4, albedoStrength: 0.7, flatShading: false
+    normalScale: 0.52, tileScale: 1.00, albedoStrength: 0.64, flatShading: false, roughStrength: 0.45
   },
   smoke: {
-    kind: null, roughness: 0.98, metalness: 0, envMapIntensity: 0.25, flatShading: false
+    kind: null, roughness: 0.98, metalness: 0, envMapIntensity: 0.25, flatShading: false, skipStylize: true
   },
   brick: {
     kind: 'cottage-brick', color: 0xe8d5c2, roughness: 0.88, metalness: 0, envMapIntensity: 0.42,
-    normalScale: 0.85, tileScale: 0.95, albedoStrength: 0.78, flatShading: false, roughStrength: 0.80
+    normalScale: 0.65, tileScale: 0.72, albedoStrength: 0.70, flatShading: false, roughStrength: 0.55
   },
   timber: {
     kind: 'timber-carved', color: 0xe6c79c, roughness: 0.82, metalness: 0, envMapIntensity: 0.28,
@@ -228,6 +280,10 @@ const GROUP_PRESETS: Record<Exclude<PbrGroup, 'emissive'>, GroupPreset> = {
 const DEFAULT_ROUGH_STRENGTH = 0.8
 const DEFAULT_GOBO_MAX_Z = 4.5
 const NOTIFY_DEBOUNCE_MS = 40
+const DEFAULT_STYLIZE_LOW_SCALE = 0.65
+const DEFAULT_FOG_BASE_Y = -1.6
+const DEFAULT_FOG_HEIGHT_FALLOFF = 0.085
+const DEFAULT_SUN_SCATTER_STRENGTH = 0.18
 
 // GLSL 注入片段（對應 three@0.187.0 ShaderLib.standard / meshphysical.glsl.js）。
 const TRI_VERT_PARS = /* glsl */`
@@ -296,6 +352,11 @@ uniform sampler2D uTriNormal;
 uniform sampler2D uTriRough;
 `
 
+const WORLD_FRAG_VARYINGS = /* glsl */`
+varying vec3 vTriPos;
+varying vec3 vTriNorm;
+`
+
 const TRI_FRAG_ALBEDO_PARS = /* glsl */`
 uniform float uTriAlbedoStrength;
 uniform sampler2D uTriMap;
@@ -316,6 +377,24 @@ uniform vec3 uSunColor;
 uniform float uSubsurface;
 `
 
+const BOTW_FRAG_PARS = /* glsl */`
+uniform vec3 uShadowTint;
+uniform vec3 uRimColor;
+uniform vec3 uTopBounceColor;
+uniform float uStylizeWeight;
+uniform sampler2D uTerrainHeightMap;
+uniform vec4 uTerrainBounds;
+uniform vec2 uTerrainYRange;
+uniform float uGroundAoStrength;
+`
+
+const HEIGHT_FOG_FRAG_PARS = /* glsl */`
+uniform float uFogBaseY;
+uniform float uFogHeightFalloff;
+uniform vec3 uSunScatterColor;
+uniform float uSunScatterStrength;
+`
+
 const TRI_FRAG_WEIGHTS = /* glsl */`
 #include <map_fragment>
 float triVNLen = length( vTriNorm );
@@ -333,6 +412,14 @@ if ( uTriAlbedoStrength > 0.0001 ) {
 		+ texture2D( uTriMap, triUvY ).rgb * triW.y
 		+ texture2D( uTriMap, triUvZ ).rgb * triW.z;
 	diffuseColor.rgb *= mix( vec3( 1.0 ), triA, uTriAlbedoStrength );
+}
+{
+	// 零採樣世界空間低頻巨觀手繪色溫擾動（±5% 暖黃／柔青漂移），打破大面積牆面與草坡的平鋪重複感。
+	float mW1 = sin( vTriPos.x * 0.23 + vTriPos.z * 0.19 + vTriPos.y * 0.15 );
+	float mW2 = cos( vTriPos.x * 0.13 - vTriPos.z * 0.27 + 1.37 );
+	float macroShift = clamp( mW1 * 0.62 + mW2 * 0.38, -1.0, 1.0 );
+	vec3 macroTint = vec3( 1.0 ) + vec3( 0.048, 0.024, -0.048 ) * macroShift;
+	diffuseColor.rgb *= macroTint;
 }
 `
 
@@ -418,16 +505,17 @@ if ( uTriNormalStrength > 0.0001 ) {
 
 const GOBO_FRAG_BODY = /* glsl */`
 if ( uGoboStrength > 0.001 ) {
-	// 沿太陽方向 (5, 12, 5) 斜投影，僅調變直射光並以帶符號法線與 Z 遮罩排除背光面與南側區域。
-	vec2 gPos = vTriPos.xz - vTriPos.y * vec2( 0.4167, 0.4167 );
+	// 依真實太陽方向斜投影樹影，僅調變直射光並以帶符號法線與 Z 遮罩排除背光面與南側區域。
+	float gSunLen = length( uSunDir );
+	vec3 gSun = gSunLen > 1e-5 ? uSunDir / gSunLen : vec3( 0.0, 1.0, 0.0 );
+	vec2 gSlope = clamp( gSun.xz / max( gSun.y, 0.28 ), vec2( -1.8 ), vec2( 1.8 ) );
+	vec2 gPos = vTriPos.xz - vTriPos.y * gSlope;
 	float gW1 = sin( gPos.x * 0.58 + uSunTime * 0.14 ) * cos( gPos.y * 0.49 - uSunTime * 0.11 );
 	float gW2 = sin( ( gPos.x * 0.37 - gPos.y * 0.63 ) * 1.45 - uSunTime * 0.19 )
 		* cos( ( gPos.x * 0.61 + gPos.y * 0.33 ) * 1.25 + uSunTime * 0.13 );
 	float gobo = mix( 0.66, 1.08, smoothstep( 0.25, 0.78, 0.5 + 0.32 * gW1 + 0.18 * gW2 ) );
 	float gNLen = length( vTriNorm );
 	vec3 gN = gNLen > 1e-5 ? vTriNorm / gNLen : vec3( 0.0, 1.0, 0.0 );
-	float gSunLen = length( uSunDir );
-	vec3 gSun = gSunLen > 1e-5 ? uSunDir / gSunLen : vec3( 0.0, 1.0, 0.0 );
 	float gZone = ( 1.0 - smoothstep( uGoboMaxZ - 2.5, uGoboMaxZ, vTriPos.z ) )
 		* smoothstep( 0.0, 0.28, dot( gN, gSun ) );
 	float gMul = mix( 1.0, gobo, clamp( uGoboStrength * gZone, 0.0, 1.0 ) );
@@ -445,6 +533,95 @@ if ( uSubsurface > 0.0001 ) {
 	float triSss = triSssDot * triSssDot * triSssDot;
 	reflectedLight.directDiffuse += triSss * uSubsurface * uSunColor * diffuseColor.rgb * RECIPROCAL_PI;
 }
+`
+
+const BOTW_FRAG_BODY = /* glsl */`
+{
+	float botwNLen = length( normal );
+	vec3 botwViewN = botwNLen > 1e-5 ? normal / botwNLen : vec3( 0.0, 0.0, 1.0 );
+	vec3 botwWNRaw = ( vec4( botwViewN, 0.0 ) * viewMatrix ).xyz;
+	float botwWNLen = length( botwWNRaw );
+	vec3 wN = botwWNLen > 1e-5 ? botwWNRaw / botwWNLen : vec3( 0.0, 1.0, 0.0 );
+	float botwSunLen = length( uSunDir );
+	vec3 sunW = botwSunLen > 1e-5 ? uSunDir / botwSunLen : vec3( 0.0, 1.0, 0.0 );
+	float nonMetal = clamp( 1.0 - metalnessFactor, 0.0, 1.0 );
+
+	if ( uStylizeWeight > 0.001 ) {
+		float nDotS = dot( wN, sunW );
+		// 1) 冷暖陰影填充：僅注入暗面漫反射，完全保留 PBR 高光。
+		float shadowMask = 1.0 - smoothstep( -0.22, 0.36, nDotS );
+		reflectedLight.indirectDiffuse += uShadowTint * diffuseColor.rgb * nonMetal * ( 0.30 * shadowMask * uStylizeWeight );
+
+		// 2) Top-Down 上層天光暖彈跳：營造「上暖下冷」BOTW 雕塑感。
+		float upMask = smoothstep( 0.25, 0.92, wN.y );
+		reflectedLight.indirectDiffuse += uTopBounceColor * diffuseColor.rgb * nonMetal * ( 0.14 * upMask * uStylizeWeight );
+
+		// 3) 方向性暖金 Fresnel Rim Light：結合迎太陽斜側與背光方向＋朝上遮罩＋金屬衰減與軟壓縮，防止衝破 Bloom。
+		float nDotV = clamp( dot( botwViewN, geometryViewDir ), 0.0, 1.0 );
+		float rimFresnel = pow( 1.0 - nDotV, 3.0 );
+		vec3 botwToCam = cameraPosition - vTriPos;
+		float botwCamLen = length( botwToCam );
+		vec3 viewW = botwCamLen > 1e-5 ? botwToCam / botwCamLen : vec3( 0.0, 0.0, 1.0 );
+		float rimBack = smoothstep( -0.25, 0.85, dot( -viewW, sunW ) );
+		float rimSide = smoothstep( -0.20, 0.45, nDotS );
+		float rimDirMask = clamp( rimSide * 0.65 + rimBack * 0.55, 0.0, 1.0 );
+		float rimUpMask = smoothstep( -0.15, 0.60, wN.y );
+		float rimMetal = 1.0 - metalnessFactor * 0.75;
+		vec3 safeRimColor = min( uRimColor, vec3( 1.30 ) );
+		vec3 rimContrib = safeRimColor * ( rimFresnel * rimDirMask * rimUpMask * rimMetal * 0.28 * uStylizeWeight );
+		reflectedLight.indirectDiffuse += min( rimContrib, vec3( 0.42 ) );
+	}
+
+	if ( uGroundAoStrength > 0.001 ) {
+		// 4) 世界空間地形高度圖 Ground Contact AO（僅作用於離地 0.02..0.58m 的垂直／斜向牆腳、柱腳、樹根）＋草地微反彈光。
+		vec2 hSpan = max( vec2( uTerrainBounds.y - uTerrainBounds.x, uTerrainBounds.w - uTerrainBounds.z ), vec2( 1e-4 ) );
+		vec2 hUv = ( vTriPos.xz - vec2( uTerrainBounds.x, uTerrainBounds.z ) ) / hSpan;
+		float inBounds = step( 0.0, hUv.x ) * step( hUv.x, 1.0 ) * step( 0.0, hUv.y ) * step( hUv.y, 1.0 );
+		vec2 edgeFade = smoothstep( vec2( 0.0 ), vec2( 0.02 ), hUv ) * ( 1.0 - smoothstep( vec2( 0.98 ), vec2( 1.0 ), hUv ) );
+		float boundsMask = inBounds * edgeFade.x * edgeFade.y;
+		if ( boundsMask > 0.001 ) {
+			float hNorm = texture2D( uTerrainHeightMap, clamp( hUv, vec2( 0.0 ), vec2( 1.0 ) ) ).r;
+			float groundY = mix( uTerrainYRange.x, uTerrainYRange.y, hNorm );
+			float hAbove = vTriPos.y - groundY;
+			float wallMask = 1.0 - smoothstep( 0.65, 0.90, wN.y );
+			float contactBand = smoothstep( -0.10, 0.02, hAbove ) * ( 1.0 - smoothstep( 0.02, 0.58, hAbove ) );
+			float contactAo = contactBand * wallMask * boundsMask * clamp( uGroundAoStrength, 0.0, 2.0 );
+			float aoMul = clamp( 1.0 - contactAo * 0.42, 0.48, 1.0 );
+			reflectedLight.indirectDiffuse *= aoMul;
+			reflectedLight.directDiffuse *= mix( 1.0, aoMul, 0.45 );
+
+			float downMask = smoothstep( 0.15, -0.65, wN.y );
+			float bounceBand = smoothstep( -0.05, 0.10, hAbove ) * ( 1.0 - smoothstep( 0.45, 3.60, hAbove ) );
+			float grassBounce = downMask * bounceBand * boundsMask * clamp( uGroundAoStrength, 0.0, 1.5 );
+			reflectedLight.indirectDiffuse += vec3( 0.16, 0.28, 0.10 ) * diffuseColor.rgb * nonMetal * ( grassBounce * 0.32 );
+		}
+	}
+}
+`
+
+const HEIGHT_FOG_FRAG_BODY = /* glsl */`
+#ifdef USE_FOG
+	#ifdef FOG_EXP2
+		float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth );
+	#else
+		float fogFactor = smoothstep( fogNear, fogFar, vFogDepth );
+	#endif
+	float fogHAtten = mix( 0.55, 1.0, exp( -max( vTriPos.y - uFogBaseY, 0.0 ) * max( uFogHeightFalloff, 0.0 ) ) );
+	float finalFogFactor = clamp( fogFactor * fogHAtten, 0.0, 1.0 );
+	vec3 finalFogColor = fogColor;
+	if ( uSunScatterStrength > 0.001 && finalFogFactor > 0.001 ) {
+		vec3 fogViewRay = vTriPos - cameraPosition;
+		float fogRayLen = length( fogViewRay );
+		vec3 fogRayDir = fogRayLen > 1e-5 ? fogViewRay / fogRayLen : vec3( 0.0, 0.0, -1.0 );
+		float fogSunLen = length( uSunDir );
+		vec3 fogSunDir = fogSunLen > 1e-5 ? uSunDir / fogSunLen : vec3( 0.0, 1.0, 0.0 );
+		float sunAlign = clamp( dot( fogRayDir, fogSunDir ), 0.0, 1.0 );
+		float sunScatter = pow( sunAlign, 4.0 ) * clamp( uSunScatterStrength, 0.0, 1.5 ) * smoothstep( 0.08, 0.85, finalFogFactor );
+		vec3 scatterOut = linearToOutputTexel( vec4( uSunScatterColor, 1.0 ) ).rgb;
+		finalFogColor = mix( fogColor, scatterOut, clamp( sunScatter, 0.0, 0.65 ) );
+	}
+	gl_FragColor.rgb = mix( gl_FragColor.rgb, finalFogColor, finalFogFactor );
+#endif
 `
 
 const BRASS_HEXES = new Set<number>([0xe5b856, 0xeec05f, 0xd99b43, 0xe6b246, 0xd5af67])
@@ -512,10 +689,16 @@ export function createPbrLibrary(opts: PbrLibraryOpts): PbrLibrary {
   const maxAniso = Math.max(1, opts.maxAnisotropy ?? 4)
   const anisotropyFor = (tier: QualityTier): number => Math.min(tier === 'high' ? 4 : 2, maxAniso)
 
-  // 1×1 中性佔位貼圖：載入前維持原本色彩與平坦法線，絕不變黑。
+  // 1×1 中性佔位貼圖：載入前維持原本色彩與平坦法線，絕不變黑；另含 1×1 預設佔位高度圖供 Ground AO 安全回退。
   const whiteAlbedo = makePixelTexture(255, 255, 255, 255, true)
   const flatNormal = makePixelTexture(128, 128, 255, 255, false)
   const whiteRough = makePixelTexture(255, 255, 255, 255, false)
+  const defaultTerrainHeight = makePixelTexture(0, 0, 0, 255, false)
+  defaultTerrainHeight.wrapS = ClampToEdgeWrapping
+  defaultTerrainHeight.wrapT = ClampToEdgeWrapping
+  defaultTerrainHeight.minFilter = LinearFilter
+  defaultTerrainHeight.magFilter = LinearFilter
+  defaultTerrainHeight.needsUpdate = true
 
   const uSunDir: IUniform<Vector3> = { value: new Vector3(5, 12, 5).normalize() }
   const uSunColor: IUniform<Color> = { value: new Color(0xffdfa3) }
@@ -524,11 +707,35 @@ export function createPbrLibrary(opts: PbrLibraryOpts): PbrLibrary {
   const uGoboMaxZ: IUniform<number> = { value: DEFAULT_GOBO_MAX_Z }
   let requestedGoboStrength = 0
 
+  // BOTW 風格化光照、地形高度圖 Ground Contact AO 與高度霧共享全域 Uniforms（零新增貼圖採樣與編譯變體）。
+  const uShadowTint: IUniform<Color> = { value: new Color(0x4ea2eb) }
+  const uRimColor: IUniform<Color> = { value: new Color(0xffe2a6) }
+  const uTopBounceColor: IUniform<Color> = { value: new Color(0xfff0cc) }
+  let requestedStylizeWeight = 1.0
+  const uStylizeWeight: IUniform<number> = {
+    value: currentTier === 'low' ? DEFAULT_STYLIZE_LOW_SCALE : requestedStylizeWeight
+  }
+  const uTerrainHeightMap: IUniform<Texture> = { value: defaultTerrainHeight }
+  const uTerrainBounds: IUniform<Vector4> = { value: new Vector4(-44, 44, 0.15, 48.75) }
+  const uTerrainYRange: IUniform<Vector2> = { value: new Vector2(-4, 4) }
+  const uGroundAoStrength: IUniform<number> = { value: 0 }
+  let hasTerrainHeightMap = false
+  let requestedGroundAoStrength: number | null = null
+
+  const uFogBaseY: IUniform<number> = { value: DEFAULT_FOG_BASE_Y }
+  const uFogHeightFalloff: IUniform<number> = { value: DEFAULT_FOG_HEIGHT_FALLOFF }
+  const uSunScatterColor: IUniform<Color> = { value: new Color(0xffe6b8) }
+  const uSunScatterStrength: IUniform<number> = { value: DEFAULT_SUN_SCATTER_STRENGTH }
+
+  const syncStylizeWeight = (): void => {
+    uStylizeWeight.value = requestedStylizeWeight * (currentTier === 'low' ? DEFAULT_STYLIZE_LOW_SCALE : 1.0)
+  }
+
   let loader: TextureLoader | null = null
   const entries = new Map<PbrTextureKind, KindEntry>()
   const materials = new Set<MeshStandardMaterial>()
   const records = new Set<TrackedMaterial>()
-  const textures = new Set<Texture>([whiteAlbedo, flatNormal, whiteRough])
+  const textures = new Set<Texture>([whiteAlbedo, flatNormal, whiteRough, defaultTerrainHeight])
   const groupCache = new Map<string, MeshStandardMaterial>()
 
   let notifyTimer: ReturnType<typeof setTimeout> | null = null
@@ -676,17 +883,25 @@ export function createPbrLibrary(opts: PbrLibraryOpts): PbrLibrary {
     }
   }
 
-  const attachShader = (rec: TrackedMaterial, useTriplanar: boolean, useUvMap: boolean, useSss: boolean): void => {
+  const attachShader = (
+    rec: TrackedMaterial,
+    useTriplanar: boolean,
+    useUvMap: boolean,
+    useSss: boolean,
+    useBotw: boolean
+  ): void => {
     rec.hasTriplanarShader = useTriplanar
     rec.hasUvMapShader = useUvMap
     rec.hasSssShader = useSss
     const hasPbrMap = useTriplanar || useUvMap
     const useGobo = hasPbrMap
-    if (!hasPbrMap && !useSss) return
+    const needWorldVaryings = hasPbrMap || useBotw
+    const useHeightFog = needWorldVaryings
+    if (!hasPbrMap && !useSss && !useBotw) return
 
     const { mat, normalOnly } = rec
     mat.customProgramCacheKey = (): string =>
-      `forest-pbr:tri${useTriplanar ? 1 : 0}:uv${useUvMap ? 1 : 0}:no${hasPbrMap && normalOnly ? 1 : 0}:sss${useSss ? 1 : 0}:gobo${useGobo ? 1 : 0}:flat${mat.flatShading ? 1 : 0}`
+      `forest-pbr:tri${useTriplanar ? 1 : 0}:uv${useUvMap ? 1 : 0}:no${hasPbrMap && normalOnly ? 1 : 0}:sss${useSss ? 1 : 0}:gobo${useGobo ? 1 : 0}:botw${useBotw ? 1 : 0}:flat${mat.flatShading ? 1 : 0}`
 
     mat.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms, _renderer: WebGLRenderer): void => {
       let fragPars = '#include <common>'
@@ -725,11 +940,20 @@ export function createPbrLibrary(opts: PbrLibraryOpts): PbrLibrary {
           shader.fragmentShader = replaceChunk(shader.fragmentShader, '#include <roughnessmap_fragment>', UV_FRAG_ROUGH)
           shader.fragmentShader = replaceChunk(shader.fragmentShader, '#include <normal_fragment_maps>', UV_FRAG_NORMAL)
         }
+      } else if (needWorldVaryings) {
+        // 連 kind: null 或 triplanar: false 的非透明非發光材質也注入唯一一份 vTriPos / vTriNorm。
+        shader.vertexShader = replaceChunk(shader.vertexShader, '#include <common>', TRI_VERT_PARS)
+        shader.vertexShader = replaceChunk(shader.vertexShader, '#include <defaultnormal_vertex>', TRI_VERT_NORM)
+        shader.vertexShader = replaceChunk(shader.vertexShader, '#include <worldpos_vertex>', TRI_VERT_POS)
+        fragPars += WORLD_FRAG_VARYINGS
       }
 
-      if (useGobo || useSss) {
+      if (useGobo || useSss || useBotw || useHeightFog) {
         shader.uniforms.uSunDir = uSunDir
         fragPars += SUN_DIR_FRAG_PARS
+      }
+
+      if (useGobo || useSss || useBotw) {
         let lightsEnd = '#include <lights_fragment_end>'
         if (useGobo) {
           shader.uniforms.uGoboStrength = uGoboStrength
@@ -744,14 +968,39 @@ export function createPbrLibrary(opts: PbrLibraryOpts): PbrLibrary {
           fragPars += SSS_FRAG_PARS
           lightsEnd += SSS_FRAG_BODY
         }
+        if (useBotw) {
+          shader.uniforms.uShadowTint = uShadowTint
+          shader.uniforms.uRimColor = uRimColor
+          shader.uniforms.uTopBounceColor = uTopBounceColor
+          shader.uniforms.uStylizeWeight = uStylizeWeight
+          shader.uniforms.uTerrainHeightMap = uTerrainHeightMap
+          shader.uniforms.uTerrainBounds = uTerrainBounds
+          shader.uniforms.uTerrainYRange = uTerrainYRange
+          shader.uniforms.uGroundAoStrength = uGroundAoStrength
+          fragPars += BOTW_FRAG_PARS
+          lightsEnd += BOTW_FRAG_BODY
+        }
         shader.fragmentShader = replaceChunk(shader.fragmentShader, '#include <lights_fragment_end>', lightsEnd)
+      }
+
+      if (useHeightFog) {
+        shader.uniforms.uFogBaseY = uFogBaseY
+        shader.uniforms.uFogHeightFalloff = uFogHeightFalloff
+        shader.uniforms.uSunScatterColor = uSunScatterColor
+        shader.uniforms.uSunScatterStrength = uSunScatterStrength
+        fragPars += HEIGHT_FOG_FRAG_PARS
+        shader.fragmentShader = replaceChunk(shader.fragmentShader, '#include <fog_fragment>', HEIGHT_FOG_FRAG_BODY)
       }
 
       shader.fragmentShader = replaceChunk(shader.fragmentShader, '#include <common>', fragPars)
     }
   }
 
-  const createInternal = (matOpts: PbrMaterialOpts, roughStrength = DEFAULT_ROUGH_STRENGTH): MeshStandardMaterial => {
+  const createInternal = (
+    matOpts: PbrMaterialOpts,
+    roughStrength = DEFAULT_ROUGH_STRENGTH,
+    skipStylize = false
+  ): MeshStandardMaterial => {
     const base = matOpts.base
     const params: MeshStandardMaterialParameters = base ? { ...base } : {}
 
@@ -781,6 +1030,20 @@ export function createPbrLibrary(opts: PbrLibraryOpts): PbrLibrary {
     const useSss = targetSss > 0
     const tileScale = matOpts.tileScale !== undefined && matOpts.tileScale > 0 ? matOpts.tileScale : 1
 
+    const isTransparent = matOpts.transparent === true || base?.transparent === true
+    const rawEmissive = matOpts.emissive ?? base?.emissive
+    const hasEmissiveColor = rawEmissive !== undefined && (
+      typeof rawEmissive === 'number'
+        ? (rawEmissive & 0xffffff) !== 0
+        : new Color(rawEmissive).getHex() !== 0
+    )
+    const emissiveIntensityVal = matOpts.emissiveIntensity ?? base?.emissiveIntensity ?? (hasEmissiveColor ? 1 : 0)
+    const hasEmissiveMap = (matOpts.emissiveMap ?? base?.emissiveMap) != null
+    const isStrongEmissive = base?.toneMapped === false
+      || (hasEmissiveColor && emissiveIntensityVal >= 0.5)
+      || (hasEmissiveMap && emissiveIntensityVal >= 0.5)
+    const useBotw = !skipStylize && !isTransparent && !isStrongEmissive
+
     const entry = kind !== null && (useTriplanar || useUvMap) ? ensureEntry(kind) : null
     const rec: TrackedMaterial = {
       mat,
@@ -807,7 +1070,7 @@ export function createPbrLibrary(opts: PbrLibraryOpts): PbrLibrary {
       requestKindTextures(entry, !normalOnly)
     }
 
-    attachShader(rec, useTriplanar, useUvMap, useSss)
+    attachShader(rec, useTriplanar, useUvMap, useSss, useBotw)
     syncRecord(rec)
 
     if (!disposed) {
@@ -828,7 +1091,11 @@ export function createPbrLibrary(opts: PbrLibraryOpts): PbrLibrary {
       const key = `${group}:${useFlat ? 1 : 0}`
       const cached = groupCache.get(key)
       if (cached) return cached
-      const mat = createInternal({ ...preset, color: preset.color ?? 0xffffff, flatShading: useFlat }, preset.roughStrength)
+      const mat = createInternal(
+        { ...preset, color: preset.color ?? 0xffffff, flatShading: useFlat },
+        preset.roughStrength,
+        preset.skipStylize === true
+      )
       if (!disposed) groupCache.set(key, mat)
       return mat
     },
@@ -842,6 +1109,7 @@ export function createPbrLibrary(opts: PbrLibraryOpts): PbrLibrary {
       if (tier === currentTier || disposed) return
       currentTier = tier
       uGoboStrength.value = tier === 'low' ? 0 : requestedGoboStrength
+      syncStylizeWeight()
       const aniso = anisotropyFor(tier)
 
       for (const entry of entries.values()) {
@@ -872,12 +1140,70 @@ export function createPbrLibrary(opts: PbrLibraryOpts): PbrLibrary {
       uGoboStrength.value = currentTier === 'low' ? 0 : requestedGoboStrength
     },
 
+    setAtmosphereStyle(styleOpts: PbrAtmosphereStyleOpts): void {
+      if (disposed || !styleOpts) return
+      if (styleOpts.shadowTint) uShadowTint.value.copy(styleOpts.shadowTint)
+      if (styleOpts.rimColor) uRimColor.value.copy(styleOpts.rimColor)
+      if (styleOpts.topBounceColor) uTopBounceColor.value.copy(styleOpts.topBounceColor)
+      if (styleOpts.stylizeWeight !== undefined && Number.isFinite(styleOpts.stylizeWeight)) {
+        requestedStylizeWeight = clamp(styleOpts.stylizeWeight, 0, 2)
+        syncStylizeWeight()
+      }
+      if (styleOpts.fogBaseY !== undefined && Number.isFinite(styleOpts.fogBaseY)) {
+        uFogBaseY.value = styleOpts.fogBaseY
+      }
+      if (styleOpts.fogHeightFalloff !== undefined && Number.isFinite(styleOpts.fogHeightFalloff)) {
+        uFogHeightFalloff.value = clamp(styleOpts.fogHeightFalloff, 0, 2)
+      }
+      if (styleOpts.sunScatterColor) uSunScatterColor.value.copy(styleOpts.sunScatterColor)
+      if (styleOpts.sunScatterStrength !== undefined && Number.isFinite(styleOpts.sunScatterStrength)) {
+        uSunScatterStrength.value = clamp(styleOpts.sunScatterStrength, 0, 1.5)
+      }
+      if (styleOpts.groundAoStrength !== undefined && Number.isFinite(styleOpts.groundAoStrength)) {
+        requestedGroundAoStrength = clamp(styleOpts.groundAoStrength, 0, 2)
+        uGroundAoStrength.value = hasTerrainHeightMap ? requestedGroundAoStrength : 0
+      }
+    },
+
+    setTerrainHeightMap(
+      tex: DataTexture,
+      bounds: readonly [minX: number, maxX: number, minZ: number, maxZ: number],
+      minY: number,
+      maxY: number
+    ): void {
+      if (disposed || !tex || !bounds || bounds.length < 4) return
+      const [b0, b1, b2, b3] = bounds
+      if (
+        !Number.isFinite(b0) || !Number.isFinite(b1)
+        || !Number.isFinite(b2) || !Number.isFinite(b3)
+        || !Number.isFinite(minY) || !Number.isFinite(maxY)
+      ) {
+        return
+      }
+      const minX = Math.min(b0, b1)
+      const maxX = Math.max(b0, b1)
+      const minZ = Math.min(b2, b3)
+      const maxZ = Math.max(b2, b3)
+      const loY = Math.min(minY, maxY)
+      const hiY = Math.max(minY, maxY)
+      uTerrainHeightMap.value = tex
+      uTerrainBounds.value.set(minX, Math.max(maxX, minX + 1e-4), minZ, Math.max(maxZ, minZ + 1e-4))
+      uTerrainYRange.value.set(loY, Math.max(hiY, loY + 1e-4))
+      hasTerrainHeightMap = true
+      uGroundAoStrength.value = requestedGroundAoStrength ?? 1.0
+    },
+
     dispose(): void {
       if (disposed) return
       disposed = true
       notifyPending = false
       requestedGoboStrength = 0
       uGoboStrength.value = 0
+      uStylizeWeight.value = 0
+      hasTerrainHeightMap = false
+      requestedGroundAoStrength = null
+      uGroundAoStrength.value = 0
+      uTerrainHeightMap.value = defaultTerrainHeight
       if (notifyTimer !== null) {
         clearTimeout(notifyTimer)
         notifyTimer = null

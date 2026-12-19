@@ -31,6 +31,11 @@ const TREE_HOLLOW_MUSIC = {
   title: '楓之谷 - 魔法森林樹洞'
 }
 
+const HENESYS_MUSIC = {
+  src: '/music/MapleStory_FloralLife.mp3',
+  title: '楓之谷 - 弓箭手村'
+}
+
 const musicList = ref([
   SKY_CITY_MUSIC,
   { src: '/music/MapleStory_SilentProtocol.mp3', title: '楓之谷 - 核心塔' },
@@ -92,7 +97,8 @@ const musicList = ref([
   { src: '/music/MapleStory_halloweenMainHall.mp3', title: '楓之谷 - 萬聖節主廳' },
   CHRISTMAS_MUSIC,
   FOREST_TOWN_MUSIC,
-  FOREST_FIELD_MUSIC
+  FOREST_FIELD_MUSIC,
+  HENESYS_MUSIC
 ])
 
 /* --- LocalStorage Keys --- */
@@ -177,7 +183,8 @@ let playbackRecoveryTimer = null
 let intendedToPlay = false
 let forestWalking = false
 let insideTreehouse = false
-const FOREST_THEME_TRACKS = [FOREST_TOWN_MUSIC.src, FOREST_FIELD_MUSIC.src, TREE_HOLLOW_MUSIC.src]
+let insideHenesys = false
+const FOREST_THEME_TRACKS = [FOREST_TOWN_MUSIC.src, FOREST_FIELD_MUSIC.src, TREE_HOLLOW_MUSIC.src, HENESYS_MUSIC.src]
 let resumeOnVisibilityReturn = false
 let mediaSessionSeekEnabled = false
 let initialPlaybackPending = false
@@ -191,6 +198,7 @@ function clearAutoplayOnInteraction() {
 
 function getThemeMusic(theme = currentBackgroundTheme) {
   if (theme === 'mapleforest' && insideTreehouse) return TREE_HOLLOW_MUSIC
+  if (theme === 'mapleforest' && insideHenesys) return HENESYS_MUSIC
   if (forestWalking && theme === 'mapleforest') return FOREST_FIELD_MUSIC
   return THEME_MUSIC[theme] || null
 }
@@ -434,16 +442,33 @@ const progressPercent = computed(() => {
 })
 
 /* --- 生命週期 --- */
-// 漫遊時換成郊外音樂，離開換回來；正在聽其他歌或沒有播放時不打斷。
+// 區域變動時只切換播放中的森林曲目；以 microtask 合併同一輪多重狀態變動，避免連續切歌跳針。
+let forestSyncQueued = false
+function syncForestMusic() {
+  if (forestSyncQueued) return
+  forestSyncQueued = true
+  queueMicrotask(() => {
+    forestSyncQueued = false
+    if (themeMusicEnabled.value === false) return
+    const target = getThemeMusic()
+    if (!target || target.src === currentSong.value.src) return
+    if (intendedToPlay && FOREST_THEME_TRACKS.includes(currentSong.value.src)) playCurrentThemeMusic()
+  })
+}
+
 const forestWalkHandler = (e) => {
   forestWalking = e.detail
-  if (insideTreehouse) return
-  if (intendedToPlay && FOREST_THEME_TRACKS.includes(currentSong.value.src)) playCurrentThemeMusic()
+  syncForestMusic()
 }
 
 const treehouseHandler = (e) => {
   insideTreehouse = Boolean(e.detail)
-  if (intendedToPlay && FOREST_THEME_TRACKS.includes(currentSong.value.src)) playCurrentThemeMusic()
+  syncForestMusic()
+}
+
+const henesysHandler = (e) => {
+  insideHenesys = e.detail
+  syncForestMusic()
 }
 
 const themeHandler = (e) => {
@@ -490,6 +515,7 @@ onMounted(async () => {
   window.addEventListener(THEME_CHANGE_EVENT, themeHandler)
   window.addEventListener('holybear-forest-walk', forestWalkHandler)
   window.addEventListener('holybear-treehouse', treehouseHandler)
+  window.addEventListener('holybear-henesys', henesysHandler)
   window.addEventListener('pointerdown', handlePointerOutside, true)
   window.addEventListener('click', handleClickOutside)
   window.addEventListener('pageshow', handlePageShow)
@@ -574,6 +600,7 @@ onUnmounted(() => {
   window.removeEventListener(THEME_CHANGE_EVENT, themeHandler)
   window.removeEventListener('holybear-forest-walk', forestWalkHandler)
   window.removeEventListener('holybear-treehouse', treehouseHandler)
+  window.removeEventListener('holybear-henesys', henesysHandler)
   window.removeEventListener('pointerdown', handlePointerOutside, true)
   window.removeEventListener('click', handleClickOutside)
   window.removeEventListener('pageshow', handlePageShow)

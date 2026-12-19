@@ -11,6 +11,7 @@ import {
   NearestFilter,
   PCFShadowMap,
   PMREMGenerator,
+  RawShaderMaterial,
   Scene,
   ShaderMaterial,
   SphereGeometry,
@@ -18,6 +19,7 @@ import {
   UnsignedIntType,
   Vector2,
   Vector3,
+  Vector4,
   WebGLRenderTarget,
   type DirectionalLight,
   type HemisphereLight,
@@ -28,16 +30,18 @@ import {
   type WebGLRenderer,
 } from 'three'
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js'
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
+import { OutputShader } from 'three/addons/shaders/OutputShader.js'
 
 export type QualityTier = 'high' | 'mid' | 'low'
 
 export interface AtmosphereMood {
   night: boolean
+  sunset?: boolean
+  sunDir?: Vector3    // 世界座標，指向天體，保留真實仰角供散射使用
   dusk: number        // 0..1
   dread: number       // 0..1
   overcast: number    // 0..1
@@ -133,7 +137,7 @@ const SOFTWARE_RENDERER_RE =
   /swiftshader|llvmpipe|softpipe|software|microsoft basic render|mesa offscreen|lavapipe|subzero|apple software/i
 
 const SUN_DIR = new Vector3(5, 12, 5).normalize()
-const SHADOW_MOVE_THRESHOLD = 6
+const SHADOW_MOVE_THRESHOLD = 8.5
 const SHADOW_NEAR = 2
 const WARMUP_FRAMES = 30
 const EXPLORE_WINDOW_FRAMES = 120
@@ -158,6 +162,25 @@ const CABIN_GROUND_WARM = new Color(0x6b4a32)
 const DUSK_SUN_COLOR = new Color(0xff9a52)
 const DUSK_SKY_COLOR = new Color(0x8f7aa8)
 
+const DAY_TINT = {
+  shadow: new Vector3(0.004, 0.013, 0.028),
+  ao: new Vector3(0.10, 0.26, 0.40),
+  sky: new Color(0x9edaff),
+  scatter: new Color(0xffe6ad),
+}
+const SUNSET_TINT = {
+  shadow: new Vector3(0.022, 0.008, 0.032),
+  ao: new Vector3(0.30, 0.13, 0.40),
+  sky: new Color(0x9095cd),
+  scatter: new Color(0xff9949),
+}
+const NIGHT_TINT = {
+  shadow: new Vector3(0.004, 0.012, 0.034),
+  ao: new Vector3(0.10, 0.18, 0.38),
+  sky: new Color(0x344a77),
+  scatter: new Color(0x95b6de),
+}
+
 const CABIN_DAY_BASE: MoodPreset = {
   exposure: 1.26,
   envIntensity: 0.82,
@@ -181,50 +204,72 @@ const CABIN_DAY_BASE: MoodPreset = {
   maxBlur: 0.0,
 }
 
-export const PRESETS: Record<'forestDay' | 'henesysDay' | 'night' | 'rain' | 'snow' | 'storm' | 'dread', MoodPreset> = {
+export const PRESETS: Record<'forestDay' | 'henesysDay' | 'sunset' | 'night' | 'rain' | 'snow' | 'storm' | 'dread', MoodPreset> = {
   forestDay: {
-    exposure: 1.30,
+    exposure: 1.18,
     envIntensity: 0.78,
-    daylightIntensity: 0.88,
-    sunIntensity: 3.45,
-    sunColor: new Color(0xffd99c),
-    skyColor: new Color(0xbfe6ff),
-    groundColor: new Color(0x63a35f),
-    shadowIntensity: 0.52,
+    daylightIntensity: 1.20,
+    sunIntensity: 3.15,
+    sunColor: new Color(0xffe4b5),
+    skyColor: new Color(0x8ad0ff),
+    groundColor: new Color(0x4c8276),
+    shadowIntensity: 0.86,
     aoStrength: 0.82,
-    bloomThreshold: 1.10,
-    bloomStrength: 0.26,
-    bloomRadius: 0.46,
+    bloomThreshold: 0.88,
+    bloomStrength: 0.16,
+    bloomRadius: 0.78,
     hdrGlowScale: 1.85,
     hdrWindowScale: 1.92,
-    vignette: 0.04,
-    saturation: 1.30,
+    vignette: 0.06,
+    saturation: 1.10,
     lift: [0.0050, 0.0050, 0.0060],
-    gamma: [0.965, 0.965, 0.960],
+    gamma: [1.015, 1.015, 1.015],
     gain: [1.045, 1.012, 0.952],
     maxBlur: 0.0024,
   },
   henesysDay: {
-    exposure: 1.34,
+    exposure: 1.18,
     envIntensity: 0.92,
-    daylightIntensity: 0.92,
-    sunIntensity: 3.50,
-    sunColor: new Color(0xffe2ad),
-    skyColor: new Color(0xc2e4ff),
-    groundColor: new Color(0x6fae5f),
-    shadowIntensity: 0.52,
+    daylightIntensity: 1.20,
+    sunIntensity: 3.15,
+    sunColor: new Color(0xffe4b5),
+    skyColor: new Color(0x8ad0ff),
+    groundColor: new Color(0x4c8276),
+    shadowIntensity: 0.86,
     aoStrength: 0.85,
-    bloomThreshold: 1.18,
-    bloomStrength: 0.28,
-    bloomRadius: 0.44,
+    bloomThreshold: 0.88,
+    bloomStrength: 0.16,
+    bloomRadius: 0.78,
     hdrGlowScale: 1.52,
     hdrWindowScale: 1.22,
-    vignette: 0.03,
-    saturation: 1.30,
+    vignette: 0.06,
+    saturation: 1.10,
     lift: [0.0050, 0.0050, 0.0055],
-    gamma: [0.965, 0.965, 0.960],
+    gamma: [1.015, 1.015, 1.015],
     gain: [1.045, 1.015, 0.955],
     maxBlur: 0.0040,
+  },
+  sunset: {
+    exposure: 1.18,
+    envIntensity: 0.42,
+    daylightIntensity: 1.05,
+    sunIntensity: 2.85,
+    sunColor: new Color(0xff823a),
+    skyColor: new Color(0x7e88cc),
+    groundColor: new Color(0x3b3358),
+    shadowIntensity: 0.88,
+    aoStrength: 0.82,
+    bloomThreshold: 0.78,
+    bloomStrength: 0.24,
+    bloomRadius: 0.84,
+    hdrGlowScale: 1.65,
+    hdrWindowScale: 1.34,
+    vignette: 0.14,
+    saturation: 1.10,
+    lift: [0.0050, 0.0030, 0.0060],
+    gamma: [1.015, 1.015, 1.015],
+    gain: [1.045, 1.000, 0.970],
+    maxBlur: 0.0032,
   },
   night: {
     exposure: 1.18,
@@ -236,14 +281,14 @@ export const PRESETS: Record<'forestDay' | 'henesysDay' | 'night' | 'rain' | 'sn
     groundColor: new Color(0x1c2540),
     shadowIntensity: 0.56,
     aoStrength: 1.15,
-    bloomThreshold: 1.06,
-    bloomStrength: 0.30,
-    bloomRadius: 0.50,
+    bloomThreshold: 0.86,
+    bloomStrength: 0.26,
+    bloomRadius: 0.74,
     hdrGlowScale: 1.72,
     hdrWindowScale: 1.38,
-    vignette: 0.14,
+    vignette: 0.18,
     saturation: 1.10,
-    lift: [-0.0020, 0.0005, 0.0065],
+    lift: [0.0020, 0.0005, 0.0065],
     gamma: [0.925, 0.935, 0.945],
     gain: [0.965, 1.000, 1.040],
     maxBlur: 0.0032,
@@ -279,7 +324,7 @@ export const PRESETS: Record<'forestDay' | 'henesysDay' | 'night' | 'rain' | 'sn
     skyColor: new Color(0xd8e6f2),
     groundColor: new Color(0x7a8ca0),
     shadowIntensity: 0.60,
-    aoStrength: 1.15,
+    aoStrength: 0.68,
     bloomThreshold: 1.18,
     bloomStrength: 0.20,
     bloomRadius: 0.40,
@@ -412,14 +457,6 @@ void main() {
 }
 `
 
-const GRADE_DOF_VERTEX_SHADER = /* glsl */ `
-varying vec2 vUv;
-void main() {
-  vUv = uv;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-}
-`
-
 // 跨 GLSL ES 1.00 / 3.00 純 IEEE 754 HDR 安全閥（不使用 ES 3.00 專屬內建函式）：
 // NaN 比較皆為 false -> 0.0；+Inf / 超上限 -> 16.0；-Inf / 負值 -> 0.0。
 const SANITIZE_HDR_GLSL = /* glsl */ `
@@ -435,8 +472,8 @@ vec3 sanitizeHdr(vec3 c) {
 const HIGH_PASS_MAIN_MARKER = 'void main() {'
 const HIGH_PASS_TEXEL_MARKER = 'vec4 texel = texture2D( tDiffuse, vUv );'
 
-// 0 額外 Pass：4-tap Min-Delta Contact AO + Vogel Disk Bokeh DoF + Linear Punchy Grade（GLSL ES 1.00 / 3.00 通用）。
-const GRADE_DOF_FRAGMENT_SHADER = /* glsl */ `
+// 接觸陰影、景深與高度霧共用同一筆中心深度。
+const DEPTH_ATMO_DOF_FRAGMENT_SHADER = /* glsl */ `
 #include <packing>
 
 #ifndef CONTACT_AO_TAPS
@@ -459,11 +496,13 @@ uniform float uFarFull;
 uniform float uCameraNear;
 uniform float uCameraFar;
 uniform float uAspectInv;
-uniform vec3 uLift;
-uniform vec3 uGamma;
-uniform vec3 uGain;
-uniform float uSaturation;
-uniform float uVignette;
+uniform vec3 uAoTint;
+uniform mat4 uInvViewMatrix;
+uniform vec3 uSunDirView;
+uniform vec3 uFogSkyColor;
+uniform vec3 uFogInscatterColor;
+uniform vec4 uHeightFog; // baseY, falloff, startDist, density
+uniform float uCabinWeight;
 
 varying vec2 vUv;
 ${SANITIZE_HDR_GLSL}
@@ -509,13 +548,13 @@ vec3 reconstructViewNormal(vec2 uv, vec3 posC) {
 void main() {
   vec3 center = sanitizeHdr(texture2D(tDiffuse, vUv).rgb);
   float centerDepth = texture2D(tDepth, vUv).r;
-  float centerDist = linearDistFromDepth(centerDepth);
+  vec3 posC = viewPosFromDepth(vUv, centerDepth);
+  float centerDist = -posC.z;
   float phi = ignNoise(gl_FragCoord.xy) * 6.28318530718;
 
   // 1. Screen-Space Depth Contact AO（0 額外 Pass，僅作用於不透明深度的近距細縫）
   #if CONTACT_AO_TAPS > 0
   if (uAoStrength > 0.001 && centerDepth < 0.999 && centerDist < 28.0 && centerDist < uCameraFar * 0.96) {
-    vec3 posC = viewPosFromDepth(vUv, centerDepth);
     vec3 viewN = reconstructViewNormal(vUv, posC);
     float worldRadius = mix(0.38, 0.82, smoothstep(2.0, 18.0, centerDist));
     vec2 rawUvRad = vec2(
@@ -537,19 +576,17 @@ void main() {
         float nDotV = dot(viewN, v) / distS;
         float horizon = max(nDotV - bias, 0.0);
         float falloff = clamp(1.0 - distS / worldRadius, 0.0, 1.0);
-        float rangeGuard = smoothstep(worldRadius * 1.45, worldRadius * 0.72, distS);
+        float rangeGuard = 1.0 - smoothstep(worldRadius * 0.72, worldRadius * 1.45, distS);
         occ += horizon * falloff * falloff * rangeGuard;
       }
     }
 
     float distFade = 1.0 - smoothstep(16.0, 28.0, centerDist);
-    float rawAo = clamp((occ / float(CONTACT_AO_TAPS)) * uAoStrength * 2.1 * distFade, 0.0, 0.68);
-    // 保護發光體不變髒 + 輕量 Multi-Bounce Colored AO
+    float rawAo = clamp((occ / float(CONTACT_AO_TAPS)) * uAoStrength * 1.55 * distFade, 0.0, 0.52);
+    // 天光只染色遮蔽處，保留發光體的高光。
     float cPeak = max(center.r, max(center.g, center.b));
     float lumaProtect = 1.0 - smoothstep(0.95, 1.55, cPeak) * 0.85;
-    vec3 aoTint = mix(vec3(1.0), clamp(center * 1.35 + vec3(0.12), vec3(0.0), vec3(1.0)), 0.30);
-    vec3 aoFactor = mix(vec3(1.0), aoTint * (1.0 - rawAo), lumaProtect);
-    center *= aoFactor;
+    center *= mix(vec3(1.0), uAoTint, rawAo * lumaProtect);
   }
   #endif
 
@@ -587,19 +624,63 @@ void main() {
   }
   #endif
 
-  // 3. Linear HDR Punchy Lift-Gamma-Gain + 飽和度 + 柔和 Vignette（緊接進入 Bloom 與 AgX OutputPass）
-  col = max(col, vec3(0.0));
-  col = col * uGain + uLift * (1.0 - clamp(col, 0.0, 1.0));
-  col = pow(max(col, vec3(0.0)), vec3(1.0) / max(uGamma, vec3(0.2)));
+  // 3. 在景深合成後一次積分，避免周遭未套霧的散景樣本稀釋遠霧。
+  if (centerDepth < 0.999) {
+    float rayLength = length(posC);
+    if (rayLength > uHeightFog.z) {
+      vec3 viewDir = posC / rayLength;
+      float worldY = (uInvViewMatrix * vec4(posC, 1.0)).y;
+      float startY = mix(uInvViewMatrix[3].y, worldY, uHeightFog.z / rayLength);
+      // 從較低端積分 exp(-falloff * (y - baseY))，水平射線取極限；限制低谷指數上限避免山谷／弓箭手村被洗白。
+      float h = abs(worldY - startY) * uHeightFog.y;
+      float expArg = clamp((uHeightFog.x - min(startY, worldY)) * uHeightFog.y, -12.0, 1.2);
+      float avgDensity = exp(expArg)
+                       * (h < 0.001 ? 1.0 - 0.5 * h : (1.0 - exp(-h)) / h);
+      float opticalDepth = avgDensity * uHeightFog.w * (rayLength - uHeightFog.z);
+      float fog = clamp((1.0 - exp(-opticalDepth)) * (1.0 - uCabinWeight * 0.88), 0.0, 0.55);
+      float mie = pow(max(dot(viewDir, uSunDirView), 0.0), 6.0);
+      col = mix(col, mix(uFogSkyColor, uFogInscatterColor, mie), fog);
+    }
+  }
+
+  gl_FragColor = vec4(sanitizeHdr(col), 1.0);
+}
+`
+
+// RawShaderMaterial 明確指定 AgX 與 sRGB，寫入 SMAA 中繼貼圖時也只轉換一次。
+const AGX_FINAL_GRADE_FRAGMENT_SHADER = /* glsl */ `
+precision highp float;
+#include <tonemapping_pars_fragment>
+#include <colorspace_pars_fragment>
+#define TONE_MAPPING
+#define toneMapping AgXToneMapping
+#define linearToOutputTexel sRGBTransferOETF
+
+uniform sampler2D tDiffuse;
+uniform vec3 uLift;
+uniform vec3 uGamma;
+uniform vec3 uGain;
+uniform vec3 uShadowTint;
+uniform float uSaturation;
+uniform float uVignette;
+varying vec2 vUv;
+${SANITIZE_HDR_GLSL}
+
+void main() {
+  vec3 col = sanitizeHdr(texture2D(tDiffuse, vUv).rgb);
+  float shadow = 1.0 - smoothstep(0.0, 0.38, dot(col, vec3(0.2126, 0.7152, 0.0722)));
+  col += uLift * (1.0 - clamp(col, 0.0, 1.0)) + uShadowTint * shadow;
+  col = pow(max(col, vec3(0.0)), vec3(1.0) / uGamma) * uGain;
 
   float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
   col = max(mix(vec3(luma), col, uSaturation), vec3(0.0));
 
   vec2 q = vUv - 0.5;
-  float vig = 1.0 - dot(q, q) * 2.2 * uVignette;
-  col *= clamp(vig, 0.5, 1.0);
+  col *= 1.0 - uVignette * smoothstep(0.04, 0.5, dot(q, q));
 
-  gl_FragColor = vec4(sanitizeHdr(col), 1.0);
+  gl_FragColor = vec4(col, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
 }
 `
 
@@ -887,17 +968,17 @@ function createSceneRT(w: number, h: number, samples: number, needDepth: boolean
     depthTexture,
     resolveDepthBuffer: needDepth,
     resolveStencilBuffer: false,
-    // GradeDofPass 位於 UnrealBloomPass 之前，sceneRT 僅於 RenderPass 寫入一次，可安全丟棄 MSAA 中繼內容省頻寬。
+    // MSAA 路徑在 RenderPass 後只取樣解析好的色彩與深度。
     storeMultisampledColorBuffer: false,
     storeMultisampledDepthBuffer: false,
   })
 }
 
-function createGradeDofShader(camera: PerspectiveCamera, physW: number, physH: number, tier: QualityTier) {
+function createDepthAtmoDofShader(camera: PerspectiveCamera, physW: number, physH: number, tier: QualityTier) {
   const aoTaps = tier === 'high' ? 12 : tier === 'mid' ? 6 : 0
   const dofTaps = tier === 'high' ? 16 : tier === 'mid' ? 8 : 0
   return {
-    name: 'ForestGradeDofShader',
+    name: 'DepthAtmoDofPass',
     defines: {
       CONTACT_AO_TAPS: aoTaps,
       DOF_TAPS: dofTaps,
@@ -916,14 +997,22 @@ function createGradeDofShader(camera: PerspectiveCamera, physW: number, physH: n
       uCameraNear: { value: camera.near },
       uCameraFar: { value: camera.far },
       uAspectInv: { value: physH / Math.max(1, physW) },
-      uLift: { value: new Vector3(...PRESETS.forestDay.lift) },
-      uGamma: { value: new Vector3(...PRESETS.forestDay.gamma) },
-      uGain: { value: new Vector3(...PRESETS.forestDay.gain) },
-      uSaturation: { value: PRESETS.forestDay.saturation },
-      uVignette: { value: PRESETS.forestDay.vignette },
+      uAoTint: { value: DAY_TINT.ao },
+      uInvViewMatrix: { value: camera.matrixWorld },
+      uSunDirView: { value: SUN_DIR },
+      uFogSkyColor: { value: DAY_TINT.sky },
+      uFogInscatterColor: { value: DAY_TINT.scatter },
+      uHeightFog: { value: new Vector4(-3.2, 0.24, 34, 0.0032) },
+      uCabinWeight: { value: 0 },
     },
-    vertexShader: GRADE_DOF_VERTEX_SHADER,
-    fragmentShader: GRADE_DOF_FRAGMENT_SHADER,
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: DEPTH_ATMO_DOF_FRAGMENT_SHADER,
   }
 }
 
@@ -983,35 +1072,35 @@ export function createForestAtmosphere(
   let postRT: WebGLRenderTarget | null = null
   let composer: EffectComposer | null = null
   let renderPass: RenderPass | null = null
-  let gradeDofPass: ShaderPass | null = null
+  let depthAtmoDofPass: ShaderPass | null = null
   let bloomPass: UnrealBloomPass | null = null
-  let outputPass: OutputPass | null = null
+  let finalGradePass: ShaderPass | null = null
   let smaaPass: SMAAPass | null = null
 
   function canUseSmaa(): boolean {
     return typeof Image !== 'undefined'
   }
 
-  function syncGradeDofDefines(): void {
-    if (!gradeDofPass) return
-    const aoTaps = tier === 'high' ? 12 : tier === 'mid' ? 6 : 0
-    const dofTaps = tier === 'high' ? 16 : tier === 'mid' ? 8 : 0
-    const defs = gradeDofPass.material.defines
+  function syncDepthAtmoDofDefines(): void {
+    if (!depthAtmoDofPass) return
+    const aoTaps = tier === 'high' ? 6 : tier === 'mid' ? 4 : 0
+    const dofTaps = tier === 'high' ? 8 : tier === 'mid' ? 6 : 0
+    const defs = depthAtmoDofPass.material.defines
     if (defs.CONTACT_AO_TAPS !== aoTaps || defs.DOF_TAPS !== dofTaps) {
       defs.CONTACT_AO_TAPS = aoTaps
       defs.DOF_TAPS = dofTaps
-      gradeDofPass.material.needsUpdate = true
+      depthAtmoDofPass.material.needsUpdate = true
     }
   }
 
   function syncPassEnabled(): void {
     const tiny = physW < MIN_BLOOM_DIM || physH < MIN_BLOOM_DIM
     const active = tier !== 'low'
-    if (gradeDofPass) {
-      gradeDofPass.enabled = active
+    if (depthAtmoDofPass) {
+      depthAtmoDofPass.enabled = active
       if (!active || tiny) {
-        gradeDofPass.uniforms.uMaxBlur.value = 0
-        gradeDofPass.uniforms.uAoStrength.value = 0
+        depthAtmoDofPass.uniforms.uMaxBlur.value = 0
+        depthAtmoDofPass.uniforms.uAoStrength.value = 0
       }
     }
     if (bloomPass) {
@@ -1046,15 +1135,20 @@ export function createForestAtmosphere(
     composer.renderTarget2 = postRT
     composer.setPixelRatio(1)
 
-    // T1 管線順序：RenderPass(sceneRT) -> GradeDofPass(-> postRT + swap) -> UnrealBloomPass(postRT) -> OutputPass -> [SMAAPass]
+    // T1 管線順序：RenderPass(sceneRT) -> DepthAtmoDofPass(-> postRT + swap) -> UnrealBloomPass(postRT) -> AgxFinalGradePass -> [SMAAPass]
     renderPass = new RenderPass(scene, camera)
     composer.addPass(renderPass)
 
-    gradeDofPass = new ShaderPass(createGradeDofShader(camera, physW, physH, tier))
-    gradeDofPass.material.depthTest = false
-    gradeDofPass.material.depthWrite = false
-    gradeDofPass.uniforms.tDepth.value = sceneRT.depthTexture
-    composer.addPass(gradeDofPass)
+    depthAtmoDofPass = new ShaderPass(createDepthAtmoDofShader(camera, physW, physH, tier))
+    depthAtmoDofPass.material.depthTest = false
+    depthAtmoDofPass.material.depthWrite = false
+    depthAtmoDofPass.uniforms.tDepth.value = sceneRT.depthTexture
+    // RenderPass 更新場景相機後再轉換日照方向，避免旋轉視角時落後一幀。
+    depthAtmoDofPass.uniforms.uInvViewMatrix.value = camera.matrixWorld
+    depthAtmoDofPass.material.onBeforeRender = () => {
+      depthAtmoDofPass!.uniforms.uSunDirView.value.copy(savedMood.sunDir ?? lightDir).transformDirection(camera.matrixWorldInverse)
+    }
+    composer.addPass(depthAtmoDofPass)
 
     bloomPass = new UnrealBloomPass(
       new Vector2(Math.max(MIN_BLOOM_DIM, physW), Math.max(MIN_BLOOM_DIM, physH)),
@@ -1078,14 +1172,27 @@ export function createForestAtmosphere(
     } else if (typeof console !== 'undefined') {
       console.warn('[forestAtmosphere] UnrealBloomPass high-pass shader marker not found; skipped HDR sanitize patch.')
     }
-    bloomPass.highPassUniforms.smoothWidth.value = 0.15
+    bloomPass.highPassUniforms.smoothWidth.value = 0.38
     composer.addPass(bloomPass)
     syncBloomSafeSize(physW, physH)
 
-    outputPass = new OutputPass()
-    outputPass.material.depthTest = false
-    outputPass.material.depthWrite = false
-    composer.addPass(outputPass)
+    finalGradePass = new ShaderPass(new RawShaderMaterial({
+      name: 'AgxFinalGradePass',
+      depthTest: false,
+      depthWrite: false,
+      uniforms: {
+        tDiffuse: { value: null },
+        uLift: { value: new Vector3(...PRESETS.forestDay.lift) },
+        uGamma: { value: new Vector3(...PRESETS.forestDay.gamma) },
+        uGain: { value: new Vector3(...PRESETS.forestDay.gain) },
+        uShadowTint: { value: DAY_TINT.shadow.clone() },
+        uSaturation: { value: PRESETS.forestDay.saturation },
+        uVignette: { value: PRESETS.forestDay.vignette },
+      },
+      vertexShader: OutputShader.vertexShader,
+      fragmentShader: AGX_FINAL_GRADE_FRAGMENT_SHADER,
+    }))
+    composer.addPass(finalGradePass)
 
     if (initialSamples === 0 && canUseSmaa()) {
       smaaPass = new SMAAPass()
@@ -1108,23 +1215,16 @@ export function createForestAtmosphere(
 
   function applyShadowTierConfig(): void {
     if (tier === 'high') {
-      sun.shadow.radius = 2.5
+      sun.shadow.radius = 2.9
       sun.shadow.normalBias = 0.022
-      sun.shadow.bias = -0.00028
     } else if (tier === 'mid') {
       sun.shadow.radius = 2.2
       sun.shadow.normalBias = 0.028
-      sun.shadow.bias = -0.00033
     } else {
       sun.shadow.radius = 1.5
       sun.shadow.normalBias = 0.032
-      sun.shadow.bias = -0.00038
     }
-    const desiredSize = tier === 'high'
-      ? Math.min(4096, maxTex)
-      : tier === 'mid'
-        ? Math.min(2048, maxTex)
-        : Math.min(isSoftware ? 512 : 1024, maxTex)
+    const desiredSize = Math.min(tier === 'high' ? 2048 : tier === 'mid' ? 1024 : (isSoftware ? 512 : 1024), maxTex)
     if (sun.shadow.mapSize.x !== desiredSize || sun.shadow.mapSize.y !== desiredSize) {
       sun.shadow.dispose()
       sun.shadow.map = null
@@ -1136,6 +1236,7 @@ export function createForestAtmosphere(
 
   const cur = createMoodWorkState()
   const savedFogColor = new Color()
+  const savedSunDir = new Vector3()
   let hasSavedMood = false
   const savedMood: AtmosphereMood = {
     night: false,
@@ -1160,13 +1261,19 @@ export function createForestAtmosphere(
   let lastOverview = false
 
   const lightDir = SUN_DIR.clone()
-  const lightToWorld = new Matrix4().lookAt(lightDir, ORIGIN, WORLD_UP)
+  const shadowDir = SUN_DIR.clone()
+  const lightToWorld = new Matrix4().lookAt(shadowDir, ORIGIN, WORLD_UP)
   const worldToLight = lightToWorld.clone().invert()
   function setShadowFocus(x: number, z: number, force = false, overview?: boolean, direction?: Vector3): void {
     if (disposed || !Number.isFinite(x) || !Number.isFinite(z)) return
     if (direction && !lightDir.equals(direction)) {
       lightDir.copy(direction)
-      lightToWorld.lookAt(lightDir, ORIGIN, WORLD_UP)
+      shadowDir.copy(direction).normalize()
+      // 保留方位角並讓單位向量的 y 至少為 0.24；散射仍用原始天體方向。
+      if (shadowDir.y < 0.24) {
+        shadowDir.setY(0).setLength(Math.sqrt(1 - 0.24 ** 2)).setY(0.24)
+      }
+      lightToWorld.lookAt(shadowDir, ORIGIN, WORLD_UP)
       worldToLight.copy(lightToWorld).invert()
       force = true
     }
@@ -1181,8 +1288,10 @@ export function createForestAtmosphere(
 
     const half = isOverview
       ? (tier === 'low' ? 28 : 36)
-      : (tier === 'low' ? 16 : 22)
-    const offsetDist = isOverview ? 36 : 26
+      : (tier === 'high' ? 17 : tier === 'mid' ? 22 : 16)
+    const baseDist = isOverview ? 36 : 26
+    // 低角度日照時拉遠光源，保持相機高於樹冠，遠裁面同步後移。
+    const offsetDist = Math.max(baseDist, (isOverview ? 18 : 14) / shadowDir.y)
     const mapSize = Math.max(1, sun.shadow.mapSize.x || 1024)
     const texelWorldSize = (half * 2) / mapSize
 
@@ -1193,7 +1302,7 @@ export function createForestAtmosphere(
     _tmpTarget.applyMatrix4(lightToWorld)
 
     sun.target.position.copy(_tmpTarget)
-    sun.position.copy(_tmpTarget).addScaledVector(lightDir, offsetDist)
+    sun.position.copy(_tmpTarget).addScaledVector(shadowDir, offsetDist)
     sun.target.updateMatrixWorld()
     sun.updateMatrixWorld()
 
@@ -1203,7 +1312,9 @@ export function createForestAtmosphere(
     shadowCam.top = half
     shadowCam.bottom = -half
     shadowCam.near = SHADOW_NEAR
-    shadowCam.far = isOverview ? 96 : 68
+    shadowCam.far = (isOverview ? 96 : 68) + (offsetDist - baseDist)
+    const baseBias = tier === 'high' ? -0.00028 : tier === 'mid' ? -0.00033 : -0.00038
+    sun.shadow.bias = baseBias * (68 - SHADOW_NEAR) / (shadowCam.far - SHADOW_NEAR)
     shadowCam.updateProjectionMatrix()
     shadowCam.updateMatrixWorld()
 
@@ -1216,6 +1327,7 @@ export function createForestAtmosphere(
 
   let henesysWeight = 0
   let cabinWeight = 0
+  let sunsetWeight = 0
   let weightsInitialized = false
   let hdrGlowScale = usesComposer ? PRESETS.forestDay.hdrGlowScale : 1.0
   let hdrWindowScale = usesComposer ? PRESETS.forestDay.hdrWindowScale : 1.0
@@ -1280,6 +1392,8 @@ export function createForestAtmosphere(
     const paused = Boolean(mood.paused)
 
     savedMood.night = night
+    savedMood.sunset = mood.sunset
+    savedMood.sunDir = mood.sunDir ? savedSunDir.copy(mood.sunDir) : undefined
     savedMood.dusk = dusk
     savedMood.dread = dread
     savedMood.overcast = overcast
@@ -1298,6 +1412,7 @@ export function createForestAtmosphere(
     const immediate = !weightsInitialized || stepDt === undefined || paused || Boolean(snap)
     henesysWeight = dampWeight(henesysWeight, southView || inHenesys ? 1 : 0, stepDt, immediate)
     cabinWeight = dampWeight(cabinWeight, inCabin ? 1 : 0, stepDt, immediate)
+    sunsetWeight = dampWeight(sunsetWeight, mood.sunset ? 1 : 0, stepDt, immediate)
     weightsInitialized = true
 
     const gloom = night ? 1 : dusk
@@ -1307,6 +1422,7 @@ export function createForestAtmosphere(
     copyPreset(cur, PRESETS.forestDay)
     blendPreset(cur, CABIN_DAY_BASE, cabinWeight)
     blendPreset(cur, PRESETS.henesysDay, henesysWeight)
+    blendPreset(cur, PRESETS.sunset, sunsetWeight)
     blendPreset(cur, PRESETS.night, gloom)
 
     if (night && dusk > 0) {
@@ -1327,12 +1443,11 @@ export function createForestAtmosphere(
       cur.sunIntensity *= 1 - 0.3 * stormWeight * gloom
     }
 
-    const baseVignette = MathUtils.clamp(cur.vignette, 0.08, 0.14)
     blendPreset(cur, PRESETS.dread, dread)
 
     // 黃昏暖彩鐘形調校（僅於白天走入深林黃昏 0 < dusk < 1 時呈現暖金夕陽）
     if (!night && dusk > 0.01 && dusk < 0.99) {
-      const sunsetPeak = 4 * dusk * (1 - dusk) * (1 - dread) * (1 - overcast * 0.7)
+      const sunsetPeak = 4 * dusk * (1 - dusk) * (1 - dread) * (1 - overcast * 0.7) * (1 - sunsetWeight)
       if (sunsetPeak > 0.001) {
         cur.sunColor.lerp(DUSK_SUN_COLOR, 0.65 * sunsetPeak)
         cur.skyColor.lerp(DUSK_SKY_COLOR, 0.45 * sunsetPeak)
@@ -1386,39 +1501,54 @@ export function createForestAtmosphere(
 
     if (bloomPass) {
       const midScale = tier === 'mid' ? 0.88 : 1.0
-      bloomPass.threshold = MathUtils.clamp(cur.bloomThreshold, 1.06, 1.20)
+      bloomPass.threshold = MathUtils.clamp(cur.bloomThreshold, 0.76, 1.20)
       bloomPass.strength = MathUtils.clamp(cur.bloomStrength * midScale, 0.16, 0.34)
-      bloomPass.radius = MathUtils.clamp(cur.bloomRadius, 0.38, 0.52)
+      bloomPass.radius = MathUtils.clamp(cur.bloomRadius, 0.38, 0.88)
     }
 
-    if (gradeDofPass) {
-      const u = gradeDofPass.uniforms
+    if (depthAtmoDofPass) {
+      const u = depthAtmoDofPass.uniforms
       const tiny = physW < MIN_BLOOM_DIM || physH < MIN_BLOOM_DIM
       const hasDepth = sceneRT?.depthTexture != null
       const aoActive = tier !== 'low' && !tiny && hasDepth
       u.uAoStrength.value = aoActive ? MathUtils.clamp(cur.aoStrength, 0, 1.65) : 0
+      u.uAoTint.value.copy(DAY_TINT.ao).lerp(SUNSET_TINT.ao, sunsetWeight).lerp(NIGHT_TINT.ao, gloom)
+      u.uCabinWeight.value = cabinWeight
+      const mistWeight = Math.max(overcast, dread)
+      u.uFogSkyColor.value.copy(DAY_TINT.sky).lerp(SUNSET_TINT.sky, sunsetWeight)
+        .lerp(NIGHT_TINT.sky, gloom).lerp(savedFogColor, mistWeight)
+      u.uFogInscatterColor.value.copy(DAY_TINT.scatter).lerp(SUNSET_TINT.scatter, sunsetWeight)
+        .lerp(NIGHT_TINT.scatter, gloom).lerp(savedFogColor, mistWeight)
 
-      // DoF 嚴格保護：首頁魔法森林 (!exploring && !southView) 與蘑菇屋室內 (inCabin) 嚴格歸零。
+      // 動態高度霧：非漫遊視角鏡頭距離遠，大幅推遠起霧距離並壓低基面，讓建築／神木清澈通透、僅極遠谷底留薄嵐。
+      if (!exploring) {
+        if (southView) {
+          u.uHeightFog.value.set(-3.8, 0.24, MathUtils.lerp(54, 34, overcast), 0.0018 + 0.0045 * overcast)
+        } else {
+          u.uHeightFog.value.set(-3.2, 0.24, MathUtils.lerp(36, 22, overcast), 0.0022 + 0.0045 * overcast)
+        }
+      } else if (inHenesys) {
+        u.uHeightFog.value.set(-3.4, 0.22, MathUtils.lerp(28, 16, overcast), 0.0036 + 0.0055 * overcast)
+      } else {
+        const dense = Math.max(overcast, dread)
+        u.uHeightFog.value.set(-2.4, 0.22, MathUtils.lerp(22, 12, dense), 0.0045 + 0.0065 * dense)
+      }
+
+      // DoF 嚴格保護：所有非漫遊首頁背景 (!exploring) 與蘑菇屋室內 (inCabin) 嚴格歸零，確保畫面銳利清透。
       let targetBlur = 0
-      if (aoActive && !inCabin && (exploring || southView)) {
-        if (exploring && inHenesys) {
+      if (aoActive && !inCabin && exploring) {
+        if (inHenesys) {
           u.uNearFull.value = 0.45
           u.uNearStart.value = 1.2
-          u.uFarStart.value = 15.0
-          u.uFarFull.value = 42.0
-          targetBlur = MathUtils.clamp(cur.maxBlur, 0, 0.0040)
-        } else if (!exploring && southView) {
-          u.uNearFull.value = 0.45
-          u.uNearStart.value = 1.2
-          u.uFarStart.value = 18.0
-          u.uFarFull.value = 50.0
-          targetBlur = Math.min(MathUtils.clamp(cur.maxBlur, 0, 0.0040), 0.0022)
-        } else if (exploring) {
+          u.uFarStart.value = 26.0
+          u.uFarFull.value = 62.0
+          targetBlur = MathUtils.clamp(cur.maxBlur, 0, 0.0032)
+        } else {
           u.uNearFull.value = 0.55
           u.uNearStart.value = 1.5
-          u.uFarStart.value = 22.0
-          u.uFarFull.value = 52.0
-          targetBlur = MathUtils.clamp(cur.maxBlur, 0, 0.0024)
+          u.uFarStart.value = 24.0
+          u.uFarFull.value = 58.0
+          targetBlur = MathUtils.clamp(cur.maxBlur, 0, 0.0022)
         }
         if (tier === 'mid') {
           targetBlur *= 0.85
@@ -1426,11 +1556,16 @@ export function createForestAtmosphere(
       }
 
       u.uMaxBlur.value = targetBlur
+    }
+
+    if (finalGradePass) {
+      const u = finalGradePass.uniforms
+      u.uShadowTint.value.copy(DAY_TINT.shadow).lerp(SUNSET_TINT.shadow, sunsetWeight).lerp(NIGHT_TINT.shadow, gloom)
       u.uLift.value.set(cur.lift[0], cur.lift[1], cur.lift[2])
       u.uGamma.value.set(cur.gamma[0], cur.gamma[1], cur.gamma[2])
       u.uGain.value.set(cur.gain[0], cur.gain[1], cur.gain[2])
       u.uSaturation.value = cur.saturation
-      u.uVignette.value = baseVignette * (1 - dread)
+      u.uVignette.value = cur.vignette
     }
   }
 
@@ -1446,9 +1581,9 @@ export function createForestAtmosphere(
       composer.setSize(physW, physH)
       syncBloomSafeSize(physW, physH)
     }
-    if (gradeDofPass) {
-      gradeDofPass.uniforms.uTexelSize.value.set(1 / physW, 1 / physH)
-      gradeDofPass.uniforms.uAspectInv.value = physH / physW
+    if (depthAtmoDofPass) {
+      depthAtmoDofPass.uniforms.uTexelSize.value.set(1 / physW, 1 / physH)
+      depthAtmoDofPass.uniforms.uAspectInv.value = physH / physW
     }
     syncPassEnabled()
     if (hasSavedMood) {
@@ -1470,8 +1605,8 @@ export function createForestAtmosphere(
     composer.renderTarget1 = sceneRT
     composer.readBuffer = sceneRT
     composer.writeBuffer = postRT
-    if (gradeDofPass) {
-      gradeDofPass.uniforms.tDepth.value = sceneRT.depthTexture
+    if (depthAtmoDofPass) {
+      depthAtmoDofPass.uniforms.tDepth.value = sceneRT.depthTexture
     }
     // T4：絕不可在 dispose 前將 oldRT.depthTexture 設為 null，以確保 deallocateRenderTarget 正確回收 DEPTH_COMPONENT24。
     oldRT.dispose()
@@ -1480,7 +1615,7 @@ export function createForestAtmosphere(
   function downgradeTier(): void {
     if (tier === 'high') {
       tier = 'mid'
-      syncGradeDofDefines()
+      syncDepthAtmoDofDefines()
       if (composer && postRT) {
         // mid 檔關閉 MSAA 改用 SMAAPass，但保留單採樣 DepthTexture 支援 6-tap Contact AO 與 8-tap DoF。
         rebuildSceneRT(0, true)
@@ -1504,12 +1639,12 @@ export function createForestAtmosphere(
 
     if (tier === 'mid') {
       tier = 'low'
-      // 降級至 low 時保留極簡 RenderPass -> OutputPass 與既有 scene.environment，避免跨 RT 邊界觸發全場 shader 重編閃爍。
-      syncGradeDofDefines()
-      if (gradeDofPass) {
-        gradeDofPass.uniforms.uMaxBlur.value = 0
-        gradeDofPass.uniforms.uAoStrength.value = 0
-        gradeDofPass.uniforms.tDepth.value = null
+      // 降級至 low 時保留極簡 RenderPass -> AgxFinalGradePass 與既有 scene.environment，避免跨 RT 邊界觸發全場 shader 重編閃爍。
+      syncDepthAtmoDofDefines()
+      if (depthAtmoDofPass) {
+        depthAtmoDofPass.uniforms.uMaxBlur.value = 0
+        depthAtmoDofPass.uniforms.uAoStrength.value = 0
+        depthAtmoDofPass.uniforms.tDepth.value = null
       }
       rebuildSceneRT(0, false)
       syncPassEnabled()
@@ -1559,14 +1694,14 @@ export function createForestAtmosphere(
 
   function render(): void {
     if (disposed || hasZeroViewport) return
-    if (usesComposer && composer && sceneRT && postRT && gradeDofPass) {
+    if (usesComposer && composer && sceneRT && postRT && depthAtmoDofPass) {
       const pe = camera.projectionMatrix.elements
       const px = Number.isFinite(pe[0]) ? Math.max(Math.abs(pe[0]), 1e-4) : 1
       const py = Number.isFinite(pe[5]) ? Math.max(Math.abs(pe[5]), 1e-4) : 1
-      gradeDofPass.uniforms.uProjScale.value.set(1 / px, 1 / py)
-      gradeDofPass.uniforms.tDepth.value = sceneRT.depthTexture
-      gradeDofPass.uniforms.uCameraNear.value = camera.near
-      gradeDofPass.uniforms.uCameraFar.value = camera.far
+      depthAtmoDofPass.uniforms.uProjScale.value.set(1 / px, 1 / py)
+      depthAtmoDofPass.uniforms.tDepth.value = sceneRT.depthTexture
+      depthAtmoDofPass.uniforms.uCameraNear.value = camera.near
+      depthAtmoDofPass.uniforms.uCameraFar.value = camera.far
       composer.readBuffer = sceneRT
       composer.writeBuffer = postRT
       const dtSec = lastFrameDtMs > 0 ? Math.min(lastFrameDtMs / 1000, MAX_VALID_DT_MS / 1000) : 0
@@ -1585,13 +1720,13 @@ export function createForestAtmosphere(
       bloomPass.dispose()
       bloomPass = null
     }
-    if (gradeDofPass) {
-      gradeDofPass.dispose()
-      gradeDofPass = null
+    if (depthAtmoDofPass) {
+      depthAtmoDofPass.dispose()
+      depthAtmoDofPass = null
     }
-    if (outputPass) {
-      outputPass.dispose()
-      outputPass = null
+    if (finalGradePass) {
+      finalGradePass.dispose()
+      finalGradePass = null
     }
     if (smaaPass) {
       smaaPass.dispose()

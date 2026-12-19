@@ -1,3 +1,10 @@
+import clockDialBgUrl from '../assets/clock-dial-bg.webp?url'
+import clockHenesysPlaqueUrl from '../assets/clock-henesys-plaque.webp?url'
+import clockMushroomFaceUrl from '../assets/clock-mushroom-face.webp?url'
+import lanternWarmGlassUrl from '../assets/lantern-warm-glass.webp?url'
+import atlas3GillUrl from '../assets/atlas3-gill.webp?url'
+import atlas3CrateUrl from '../assets/atlas3-crate.webp?url'
+import flowerTuftUrl from '../assets/pbr/flower-tuft.webp?url'
 import { maplePennant } from './forestBanners'
 import {
   BoxGeometry,
@@ -5,10 +12,11 @@ import {
   CanvasTexture,
   CatmullRomCurve3,
   CircleGeometry,
+  ClampToEdgeWrapping,
   Color,
-  ConeGeometry,
   CylinderGeometry,
   DataTexture,
+  DodecahedronGeometry,
   DoubleSide,
   Euler,
   ExtrudeGeometry,
@@ -19,14 +27,18 @@ import {
   Matrix3,
   Matrix4,
   Mesh,
+  MeshBasicMaterial,
   MeshStandardMaterial,
+  NoColorSpace,
   Object3D,
   PlaneGeometry,
   Quaternion,
   RGBAFormat,
   SRGBColorSpace,
   Shape,
+  Sphere,
   SphereGeometry,
+  TextureLoader,
   TorusGeometry,
   TubeGeometry,
   Uint16BufferAttribute,
@@ -51,7 +63,7 @@ export interface MushroomClockPlace {
 
 export interface MushroomClockHandle {
   group: Object3D
-  update: (t: number, paused: boolean, night?: boolean, bloom?: boolean) => void
+  update: (t: number, paused: boolean, night?: boolean, bloom?: boolean, dusk?: number) => void
   dispose: () => void
 }
 
@@ -67,6 +79,9 @@ type PbrKind =
   | 'mushroom-cap'
   | 'meadow-grass'
   | 'fabric-woven'
+  | 'aged-brass'
+  | 'clock-enamel'
+  | 'ancient-moss'
   | null
 
 interface PbrMatOpts extends Record<string, unknown> {
@@ -97,8 +112,6 @@ interface PbrMatOpts extends Record<string, unknown> {
 }
 
 const TAU = Math.PI * 2
-const TAIWAN_UTC_OFFSET_MS = 8 * 3_600_000
-const DAY_MS = 86_400_000
 
 // 主要結構基準座標（單位 m，y = 0 為平地，鐘面朝 +Z）
 const BASE_BOTTOM_Y = -0.35
@@ -115,10 +128,12 @@ const ARCH_CENTER_Y = 2.655
 const ARCH_R = 0.165
 const DOOR_HINGE_X = 0.16
 const DOOR_HINGE_Z = 0.558
-const DOOR_CENTER_Y = 2.515
-const DOOR_W = 0.156
-const BIRD_BASE_Y = 2.482
-const BIRD_BASE_Z = 0.538
+const DOOR_W = DOOR_HINGE_X
+const STAGE_Y = BALCONY_TOP_Y + 0.038
+const STAGE_Z = 0.638
+const DOOR_BOTTOM_Y = STAGE_Y + 0.002
+const DOOR_TOP_Y = 2.644
+const DOOR_CENTER_Y = (DOOR_BOTTOM_Y + DOOR_TOP_Y) / 2
 const CAP_APEX_Y = 3.94
 const KEY_PIVOT_Y = 3.82
 
@@ -388,6 +403,114 @@ function makePlaceholderTexture(r: number, g: number, b: number, a = 255): DataT
   return tex
 }
 
+/** 柔和徑向暗影遮罩貼圖（給雙階石圓台外緣羽化接地暗影環使用）。 */
+function createContactShadowAlphaTexture(size = 64): DataTexture {
+  const data = new Uint8Array(size * 4)
+  for (let i = 0; i < size; i++) {
+    const u = i / (size - 1)
+    const inner = smoothstep(0.0, 0.14, u)
+    const outer = 1 - smoothstep(0.16, 1.0, u)
+    const alpha = Math.round(clamp(inner * outer * outer * 255, 0, 255))
+    data[i * 4] = 255
+    data[i * 4 + 1] = 255
+    data[i * 4 + 2] = 255
+    data[i * 4 + 3] = alpha
+  }
+  const tex = new DataTexture(data, size, 1, RGBAFormat, UnsignedByteType)
+  tex.colorSpace = NoColorSpace
+  tex.wrapS = ClampToEdgeWrapping
+  tex.wrapT = ClampToEdgeWrapping
+  tex.needsUpdate = true
+  return tex
+}
+
+/** 建立 60° 三翼星形去背手繪花卡幾何（底緣微嵌防浮空，柔化朝上法線使雙面受光自然）。 */
+function createFlowerTuftCardGeo(): BufferGeometry {
+  const positions: number[] = []
+  const normals: number[] = []
+  const uvs: number[] = []
+  const indices: number[] = []
+
+  for (let k = 0; k < 3; k++) {
+    const a = (k * Math.PI) / 3
+    const ca = Math.cos(a)
+    const sa = Math.sin(a)
+    const base = k * 4
+    const corners: readonly (readonly [number, number, number, number])[] = [
+      [-0.5, -0.025, 0, 0],
+      [0.5, -0.025, 1, 0],
+      [0.58, 1.0, 1, 1],
+      [-0.58, 1.0, 0, 1],
+    ]
+    for (const [lx, ly, u, v] of corners) {
+      positions.push(lx * ca, ly, -lx * sa)
+      const nx = lx * ca * 0.24
+      const nz = -lx * sa * 0.24
+      const ny = 0.96
+      const inv = 1 / Math.hypot(nx, ny, nz)
+      normals.push(nx * inv, ny * inv, nz * inv)
+      uvs.push(u, v)
+    }
+    indices.push(base, base + 1, base + 2, base, base + 2, base + 3)
+  }
+
+  const geo = new BufferGeometry()
+  geo.setAttribute('position', new Float32BufferAttribute(positions, 3))
+  geo.setAttribute('normal', new Float32BufferAttribute(normals, 3))
+  geo.setAttribute('uv', new Float32BufferAttribute(uvs, 2))
+  geo.setIndex(indices)
+  return geo
+}
+
+/** 建立平滑微擾苔墊原型（IcosahedronGeometry(1,2) 底平頂圓微起伏，取代低模多面體青苔）。 */
+function createSoftMossPadGeo(): BufferGeometry {
+  const geo = new IcosahedronGeometry(1, 2)
+  const pos = geo.getAttribute('position')
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i)
+    const y = pos.getY(i)
+    const z = pos.getZ(i)
+    const ripple = 1 + 0.08 * Math.sin(x * 3.8 + z * 2.7) + 0.06 * Math.cos(y * 4.1 - x * 3.3)
+    const flatY = y < 0 ? y * 0.44 : y * 0.92
+    pos.setXYZ(i, x * ripple, flatY * ripple, z * ripple)
+  }
+  geo.computeVertexNormals()
+  return geo
+}
+
+/** 建立精巧微彎心形葉片幾何（葉柄在原點、葉身沿 +Y 舒展並朝 +Z 自然微彎、中央葉脈微折，雙面薄體零破面）。 */
+function createCurvedHeartLeafGeo(): BufferGeometry {
+  const shape = new Shape()
+  shape.moveTo(0, 0.0)
+  shape.bezierCurveTo(0.28, -0.06, 0.56, 0.16, 0.50, 0.48)
+  shape.bezierCurveTo(0.45, 0.72, 0.18, 0.88, 0.0, 1.0)
+  shape.bezierCurveTo(-0.18, 0.88, -0.45, 0.72, -0.50, 0.48)
+  shape.bezierCurveTo(-0.56, 0.16, -0.28, -0.06, 0, 0.0)
+
+  const geo = new ExtrudeGeometry(shape, {
+    depth: 0.06,
+    bevelEnabled: true,
+    bevelThickness: 0.018,
+    bevelSize: 0.016,
+    bevelSegments: 1,
+    curveSegments: 10,
+  })
+  geo.translate(0, 0, -0.03)
+  const pos = geo.getAttribute('position')
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i)
+    const y = pos.getY(i)
+    const z = pos.getZ(i)
+    const t = clamp(y, 0, 1)
+    // 沿葉長自然微弧下垂 + 葉脈 V 型微摺
+    const archZ = 0.24 * t * (1 - 0.65 * t) - 0.14 * t * t
+    const foldZ = Math.abs(x) * 0.18
+    pos.setXYZ(i, x, y, z + archZ + foldZ)
+  }
+  geo.computeVertexNormals()
+  return geo
+}
+
 function makeCanvas(w: number, h: number): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } | null {
   if (typeof document === 'undefined' || typeof document.createElement !== 'function') return null
   const canvas = document.createElement('canvas')
@@ -439,15 +562,74 @@ function drawMapleLeaf(ctx: CanvasRenderingContext2D, cx: number, cy: number, s:
   ctx.closePath()
 }
 
-/** 1024×1024 復古奶油白高解析鐘面（羅馬／阿拉伯刻度、楓葉暗紋、中央金齒飾環）。 */
-function createDialTexture(): Texture {
+/** 繪製鐘面最上層鐵道刻度、外圈 r=446 分鐘數字、正立羅馬數字與內圈阿拉伯時數（R2 0 遮擋驗證定案參數，不可改動）。 */
+function drawDialMarkings(ctx: CanvasRenderingContext2D, half: number): void {
+  const drawRing = (r: number, width: number, color: string) => {
+    ctx.beginPath()
+    ctx.arc(half, half, r, 0, TAU)
+    ctx.strokeStyle = color
+    ctx.lineWidth = width
+    ctx.stroke()
+  }
+  // 鐵道刻度上下邊軌
+  drawRing(485, 2.5, '#4c2c18')
+  drawRing(466, 3.5, '#4c2c18')
+
+  // 鐵道式 60 分刻度（置於分鐘數字外側）＋水平正立分鐘數字（05..60）
+  ctx.save()
+  ctx.translate(half, half)
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillStyle = '#5c361d'
+  ctx.font = '700 20px Georgia, "Times New Roman", serif'
+  for (let i = 0; i < 60; i++) {
+    const a = (i / 60) * TAU - Math.PI / 2
+    const isHour = i % 5 === 0
+    const isMajor = i % 15 === 0
+    ctx.beginPath()
+    ctx.moveTo(Math.cos(a) * (isHour ? 460 : 466), Math.sin(a) * (isHour ? 460 : 466))
+    ctx.lineTo(Math.cos(a) * 485, Math.sin(a) * 485)
+    ctx.strokeStyle = isMajor ? '#2c170b' : '#4a2a16'
+    ctx.lineWidth = isMajor ? 8 : isHour ? 5.5 : 2.6
+    ctx.stroke()
+
+    if (isHour) {
+      const label = i === 0 ? '60' : String(i).padStart(2, '0')
+      ctx.fillText(label, Math.cos(a) * 446, Math.sin(a) * 446)
+    }
+  }
+
+  // 12 個復古羅馬數字主刻度＋內圈小阿拉伯時數
+  const romans = ['XII', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI']
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * TAU
+    const isMajor = i % 3 === 0
+    ctx.fillStyle = isMajor ? '#2b160a' : '#3d2212'
+    ctx.font = `${isMajor ? '700 66px' : '700 54px'} Georgia, "Times New Roman", serif`
+    ctx.fillText(romans[i], Math.sin(a) * 386, -Math.cos(a) * 386, i === 0 ? 120 : 76)
+
+    const ar = i === 0 ? '12' : String(i)
+    const ang = a - Math.PI / 2
+    ctx.fillStyle = 'rgba(116, 70, 32, 0.72)'
+    ctx.font = '700 23px Georgia, "Times New Roman", serif'
+    ctx.fillText(ar, Math.cos(ang) * 310, Math.sin(ang) * 310)
+  }
+  ctx.restore()
+}
+
+/** 1024×1024 復古象牙金箔楓葉暗雕高解析鐘面（同步安全繪製＋非同步升級為 clock-dial-bg.webp，保留 100% R2 刻度排版）。 */
+function createDialTexture(
+  isDisposed: () => boolean,
+  registerCleanup: (fn: () => void) => void,
+  onLoad?: () => void,
+): Texture {
   const size = 1024
   const half = size / 2
   const pair = makeCanvas(size, size)
   if (!pair) return makePlaceholderTexture(248, 236, 210)
   const { canvas, ctx } = pair
 
-  // 1. 溫潤奶油白羊皮紙徑向底色＋微暖外緣內陰影
+  // 1. 溫潤奶油白羊皮紙徑向底色＋微暖外緣內陰影（同步初始畫面，確保零黑屏）
   const bg = ctx.createRadialGradient(half, half * 0.94, half * 0.08, half, half, half)
   bg.addColorStop(0, '#fffcf5')
   bg.addColorStop(0.56, '#fbf1dc')
@@ -509,63 +691,16 @@ function createDialTexture(): Texture {
   }
   drawRing(492, 6, 'rgba(104, 62, 24, 0.42)')
   drawRing(488, 3.5, '#d9a436')
-  drawRing(456, 3.5, '#4c2c18')
-  drawRing(436, 2.5, '#4c2c18')
   drawRing(338, 4.5, '#d49d2e')
   drawRing(329, 2, 'rgba(82, 46, 20, 0.55)')
   drawRing(292, 1.5, 'rgba(176, 122, 42, 0.42)')
 
-  // 4. 鐵道式 60 分刻度＋外緣小阿拉伯數字（05..60）
+  // 4 & 5. 鐵道刻度、外圈 r=446 分鐘數字、正立羅馬數字與內圈阿拉伯時數
+  drawDialMarkings(ctx, half)
+
+  // 6. 中央 12 齒復古黃銅裝飾齒輪環（同步初始層）
   ctx.save()
   ctx.translate(half, half)
-  for (let i = 0; i < 60; i++) {
-    const a = (i / 60) * TAU - Math.PI / 2
-    const isHour = i % 5 === 0
-    const isMajor = i % 15 === 0
-    ctx.beginPath()
-    ctx.moveTo(Math.cos(a) * (isHour ? 430 : 437), Math.sin(a) * (isHour ? 430 : 437))
-    ctx.lineTo(Math.cos(a) * 456, Math.sin(a) * 456)
-    ctx.strokeStyle = isMajor ? '#2c170b' : '#4a2a16'
-    ctx.lineWidth = isMajor ? 8 : isHour ? 5.5 : 2.6
-    ctx.stroke()
-
-    if (isHour) {
-      const label = i === 0 ? '60' : String(i).padStart(2, '0')
-      ctx.save()
-      ctx.rotate(a + Math.PI / 2)
-      ctx.fillStyle = '#5c361d'
-      ctx.font = '700 22px Georgia, "Times New Roman", serif'
-      ctx.textAlign = 'center'
-      ctx.textBaseline = 'middle'
-      ctx.fillText(label, 0, -472)
-      ctx.restore()
-    }
-  }
-
-  // 5. 12 個復古羅馬數字主刻度＋內圈小阿拉伯時數
-  const romans = ['XII', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI']
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * TAU
-    const isMajor = i % 3 === 0
-    ctx.save()
-    ctx.rotate(a)
-    ctx.fillStyle = isMajor ? '#2b160a' : '#3d2212'
-    ctx.font = `${isMajor ? '700 66px' : '700 54px'} Georgia, "Times New Roman", serif`
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.fillText(romans[i], 0, -386)
-    ctx.restore()
-
-    const ar = i === 0 ? '12' : String(i)
-    const ang = a - Math.PI / 2
-    ctx.fillStyle = 'rgba(116, 70, 32, 0.72)'
-    ctx.font = '700 23px Georgia, "Times New Roman", serif'
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.fillText(ar, Math.cos(ang) * 310, Math.sin(ang) * 310)
-  }
-
-  // 6. 中央 12 齒復古黃銅裝飾齒輪環（呼應原圖標誌性中央金輪）
   const teeth = 12
   const seg = TAU / teeth
   ctx.beginPath()
@@ -601,54 +736,175 @@ function createDialTexture(): Texture {
   const tex = new CanvasTexture(canvas)
   tex.colorSpace = SRGBColorSpace
   tex.anisotropy = 4
+
+  // 瀏覽器端非同步載入華麗象牙金箔楓葉暗雕底圖，載入完成後滿版繪於底層並重疊最上層刻度與數字
+  if (typeof Image !== 'undefined') {
+    const img = new Image()
+    img.onload = () => {
+      if (isDisposed()) return
+      ctx.clearRect(0, 0, size, size)
+      ctx.drawImage(img, 0, 0, size, size)
+      drawDialMarkings(ctx, half)
+      tex.needsUpdate = true
+      onLoad?.()
+    }
+    img.onerror = () => {
+      // 載入失敗時維持同步繪製的奶油白復古鐘面，絕不黑屏
+    }
+    registerCleanup(() => {
+      img.onload = null
+      img.onerror = null
+    })
+    img.src = clockDialBgUrl
+  }
+
   return tex
 }
 
-/** 512×512 厚實奶油白放射狀菌褶貼圖。 */
-function createGillTexture(): Texture {
+/** 512×512 厚實奶油白放射狀菌褶貼圖（非同步疊入 atlas3-gill.webp 強化放射立體感）。 */
+function createGillTexture(
+  isDisposed: () => boolean,
+  registerCleanup: (fn: () => void) => void,
+  onLoad?: () => void,
+): Texture {
   const size = 512
   const half = size / 2
   const pair = makeCanvas(size, size)
   if (!pair) return makePlaceholderTexture(236, 220, 190)
   const { canvas, ctx } = pair
 
-  ctx.fillStyle = '#ede0c4'
-  ctx.fillRect(0, 0, size, size)
+  const drawRadialBase = () => {
+    ctx.fillStyle = '#ede0c4'
+    ctx.fillRect(0, 0, size, size)
 
-  const ridges = 48
-  const step = TAU / (ridges * 2)
-  for (let i = 0; i < ridges * 2; i++) {
-    ctx.beginPath()
-    ctx.moveTo(half, half)
-    ctx.arc(half, half, half, i * step, (i + 1) * step)
-    ctx.closePath()
-    ctx.fillStyle = i % 2 === 0 ? '#f6ebd4' : '#9b7752'
-    ctx.fill()
+    const ridges = 48
+    const step = TAU / (ridges * 2)
+    for (let i = 0; i < ridges * 2; i++) {
+      ctx.beginPath()
+      ctx.moveTo(half, half)
+      ctx.arc(half, half, half, i * step, (i + 1) * step)
+      ctx.closePath()
+      ctx.fillStyle = i % 2 === 0 ? '#f6ebd4' : '#9b7752'
+      ctx.fill()
+    }
+
+    // 細微主菌褶深縫線，強化立體折褶感
+    ctx.strokeStyle = 'rgba(72, 44, 24, 0.42)'
+    ctx.lineWidth = 1.6
+    for (let i = 0; i < ridges; i++) {
+      const a = (i * 2 + 1.5) * step
+      ctx.beginPath()
+      ctx.moveTo(half + Math.cos(a) * half * 0.34, half + Math.sin(a) * half * 0.34)
+      ctx.lineTo(half + Math.cos(a) * half, half + Math.sin(a) * half)
+      ctx.stroke()
+    }
   }
 
-  // 細微主菌褶深縫線，強化立體折褶感
-  ctx.strokeStyle = 'rgba(72, 44, 24, 0.42)'
-  ctx.lineWidth = 1.6
-  for (let i = 0; i < ridges; i++) {
-    const a = (i * 2 + 1.5) * step
-    ctx.beginPath()
-    ctx.moveTo(half + Math.cos(a) * half * 0.34, half + Math.sin(a) * half * 0.34)
-    ctx.lineTo(half + Math.cos(a) * half, half + Math.sin(a) * half)
-    ctx.stroke()
+  const drawContactAo = () => {
+    // 內側塔頸交界與外側捲緣柔和接觸 AO
+    const ao = ctx.createRadialGradient(half, half, half * 0.34, half, half, half)
+    ao.addColorStop(0, 'rgba(62, 36, 18, 0.62)')
+    ao.addColorStop(0.24, 'rgba(62, 36, 18, 0.12)')
+    ao.addColorStop(0.84, 'rgba(62, 36, 18, 0.08)')
+    ao.addColorStop(1, 'rgba(68, 32, 16, 0.56)')
+    ctx.fillStyle = ao
+    ctx.fillRect(0, 0, size, size)
   }
 
-  // 內側塔頸交界與外側捲緣柔和接觸 AO
-  const ao = ctx.createRadialGradient(half, half, half * 0.34, half, half, half)
-  ao.addColorStop(0, 'rgba(62, 36, 18, 0.62)')
-  ao.addColorStop(0.24, 'rgba(62, 36, 18, 0.12)')
-  ao.addColorStop(0.84, 'rgba(62, 36, 18, 0.08)')
-  ao.addColorStop(1, 'rgba(68, 32, 16, 0.56)')
-  ctx.fillStyle = ao
+  drawRadialBase()
+  drawContactAo()
+
+  const tex = new CanvasTexture(canvas)
+  tex.colorSpace = SRGBColorSpace
+  tex.anisotropy = 4
+
+  // 瀏覽器端非同步疊入 atlas3-gill.webp（以 4 象限放射貼合圓盤 UV 並柔色相乘，保留 48 瓣立體明暗）
+  if (typeof Image !== 'undefined') {
+    const img = new Image()
+    img.onload = () => {
+      if (isDisposed()) return
+      ctx.save()
+      ctx.clearRect(0, 0, size, size)
+      drawRadialBase()
+      const sectors = 4
+      const sectorSpan = TAU / sectors
+      for (let s = 0; s < sectors; s++) {
+        ctx.save()
+        ctx.translate(half, half)
+        ctx.rotate(s * sectorSpan)
+        ctx.beginPath()
+        ctx.moveTo(0, 0)
+        ctx.arc(0, 0, half, -Math.PI / 2 - sectorSpan / 2, -Math.PI / 2 + sectorSpan / 2)
+        ctx.closePath()
+        ctx.clip()
+        ctx.globalCompositeOperation = 'multiply'
+        ctx.globalAlpha = 0.62
+        ctx.drawImage(img, -half * 0.72, -half, half * 1.44, half)
+        ctx.globalCompositeOperation = 'overlay'
+        ctx.globalAlpha = 0.16
+        ctx.drawImage(img, -half * 0.72, -half, half * 1.44, half)
+        ctx.restore()
+      }
+      ctx.restore()
+      drawContactAo()
+      tex.needsUpdate = true
+      onLoad?.()
+    }
+    img.onerror = () => {
+      // 載入失敗時保留同步繪製的放射菌褶貼圖
+    }
+    registerCleanup(() => {
+      img.onload = null
+      img.onerror = null
+    })
+    img.src = atlas3GillUrl
+  }
+
+  return tex
+}
+
+/** 512×512 咕咕門暖金磨砂玻璃背光貼圖（同步暖金漸層＋非同步載入 lantern-warm-glass.webp）。 */
+function createWarmGlassTexture(
+  isDisposed: () => boolean,
+  registerCleanup: (fn: () => void) => void,
+  onLoad?: () => void,
+): Texture {
+  const size = 512
+  const half = size / 2
+  const pair = makeCanvas(size, size)
+  if (!pair) return makePlaceholderTexture(255, 218, 152)
+  const { canvas, ctx } = pair
+
+  const grad = ctx.createRadialGradient(half, half, size * 0.08, half, half, half * 1.1)
+  grad.addColorStop(0, '#fff7dc')
+  grad.addColorStop(0.55, '#ffd485')
+  grad.addColorStop(1, '#d98a36')
+  ctx.fillStyle = grad
   ctx.fillRect(0, 0, size, size)
 
   const tex = new CanvasTexture(canvas)
   tex.colorSpace = SRGBColorSpace
   tex.anisotropy = 4
+
+  if (typeof Image !== 'undefined') {
+    const img = new Image()
+    img.onload = () => {
+      if (isDisposed()) return
+      ctx.clearRect(0, 0, size, size)
+      ctx.drawImage(img, 0, 0, size, size)
+      tex.needsUpdate = true
+      onLoad?.()
+    }
+    img.onerror = () => {
+      // 載入失敗時維持同步暖金漸層，零黑屏
+    }
+    registerCleanup(() => {
+      img.onload = null
+      img.onerror = null
+    })
+    img.src = lanternWarmGlassUrl
+  }
+
   return tex
 }
 
@@ -1086,7 +1342,7 @@ function createSpokedGearGeo(): BufferGeometry {
   return bucket.build()
 }
 
-/** 建立立體倒角藍箭頭指針（樞紐於原點，指向 +Y，置中於 z = 0）。 */
+/** 建立立體倒角箭頭指針（樞紐於原點，指向 +Y，置中於 z = 0）。 */
 function createArrowHandGeo(): BufferGeometry {
   const shape = new Shape()
   shape.moveTo(-0.022, -0.095)
@@ -1109,10 +1365,9 @@ function createArrowHandGeo(): BufferGeometry {
   geo.translate(0, 0, -depth / 2)
 
   const bucket = new GeoBucket(true)
-  const cFront = new Color(0x2870d8)
-  const cSide = new Color(0x16448c)
+  // 保留倒角陰影，由各實例分別指定針色。
   bucket.add(geo, undefined, (_x, _y, _z, _nx, _ny, nz, out) => {
-    out.lerpColors(cSide, cFront, smoothstep(0.1, 0.85, Math.abs(nz)))
+    out.setScalar(lerp(0.35, 1, smoothstep(0.1, 0.85, Math.abs(nz))))
   })
   return bucket.build()
 }
@@ -1120,10 +1375,10 @@ function createArrowHandGeo(): BufferGeometry {
 /** 建立單扇上下對稱的倒角咕咕木門（樞紐於 x = 0，門扇延伸至 x = +DOOR_W，便於右門繞 Z 轉 π 零翻轉共用）。 */
 function createCuckooDoorGeo(): BufferGeometry {
   const bucket = new GeoBucket(true)
-  const h = 0.258
-  // 主門板
+  const h = DOOR_TOP_Y - DOOR_BOTTOM_Y
+  // 主門板（倒角 0.011 消除開合初段中線微疊）
   bucket.add(
-    new RoundedBoxGeometry(DOOR_W, h, 0.022, 2, 0.005),
+    new RoundedBoxGeometry(DOOR_W, h, 0.022, 2, 0.011),
     { px: DOOR_W / 2 },
     0x7e4c30,
   )
@@ -1164,28 +1419,88 @@ function createWindupKeyGeo(): BufferGeometry {
   return bucket.build()
 }
 
-/** 建立可愛探頭小藍鳥（含藍羽帽、奶白肚、雙翼、橙喙與迷你金喇叭）。 */
-function createCuckooBirdGeo(): BufferGeometry {
+/** 建立報時橘菇暖奶油菌柄（精準映射 clock-mushroom-face.webp 下半部手繪表情與粉紅腮紅，正面朝 +Z，雙眼高度鎖定 y = 0.101）。 */
+function createOrangeMushroomBodyGeo(): BufferGeometry {
   const bucket = new GeoBucket(true)
-  // 圓胖身軀與頭部
-  bucket.add(new SphereGeometry(0.06, 16, 12), { py: 0.0, sx: 1.0, sy: 0.92, sz: 1.08 }, 0xfaf4e6)
-  bucket.add(new SphereGeometry(0.061, 16, 12, 0, TAU, 0, Math.PI * 0.52), { py: 0.004, pz: -0.006, rx: -0.55 }, 0x2f82e6)
-  bucket.add(new SphereGeometry(0.05, 16, 12), { py: 0.072, pz: 0.018 }, 0xfaf4e6)
-  // 標誌性小藍帽（呼應原圖藍帽咕咕鳥）
-  bucket.add(new SphereGeometry(0.053, 16, 10, 0, TAU, 0, Math.PI * 0.54), { py: 0.078, pz: 0.014, rx: -0.22 }, 0x2572d6)
-  bucket.add(new ConeGeometry(0.032, 0.052, 10), { py: 0.132, pz: 0.004, rx: -0.25 }, 0x1e60ba)
-  // 左右小藍翅、黑亮圓眼與粉紅腮紅
-  for (const side of [-1, 1]) {
-    bucket.add(new SphereGeometry(0.028, 10, 8), { px: side * 0.056, py: 0.008, pz: -0.004, rz: -side * 0.25, sx: 0.52, sy: 0.92, sz: 1.35 }, 0x2f82e6)
-    bucket.add(new SphereGeometry(0.0085, 8, 6), { px: side * 0.022, py: 0.078, pz: 0.061 }, 0x1a1514)
-    bucket.add(new SphereGeometry(0.009, 8, 6), { px: side * 0.031, py: 0.064, pz: 0.055, sz: 0.5 }, 0xff9bb3)
+  const body = [
+    [0, 0], [0.043, 0], [0.057, 0.003], [0.069, 0.011], [0.076, 0.026],
+    [0.078, 0.046], [0.076, 0.072], [0.07, 0.096], [0.062, 0.118],
+    [0.056, 0.14], [0, 0.142],
+  ].map(([r, y]) => new Vector2(r, y))
+  // phiStart = π 將 UV 接縫置於正後方 (-Z)，正前方 (+Z) 落於 u = 0.50 且由左 (-X) 至右 (+X) 正立無鏡像
+  const stemGeo = new LatheGeometry(body, 36, Math.PI, TAU)
+  const posAttr = stemGeo.getAttribute('position')
+  const uvAttr = stemGeo.getAttribute('uv')
+  if (posAttr && uvAttr) {
+    for (let i = 0; i < posAttr.count; i++) {
+      const t = uvAttr.getX(i)
+      const py = posAttr.getY(i)
+      // 貼圖雙眼中心位於 u = 0.407 / 0.591、v = 0.284；對應正面 ±28°、y = 0.101（與原 3D 雙眼同高）
+      // 上界 clamp 至 0.452（帽底柔影交界以下，不滲橘帽色），下界 clamp 至 0.015（均勻暖奶油底色）
+      const u = clamp(0.5 + (t - 0.5) * 1.18, 0.02, 0.98)
+      const v = clamp(0.284 + (py - 0.101) * 4.8, 0.015, 0.452)
+      uvAttr.setXY(i, u, v)
+    }
+    uvAttr.needsUpdate = true
   }
-  // 小尾羽
-  bucket.add(new ConeGeometry(0.022, 0.048, 8), { py: 0.006, pz: -0.072, rx: -Math.PI * 0.62 }, 0x2572d6)
-  // 橙色小嘴與迷你金色喇叭（尖端朝嘴 -Z、喇叭口朝外 +Z）
-  bucket.add(new ConeGeometry(0.015, 0.034, 8), { py: 0.066, pz: 0.074, rx: Math.PI / 2 }, 0xf39c34)
-  bucket.add(new ConeGeometry(0.026, 0.062, 12), { py: 0.064, pz: 0.104, rx: -Math.PI / 2 }, 0xf5ce42)
-  bucket.add(new TorusGeometry(0.024, 0.005, 6, 14), { py: 0.064, pz: 0.132 }, 0xdba828)
+  bucket.add(stemGeo, { sz: 0.95 }, (_x, y, _z, _nx, _ny, _nz, out) => {
+    // 臉部維持純白 (1,1,1) 原汁呈現手繪腮紅與暖奶油筆觸，僅腳底接觸木台處微壓柔和 AO
+    const ao = lerp(0.86, 1.0, smoothstep(0, 0.032, y))
+    out.setRGB(ao, ao, ao)
+  })
+  return bucket.build()
+}
+
+/** 依場景橘菇圖集塑形橘傘帽、立體圓斑與放射菌褶（腳底中心在原點，正面朝 +Z；菌柄表情由 createOrangeMushroomBodyGeo 承接，避免雙眼重影）。 */
+function createOrangeMushroomGeo(): BufferGeometry {
+  const bucket = new GeoBucket(true)
+
+  // 壓短前後深度，保留正面的寬帽沿與跳躍時的護欄淨空。
+  const capDepth = 0.79
+  const cap = [new Vector2(0.094, 0.124), new Vector2(0.1, 0.122), new Vector2(0.106, 0.126)]
+  for (let i = 0; i <= 12; i++) {
+    const a = i * Math.PI / 24
+    cap.push(new Vector2(0.108 * Math.cos(a), 0.135 + 0.087 * Math.sin(a)))
+  }
+  const rim = new Color(0xc44114)
+  const orange = new Color(0xf27622)
+  const crown = new Color(0xff9a3c)
+  bucket.add(new LatheGeometry(cap, 32), { sz: capDepth }, (_x, y, _z, _nx, _ny, _nz, out) => {
+    out.lerpColors(rim, orange, smoothstep(0.122, 0.16, y)).lerp(crown, smoothstep(0.16, 0.222, y))
+  })
+
+  // 在橢球面上依經緯角定位，各斑點的短軸沿帽面法線。
+  const spots = [
+    [0, 0.58, 0.024], [-0.91, 0.32, 0.017], [0.94, 0.36, 0.018],
+    [-1.48, 1.01, 0.016], [1.52, 0.94, 0.017], [-2.36, 0.48, 0.02], [2.66, 0.64, 0.021],
+  ]
+  const cream = new Color(0xfff4a8)
+  const yellow = new Color(0xfad84a)
+  const forward = new Vector3(0, 0, 1)
+  for (const [azimuth, elevation, radius] of spots) {
+    const x = Math.sin(azimuth) * Math.cos(elevation)
+    const y = Math.sin(elevation)
+    const z = Math.cos(azimuth) * Math.cos(elevation)
+    const normal = new Vector3(x / 0.108, y / 0.087, z / (0.108 * capDepth)).normalize()
+    const center = new Vector3(0.108 * x, 0.135 + 0.087 * y, 0.108 * capDepth * z)
+    center.addScaledVector(normal, -0.004)
+    const matrix = new Matrix4().compose(center, new Quaternion().setFromUnitVectors(forward, normal), new Vector3(radius, radius, 0.0065))
+    bucket.add(new SphereGeometry(1, 16, 10), { matrix }, (_x, wy, _z, _nx, _ny, _nz, out) => {
+      out.lerpColors(yellow, cream, smoothstep(center.y - radius, center.y + radius, wy))
+    })
+  }
+
+  // 淺凹的傘底與放射菌褶，外端接入捲邊。
+  const underside = [new Vector2(0.054, 0.137), new Vector2(0.078, 0.128), new Vector2(0.094, 0.124)]
+  bucket.add(new LatheGeometry(underside, 32), { sz: capDepth }, 0xffe6b0)
+  for (let i = 0; i < 18; i++) {
+    const a = TAU * i / 18
+    const fold = new SphereGeometry(1, 8, 6)
+    fold.scale(0.0025, 0.002, 0.019)
+    fold.rotateX(0.29).translate(0, 0.128, 0.076).rotateY(a)
+    bucket.add(fold, { sz: capDepth }, i % 2 ? 0xb47543 : 0xf6cf8f)
+  }
+
   return bucket.build()
 }
 
@@ -1230,8 +1545,9 @@ function addMiniMushroom(
   }
 }
 
-/** 新增一個帶木條與對角斜撐的復古小木箱（併入靜態木桶）。 */
+/** 新增一個帶木條與對角斜撐的復古小木箱（箱體套用 atlas3-crate.webp，外框斜撐併入靜態木桶）。 */
 function addWoodenCrate(
+  crates: GeoBucket,
   timber: GeoBucket,
   metal: GeoBucket,
   x: number,
@@ -1252,7 +1568,8 @@ function addWoodenCrate(
       new Matrix4().compose(new Vector3(px, py, pz), new Quaternion().setFromEuler(new Euler(rx, ry, rz)), new Vector3(1, 1, 1)),
     )
 
-  timber.add(new RoundedBoxGeometry(w, h, d, 1, 0.01), { matrix: m }, 0xa86a3d)
+  // 標準 BoxGeometry 天然六面 [0,1]×[0,1] UV，1:1 映射 atlas3-crate.webp
+  crates.add(new BoxGeometry(w, h, d), { matrix: m }, 0xffffff)
   const rail = 0.032
   const out = 0.012
   for (const sy of [-1, 1]) {
@@ -1289,8 +1606,16 @@ export function addMushroomClockV3(
   parent: Object3D,
   place: MushroomClockPlace,
   pbr?: PbrLike,
+  onTextureLoad?: () => void,
 ): MushroomClockHandle {
   const { x, y, z, yaw = 0, scale = 1 } = place
+
+  let disposed = false
+  const isDisposed = () => disposed
+  const asyncCleanups: (() => void)[] = []
+  const registerCleanup = (fn: () => void) => {
+    asyncCleanups.push(fn)
+  }
 
   const geometries = new Set<BufferGeometry>()
   const ownedMaterials = new Set<Material>()
@@ -1319,10 +1644,16 @@ export function addMushroomClockV3(
   root.scale.setScalar(scale)
   parent.add(root)
 
-  // 共用高解析程式貼圖（1024×1024 鐘面、512×512 菌褶、256×352 綠底金邊旗面）
-  const dialTex = trackTex(createDialTexture())
-  const gillTex = trackTex(createGillTexture())
-  const bannerTex = trackTex(typeof document === 'undefined' ? makePlaceholderTexture(7, 65, 58) : maplePennant())
+  // 共用高解析貼圖（1024×1024 鐘面、512×512 放射菌褶、512×512 暖金磨砂玻璃、綠底金邊旗面、木箱與去背花卡）
+  const dialTex = trackTex(createDialTexture(isDisposed, registerCleanup, onTextureLoad))
+  const gillTex = trackTex(createGillTexture(isDisposed, registerCleanup, onTextureLoad))
+  const warmGlassTex = trackTex(createWarmGlassTexture(isDisposed, registerCleanup, onTextureLoad))
+  const bannerTex = trackTex(typeof document === 'undefined' ? makePlaceholderTexture(7, 65, 58) : maplePennant(isDisposed))
+  const cratePlaceholderTex = trackTex(makePlaceholderTexture(182, 126, 74))
+  const flowerPlaceholderTex = trackTex(makePlaceholderTexture(0, 0, 0, 0))
+  const plaquePlaceholderTex = trackTex(makePlaceholderTexture(186, 144, 72))
+  const mushroomFacePlaceholderTex = trackTex(makePlaceholderTexture(248, 232, 200))
+  const contactShadowAlphaTex = trackTex(createContactShadowAlphaTexture(64))
 
   // 靜態 PBR 材質
   const matStoneWall = makeMat({
@@ -1357,7 +1688,7 @@ export function addMushroomClockV3(
     metalness: 0.0,
     normalScale: 0.24,
     tileScale: 1.05,
-    albedoStrength: 0.16,
+    albedoStrength: 0.42,
     envMapIntensity: 0.6,
     triplanar: true,
   })
@@ -1373,24 +1704,45 @@ export function addMushroomClockV3(
     envMapIntensity: 0.56,
     triplanar: true,
   })
-  // 鮮紅漆木外框（0xc6352e）與亮黃鐘耳（0xf4cf3e）共用亮澤琺瑯材質以嚴控 DC
+  // 復古朱漆紅外框（0xa82e26）與溫潤古董蜜金銅鐘耳（0xd8aa42）共用古董漆釉 PBR 材質（roughness 0.42 告別塑膠感）
   const matEnamel = makeMat({
-    kind: null,
+    kind: 'clock-enamel',
     color: 0xffffff,
     vertexColors: true,
-    roughness: 0.34,
+    roughness: 0.42,
     metalness: 0.12,
-    envMapIntensity: 0.76,
+    normalScale: 0.48,
+    tileScale: 1.4,
+    albedoStrength: 0.42,
+    envMapIntensity: 0.62,
+    triplanar: true,
+  })
+  const matCrate = makeMat({
+    kind: 'timber-carved',
+    map: cratePlaceholderTex,
+    color: 0xffffff,
+    vertexColors: true,
+    roughness: 0.78,
+    metalness: 0.0,
+    normalScale: 0.45,
+    tileScale: 1.0,
+    normalOnly: true,
+    albedoStrength: 0,
+    envMapIntensity: 0.54,
+    uvMapped: true,
     triplanar: false,
   })
   const matMetal = makeMat({
-    kind: null,
+    kind: 'aged-brass',
     color: 0xffffff,
     vertexColors: true,
     roughness: 0.28,
     metalness: 0.84,
+    normalScale: 0.68,
+    tileScale: 1.5,
+    albedoStrength: 0.56,
     envMapIntensity: 0.9,
-    triplanar: false,
+    triplanar: true,
   })
   const matMushroomCap = makeMat({
     kind: 'mushroom-cap',
@@ -1400,7 +1752,7 @@ export function addMushroomClockV3(
     metalness: 0.0,
     normalScale: 0.26,
     tileScale: 0.78,
-    albedoStrength: 0.14,
+    albedoStrength: 0.58,
     envMapIntensity: 0.66,
     subsurface: 0.16,
     triplanar: true,
@@ -1419,32 +1771,32 @@ export function addMushroomClockV3(
     triplanar: true,
   })
   const matFoliage = makeMat({
-    kind: 'meadow-grass',
+    kind: 'ancient-moss',
     color: 0xffffff,
     vertexColors: true,
     roughness: 0.84,
     metalness: 0.0,
     normalScale: 0.26,
     tileScale: 1.25,
-    albedoStrength: 0.18,
+    albedoStrength: 0.55,
     envMapIntensity: 0.56,
     subsurface: 0.18,
     triplanar: true,
   })
   const matDial = makeMat({
-    kind: 'wood-plank',
+    kind: 'clock-enamel',
     map: dialTex,
     emissiveMap: dialTex,
     emissive: 0xffe4b5,
     emissiveIntensity: 0.24,
     roughness: 0.5,
     metalness: 0.02,
-    normalScale: 0.3,
+    normalScale: 0.25,
     tileScale: 2.2,
     normalOnly: true,
     albedoStrength: 0,
     envMapIntensity: 0.36,
-    // uvMapped 讓 wood-plank 法線/粗度真的載入（triplanar:false 且無 uvMapped 時 kind 會被丟棄）。
+    // uvMapped 讓 clock-enamel 法線/粗度載入（triplanar:false 且無 uvMapped 時 kind 會被略過）。
     uvMapped: true,
     triplanar: false,
     base: { bumpMap: dialTex, bumpScale: 0.04 },
@@ -1453,10 +1805,12 @@ export function addMushroomClockV3(
     matDial.emissiveMap = dialTex
     matDial.needsUpdate = true
   }
+  // 咕咕門暖金背板：套用 lantern-warm-glass.webp（map + emissiveMap）呈現溫潤發光磨砂玻璃背光
   const matDoorBack = makeMat({
-    kind: null,
-    color: 0x3b2010,
-    emissive: 0xffaa4c,
+    color: 0x8c5628,
+    map: warmGlassTex,
+    emissive: 0xffb85c,
+    emissiveMap: warmGlassTex,
     emissiveIntensity: 1.2,
     roughness: 0.38,
     metalness: 0.0,
@@ -1464,41 +1818,63 @@ export function addMushroomClockV3(
     triplanar: false,
     base: { toneMapped: false },
   })
+  if (!matDoorBack.emissiveMap) {
+    matDoorBack.emissiveMap = warmGlassTex
+    matDoorBack.needsUpdate = true
+  }
   matDoorBack.toneMapped = false
 
-  // 動態件 PBR 材質（一律 triplanar: false 防紋理滑動）
+  // 動態件 PBR 材質（一律 triplanar: false + uvMapped: true 防紋理滑動）
   const matDynKey = makeMat({
-    kind: null,
+    kind: 'aged-brass',
     color: 0xffffff,
     vertexColors: true,
     roughness: 0.24,
     metalness: 0.88,
+    normalScale: 0.68,
+    tileScale: 1.8,
+    albedoStrength: 0.56,
     envMapIntensity: 0.96,
+    uvMapped: true,
     triplanar: false,
   })
   const matDynGear = makeMat({
-    kind: null,
+    kind: 'aged-brass',
     color: 0xffffff,
     vertexColors: true,
     roughness: 0.3,
     metalness: 0.82,
+    normalScale: 0.68,
+    tileScale: 1.6,
+    albedoStrength: 0.56,
     envMapIntensity: 0.88,
-    triplanar: false,
-  })
-  const matDynHand = makeMat({
-    kind: 'wood-plank',
-    color: 0xffffff,
-    vertexColors: true,
-    roughness: 0.34,
-    metalness: 0.14,
-    normalScale: 0.3,
-    tileScale: 3,
-    normalOnly: true,
-    albedoStrength: 0,
-    envMapIntensity: 0.72,
     uvMapped: true,
     triplanar: false,
   })
+  // 烤藍鋼時分針（metalness 0.68, roughness 0.28）＋暗赤銅秒針（metalness 0.55，零額外 DC）
+  const matDynHand = makeMat({
+    kind: 'aged-brass',
+    color: 0xffffff,
+    vertexColors: true,
+    roughness: 0.28,
+    metalness: 0.68,
+    normalScale: 0.35,
+    tileScale: 3,
+    normalOnly: true,
+    albedoStrength: 0,
+    envMapIntensity: 0.82,
+    uvMapped: true,
+    triplanar: false,
+  })
+  const prevHandCompile = matDynHand.onBeforeCompile
+  matDynHand.customProgramCacheKey = () => 'clock_hand_antique_metal_v1'
+  matDynHand.onBeforeCompile = (shader: { fragmentShader: string }, renderer: unknown) => {
+    prevHandCompile?.call(matDynHand, shader as never, renderer as never)
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <metalnessmap_fragment>',
+      '#include <metalnessmap_fragment>\n#if defined( USE_COLOR ) || defined( USE_INSTANCING_COLOR )\n  if (vColor.r > vColor.b * 1.15) metalnessFactor = 0.55;\n#endif',
+    )
+  }
   const matDynDoor = makeMat({
     kind: 'timber-carved',
     color: 0xffffff,
@@ -1511,20 +1887,112 @@ export function addMushroomClockV3(
     uvMapped: true,
     triplanar: false,
   })
-  const matDynBird = makeMat({
-    kind: 'meadow-grass',
+  // 報時立體橘菇：由 clock-enamel 改為柔霧 mushroom-cap（roughness 0.64, normalScale 0.55 徹底去油光與臉部法線噪點）
+  const matDynMushroom = makeMat({
+    kind: 'mushroom-cap',
     color: 0xffffff,
     vertexColors: true,
-    roughness: 0.36,
-    metalness: 0.06,
-    normalScale: 0.35,
-    tileScale: 3,
-    normalOnly: true,
-    albedoStrength: 0,
-    envMapIntensity: 0.68,
+    roughness: 0.64,
+    metalness: 0.0,
+    normalScale: 0.55,
+    tileScale: 1.8,
+    albedoStrength: 0.36,
+    envMapIntensity: 0.52,
+    subsurface: 0.14,
     uvMapped: true,
     triplanar: false,
   })
+  // 報時立體橘菇菌柄正面手繪表情與粉紅腮紅材質（柔霧無油光、純淨呈現 clock-mushroom-face.webp）
+  const matDynMushroomFace = new MeshStandardMaterial({
+    map: mushroomFacePlaceholderTex,
+    color: 0xffffff,
+    vertexColors: true,
+    roughness: 0.66,
+    metalness: 0.0,
+    envMapIntensity: 0.48,
+  })
+  matDynMushroomFace.userData.triplanar = false
+  ownedMaterials.add(matDynMushroomFace)
+
+  // 底座正面「HENESYS」古銅浮雕銘牌材質
+  const matPlaque = new MeshStandardMaterial({
+    map: plaquePlaceholderTex,
+    color: 0xffffff,
+    roughness: 0.36,
+    metalness: 0.62,
+    envMapIntensity: 0.85,
+  })
+  matPlaque.userData.triplanar = false
+  ownedMaterials.add(matPlaque)
+  // 底座去背手繪花卡材質（alphaTest: 0.42, depthWrite: true, transparent: false, DoubleSide）
+  const matFlowerTuft = new MeshStandardMaterial({
+    map: flowerPlaceholderTex,
+    roughness: 0.86,
+    metalness: 0.0,
+    envMapIntensity: 0.45,
+    alphaTest: 0.42,
+    depthWrite: true,
+    transparent: false,
+    side: DoubleSide,
+  })
+  matFlowerTuft.userData.triplanar = false
+  ownedMaterials.add(matFlowerTuft)
+
+  // 雙階石圓台外緣羽化接地接觸暗影環材質
+  const matContactShadow = new MeshBasicMaterial({
+    vertexColors: true,
+    alphaMap: contactShadowAlphaTex,
+    transparent: true,
+    opacity: 0.52,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  })
+  ownedMaterials.add(matContactShadow)
+
+  // SSR 安全非同步載入 atlas3-crate.webp 與 flower-tuft.webp
+  if (typeof document !== 'undefined') {
+    const loader = new TextureLoader()
+    const loadAsyncTex = (url: string, apply: (tex: Texture) => void): void => {
+      const pending = loader.load(
+        url,
+        (tex: Texture) => {
+          if (disposed) {
+            tex.dispose()
+            return
+          }
+          tex.colorSpace = SRGBColorSpace
+          tex.wrapS = ClampToEdgeWrapping
+          tex.wrapT = ClampToEdgeWrapping
+          tex.anisotropy = 4
+          tex.needsUpdate = true
+          trackTex(tex)
+          apply(tex)
+          onTextureLoad?.()
+        },
+        undefined,
+        () => { /* 載入失敗時維持佔位底圖 */ },
+      )
+      trackTex(pending)
+    }
+    loadAsyncTex(atlas3CrateUrl, (tex) => {
+      matCrate.map = tex
+      matCrate.needsUpdate = true
+    })
+    loadAsyncTex(flowerTuftUrl, (tex) => {
+      matFlowerTuft.map = tex
+      matFlowerTuft.needsUpdate = true
+    })
+    loadAsyncTex(clockHenesysPlaqueUrl, (tex) => {
+      matPlaque.map = tex
+      matPlaque.needsUpdate = true
+    })
+    loadAsyncTex(clockMushroomFaceUrl, (tex) => {
+      matDynMushroomFace.map = tex
+      matDynMushroomFace.needsUpdate = true
+    })
+  }
   const matBanner = makeMat({
     kind: 'fabric-woven',
     map: bannerTex,
@@ -1536,18 +2004,19 @@ export function addMushroomClockV3(
     metalness: 0.0,
     normalScale: 0.45,
     tileScale: 2.4,
-    normalOnly: true,
-    albedoStrength: 0,
+    normalOnly: false,
+    albedoStrength: 0.36,
     envMapIntensity: 0.38,
     uvMapped: true,
     triplanar: false,
   })
 
-  // 靜態合併桶（共 9 個實體投影桶；鐘面與暖光背板另為 2 個 noShadow 獨立 Mesh）
+  // 靜態合併桶（實體投影桶；鐘面與暖光背板另為 2 個 noShadow 獨立 Mesh）
   const bWall = new GeoBucket(true)
   const bCarved = new GeoBucket(true)
   const bPlaster = new GeoBucket(true)
   const bTimber = new GeoBucket(true)
+  const bCrate = new GeoBucket(true)
   const bEnamel = new GeoBucket(true)
   const bMetal = new GeoBucket(true)
   const bCap = new GeoBucket(true)
@@ -1669,9 +2138,9 @@ export function addMushroomClockV3(
     )
   }
 
-  // 周圍小木箱（左前主箱呼應原圖＋右後小箱）與迷你橘菇點綴
-  addWoodenCrate(bTimber, bMetal, -0.96, LOWER_COPING_TOP_Y, 1.04, 0.28, 0.26, 0.28, 0.36)
-  addWoodenCrate(bTimber, bMetal, 1.14, LOWER_COPING_TOP_Y, -0.82, 0.24, 0.22, 0.24, -0.52)
+  // 周圍小木箱（左前主箱呼應原圖＋右後小箱，箱體套用 atlas3-crate.webp）與迷你橘菇點綴
+  addWoodenCrate(bCrate, bTimber, bMetal, -0.96, LOWER_COPING_TOP_Y, 1.04, 0.28, 0.26, 0.28, 0.36)
+  addWoodenCrate(bCrate, bTimber, bMetal, 1.14, LOWER_COPING_TOP_Y, -0.82, 0.24, 0.22, 0.24, -0.52)
   addMiniMushroom(bPlaster, bCap, -0.72, LOWER_COPING_TOP_Y, 1.24, 1.25, 0.42)
 
   // 2 支復古綠底金邊直立小旗幟木桿、橫桿與小橘菇頂飾（旗布為動態 InstancedMesh）
@@ -1725,31 +2194,73 @@ export function addMushroomClockV3(
     { deg: -102, r: 1.02, y: 0.488, sx: 0.11, sy: 0.052, sz: 0.09, hex: 0x60a14b },
     { deg: 176, r: 1.01, y: 0.488, sx: 0.1, sy: 0.048, sz: 0.095, hex: 0x3b743f },
   ]
-  const mossProto = new IcosahedronGeometry(1, 1)
+  const mossProto = createSoftMossPadGeo()
   mossSpecs.forEach((ms, i) => {
     const a = (ms.deg * Math.PI) / 180
     bFoliage.add(
       mossProto,
-      { px: Math.sin(a) * ms.r, py: ms.y, pz: Math.cos(a) * ms.r, rx: i * 0.4, ry: a, rz: i * 0.3, sx: ms.sx, sy: ms.sy, sz: ms.sz },
+      { px: Math.sin(a) * ms.r, py: ms.y, pz: Math.cos(a) * ms.r, rx: i * 0.14, ry: a, rz: i * 0.11, sx: ms.sx, sy: ms.sy, sz: ms.sz },
       solidAoY(ms.hex, ms.y - ms.sy * 0.6, ms.y + ms.sy * 0.5, 0.68, 1.02),
+      true,
+    )
+  })
+  // 雙階石圓台外緣不規則碎石與延伸苔痕（避開正前方石階區域，破除完美同心圓感）
+  const rimPebbleProto = new DodecahedronGeometry(1, 0)
+  const rimPebbles: readonly { deg: number; r: number; sx: number; sy: number; sz: number; hex: number }[] = [
+    { deg: 30, r: 1.72, sx: 0.11, sy: 0.044, sz: 0.09, hex: 0xc8c0b4 },
+    { deg: 44, r: 1.67, sx: 0.085, sy: 0.036, sz: 0.072, hex: 0xb5ada1 },
+    { deg: 74, r: 1.75, sx: 0.125, sy: 0.048, sz: 0.098, hex: 0xd0c9bc },
+    { deg: 105, r: 1.69, sx: 0.095, sy: 0.040, sz: 0.082, hex: 0xb8b0a3 },
+    { deg: 124, r: 1.78, sx: 0.078, sy: 0.032, sz: 0.068, hex: 0xcbc4b7 },
+    { deg: 152, r: 1.71, sx: 0.118, sy: 0.046, sz: 0.095, hex: 0xbfb7aa },
+    { deg: 174, r: 1.68, sx: 0.092, sy: 0.038, sz: 0.076, hex: 0xd3ccc0 },
+    { deg: -164, r: 1.74, sx: 0.108, sy: 0.044, sz: 0.088, hex: 0xb7afa2 },
+    { deg: -136, r: 1.70, sx: 0.122, sy: 0.046, sz: 0.096, hex: 0xccc5b8 },
+    { deg: -108, r: 1.76, sx: 0.086, sy: 0.034, sz: 0.074, hex: 0xc0b8ab },
+    { deg: -84, r: 1.68, sx: 0.112, sy: 0.045, sz: 0.092, hex: 0xd2cbc0 },
+    { deg: -56, r: 1.73, sx: 0.096, sy: 0.038, sz: 0.080, hex: 0xb9b1a4 },
+    { deg: -32, r: 1.71, sx: 0.105, sy: 0.042, sz: 0.086, hex: 0xc9c2b5 },
+    { deg: 19, r: 1.88, sx: 0.074, sy: 0.030, sz: 0.062, hex: 0xbeb6a9 },
+  ]
+  rimPebbles.forEach((pb, i) => {
+    const a = (pb.deg * Math.PI) / 180
+    bCarved.add(
+      rimPebbleProto,
+      { px: Math.sin(a) * pb.r, py: pb.sy * 0.35, pz: Math.cos(a) * pb.r, rx: i * 0.35, ry: a + i * 0.8, rz: i * 0.22, sx: pb.sx, sy: pb.sy, sz: pb.sz },
+      solidAoY(pb.hex, -0.02, pb.sy, 0.66, 0.98),
+      true,
+    )
+  })
+  rimPebbleProto.dispose()
+
+  const outerMossPatches: readonly { deg: number; r: number; sx: number; sy: number; sz: number; hex: number }[] = [
+    { deg: 52, r: 1.71, sx: 0.18, sy: 0.042, sz: 0.13, hex: 0x4b8944 },
+    { deg: 118, r: 1.70, sx: 0.19, sy: 0.044, sz: 0.14, hex: 0x3e7a40 },
+    { deg: -172, r: 1.72, sx: 0.17, sy: 0.040, sz: 0.13, hex: 0x589748 },
+    { deg: -128, r: 1.70, sx: 0.20, sy: 0.046, sz: 0.14, hex: 0x448042 },
+    { deg: -64, r: 1.72, sx: 0.18, sy: 0.042, sz: 0.13, hex: 0x529146 },
+    { deg: -44, r: 1.69, sx: 0.16, sy: 0.038, sz: 0.12, hex: 0x3f7b40 },
+  ]
+  outerMossPatches.forEach((mp, i) => {
+    const a = (mp.deg * Math.PI) / 180
+    bFoliage.add(
+      mossProto,
+      { px: Math.sin(a) * mp.r, py: mp.sy * 0.38, pz: Math.cos(a) * mp.r, ry: a + i * 0.5, sx: mp.sx, sy: mp.sy, sz: mp.sz },
+      solidAoY(mp.hex, 0.0, mp.sy, 0.70, 1.02),
       true,
     )
   })
   mossProto.dispose()
 
-  const flowerSpecs: readonly { x: number; y: number; z: number; h: number; hex: number }[] = [
-    { x: 0.88, y: LOWER_COPING_TOP_Y, z: 1.12, h: 0.11, hex: 0xffa8bf },
-    { x: 1.02, y: LOWER_COPING_TOP_Y, z: 1.02, h: 0.09, hex: 0xffe074 },
-    { x: -1.16, y: LOWER_COPING_TOP_Y, z: -0.86, h: 0.1, hex: 0x8ad4ff },
-    { x: 1.38, y: LOWER_COPING_TOP_Y, z: -0.18, h: 0.095, hex: 0xffa8bf },
-    { x: -0.88, y: LOWER_COPING_TOP_Y, z: -1.14, h: 0.105, hex: 0xffe074 },
-    { x: -0.62, y: LOWER_COPING_TOP_Y, z: 1.32, h: 0.085, hex: 0xffe074 },
+  // 底座 6 朵棒棒糖球花 → 改用去背手繪花卡 flower-tuft.webp（1 個輕量 InstancedMesh，稍後於根節點掛載）
+  const flowerCardSpecs: readonly { x: number; y: number; z: number; sx: number; sy: number; yaw: number; tint: number }[] = [
+    { x: 0.88, y: LOWER_COPING_TOP_Y, z: 1.12, sx: 0.23, sy: 0.22, yaw: 0.4, tint: 0xfff5f8 },
+    { x: 1.02, y: LOWER_COPING_TOP_Y, z: 1.02, sx: 0.20, sy: 0.19, yaw: 1.5, tint: 0xfff9e6 },
+    { x: -1.16, y: LOWER_COPING_TOP_Y, z: -0.86, sx: 0.22, sy: 0.21, yaw: 2.3, tint: 0xf4f8ff },
+    { x: 1.38, y: LOWER_COPING_TOP_Y, z: -0.18, sx: 0.21, sy: 0.20, yaw: -0.8, tint: 0xfff4f8 },
+    { x: -0.88, y: LOWER_COPING_TOP_Y, z: -1.14, sx: 0.22, sy: 0.21, yaw: 3.1, tint: 0xfff8e8 },
+    { x: -0.62, y: LOWER_COPING_TOP_Y, z: 1.32, sx: 0.19, sy: 0.18, yaw: -1.6, tint: 0xffffff },
   ]
-  for (const fl of flowerSpecs) {
-    bFoliage.add(new CylinderGeometry(0.008, 0.01, fl.h, 6), { px: fl.x, py: fl.y + fl.h / 2, pz: fl.z }, 0x3b723f)
-    bFoliage.add(new SphereGeometry(0.034, 8, 6), { px: fl.x, py: fl.y + fl.h + 0.01, pz: fl.z, sy: 0.45 }, fl.hex)
-    bFoliage.add(new SphereGeometry(0.015, 6, 5), { px: fl.x, py: fl.y + fl.h + 0.022, pz: fl.z, sy: 0.55 }, 0xf5be32)
-  }
 
   // =========================================================================
   // 2. 飽滿鐘樓奶油塔身（y = 0.48..3.15 m）與紅白大錶盤、雙亮黃鈴鐺
@@ -1771,11 +2282,21 @@ export function addMushroomClockV3(
 
   // 下方暗鐵／灰銀機械基座與左右雙斜切齒輪托架（呼應原圖底部機械結構）
   bMetal.add(new CylinderGeometry(0.79, 0.86, 0.2, 36), { py: 0.675 }, solidAoY(0x555d66, 0.58, 0.76, 0.72, 1.0))
-  // 底部正中標誌性金色梯形銘牌
-  bMetal.add(new CylinderGeometry(0.19, 0.28, 0.25, 4), { px: 0, py: 0.705, pz: 0.51, ry: Math.PI / 4, sz: 0.64 }, 0xe8b93a)
-  bMetal.add(new RoundedBoxGeometry(0.24, 0.14, 0.028, 1, 0.006), { px: 0, py: 0.705, pz: 0.62 }, 0xf5cf54)
+  // 底部正中標誌性古銅梯形銘牌背座與金邊框（左右對稱等腰梯形深嵌暗鐵基座，正面嚴格止於 z = 0.874，矩形金框涵蓋 z = 0.852..0.896）
+  const plaqueBaseShape = new Shape()
+  plaqueBaseShape.moveTo(-0.196, -0.092)
+  plaqueBaseShape.lineTo(0.196, -0.092)
+  plaqueBaseShape.lineTo(0.168, 0.092)
+  plaqueBaseShape.lineTo(-0.168, 0.092)
+  plaqueBaseShape.closePath()
+  bMetal.add(
+    new ExtrudeGeometry(plaqueBaseShape, { depth: 0.132, bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.008, bevelSegments: 2 }),
+    { px: 0, py: 0.68, pz: 0.734 },
+    0xe8b93a,
+  )
+  bMetal.add(new RoundedBoxGeometry(0.336, 0.172, 0.044, 2, 0.007), { px: 0, py: 0.682, pz: 0.874 }, 0xf0c64c)
   for (const side of [-1, 1]) {
-    bMetal.add(new SphereGeometry(0.014, 8, 6), { px: side * 0.095, py: 0.705, pz: 0.635, sz: 0.6 }, 0xb58420)
+    bMetal.add(new SphereGeometry(0.0075, 8, 6), { px: side * 0.159, py: 0.682, pz: 0.897, sz: 0.6 }, 0xb58420)
     // 左右下方斜切灰鐵齒輪外護板與圓形螺絲浮雕
     bMetal.add(
       new RoundedBoxGeometry(0.32, 0.42, 0.26, 2, 0.025),
@@ -1870,7 +2391,7 @@ export function addMushroomClockV3(
     bMetal.add(new CylinderGeometry(0.032, 0.036, 0.13, 12), { px: ax, py: ay, pz: -0.605, rx: Math.PI / 2 }, 0x9c7224)
   }
 
-  // 雙層圓潤倒角鮮紅漆木大錶盤外框（0xc6352e，r = 0.552..0.76 m，48 邊；逆時針剖面確保法線朝外）
+  // 雙層圓潤倒角復古朱漆紅大錶盤外框（0xa82e26，r = 0.552..0.76 m，48 邊；逆時針剖面確保法線朝外）
   const bezelPts: Vector2[] = [
     new Vector2(0.552, 0.55),
     new Vector2(0.76, 0.55),
@@ -1890,8 +2411,8 @@ export function addMushroomClockV3(
     (wx, wy, _wz, _nx, _ny, _nz, out) => {
       const r = Math.hypot(wx, wy - DRUM_Y)
       const groove = Math.exp(-(((r - 0.608) / 0.012) ** 2))
-      _colA.setHex(0xc6352e)
-      _colB.setHex(0x881b18)
+      _colA.setHex(0xa82e26)
+      _colB.setHex(0x6e1915)
       out.lerpColors(_colA, _colB, groove * 0.72)
     },
   )
@@ -1907,11 +2428,11 @@ export function addMushroomClockV3(
       0xf3cb4e,
     )
   }
-  // 鐘面 12 顆立體黃銅小時圓釘（距鐘面 10 mm 防 Z-fighting）
-  const studMajorProto = new SphereGeometry(0.019, 8, 6)
-  const studMinorProto = new SphereGeometry(0.0125, 8, 6)
+  // 鐘面 12 顆立體黃銅圓釘置於相鄰小時之間（避開外圈分鐘數字，距鐘面 10 mm 防 Z-fighting）
+  const studMajorProto = new SphereGeometry(0.015, 8, 6)
+  const studMinorProto = new SphereGeometry(0.012, 8, 6)
   for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * TAU
+    const a = ((i + 0.5) / 12) * TAU
     const isMajor = i % 3 === 0
     bMetal.add(
       isMajor ? studMajorProto : studMinorProto,
@@ -1929,7 +2450,7 @@ export function addMushroomClockV3(
   bMetal.add(new TorusGeometry(0.074, 0.01, 10, 24), { py: DRUM_Y, pz: 0.648 }, 0xe8b93a)
   bMetal.add(new SphereGeometry(0.056, 20, 14), { py: DRUM_Y, pz: 0.658, sz: 0.62 }, 0xf5ce48)
 
-  // 左右兩顆超大飽滿亮黃色鐘耳／鈴鐺（32 邊 LatheGeometry，0xf4cf3e，roughness 0.34, metalness 0.12）
+  // 左右兩顆超大飽滿古董蜜金銅鐘耳／鈴鐺（32 邊 LatheGeometry，溫潤蜜金銅 0xd8aa42）
   const bellProto = createBellDomeGeo()
   for (const side of [-1, 1]) {
     const tilt = -side * 0.92
@@ -1947,12 +2468,12 @@ export function addMushroomClockV3(
       bellProto,
       { matrix: bm },
       (wx, wy, _wz, _nx, _ny, _nz, out) => {
-        // 鈴鐺內凹底面略壓暖金 AO，外壁維持飽滿亮黃 0xf4cf3e
+        // 鈴鐺內凹底面壓暖古銅 AO，外壁呈溫潤古董蜜金銅 0xd8aa42
         const dx = wx - side * 1.0
         const dy = wy - 1.94
         const alongAxis = dx * (side * Math.sin(0.92)) + dy * Math.cos(0.92)
-        _colA.setHex(0xc89e1e)
-        _colB.setHex(0xf4cf3e)
+        _colA.setHex(0x9c7220)
+        _colB.setHex(0xd8aa42)
         out.lerpColors(_colA, _colB, smoothstep(-0.02, 0.18, alongAxis))
       },
       true,
@@ -1983,7 +2504,7 @@ export function addMushroomClockV3(
   bellProto.dispose()
 
   // =========================================================================
-  // 3. 精雕咕咕鳥拱門陽台（y ≈ 2.28..2.92 m，門扇掃掠零碰撞）
+  // 3. 橘菇報時拱門陽台（y ≈ 2.28..2.92 m）
   // =========================================================================
   // 陽台倒角深木底板（底 2.309，頂 2.371，後緣深埋入塔頸防漏縫）
   bTimber.add(new RoundedBoxGeometry(0.61, 0.062, 0.42, 2, 0.012), { py: BALCONY_FLOOR_Y, pz: 0.57 }, 0x583422)
@@ -1995,26 +2516,28 @@ export function addMushroomClockV3(
       0x4e2d1e,
     )
   }
-  // 護欄與小欄柱（前護欄內緣 z = 0.736 > 門扇最大掃掠半徑 0.558 + 0.156 = 0.714，保留 22 mm 淨空！）
-  bTimber.add(new RoundedBoxGeometry(0.6, 0.036, 0.038, 2, 0.008), { py: 2.495, pz: 0.755 }, 0xb57840)
+  // 門檻略低於圓木台，門扇下緣留 2 mm 淨空。
+  bTimber.add(new BoxGeometry(0.32, 0.037, 0.056), { py: BALCONY_TOP_Y + 0.0185, pz: 0.538 }, 0x64361e)
+  bTimber.add(new CylinderGeometry(0.084, 0.088, 0.038, 32), { py: STAGE_Y - 0.019, pz: STAGE_Z }, 0xb6753c)
+  // 前護欄內側 z = 0.736，頂桿降至 2.425 且台前中央留空，正面與側視仰望皆不遮菇菇雙眼。
   for (const side of [-1, 1]) {
-    bTimber.add(new RoundedBoxGeometry(0.038, 0.036, 0.3, 2, 0.008), { px: side * 0.278, py: 2.495, pz: 0.625 }, 0xb57840)
-    bTimber.add(new RoundedBoxGeometry(0.046, 0.145, 0.046, 2, 0.008), { px: side * 0.278, py: 2.442, pz: 0.755 }, 0x543120)
+    bTimber.add(new RoundedBoxGeometry(0.18, 0.024, 0.038, 2, 0.006), { px: side * 0.21, py: 2.425, pz: 0.755 }, 0xb57840)
+    for (const bx of [0.134, 0.206]) {
+      bTimber.add(new RoundedBoxGeometry(0.024, 0.05, 0.024, 1, 0.005), { px: side * bx, py: 2.396, pz: 0.755 }, 0x6f432b)
+    }
+    bTimber.add(new RoundedBoxGeometry(0.038, 0.024, 0.3, 2, 0.006), { px: side * 0.278, py: 2.425, pz: 0.625 }, 0xb57840)
+    bTimber.add(new RoundedBoxGeometry(0.046, 0.068, 0.046, 2, 0.008), { px: side * 0.278, py: 2.404, pz: 0.755 }, 0x543120)
     // 角柱頂金珠
-    bMetal.add(new SphereGeometry(0.028, 12, 10), { px: side * 0.278, py: 2.534, pz: 0.755 }, 0xf4cc4c)
+    bMetal.add(new SphereGeometry(0.028, 12, 10), { px: side * 0.278, py: 2.458, pz: 0.755 }, 0xf4cc4c)
     // 兩側小欄柱 ×2
-    bTimber.add(new RoundedBoxGeometry(0.024, 0.11, 0.024, 1, 0.005), { px: side * 0.278, py: 2.426, pz: 0.67 }, 0x6f432b)
-    bTimber.add(new RoundedBoxGeometry(0.024, 0.11, 0.024, 1, 0.005), { px: side * 0.278, py: 2.426, pz: 0.585 }, 0x6f432b)
-  }
-  // 前護欄小欄柱 ×4（齊平前護欄 z = 0.755，零阻礙門扇）
-  for (const bx of [-0.165, -0.056, 0.056, 0.165]) {
-    bTimber.add(new RoundedBoxGeometry(0.024, 0.11, 0.024, 1, 0.005), { px: bx, py: 2.426, pz: 0.755 }, 0x6f432b)
+    bTimber.add(new RoundedBoxGeometry(0.024, 0.05, 0.024, 1, 0.005), { px: side * 0.278, py: 2.396, pz: 0.67 }, 0x6f432b)
+    bTimber.add(new RoundedBoxGeometry(0.024, 0.05, 0.024, 1, 0.005), { px: side * 0.278, py: 2.396, pz: 0.585 }, 0x6f432b)
   }
 
-  // 雙層倒角深木拱門框＋後伸拱筒＋細黃銅拱內線＋拱頂金珠
+  // 雙層倒角深木拱門框＋後伸拱筒＋細黃銅拱內線＋拱頂金珠（內框退至 pz=0.518 避開鉸鏈）
   for (const side of [-1, 1]) {
     bTimber.add(new RoundedBoxGeometry(0.072, 0.3, 0.18, 2, 0.012), { px: side * 0.212, py: 2.52, pz: 0.488 }, 0x563220)
-    bTimber.add(new RoundedBoxGeometry(0.036, 0.295, 0.048, 1, 0.006), { px: side * 0.172, py: 2.52, pz: 0.546 }, 0x70432b)
+    bTimber.add(new RoundedBoxGeometry(0.036, 0.295, 0.048, 1, 0.006), { px: side * 0.172, py: 2.52, pz: 0.518 }, 0x70432b)
   }
   // 拱門筒身（由塔頸內部 z = 0.38 伸至正面 0.545，側面繞看零漏縫）
   const archRingShape = new Shape()
@@ -2041,20 +2564,26 @@ export function addMushroomClockV3(
   }
   const vineCurve = new CatmullRomCurve3(vinePts)
   bFoliage.add(new TubeGeometry(vineCurve, 22, 0.016, 8, false), undefined, 0x356d3d)
+  const heartLeafProto = createCurvedHeartLeafGeo()
   for (let i = 0; i < 8; i++) {
     const u = (i + 0.5) / 8.5
     vineCurve.getPoint(u, _vA)
     const side = i % 2 === 0 ? 1 : -1
     _vB.set(_vA.x, 0, _vA.z).normalize()
-    _vC.copy(_vB).add(new Vector3(0, side * 0.55, 0)).normalize()
+    // 葉柄貼附藤蔓，微彎心形葉朝外上方／外下方自然舒展
+    _vC.copy(_vB).multiplyScalar(0.82).add(new Vector3(0, side * 0.58, 0)).normalize()
     const ql = new Quaternion().setFromUnitVectors(_upY, _vC)
+    const twistQ = new Quaternion().setFromAxisAngle(_upY, side * 0.45 + (i % 3) * 0.18)
+    ql.multiply(twistQ)
+    const leafScale = 0.068 + (i % 3) * 0.010
     const lm = new Matrix4().compose(
-      _vA.clone().addScaledVector(_vB, 0.02).add(new Vector3(0, side * 0.018, 0)),
+      _vA.clone().addScaledVector(_vB, 0.014).add(new Vector3(0, side * 0.010, 0)),
       ql,
-      new Vector3(0.026, 0.044, 0.012),
+      new Vector3(leafScale * 0.88, leafScale * 1.12, leafScale * 0.92),
     )
-    bFoliage.add(new SphereGeometry(1, 7, 5), { matrix: lm }, i % 2 === 0 ? 0x5da04a : 0x458344)
+    bFoliage.add(heartLeafProto, { matrix: lm }, i % 2 === 0 ? 0x5da04a : 0x458344, true)
   }
+  heartLeafProto.dispose()
   for (const fu of [0.28, 0.72]) {
     vineCurve.getPoint(fu, _vA)
     _vB.set(_vA.x, 0.25, _vA.z).normalize()
@@ -2123,16 +2652,113 @@ export function addMushroomClockV3(
   addStaticMesh('static_stone_carved', bCarved.build(), matStoneCarved, true, true)
   addStaticMesh('static_plaster', bPlaster.build(), matPlaster, true, true)
   addStaticMesh('static_timber', bTimber.build(), matTimber, true, true)
+  addStaticMesh('static_crates', bCrate.build(), matCrate, true, true)
   addStaticMesh('static_enamel', bEnamel.build(), matEnamel, true, true)
   addStaticMesh('static_metal', bMetal.build(), matMetal, true, true)
   addStaticMesh('static_mushroom_cap', bCap.build(), matMushroomCap, true, true)
   addStaticMesh('static_mushroom_gill', createGillUndersideGeo(), matGill, true, true)
   addStaticMesh('static_foliage', bFoliage.build(), matFoliage, true, true)
 
+  // 底座去背手繪花卡（1 個輕量 InstancedMesh，noShadow: true, noAo: true）
+  {
+    const flowerGeo = trackGeo(createFlowerTuftCardGeo())
+    const flowerInst = new InstancedMesh(flowerGeo, matFlowerTuft, flowerCardSpecs.length)
+    flowerInst.name = 'clock_flower_cards'
+    flowerInst.castShadow = false
+    flowerInst.receiveShadow = true
+    flowerInst.userData.noShadow = true
+    flowerInst.userData.noAo = true
+
+    const fm = new Matrix4()
+    const fp = new Vector3()
+    const fq = new Quaternion()
+    const fe = new Euler()
+    const fs = new Vector3()
+    const fc = new Color()
+    for (let i = 0; i < flowerCardSpecs.length; i++) {
+      const f = flowerCardSpecs[i]
+      fp.set(f.x, f.y, f.z)
+      fe.set(0, f.yaw, 0)
+      fq.setFromEuler(fe)
+      fs.set(f.sx, f.sy, f.sx)
+      fm.compose(fp, fq, fs)
+      flowerInst.setMatrixAt(i, fm)
+      fc.setHex(f.tint)
+      flowerInst.setColorAt(i, fc)
+    }
+    flowerInst.instanceMatrix.needsUpdate = true
+    if (flowerInst.instanceColor) flowerInst.instanceColor.needsUpdate = true
+    instancedMeshes.add(flowerInst)
+    root.add(flowerInst)
+  }
+
+  // 雙階石圓台外緣羽化接地接觸暗影環（y = 0.012，有機微擾半徑破除完美同心圓感）
+  {
+    const segU = 48
+    const segR = 4
+    const stride = segU + 1
+    const sPos: number[] = []
+    const sNor: number[] = []
+    const sUv: number[] = []
+    const sCol: number[] = []
+    const sIdx: number[] = []
+
+    for (let ir = 0; ir <= segR; ir++) {
+      const rt = ir / segR
+      const shade = lerp(0.06, 0.22, rt)
+      for (let iu = 0; iu <= segU; iu++) {
+        const a = (iu / segU) * TAU
+        // 正前方石階方向略為向外柔和延伸，其餘角度帶微幅有機波浪
+        const frontBoost = Math.pow(Math.max(0, Math.cos(a)), 6) * 0.28
+        const organic = 0.045 * Math.sin(a * 5 + 0.7) + 0.025 * Math.cos(a * 9 - 0.4)
+        const inR = 1.56 + frontBoost * 0.85
+        const outR = 2.12 + frontBoost + organic
+        const r = lerp(inR, outR, rt)
+        sPos.push(Math.sin(a) * r, 0.012, Math.cos(a) * r)
+        sNor.push(0, 1, 0)
+        sUv.push(rt, iu / segU)
+        sCol.push(shade * 0.90, shade * 0.96, shade * 0.98)
+      }
+    }
+    for (let ir = 0; ir < segR; ir++) {
+      const rowA = ir * stride
+      const rowB = rowA + stride
+      for (let iu = 0; iu < segU; iu++) {
+        const a = rowA + iu
+        const b = rowB + iu
+        const c = rowB + iu + 1
+        const d = rowA + iu + 1
+        sIdx.push(a, b, d, b, c, d)
+      }
+    }
+
+    const contactGeo = trackGeo(new BufferGeometry())
+    contactGeo.setAttribute('position', new Float32BufferAttribute(sPos, 3))
+    contactGeo.setAttribute('normal', new Float32BufferAttribute(sNor, 3))
+    contactGeo.setAttribute('uv', new Float32BufferAttribute(sUv, 2))
+    contactGeo.setAttribute('color', new Float32BufferAttribute(sCol, 3))
+    contactGeo.setIndex(sIdx)
+    contactGeo.computeBoundingSphere()
+
+    const contactMesh = new Mesh(contactGeo, matContactShadow)
+    contactMesh.name = 'clock_contact_shadow'
+    contactMesh.castShadow = false
+    contactMesh.receiveShadow = false
+    contactMesh.userData.noShadow = true
+    contactMesh.userData.noAo = true
+    contactMesh.renderOrder = 1
+    root.add(contactMesh)
+  }
+
   // 1024×1024 高解析復古鐘面（noShadow）
   const dialGeo = new CircleGeometry(0.562, 48)
   dialGeo.translate(0, DRUM_Y, DIAL_Z)
   addStaticMesh('static_dial', dialGeo, matDial, false, true)
+
+  // 底座正面「HENESYS」古銅浮雕銘牌面（2:1 正立 [0,1] UV，法線朝 +Z，浮出古銅背框正面 2.5 mm 防 Z-fighting）
+  const plaqueGeo = new PlaneGeometry(0.3, 0.15)
+  plaqueGeo.translate(0, 0.682, 0.8985)
+  addStaticMesh('static_henesys_plaque', plaqueGeo, matPlaque, false, true)
 
   // 暖金背光拱門洞口背板（toneMapped: false, noShadow）
   const doorBackShape = new Shape()
@@ -2142,7 +2768,20 @@ export function addMushroomClockV3(
   doorBackShape.absarc(0, ARCH_CENTER_Y, ARCH_R, 0, Math.PI, false)
   doorBackShape.closePath()
   const doorBackGeo = new ExtrudeGeometry(doorBackShape, { depth: 0.08, bevelEnabled: false, curveSegments: 20 })
-  doorBackGeo.translate(0, 0, 0.41) // 正面 z = 0.490 m，距門樞紐 68 mm
+  // 將 ExtrudeGeometry 預設世界空間 UV 正規化至 [0, 1]²，使 lantern-warm-glass.webp 光暈居中滿版涵蓋拱門洞口
+  const dbPos = doorBackGeo.getAttribute('position')
+  const dbUv = doorBackGeo.getAttribute('uv')
+  if (dbPos && dbUv) {
+    const yMin = BALCONY_TOP_Y - 0.002
+    const ySpan = ARCH_CENTER_Y + ARCH_R - yMin
+    for (let i = 0; i < dbPos.count; i++) {
+      const u = clamp((dbPos.getX(i) + ARCH_R) / (ARCH_R * 2), 0, 1)
+      const v = clamp((dbPos.getY(i) - yMin) / ySpan, 0, 1)
+      dbUv.setXY(i, u, v)
+    }
+    dbUv.needsUpdate = true
+  }
+  doorBackGeo.translate(0, 0, 0.443) // 正面 z = 0.523，露出實心塔頸，位於收合門扇後方。
   addStaticMesh('static_door_back', doorBackGeo, matDoorBack, false, false)
 
   // =========================================================================
@@ -2174,17 +2813,26 @@ export function addMushroomClockV3(
   const gearInst = markDynamic(new InstancedMesh(trackGeo(createSpokedGearGeo()), matDynGear, gearSpecs.length), 'dyn_gears')
   instancedMeshes.add(gearInst)
 
-  // (14) 台灣時間立體藍色時針與分針（InstancedMesh = 1 DC）
-  const handInst = markDynamic(new InstancedMesh(trackGeo(createArrowHandGeo()), matDynHand, 2), 'dyn_clock_hands')
+  // (14) 本地時間古董烤藍鋼時分針（0x1f3d68）與暗赤銅秒針（0xb83822）（InstancedMesh = 1 DC）
+  const handInst = markDynamic(new InstancedMesh(trackGeo(createArrowHandGeo()), matDynHand, 3), 'dyn_clock_hands')
+  handInst.setColorAt(0, new Color(0x1f3d68))
+  handInst.setColorAt(1, new Color(0x1f3d68))
+  handInst.setColorAt(2, new Color(0xb83822))
   instancedMeshes.add(handInst)
 
   // (15) 雙開咕咕木門（InstancedMesh = 1 DC，右門繞 Z 轉 π 保持正縮放無翻面）
   const doorInst = markDynamic(new InstancedMesh(trackGeo(createCuckooDoorGeo()), matDynDoor, 2), 'dyn_cuckoo_doors')
   instancedMeshes.add(doorInst)
 
-  // (16) 可愛探頭小藍鳥
-  const birdMesh = markDynamic(new Mesh(trackGeo(createCuckooBirdGeo()), matDynBird), 'dyn_cuckoo_bird')
-  birdMesh.position.set(0, BIRD_BASE_Y, BIRD_BASE_Z)
+  // (16) 報時橘菇（腳底中心為縮放與跳躍原點；傘帽與手繪表情菌柄同步運動）
+  const mushroomMesh = markDynamic(new Mesh(trackGeo(createOrangeMushroomGeo()), matDynMushroom), 'dyn_orange_mushroom')
+  const mushroomBodyMesh = new Mesh(trackGeo(createOrangeMushroomBodyGeo()), matDynMushroomFace)
+  mushroomBodyMesh.name = 'dyn_orange_mushroom_body'
+  mushroomBodyMesh.castShadow = false
+  mushroomBodyMesh.receiveShadow = true
+  mushroomBodyMesh.userData.noShadow = true
+  mushroomBodyMesh.userData.dynamic = true
+  mushroomMesh.add(mushroomBodyMesh)
 
   // (17) 2 面隨風微擺復古綠底金邊旗布（InstancedMesh = 1 DC）
   const flagW = 0.34
@@ -2198,7 +2846,7 @@ export function addMushroomClockV3(
     const fy = fPos.getY(i)
     const v = clamp(-fy / flagH, 0, 1)
     const ripple = Math.sin((fx / flagW) * Math.PI * 2)
-    fPos.setZ(i, 0.022 + v * (0.008 + 0.005 * ripple) + v * v * 0.01)
+    fPos.setZ(i, 0.017 + v * (0.008 + 0.005 * ripple) + v * v * 0.01)
   }
   flagGeo.computeVertexNormals()
   const bannerInst = markDynamic(new InstancedMesh(trackGeo(flagGeo), matBanner, bannerSpecs.length), 'dyn_banners')
@@ -2216,16 +2864,17 @@ export function addMushroomClockV3(
   const axisZ = new Vector3(0, 0, 1)
   const qFlipZ = new Quaternion().setFromAxisAngle(axisZ, Math.PI)
 
+  const now = new Date()
   const syncHands = (): number => {
-    const twMs = Date.now() + TAIWAN_UTC_OFFSET_MS
-    const daySec = (((twMs % DAY_MS) + DAY_MS) % DAY_MS) / 1000
-    const sec = daySec % 60
-    const min = (daySec / 60) % 60
-    const hr = (daySec / 3600) % 12
+    now.setTime(Date.now())
+    const sec = now.getSeconds() + now.getMilliseconds() / 1000
+    const min = now.getMinutes() + sec / 60
+    const hr = (now.getHours() % 12) + min / 60
 
     // 面向 +Z 時，順時針為 -Z 旋轉
-    const hrAngle = -(hr / 12) * TAU
-    const minAngle = -(min / 60) * TAU
+    const hrAngle = -TAU * hr / 12
+    const minAngle = -TAU * min / 60
+    const secAngle = -TAU * sec / 60
 
     aPos.set(0, DRUM_Y, 0.606)
     aQuat.setFromAxisAngle(axisZ, hrAngle)
@@ -2238,6 +2887,12 @@ export function addMushroomClockV3(
     aScl.set(0.88, 1.02, 0.9)
     aMat.compose(aPos, aQuat, aScl)
     handInst.setMatrixAt(1, aMat)
+
+    aPos.set(0, DRUM_Y, 0.642)
+    aQuat.setFromAxisAngle(axisZ, secAngle)
+    aScl.set(0.16, 1.13, 0.18)
+    aMat.compose(aPos, aQuat, aScl)
+    handInst.setMatrixAt(2, aMat)
 
     handInst.instanceMatrix.needsUpdate = true
     return sec
@@ -2281,7 +2936,7 @@ export function addMushroomClockV3(
       aPos.set(bs.x + sinY * crossBarLocalZ, poleBaseY + crossBarLocalY, bs.z + cosY * crossBarLocalZ)
       // 只向桿外擺。正角會把布甩回旗桿裡。
       const gust = 0.5 + 0.5 * Math.sin(t * 1.85 + bs.phase)
-      const sway = 0.01 - gust * 0.07 - 0.012 * (0.5 + 0.5 * Math.sin(t * 3.7 + bs.phase * 1.3))
+      const sway = -0.008 - gust * 0.065 - 0.012 * (0.5 + 0.5 * Math.sin(t * 3.7 + bs.phase * 1.3))
       aQuat.setFromAxisAngle(axisY, bs.yaw)
       aQuatB.setFromAxisAngle(axisX, sway)
       aQuat.multiply(aQuatB)
@@ -2291,31 +2946,51 @@ export function addMushroomClockV3(
     bannerInst.instanceMatrix.needsUpdate = true
   }
 
-  // 建構結尾初始化所有實例矩陣與包圍盒，並立即對齊台灣時間
-  syncHands()
+  // 只依本地秒數決定演出進度，載入或恢復動畫時直接對齊當下。
+  const syncChime = (sec: number, light: number): void => {
+    const open = smoothstep(0, 0.42, sec) * (1 - smoothstep(3.7, 4.2, sec))
+    syncDoors(1.62 * open)
+    matDoorBack.emissiveIntensity = light * (1 + 0.65 * open)
+
+    const pop = smoothstep(0.32, 0.78, sec) * (1 - smoothstep(3.25, 3.75, sec))
+    mushroomMesh.visible = pop > 0
+    if (!mushroomMesh.visible) return
+
+    // 進退各畫一段弧線。中央三跳的腳底軌跡為拋物線，落地時壓扁、躍起時拉長。
+    const jumps = 3 * clamp((sec - 0.78) / (3.25 - 0.78), 0, 1)
+    const phase = jumps % 1
+    const jump = 4 * phase * (1 - phase)
+    const lean = Math.sin(Math.PI * jumps)
+    const sy = 1 - 0.09 * Math.cos(TAU * phase)
+    const sxz = 1 / Math.sqrt(sy)
+    mushroomMesh.scale.set(pop * sxz, pop * sy, pop * sxz)
+    mushroomMesh.position.set(0, STAGE_Y + 0.055 * jump + 0.18 * pop * (1 - pop) + 0.2 * (1 - pop), lerp(0.536, STAGE_Z, pop))
+    mushroomMesh.rotation.set(0, 0.24 * lean, -0.105 * lean)
+  }
+
+  // 建構結尾初始化所有實例矩陣與包圍盒，並為動態指針／門板指定涵蓋完整旋轉範圍的固定包圍球防誤剔除。
+  syncChime(syncHands(), 1.18)
   syncGears(0)
-  syncDoors(0.56)
   syncBanners(0)
   for (const inst of instancedMeshes) {
     inst.computeBoundingBox()
     inst.computeBoundingSphere()
   }
-
-  const popEnv = (u: number): number =>
-    u >= 3.0 ? 0 : smoothstep(0, 0.48, u) * (1 - smoothstep(2.25, 3.0, u))
-
-  let disposed = false
+  handInst.boundingSphere = new Sphere(new Vector3(0, DRUM_Y, 0.624), 0.51)
+  doorInst.boundingSphere = new Sphere(new Vector3(0, DOOR_CENTER_Y, DOOR_HINGE_Z), 0.27)
 
   return {
     group: root,
-    update(t: number, paused: boolean, night = false, bloom = false): void {
-      if (disposed || paused) return
+    update(t: number, paused: boolean, night = false, bloom = false, dusk = 0): void {
+      if (disposed) return
       const sec = syncHands()
+      if (paused) return
 
-      // 日夜與 Bloom 發光強度微調
+      // 日夜、黃昏與 Bloom 發光強度微調
       const bloomBoost = bloom ? 1.18 : 1.0
-      matDial.emissiveIntensity = (night ? 0.56 : 0.24) * bloomBoost
-      matDoorBack.emissiveIntensity = (night ? 1.82 : 1.18) * bloomBoost
+      const duskWeight = smoothstep(0.15, 0.85, clamp(dusk, 0, 1))
+      const nightWeight = night ? 1.0 : duskWeight
+      matDial.emissiveIntensity = lerp(0.24, 0.56, nightWeight) * bloomBoost
 
       // 1. 頂部 ∞ 金色大發條緩轉
       keyMesh.rotation.y = t * 0.52
@@ -2323,13 +2998,8 @@ export function addMushroomClockV3(
       // 2. 5 顆嚙合復古黃銅齒輪轉動
       syncGears(t)
 
-      // 3. 咕咕鳥探頭：每 20 秒與每分鐘整點 0..3.0 s
-      const c20 = ((t % 20) + 20) % 20
-      const pop = Math.max(popEnv(c20), popEnv(sec))
-      syncDoors(0.56 + pop * 1.06)
-      const hop = Math.abs(Math.sin(t * Math.PI * 2.5))
-      birdMesh.position.set(0, BIRD_BASE_Y + pop * 0.024 * hop, BIRD_BASE_Z + pop * 0.168)
-      birdMesh.rotation.set(-pop * 0.2 * hop, pop * 0.16 * Math.sin(t * Math.PI * 5.0), 0)
+      // 3. 每分鐘 00.00–04.20 秒開門報時
+      syncChime(sec, lerp(1.18, 1.82, nightWeight) * bloomBoost)
 
       // 4. 2 面綠底金邊小旗幟微風輕擺
       syncBanners(t)
@@ -2337,6 +3007,8 @@ export function addMushroomClockV3(
     dispose(): void {
       if (disposed) return
       disposed = true
+      for (const cleanup of asyncCleanups) cleanup()
+      asyncCleanups.length = 0
       parent.remove(root)
       for (const inst of instancedMeshes) inst.dispose()
       for (const geo of geometries) geo.dispose()

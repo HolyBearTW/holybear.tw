@@ -13,6 +13,7 @@ import evilEyeUrl from '../assets/evil-eye.webp?url'
 import curseEyeUrl from '../assets/curse-eye.webp?url'
 import lupinUrl from '../assets/lupin.webp?url'
 import { deckHeight } from './forestTrail'
+import { isInBuildingFootprint, northWallZ, sampleHenesysGroundY, samplePathDist, sampleRiverInfo } from './forestHenesysWorld'
 
 // 遊戲原始動作圖（maplestory.io，行末為怪物編號）：前段站立、後段移動，數字為每格毫秒。
 const KINDS = [
@@ -79,6 +80,22 @@ const CENTER = [
   [84, 84, 81, 81, 83, 80, 81, 85, 83]
 ]
 // 走路每秒前進的距離，與各怪的腳步大致相符。
+const MONSTER_LOOT: readonly { zh: string; en: string; mesos: number; hp: number; def: number }[] = [
+  { zh: '菇菇寶貝', en: 'Orange Mushroom', mesos: 25, hp: 24, def: 0 },
+  { zh: '綠水靈', en: 'Slime', mesos: 30, hp: 28, def: 0 },
+  { zh: '綠菇菇', en: 'Green Mushroom', mesos: 55, hp: 55, def: 3 },
+  { zh: '刺菇菇', en: 'Horny Mushroom', mesos: 70, hp: 75, def: 5 },
+  { zh: '木妖', en: 'Stump', mesos: 65, hp: 90, def: 6 },
+  { zh: '斧木妖', en: 'Axe Stump', mesos: 90, hp: 120, def: 9 },
+  { zh: '風獨眼獸', en: 'Evil Eye', mesos: 115, hp: 140, def: 10 },
+  { zh: '冰獨眼獸', en: 'Curse Eye', mesos: 140, hp: 170, def: 12 },
+  { zh: '猴子', en: 'Lupin', mesos: 85, hp: 110, def: 7 },
+  { zh: '藍水靈', en: 'Blue Slime', mesos: 45, hp: 42, def: 1 },
+  { zh: '超級綠水靈', en: 'King Slime', mesos: 500, hp: 400, def: 12 },
+]
+export type NearbyMonsterInfo = { zh: string; en: string; mesos: number; hp: number; maxHp: number; def: number; dist: number }
+export type MonsterHitResult = NearbyMonsterInfo & { dmg: number; killed: boolean }
+
 const PACE = .5
 const bridge = (x: number) => Math.cosh(x * .25) - 2.69
 
@@ -93,14 +110,83 @@ const TRAIL = [
   [[2, .6, 1.2, -2, 7], [7, -.86, -.52, -7, 10], [8, .5, 1.15, -11, 7], [9, -.92, -.5, -16, 8], [5, .52, .9, -20, 9]]
 ]
 
+// 弓箭手村雜草大草坡（x ∈ [-39, 39], z ∈ [6, 45]）29 隻 2D 巡邏怪物：[種類, x0, z0, x1, z1, 週期秒數]。
+// 涵蓋六大雜草區，全數採用新手村經典溫馴體型（巨型超級綠水靈保留給魔法森林深處 BOSS 平台）。
+type HenesysSpot = readonly [kind: number, x0: number, z0: number, x1: number, z1: number, period: number]
+const HENESYS_PATROL_SAMPLES = 16
+const HENESYS_SPOTS: readonly HenesysSpot[] = [
+  // 灰磚黃菇屋西側與南側大草坡
+  [0, -35.8, 24.2, -32.6, 22.6, 20],
+  [1, -29.6, 24.4, -26.8, 26.2, 22],
+  [4, -36.8, 34.2, -34.2, 31.8, 23],
+  [2, -24.2, 33.8, -27.2, 32.6, 21],
+  [1, -29.8, 39.2, -26.2, 40.4, 22],
+  // 邱比特公園外圍草地（西／北／東花草坡，避開公園圍欄內部與噴泉）
+  [1, -22.8, 15.4, -20.0, 15.8, 21],
+  [0, -24.4, 12.6, -21.8, 13.4, 19],
+  [3, -19.2, 10.8, -17.2, 12.2, 18],
+  [9, -4.3, 10.6, -3.9, 13.4, 20],
+  // 菇菇鐘西／南側草坡
+  [0, -23.4, 7.6, -20.2, 6.8, 20],
+  [9, -15.4, 7.6, -18.4, 7.0, 21],
+  [2, -23.8, 9.6, -21.6, 10.8, 19],
+  // 風車丘前坡與南側高草坡
+  [0, -14.2, 32.6, -11.0, 31.6, 20],
+  [1, -3.4, 34.8, -6.4, 33.4, 22],
+  [3, -12.6, 36.8, -11.2, 39.8, 21],
+  [9, -0.8, 40.6, -4.2, 39.4, 23],
+  [4, -8.2, 43.2, -4.6, 42.6, 24],
+  // 橘菇屋／半木屋南側草坡
+  [1, 3.4, 31.4, 6.6, 30.2, 22],
+  [0, 12.6, 29.6, 9.4, 28.4, 20],
+  [2, 5.8, 35.8, 7.8, 38.6, 21],
+  [9, 17.0, 35.8, 13.8, 34.4, 23],
+  [3, 6.2, 42.2, 9.6, 41.2, 24],
+  // 東河灣草地與武器商店東側大草坡
+  [0, 20.6, 7.8, 23.8, 7.0, 20],
+  [1, 23.8, 16.4, 20.6, 15.8, 21],
+  [0, 21.0, 23.2, 24.2, 22.0, 20],
+  [9, 28.4, 18.2, 31.4, 17.2, 22],
+  [2, 33.8, 22.6, 30.6, 23.8, 21],
+  [3, 21.8, 29.6, 25.0, 30.8, 22],
+  [4, 34.4, 31.8, 36.8, 29.0, 24]
+]
+
+function isHenesysPatrolClear(x0: number, z0: number, x1: number, z1: number): boolean {
+  for (let i = 0; i <= HENESYS_PATROL_SAMPLES; i++) {
+    const t = i / HENESYS_PATROL_SAMPLES
+    const x = x0 + (x1 - x0) * t
+    const z = z0 + (z1 - z0) * t
+    if (z <= northWallZ(x) + 1.5) return false
+    if (sampleRiverInfo(x, z).bankDist <= .75) return false
+    if (samplePathDist(x, z).dist <= 1.2) return false
+    if (isInBuildingFootprint(x, z, .9)) return false
+  }
+  return true
+}
+
+type MonsterMode = 'bridge' | 'forest' | 'henesys'
+type MonsterSpot = {
+  kind: number
+  x0: number
+  z0: number
+  x1: number
+  z1: number
+  period: number
+  parent: Object3D
+  ground: (x: number, z: number) => number
+  mode: MonsterMode
+}
+
 export function addMonsters(scene: Scene, sections: Object3D[], onLoad: () => void) {
   const christmas = isChristmasSeason()
   const kinds: MonsterKind[] = KINDS.map((entry, i) => (christmas ? CHRISTMAS_OVERRIDES.get(i)?.kind : undefined) ?? entry)
   const feet = FEET.map((entry, i) => (christmas ? CHRISTMAS_OVERRIDES.get(i)?.feet : undefined) ?? entry)
   const center = CENTER.map((entry, i) => (christmas ? CHRISTMAS_OVERRIDES.get(i)?.center : undefined) ?? entry)
-  const loader = new TextureLoader()
+  const loader = typeof document !== 'undefined' ? new TextureLoader() : null
   const cache = new Map<string, Texture>()
   const maps = kinds.map(({ url }) => {
+    if (!loader) return null
     let map = cache.get(url)
     if (!map) {
       map = loader.load(url, onLoad)
@@ -110,25 +196,62 @@ export function addMonsters(scene: Scene, sections: Object3D[], onLoad: () => vo
     }
     return map
   })
-  const spots = [
-    ...[...BRIDGE, ...ENTRANCE].map(spot => ({ spot, parent: scene as Object3D, ground: spot[3] > 0 ? bridge : () => deckHeight(spot[3]) })),
-    ...sections.flatMap((parent, i) => TRAIL[i % TRAIL.length].map(spot => ({ spot, parent, ground: () => .3 })))
+  const spots: MonsterSpot[] = [
+    ...[...BRIDGE, ...ENTRANCE].map(([kind, from, to, z, period]): MonsterSpot => ({
+      kind, x0: from, z0: z, x1: to, z1: z, period, parent: scene,
+      ground: z > 0 ? x => bridge(x) : () => deckHeight(z),
+      mode: z > 0 ? 'bridge' : 'forest'
+    })),
+    ...sections.flatMap((parent, i) => TRAIL[i % TRAIL.length].map(([kind, from, to, z, period]): MonsterSpot => ({
+      kind, x0: from, z0: z, x1: to, z1: z, period, parent, ground: () => .3, mode: 'forest'
+    }))),
+    ...HENESYS_SPOTS
+      .filter(([, x0, z0, x1, z1]) => isHenesysPatrolClear(x0, z0, x1, z1))
+      .map(([kind, x0, z0, x1, z1, period]): MonsterSpot => ({
+        kind, x0, z0, x1, z1, period, parent: scene, ground: sampleHenesysGroundY, mode: 'henesys'
+      }))
   ]
-  const monsters = spots.map(({ spot: [kind, from, to, z, period], parent, ground }, index) => {
+  const monsters = spots.map(({ kind, x0, z0, x1, z1, period, parent, ground, mode }, index) => {
     const { width, height, move, scale = 1 } = kinds[kind]
     // 貼圖共用；各自的動作格數寫在自己的 UV。
     const plane = new PlaneGeometry()
     // 每隻隨距離各自淡出，同種也不能共用材質。
     const mesh = new Mesh(plane, new MeshBasicMaterial({ map: maps[kind], side: DoubleSide, transparent: true, forceSinglePass: true }))
     mesh.userData.noAo = true
-    mesh.scale.set(width * PIXEL * scale, height * PIXEL * scale, 1)
-    mesh.position.z = z
+    const initScale = mode === 'henesys' ? (kind === 10 ? .72 : .85) : 1
+    mesh.scale.set(width * PIXEL * scale * initScale, height * PIXEL * scale * initScale, 1)
+    mesh.position.set(x0, ground(x0, z0) + mesh.scale.y * (.5 - feet[kind][0] / height), z0)
+    if (mode === 'henesys') mesh.rotation.y = Math.PI
     parent.add(mesh)
     // 走滿整數輪動作才停下，不會跳到半空就切回站姿。
+    const dist = Math.hypot(x1 - x0, z1 - z0)
     const cycle = move.reduce((sum, ms) => sum + ms, 0) / 1000
-    const walk = Math.round((to - from) / PACE / cycle) * cycle
-    return { mesh, parent, uv: plane.getAttribute('uv'), corners: plane.getAttribute('position'), shown: -1, kind, from, to, period, walk, ground, offset: index * 4.7 }
+    const walk = Math.max(cycle, Math.round(dist / PACE / cycle) * cycle)
+    const spec = MONSTER_LOOT[kind] ?? MONSTER_LOOT[0]
+    return { mesh, parent, uv: plane.getAttribute('uv'), corners: plane.getAttribute('position'), shown: -1, kind, x0, z0, x1, z1, period, walk, ground, mode, offset: index * 4.7, hp: spec.hp, maxHp: spec.hp, defeatedUntil: 0, hitUntil: 0 }
   })
+  let lastMoveTime = 0
+  let darkLight = false
+  const worldPos = (m: (typeof monsters)[number]) => ({
+    x: m.mesh.position.x * m.parent.scale.x + m.parent.position.x,
+    y: m.mesh.position.y + m.parent.position.y,
+    z: m.mesh.position.z + m.parent.position.z,
+  })
+  const pickNearest = (px: number, py: number, pz: number, radius = 3.3) => {
+    let best: (typeof monsters)[number] | null = null
+    let bestDist = Infinity
+    for (const m of monsters) {
+      if (lastMoveTime < m.defeatedUntil || !m.mesh.material.visible) continue
+      const wp = worldPos(m)
+      if (Math.abs(wp.y - py) > 2.4) continue
+      const d = Math.hypot(wp.x - px, wp.z - pz)
+      if (d <= radius && d < bestDist) {
+        best = m
+        bestDist = d
+      }
+    }
+    return best ? { m: best, dist: bestDist } : null
+  }
   const fade = (material: MeshBasicMaterial, opacity: number) => {
     material.visible = opacity > 0
     if (!material.visible) return
@@ -137,36 +260,94 @@ export function addMonsters(scene: Scene, sections: Object3D[], onLoad: () => vo
     material.depthWrite = opacity >= 1
   }
   return {
-    light(dark: boolean) { for (const { mesh } of monsters) mesh.material.color.setHex(dark ? 0x8ca6cc : 0xffffff) },
+    light(dark: boolean) {
+      darkLight = dark
+      for (const { mesh } of monsters) mesh.material.color.setHex(dark ? 0x8ca6cc : 0xffffff)
+    },
+    nearby(px: number, py: number, pz: number, radius = 3.3): NearbyMonsterInfo | null {
+      const hit = pickNearest(px, py, pz, radius)
+      if (!hit) return null
+      const info = MONSTER_LOOT[hit.m.kind] ?? MONSTER_LOOT[0]
+      return { zh: info.zh, en: info.en, mesos: info.mesos, hp: hit.m.hp, maxHp: hit.m.maxHp, def: info.def, dist: hit.dist }
+    },
+    hunt(px: number, py: number, pz: number, radius = 3.3, rawAtk = 8): MonsterHitResult | null {
+      const hit = pickNearest(px, py, pz, radius)
+      if (!hit) return null
+      const info = MONSTER_LOOT[hit.m.kind] ?? MONSTER_LOOT[0]
+      const dmg = Math.max(1, Math.round(rawAtk - info.def))
+      hit.m.hp = Math.max(0, hit.m.hp - dmg)
+      hit.m.hitUntil = lastMoveTime + 0.28
+      const killed = hit.m.hp <= 0
+      if (killed) {
+        hit.m.defeatedUntil = lastMoveTime + 7.5
+      }
+      return { zh: info.zh, en: info.en, mesos: info.mesos, hp: hit.m.hp, maxHp: hit.m.maxHp, def: info.def, dist: hit.dist, dmg, killed }
+    },
     move(time: number, opacity: number, eye?: { x: number; z: number }) {
+      lastMoveTime = time
       for (const monster of monsters) {
-        const { mesh, parent, uv, corners, kind, from, to, period, walk, ground, offset } = monster
+        const { mesh, parent, uv, corners, kind, x0, z0, x1, z1, period, walk, ground, mode, offset } = monster
+        if (time < monster.defeatedUntil) {
+          if (time < monster.hitUntil) {
+            const p = 1 - (monster.hitUntil - time) / 0.28
+            mesh.material.color.setHex(0xfff4b8)
+            fade(mesh.material, Math.max(0, (1 - p) * opacity))
+            mesh.position.y += 0.035
+          } else {
+            fade(mesh.material, 0)
+          }
+          continue
+        }
+        if (monster.hp <= 0 && time >= monster.defeatedUntil) {
+          monster.hp = monster.maxHp
+          monster.hitUntil = 0
+          mesh.material.color.setHex(darkLight ? 0x8ca6cc : 0xffffff)
+        } else if (time < monster.hitUntil) {
+          mesh.material.color.setHex(0xffe08a)
+        } else if (monster.hitUntil > 0 && time >= monster.hitUntil) {
+          monster.hitUntil = 0
+          mesh.material.color.setHex(darkLight ? 0x8ca6cc : 0xffffff)
+        }
         const { width, height, stand, move, scale = 1 } = kinds[kind]
         const clock = (time + offset) % period
-        const right = clock < period / 2
+        const forward = clock < period / 2
         const elapsed = clock % (period / 2)
         const walking = elapsed < walk
         const along = Math.min(1, elapsed / walk)
-        mesh.position.x = from + (to - from) * (right ? along : 1 - along)
+        const frac = forward ? along : 1 - along
+        const mx = x0 + (x1 - x0) * frac
+        const mz = z0 + (z1 - z0) * frac
+        mesh.position.x = mx
+        mesh.position.z = mz
         // 林道分段會左右鏡像並隨鏡頭前移，距離要換回世界座標。
-        const dx = eye ? eye.x - mesh.position.x * parent.scale.x : 0
-        const dz = eye ? eye.z - mesh.position.z - parent.position.z : 0
-        // 林道的怪是原尺寸，比吊橋上的早一點淡出才不會佔滿畫面。
-        const near = ground === bridge ? .4 : 1.2
+        const dx = eye ? eye.x - mx * parent.scale.x : 0
+        const dz = eye ? eye.z - mz - parent.position.z : 0
+        // 林道的怪是原尺寸，比吊橋與弓箭手村草坡上的早一點淡出才不會佔滿畫面。
+        const near = mode === 'bridge' ? .4 : mode === 'henesys' ? .5 : 1.2
         // 偶數林道段（scale.x > 0）的寬平台保留給 BOSS，超級綠水靈只在奇數段的寬平台出現。
-        const bossPlatform = kind === 10 && parent !== scene && parent.scale.x > 0
+        const bossPlatform = mode === 'forest' && kind === 10 && parent !== scene && parent.scale.x > 0
         fade(mesh.material, bossPlatform ? 0 : eye ? opacity * MathUtils.smoothstep(Math.hypot(dx, dz), near, near * 2.25) : opacity)
         if (!mesh.material.visible) continue
-        let mirrored = right
-        const baseY = height * PIXEL * scale * (ground === bridge && eye ? .65 : 1)
-        if (ground === bridge) {
+        let mirrored = forward
+        let baseY = height * PIXEL * scale
+        if (mode === 'bridge') {
+          baseY *= eye ? .65 : 1
           mesh.rotation.y = 0
           if (eye) {
             // 沿橋走來時貼圖要正對鏡頭才不會歪斜；錯身瞬間必須轉半圈，所以貼身時先淡出。
             mesh.rotation.y = Math.atan2(dx, dz)
             // 從橋的另一側看，行走方向左右相反。
-            mirrored = right === dz > 0
+            mirrored = forward === dz > 0
           }
+        } else if (mode === 'henesys') {
+          baseY *= kind === 10 ? .72 : .85
+          // 漫遊模式 360° 繞 Y 軸面向鏡頭；首頁 southView 預設面向北側俯瞰鏡頭。
+          const rotY = eye ? Math.atan2(dx, dz) : Math.PI
+          mesh.rotation.y = rotY
+          // 行走方向 (vx, vz) 與相機螢幕右向量 (cos(rotY), -sin(rotY)) 點積為正時向右移動，翻轉鏡像使臉朝前進方向。
+          const vx = forward ? x1 - x0 : x0 - x1
+          const vz = forward ? z1 - z0 : z0 - z1
+          mirrored = vx * Math.cos(rotY) - vz * Math.sin(rotY) > 0
         }
         mesh.scale.y = baseY
         // 原圖面向左。
@@ -176,7 +357,7 @@ export function addMonsters(scene: Scene, sections: Object3D[], onLoad: () => vo
         let frame = 0
         while (rest >= frames[frame]) rest -= frames[frame++]
         if (walking) frame += stand.length
-        mesh.position.y = ground(mesh.position.x) + mesh.scale.y * (.5 - feet[kind][frame] / height)
+        mesh.position.y = ground(mx, mz) + mesh.scale.y * (.5 - feet[kind][frame] / height)
         if (frame === monster.shown) continue
         monster.shown = frame
         const count = stand.length + move.length
@@ -188,8 +369,13 @@ export function addMonsters(scene: Scene, sections: Object3D[], onLoad: () => vo
       }
     },
     dispose() {
-      for (const { mesh } of monsters) { mesh.geometry.dispose(); mesh.material.dispose() }
+      for (const { mesh } of monsters) {
+        mesh.removeFromParent()
+        mesh.geometry.dispose()
+        mesh.material.dispose()
+      }
       for (const map of cache.values()) map.dispose()
+      cache.clear()
     }
   }
 }

@@ -1,9 +1,10 @@
 import {
-  BoxGeometry, CanvasTexture, ConeGeometry, CylinderGeometry, DoubleSide,
-  LatheGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PlaneGeometry,
-  RepeatWrapping, SphereGeometry, SRGBColorSpace, TextureLoader, TorusGeometry,
-  Vector2, Vector3, type BufferGeometry, type Material, type Texture,
+  AdditiveBlending, BoxGeometry, CanvasTexture, ConeGeometry, CylinderGeometry, DoubleSide,
+  LatheGeometry, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, NoColorSpace, Object3D,
+  PlaneGeometry, Quaternion, RepeatWrapping, ShaderMaterial, SphereGeometry, SRGBColorSpace, TextureLoader,
+  TorusGeometry, Vector2, Vector3, type BufferGeometry, type Material, type Texture,
 } from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { treeSupport } from './forestTreeSupport'
 import trunkUrl from '../assets/trees-bark.webp?url'
 import woodUrl from '../assets/northgate2-wood.webp?url'
@@ -11,7 +12,17 @@ import capUrl from '../assets/northgate2-cap.webp?url'
 import stemUrl from '../assets/northgate2-stem.webp?url'
 import bannerUrl from '../assets/northgate2-banner.webp?url'
 import emblemUrl from '../assets/northgate2-emblem.webp?url'
-import stoneUrl from '../assets/northgate2-stone.webp?url'
+import ancientMossUrl from '../assets/pbr/ancient-moss.webp?url'
+import ancientMossNormalUrl from '../assets/pbr/ancient-moss-n.webp?url'
+import ancientMossRoughUrl from '../assets/pbr/ancient-moss-r.webp?url'
+import signBgUrl from '../assets/northgate-sign-bg.webp?url'
+import ironUrl from '../assets/grove-forged-iron.webp?url'
+import ironNormalUrl from '../assets/grove-forged-iron-n.webp?url'
+import ironRoughUrl from '../assets/grove-forged-iron-r.webp?url'
+import brassUrl from '../assets/pbr/aged-brass.webp?url'
+import brassNormalUrl from '../assets/pbr/aged-brass-n.webp?url'
+import brassRoughUrl from '../assets/pbr/aged-brass-r.webp?url'
+import lanternGlassUrl from '../assets/lantern-warm-glass.webp?url'
 
 /**
  * 北側魔法森林入口拱門（概念圖重建版）。
@@ -23,16 +34,19 @@ import stoneUrl from '../assets/northgate2-stone.webp?url'
  * 無梯子、無浮空物件：所有吊掛件都有鐵鏈／托架連回橫樑，柱腳苔石埋入坡面接地。
  * 材質為生圖 atlas 裁切：菇傘斑點、菇莖、楓葉旗布、木板、雕刻徽章、苔石。
  */
-export function addNorthGate(parent: Object3D, deckY: number, z = -6) {
+export function addNorthGate(parent: Object3D, deckY: number, z = -6, onTextureLoad?: () => void) {
   const group = new Object3D()
   group.position.set(0, deckY, z)
   parent.add(group)
 
+  let disposed = false
   const loader = new TextureLoader()
   const textures: Texture[] = []
-  const load = (url: string, rx = 1, ry = 1) => {
-    const tex = loader.load(url)
-    tex.colorSpace = SRGBColorSpace
+  const load = (url: string, rx = 1, ry = 1, srgb = true) => {
+    const tex = loader.load(url, () => {
+      if (!disposed) onTextureLoad?.()
+    })
+    tex.colorSpace = srgb ? SRGBColorSpace : NoColorSpace
     tex.anisotropy = 4
     tex.wrapS = tex.wrapT = RepeatWrapping
     tex.repeat.set(rx, ry)
@@ -50,11 +64,36 @@ export function addNorthGate(parent: Object3D, deckY: number, z = -6) {
   const pierMat = new MeshStandardMaterial({ map: load(trunkUrl, 1, 1), roughness: .95 })
   const gillMat = new MeshStandardMaterial({ map: load(stemUrl, 6, 1), color: 0xf3e3c2, roughness: .9 })
   const barkMat = new MeshStandardMaterial({ map: load(woodUrl, 3, 1), color: 0x9a7a5c, roughness: .95 })
-  const ironMat = new MeshStandardMaterial({ color: 0x3c3f45, roughness: .45, metalness: .72 })
-  const brassMat = new MeshStandardMaterial({ color: 0xd99b43, roughness: .38, metalness: .55 })
-  const glowMat = new MeshBasicMaterial({ color: 0xffe9b0, toneMapped: false })
-  const mossMat = new MeshStandardMaterial({ map: load(stoneUrl, 2, 2), color: 0x8fbf72, roughness: 1 })
-  const creamMat = new MeshStandardMaterial({ color: 0xfff1cf, roughness: .8 })
+  const ironMat = new MeshStandardMaterial({
+    map: load(ironUrl, 2, 2),
+    normalMap: load(ironNormalUrl, 2, 2, false),
+    normalScale: new Vector2(.85, .85),
+    roughnessMap: load(ironRoughUrl, 2, 2, false),
+    roughness: .82,
+    metalness: .76,
+  })
+  const brassMat = new MeshStandardMaterial({
+    map: load(brassUrl, 2, 2),
+    normalMap: load(brassNormalUrl, 2, 2, false),
+    normalScale: new Vector2(.65, .65),
+    roughnessMap: load(brassRoughUrl, 2, 2, false),
+    metalness: .78,
+    roughness: .32,
+  })
+  const glowMat = new MeshBasicMaterial({
+    map: load(lanternGlassUrl, 1, 1),
+    color: 0xfff3d1,
+    toneMapped: false,
+  })
+  const mossMat = new MeshStandardMaterial({
+    map: load(ancientMossUrl, 2, 2),
+    normalMap: load(ancientMossNormalUrl, 2, 2, false),
+    normalScale: new Vector2(.95, .95),
+    roughnessMap: load(ancientMossRoughUrl, 2, 2, false),
+    color: 0x76ad56,
+    roughness: .96,
+  })
+  const creamMat = new MeshStandardMaterial({ map: load(stemUrl, 1, 1), color: 0xfff4dc, roughness: .8 })
 
   const geos: BufferGeometry[] = []
   const add = (geo: BufferGeometry, mat: Material | Material[], x: number, y: number, zz: number,
@@ -72,15 +111,31 @@ export function addNorthGate(parent: Object3D, deckY: number, z = -6) {
   const cyl = (mat: Material, x: number, y: number, zz: number, rTop: number, rBot: number, h: number, rz = 0, rx = 0) =>
     add(new CylinderGeometry(rTop, rBot, h, 18), mat, x, y, zz, rz, 0, rx)
 
-  /** 鐵鏈：沿 from→to 逐節放交錯方向的 torus 鏈環，兩端都接到實體。 */
+  /** 鐵鏈：沿 from→to 逐節放交錯方向的 torus 鏈環，以方向四元數精準對齊 3D 斜向吊掛（含 YZ 平面不側歪）。 */
+  const chainLinkGeo = new TorusGeometry(.028, .009, 6, 12)
+  geos.push(chainLinkGeo)
+  const chainUp = new Vector3(0, 1, 0)
+  const chainTwist = new Quaternion().setFromAxisAngle(chainUp, Math.PI / 2)
   const chain = (from: Vector3, to: Vector3) => {
     const dir = to.clone().sub(from)
     const len = dir.length()
+    if (len < 1e-4) return
+    const uDir = dir.clone().divideScalar(len)
+    const alignQ = new Quaternion()
+    if (uDir.y < -0.9999) {
+      alignQ.setFromAxisAngle(new Vector3(1, 0, 0), Math.PI)
+    } else {
+      alignQ.setFromUnitVectors(chainUp, uDir)
+    }
     const n = Math.max(2, Math.round(len / .055))
     for (let i = 0; i <= n; i++) {
       const p = from.clone().addScaledVector(dir, i / n)
-      const link = add(new TorusGeometry(.028, .009, 6, 12), ironMat, p.x, p.y, p.z)
-      link.rotation.set(i % 2 ? Math.PI / 2 : 0, Math.atan2(dir.x, dir.z), Math.atan2(dir.y, Math.hypot(dir.x, dir.z)))
+      const link = new Mesh(chainLinkGeo, ironMat)
+      link.position.copy(p)
+      link.quaternion.copy(alignQ)
+      if (i % 2 === 1) link.quaternion.multiply(chainTwist)
+      link.castShadow = link.receiveShadow = true
+      group.add(link)
     }
   }
 
@@ -176,32 +231,133 @@ export function addNorthGate(parent: Object3D, deckY: number, z = -6) {
     cyl(bannerMat, bx, 2.875, bz, .045, .045, .68, Math.PI / 2)
   }
 
-  // 木招牌：雙鐵鏈＋吊環連回樑下飾條，木框＋奶油牌面（canvas 字），底緣 y=2.25。
-  const signCanvas = document.createElement('canvas')
-  signCanvas.width = 512; signCanvas.height = 160
-  const ctx = signCanvas.getContext('2d')!
-  ctx.fillStyle = '#f7ecd2'; ctx.fillRect(0, 0, 512, 160)
-  ctx.strokeStyle = '#a4713e'; ctx.lineWidth = 6; ctx.strokeRect(10, 10, 492, 140)
-  ctx.fillStyle = '#6b4226'; ctx.textAlign = 'center'
-  ctx.font = 'bold 54px "Noto Sans TC", sans-serif'
-  ctx.fillText('聖小熊的秘密基地', 256, 78)
-  ctx.font = '30px Georgia, serif'; ctx.fillStyle = '#9a6a3d'
-  ctx.fillText('holybear.tw', 256, 126)
-  const signTex = new CanvasTexture(signCanvas)
-  signTex.colorSpace = SRGBColorSpace
-  signTex.anisotropy = 4
-  textures.push(signTex)
+  // 木招牌：雙鐵鏈＋吊環連回樑下飾條，雕花橡木羊皮紙牌面（同步 fallback＋非同步底圖），底緣 y=2.25。
+  const signW = 1024, signH = 320
+  const drawSignCalligraphy = (ctx: CanvasRenderingContext2D) => {
+    ctx.save()
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.lineJoin = 'round'
+
+    // 主標：立體暖深棕書法＋柔和淡暖白外描邊與微陰影
+    ctx.font = '700 94px "Noto Serif TC", "Noto Sans TC", "PMingLiU", "Microsoft JhengHei", serif'
+    ctx.letterSpacing = '4px'
+    ctx.shadowColor = 'rgba(72, 38, 16, 0.24)'
+    ctx.shadowBlur = 6
+    ctx.shadowOffsetX = 0
+    ctx.shadowOffsetY = 3
+    ctx.strokeStyle = 'rgba(255, 249, 236, 0.88)'
+    ctx.lineWidth = 8
+    ctx.strokeText('聖小熊的秘密基地', signW / 2, signH * 0.43, 800)
+    const titleGrad = ctx.createLinearGradient(0, signH * 0.26, 0, signH * 0.58)
+    titleGrad.addColorStop(0, '#5a3118')
+    titleGrad.addColorStop(1, '#7c4824')
+    ctx.fillStyle = titleGrad
+    ctx.fillText('聖小熊的秘密基地', signW / 2, signH * 0.43, 800)
+
+    // 副標：暖琥珀棕襯線體＋柔和淡暖白描邊
+    ctx.font = '600 italic 48px Georgia, "Times New Roman", serif'
+    ctx.letterSpacing = '2px'
+    ctx.shadowColor = 'rgba(72, 38, 16, 0.18)'
+    ctx.shadowBlur = 4
+    ctx.shadowOffsetY = 2
+    ctx.strokeStyle = 'rgba(255, 248, 232, 0.82)'
+    ctx.lineWidth = 5
+    ctx.strokeText('holybear.tw', signW / 2, signH * 0.75, 480)
+    ctx.fillStyle = '#86532a'
+    ctx.fillText('holybear.tw', signW / 2, signH * 0.75, 480)
+    ctx.restore()
+  }
+
+  let signTex: CanvasTexture | null = null
+  let signImg: HTMLImageElement | null = null
+  if (typeof document !== 'undefined') {
+    const signCanvas = document.createElement('canvas')
+    signCanvas.width = signW
+    signCanvas.height = signH
+    const ctx = signCanvas.getContext('2d')!
+    // 同步暖羊皮紙 fallback（零黑屏）
+    const parchment = ctx.createLinearGradient(0, 0, 0, signH)
+    parchment.addColorStop(0, '#f8eed6')
+    parchment.addColorStop(1, '#efe0be')
+    ctx.fillStyle = parchment
+    ctx.fillRect(0, 0, signW, signH)
+    drawSignCalligraphy(ctx)
+
+    signTex = new CanvasTexture(signCanvas)
+    signTex.colorSpace = SRGBColorSpace
+    signTex.anisotropy = 4
+    textures.push(signTex)
+
+    if (typeof Image !== 'undefined') {
+      const img = new Image()
+      signImg = img
+      img.onload = () => {
+        if (disposed || !signTex) return
+        ctx.clearRect(0, 0, signW, signH)
+        ctx.drawImage(img, 0, 0, signW, signH)
+        drawSignCalligraphy(ctx)
+        signTex.needsUpdate = true
+        onTextureLoad?.()
+      }
+      img.src = signBgUrl
+    }
+  }
+
   box(woodMat, 0, 2.43, .34, 1.22, .40, .07)
-  const signFace = add(new PlaneGeometry(1.12, .32),
-    new MeshStandardMaterial({ map: signTex, roughness: .85 }), 0, 2.43, .38)
+  const signMat = new MeshStandardMaterial({ map: signTex, color: signTex ? 0xffffff : 0xf7ecd2, roughness: .78 })
+  const signFace = add(new PlaneGeometry(1.12, .32), signMat, 0, 2.43, .38)
   signFace.castShadow = false
+  // 夜間柔和暖光洗牆貼片：白天完全透明，黃昏至夜晚由上方柔和照亮「聖小熊的秘密基地」木招牌字面。
+  const signWashMat = new ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: AdditiveBlending,
+    uniforms: {
+      uTime: { value: 0 },
+      uWarmth: { value: 0 },
+    },
+    vertexShader: `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: `
+      uniform float uTime;
+      uniform float uWarmth;
+      varying vec2 vUv;
+      void main() {
+        if (uWarmth <= 0.001) discard;
+        vec2 p = (vUv - vec2(0.5, 0.56)) * vec2(1.9, 2.25);
+        float radial = exp(-dot(p, p) * 1.45);
+        float edge = smoothstep(0.0, 0.14, vUv.x) * smoothstep(1.0, 0.86, vUv.x)
+                   * smoothstep(0.0, 0.18, vUv.y) * smoothstep(1.0, 0.82, vUv.y);
+        float topBias = mix(0.65, 1.15, vUv.y);
+        float flicker = 0.94 + 0.06 * sin(uTime * 2.1);
+        float alpha = radial * edge * topBias * uWarmth * 0.52 * flicker;
+        if (alpha < 0.002) discard;
+        vec3 col = vec3(1.0, 0.82, 0.48);
+        gl_FragColor = vec4(col * alpha, alpha);
+      }`,
+  })
+  const signWashGeo = new PlaneGeometry(1.18, .38)
+  geos.push(signWashGeo)
+  const signWash = new Mesh(signWashGeo, signWashMat)
+  signWash.position.set(0, 2.43, .388)
+  signWash.castShadow = signWash.receiveShadow = false
+  signWash.userData.noShadow = true
+  signWash.userData.noAo = true
+  signWash.renderOrder = 4
+  group.add(signWash)
   for (const side of [-1, 1]) {
     add(new TorusGeometry(.04, .011, 6, 14), ironMat, side * .44, 2.66, .34)
     add(new TorusGeometry(.04, .011, 6, 14), ironMat, side * .44, 2.95, .22)
     chain(new Vector3(side * .44, 2.68, .34), new Vector3(side * .44, 2.94, .22))
   }
 
-  // 比例縮小的吊燈籠：短鏈接樑下飾條，鐵蓋＋玻璃罩＋豎框，底緣約 y=2.52。
+  // 比例縮小的吊燈籠：短鏈接樑下飾條，鐵蓋＋玻璃罩＋豎框，底緣約 y=2.52；合併 1 DC Soft Halo 暖暈。
+  const haloGeos: BufferGeometry[] = []
   for (const side of [-1, 1]) {
     const lx = side * 1.02, lz = .30
     chain(new Vector3(lx, 2.96, .20), new Vector3(lx, 2.80, lz))
@@ -215,17 +371,78 @@ export function addNorthGate(parent: Object3D, deckY: number, z = -6) {
     }
     cyl(ironMat, lx, 2.50, lz, .10, .085, .04)
     add(new SphereGeometry(.028, 8, 6), brassMat, lx, 2.46, lz)
+    for (const ry of [0, Math.PI / 2]) {
+      const q = new PlaneGeometry(.76, .76)
+      q.applyMatrix4(new Matrix4().makeRotationY(ry))
+      q.translate(lx, 2.59, lz)
+      haloGeos.push(q)
+    }
+  }
+  const lanternHaloMat = new ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: AdditiveBlending,
+    side: DoubleSide,
+    uniforms: {
+      uTime: { value: 0 },
+      uIntensity: { value: 0.1 },
+    },
+    vertexShader: `
+      varying vec2 vUv;
+      varying float vPhase;
+      void main() {
+        vUv = uv;
+        vPhase = position.x * 2.1 + position.z * 1.7;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: `
+      uniform float uTime;
+      uniform float uIntensity;
+      varying vec2 vUv;
+      varying float vPhase;
+      void main() {
+        float r = length(vUv - 0.5) * 2.0;
+        float glow = exp(-r * r * 3.8) * smoothstep(1.0, 0.1, r);
+        float breath = 0.92 + 0.08 * sin(uTime * 2.3 + vPhase);
+        float alpha = glow * uIntensity * breath;
+        if (alpha < 0.002) discard;
+        vec3 col = vec3(1.0, 0.84, 0.50);
+        gl_FragColor = vec4(col * alpha, alpha);
+      }`,
+  })
+  const mergedHalo = mergeGeometries(haloGeos)
+  haloGeos.forEach(g => g.dispose())
+  if (mergedHalo) {
+    geos.push(mergedHalo)
+    const haloMesh = new Mesh(mergedHalo, lanternHaloMat)
+    haloMesh.castShadow = haloMesh.receiveShadow = false
+    haloMesh.userData.noShadow = true
+    haloMesh.userData.noAo = true
+    haloMesh.renderOrder = 4
+    group.add(haloMesh)
   }
 
-  const mats = [stemMat, beamMat, woodMat, capMat, bannerMat, emblemMat, pierMat, gillMat,
-    barkMat, ironMat, brassMat, glowMat, mossMat, creamMat]
+  const mats: Material[] = [stemMat, beamMat, woodMat, capMat, bannerMat, emblemMat, pierMat, gillMat,
+    barkMat, ironMat, brassMat, glowMat, mossMat, creamMat, signMat, signWashMat, lanternHaloMat]
   return {
     group,
+    update(t: number, night: number, dusk: number) {
+      const warmth = Math.max(0, Math.min(1, Math.max(night, dusk * 0.78)))
+      lanternHaloMat.uniforms.uTime.value = t
+      lanternHaloMat.uniforms.uIntensity.value = 0.08 + 0.88 * warmth
+      signWashMat.uniforms.uTime.value = t
+      signWashMat.uniforms.uWarmth.value = warmth
+    },
     dispose() {
+      disposed = true
+      if (signImg) {
+        signImg.onload = null
+        signImg.onerror = null
+        signImg = null
+      }
       for (const geo of geos) geo.dispose()
       for (const tex of textures) tex.dispose()
       for (const mat of mats) mat.dispose()
-      ;(signFace.material as Material).dispose()
       parent.remove(group)
     },
   }
