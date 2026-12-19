@@ -79,15 +79,22 @@ export const MAGIC_LIBRARY_BRIDGE = {
   halfWidth: 1.20,
 } as const
 
-/** 底部 `[魔法圖書館]` 快速傳送站立點（立於星輝木橋西段，面向東側圖書館正門）。 */
+/** 底部 `[魔法圖書館]` 快速傳送站立點（直達一樓室內迎賓星象大廳西側，面對大魔法師漢斯與雙層挑高穹頂）。 */
 export const MAGIC_LIBRARY_STAND_POSE = {
-  x: 2.80,
+  x: 9.55,
   y: 0.30,
   floorY: 0.30,
   z: -20.2,
   yaw: PI / 2,
-  pitch: 0.06,
+  pitch: -0.30,
   eyeOffset: 1.40,
+} as const
+
+/** 二樓黃銅天文望遠鏡高空天文台觀測點（高出精靈尖塔頂端，360° 俯瞰弓箭手村、魔法森林與星河零遮擋）。 */
+export const MAGIC_LIBRARY_TELESCOPE_VIEW = {
+  x: 13.0,
+  y: 20.8,
+  z: -20.2,
 } as const
 
 // 核心建築尺度（均為相對 MAGIC_LIBRARY_CENTER 之局部座標，單位 m）
@@ -270,6 +277,7 @@ export interface MagicLibraryHandle {
     playerRadius?: number
   ): MagicLibraryCollisionResult
   isNearDoor(wx: number, wz: number, maxDist?: number): boolean
+  isNearTelescope(wx: number, feetY: number, wz: number, maxDist?: number): boolean
   isInside(wx: number, wz: number): boolean
   toggleDoor(immediate?: boolean): boolean
   update(
@@ -2806,6 +2814,13 @@ export function addForestMagicLibrary(
     return Math.hypot(lx - DOOR_LOCAL_X, lz) <= maxDist
   }
 
+  const isNearTelescope = (wx: number, feetY: number, wz: number, maxDist = 2.25): boolean => {
+    const scopeFloorY = MAGIC_LIBRARY_CENTER.y + FLOOR2_LOCAL_Y
+    if (feetY < scopeFloorY - 0.85 || feetY > scopeFloorY + 1.8) return false
+    const { lx, lz } = worldToLocalXZ(wx, wz)
+    return Math.hypot(lx, lz + 4.88) <= maxDist
+  }
+
   const toggleDoor = (immediate = false): boolean => {
     const nextOpen = doorTarget < 0.5
     doorTarget = nextOpen ? 1 : 0
@@ -3370,6 +3385,7 @@ export function addForestMagicLibrary(
     getFloorHits,
     resolveCollision,
     isNearDoor,
+    isNearTelescope,
     isInside,
     toggleDoor,
     update,

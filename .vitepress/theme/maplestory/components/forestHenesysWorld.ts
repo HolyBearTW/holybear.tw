@@ -6,6 +6,7 @@ import {
 } from 'three'
 import { route, LEFT_FORK, leftHouseWalk, type Pose } from './forestVillage'
 import { HENESYS_TOWN_SHOP_SPECS } from './forestHenesysTownShops'
+import { BOWMAN_SCHOOL_SPEC } from './forestBowmanSchool'
 
 type PbrLike = {
   create(opts: Record<string, unknown>): MeshStandardMaterial
@@ -69,6 +70,7 @@ const smoothstep = (e0: number, e1: number, x: number) => {
 const [potionShop, hairSalon, beautyShop, freeMarket] = HENESYS_TOWN_SHOP_SPECS
 export const HENESYS_BUILDINGS = {
   potionShop, hairSalon, beautyShop, freeMarket,
+  bowmanSchool: BOWMAN_SCHOOL_SPEC,
   cabin: { key: 'cabin', x: 0, y: -1.73, z: 5.55, yaw: 0, footprintR: 4.8, wallR: 3.95, blendR: 2.2, innerRecessR: 3.55, innerRecessDepth: 0.06 },
   clock: { key: 'clock', x: -11.6, y: -1.2, z: 6, yaw: 1.682825, footprintR: 2, wallR: 1.55, blendR: 1.8 },
   park: { key: 'park', x: -11, y: -1.1, z: 14.8, yaw: 2.8, footprintR: 5.6, wallR: 0, blendR: 2, sideExitLocalYaw: 3.0497 },
@@ -448,8 +450,9 @@ export const HENESYS_STOPS: HenesysStop[] = STOP_DEFS.map(([index, key, zh, en, 
     ...(lookPitch !== undefined ? { lookPitch } : {}),
   }
 })
-// 商店可直接傳送，不占用原環線的行走區間。
-for (const { key, zh, en } of HENESYS_TOWN_SHOP_SPECS) {
+// 環線外的商店與培訓中心可直接傳送，站點與門前錨點共用同一順序。
+const OFF_LOOP_STOPS = [...HENESYS_TOWN_SHOP_SPECS, { ...BOWMAN_SCHOOL_SPEC, en: 'Bowman School' }]
+for (const { key, zh, en } of OFF_LOOP_STOPS) {
   HENESYS_STOPS.push({ key, zh, en, progress: 1, from: 1, to: 1 })
 }
 
@@ -545,9 +548,15 @@ function rawTerrainY(x: number, z: number) {
   let y = lerp(-1.58, 0.32, southT) + farHill + sideRise + wave
   let weight = 0
   let target = y
+  let schoolWeight = 0
   for (const b of BUILDING_LIST) {
     const d = Math.hypot(x - b.x, z - b.z)
     if (d >= b.footprintR + b.blendR) continue
+    // 校門前與天藍蘑菇屋的緩坡重疊。沿既有草坡漸升，避免兩塊地基切換時出現高差。
+    if (b === BOWMAN_SCHOOL_SPEC) {
+      schoolWeight = 1 - smoothstep(b.footprintR, b.footprintR + b.blendR, d)
+      continue
+    }
     const inner = b.footprintR + 0.55
     const w = 1 - smoothstep(inner, inner + b.blendR, d)
     let ty = b.y
@@ -555,6 +564,7 @@ function rawTerrainY(x: number, z: number) {
     if (w > weight) { weight = w; target = ty }
   }
   if (weight > 0) y = lerp(y, target, weight)
+  if (schoolWeight > 0) y = lerp(y, BOWMAN_SCHOOL_SPEC.y, schoolWeight)
   const rv = sampleRiverInfo(x, z)
   const onPad = BUILDING_LIST.some(b => Math.hypot(x - b.x, z - b.z) < b.footprintR + 0.7)
   if (!onPad && rv.absDist < rv.halfWidth + 2.35) {
@@ -625,7 +635,7 @@ export const HENESYS_TREES: readonly HenesysTreeSpec[] = [
   { zone: 'southRidge', x: -18.1, y: 1.22, z: 36.5, scale: 1.09 },
   { zone: 'southRidge', x: 13.46, y: 0.45, z: 31.68, scale: 1.18 },
   { zone: 'southRidge', x: 12.33, y: 3.28, z: 41.71, scale: 0.99 },
-  { zone: 'southRidge', x: 22.76, y: 0.72, z: 32.28, scale: 1.03 },
+  { zone: 'southRidge', x: 25.93, y: 2.59, z: 41.61, scale: 1.03 },
   { zone: 'southRidge', x: -18.09, y: 1.93, z: 41.89, scale: 1.06 },
   { zone: 'westGrove', x: -29.59, y: 1.5, z: 33.18, scale: 1.12 },
   { zone: 'westGrove', x: -33.75, y: -0.5, z: 12.19, scale: 1 },
@@ -639,14 +649,14 @@ export const HENESYS_TREES: readonly HenesysTreeSpec[] = [
   { zone: 'westGrove', x: -30.6, y: 0.93, z: 27.91, scale: 0.94 },
   { zone: 'eastGrove', x: 33.56, y: 0.47, z: 19.09, scale: 1.06 },
   { zone: 'eastGrove', x: 28.13, y: 1.67, z: 35.74, scale: 1.24 },
-  { zone: 'eastGrove', x: 33.7, y: 1.34, z: 26.62, scale: 0.95 },
-  { zone: 'eastGrove', x: 26.91, y: 0.59, z: 24.39, scale: 0.98 },
-  { zone: 'eastGrove', x: 26.84, y: 0.86, z: 30.26, scale: 1.18 },
+  { zone: 'eastGrove', x: 36.21, y: 1.27, z: 24.08, scale: 0.95 },
+  { zone: 'eastGrove', x: 37.83, y: 1.83, z: 30.33, scale: 0.98 },
+  { zone: 'eastGrove', x: 35.99, y: 2.19, z: 34.67, scale: 1.18 },
   { zone: 'eastGrove', x: 32.33, y: 2.29, z: 37.96, scale: 1.02 },
   { zone: 'eastGrove', x: 32.23, y: 1.58, z: 31.82, scale: 1.11 },
-  { zone: 'eastGrove', x: 29.02, y: 0.41, z: 20.78, scale: 0.99 },
+  { zone: 'eastGrove', x: 39.2, y: 0.85, z: 19.89, scale: 0.99 },
   { zone: 'eastGrove', x: 23.68, y: 1.7, z: 37.2, scale: 0.98 },
-  { zone: 'eastGrove', x: 23.21, y: 0.35, z: 27.22, scale: 1.11 },
+  { zone: 'eastGrove', x: 17.52, y: 0.04, z: 27.09, scale: 1.11 },
   { zone: 'eastGrove', x: 27.09, y: -0.16, z: 17.29, scale: 1.03 },
 ]
 
@@ -802,7 +812,7 @@ const STOP_ANCHORS_2D: readonly (readonly [number, number])[] = [
   [HENESYS_BUILDINGS.blue.x, HENESYS_BUILDINGS.blue.z],
   [HENESYS_BUILDINGS.weaponShop.x, HENESYS_BUILDINGS.weaponShop.z],
   [HENESYS_POSES[HENESYS_POSES.length - 1][0], HENESYS_POSES[HENESYS_POSES.length - 1][2]],
-  ...HENESYS_TOWN_SHOP_SPECS.map(b => [b.x + Math.sin(b.yaw) * b.wallR, b.z + Math.cos(b.yaw) * b.wallR] as const),
+  ...OFF_LOOP_STOPS.map(b => [b.x + Math.sin(b.yaw) * b.wallR, b.z + Math.cos(b.yaw) * b.wallR] as const),
 ]
 
 export function sampleHenesysWalkY(x: number, z: number): number {

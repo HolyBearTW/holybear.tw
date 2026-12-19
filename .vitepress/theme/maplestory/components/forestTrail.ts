@@ -54,7 +54,7 @@ export function addDeck(put: Put, from: number, to: number, height: (z: number) 
     details.house(TREES[3][0], TREES[3][1], 2.32, .8, false)
   } else {
     details.house(-4.4, -18, 2.16, .78, false)
-    details.house(4.6, -24, .56, .74, true)
+    // 原東側 (4.6, -24) 裝飾樹屋實際落於 (3.75, 0.56, -20.85)，會正擋魔法森林圖書館星輝魔導木橋，故移除讓位。
   }
 
   const along = (color: number, x: number, rise: number, z: number, end: number, size: number) => {

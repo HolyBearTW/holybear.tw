@@ -73,6 +73,24 @@ let scene: ReturnType<typeof import('./components/forestScene').buildForest> | u
 const injuries = ref(0)
 const lightHurt = ref(false)
 const nearbyNpc = ref<NearbyNpcInfo | null>(null)
+const nearTelescope = ref(false)
+const telescopeOpen = ref(false)
+const scopeZoomIdx = ref(0)
+const scopeAzimuth = ref(0)
+const scopeElevation = ref(0)
+const SCOPE_ZOOMS = [
+  { label: '2×', fov: 34 },
+  { label: '4×', fov: 18 },
+  { label: '8×', fov: 9.5 },
+] as const
+const SCOPE_TARGETS = [
+  { zh: '✨ 星象天幕', en: '✨ Starry Sky', pos: [-2, 34, -55] as const, zoom: 0 },
+  { zh: '🏘️ 弓箭手村', en: '🏘️ Henesys', pos: [-4, 1.2, 16] as const, zoom: 0 },
+  { zh: '🎪 自由市場', en: '🎪 Free Market', pos: [-12.5, 2.2, 34.8] as const, zoom: 1 },
+  { zh: '🌳 樹屋村落', en: '🌳 Treehouses', pos: [0, 0.5, 0] as const, zoom: 0 },
+  { zh: '🔥 深林霧境', en: '🔥 Deep Forest', pos: [0, 2.5, -52] as const, zoom: 1 },
+] as const
+let savedScopeLook: { x: number; y: number } | null = null
 const nearbyMonster = ref<NearbyMonsterInfo | null>(null)
 const activeNpc = ref<NearbyNpcInfo | null>(null)
 const activeBoss = ref<ActiveBossInfo | null>(null)
@@ -464,6 +482,10 @@ function buyOrEquipGear(item: ShopGearItem) {
   reply.value = item.buyLine
   showToast(en.value ? `${item.icon} Bought & equipped ${item.en}!` : `${item.icon} 購買並裝備【${item.zh}】！`)
 }
+function grantWindBlessing() {
+  injuries.value = 0
+  speedBuffUntil.value = jumpBuffUntil.value = Date.now() + 90_000
+}
 function buyPotion(item: ShopPotionItem) {
   if (item.id === 'heartContainer' && shopHeartsBought.value >= 2) {
     reply.value = ['商店限購的 2 顆心之容器你都拿滿囉！想再擴充愛心上限，就去深林棧道討伐 6 大 BOSS 拿首殺心之容器吧！', 'You already bought both shop Heart Containers! Defeat the 6 Deep Forest Bosses for more!']
@@ -487,9 +509,7 @@ function buyPotion(item: ShopPotionItem) {
   } else if (item.id === 'bluePotion') {
     speedBuffUntil.value = Date.now() + 60_000
   } else {
-    injuries.value = 0
-    speedBuffUntil.value = Date.now() + 90_000
-    jumpBuffUntil.value = Date.now() + 90_000
+    grantWindBlessing()
   }
   saveRpg()
   reply.value = item.buyLine
@@ -497,8 +517,32 @@ function buyPotion(item: ShopPotionItem) {
 }
 
 type Line = readonly [zh: string, en: string]
-type Topic = readonly [label: Line, reply: Line, action?: 'heal' | 'style' | 'portal' | 'shopWeapon' | 'shopPotion' | 'questStan' | 'questMing' | 'questGrendel' | 'questFm']
+type Topic = readonly [label: Line, reply: Line, action?: 'heal' | 'style' | 'portal' | 'shopWeapon' | 'shopPotion' | 'questStan' | 'questMing' | 'questGrendel' | 'questAthena' | 'windBlessing' | 'questFm']
 const dialogues: Record<NearbyNpcInfo['kind'], { greeting: Line; topics: Topic[] }> = {
+  athena: {
+    greeting: [
+      '在弓箭手村的綠蔭下，我將弓技與信念傳遞給每一位追尋夢想的弓箭手……來，聽聽看。你能從樹葉的聲音，聽出風往哪裡吹嗎？',
+      'Here under the trees of Henesys, I teach every aspiring archer how to draw a bow and trust their aim. Listen closely. Can you tell which way the wind blows by the rustle of the leaves?',
+    ],
+    topics: [
+      [['🏹 接受弓箭手轉職試煉（領取見習賞金）', '🏹 Take the Bowman Trial (Apprentice Bounty)'], [
+        '第一課，搭箭前先看看靶後。若有孩子跑去撿箭，就算瞄得再準，也要放下弓。記住這一點，試煉就開始了。收下這 600 楓幣，去挑一把合手的弓吧！',
+        'Your first lesson begins before you nock an arrow. Look beyond the target. If a child runs out to fetch an arrow, lower your bow. Take these 600 Mesos toward a bow that fits your hand.',
+      ], 'questAthena'],
+      [['🍃 領取「精靈風之祝福」', '🍃 Receive the Elven Wind Blessing'], [
+        '讓風托住你的腳步，像一片葉子那樣輕輕落地。愛心都補滿了！接下來 90 秒，移速 +16%、跳躍 +8%。風停了，隨時回來找我。',
+        'May the wind lift your heels and set you down as softly as a leaf. Your hearts are full! Enjoy +16% speed and +8% jump for 90 seconds. Come back when the breeze fades.',
+      ], 'windBlessing'],
+      [['🔥 請教深林討伐戰弓手要訣', '🔥 Ask for Deep Forest Raid Tips'], [
+        '對上殘暴炎魔或暗黑龍王，用武器店的精靈獵人長弓，射程 16.5 公尺，邊退邊射。地裂就跳，右側來襲往左閃，左側來襲往右閃，側閃時雙腳要著地。遇到高空轟炸，退到 14.5 公尺外，千萬別跳，人在空中會吃雙倍傷害！',
+        'Kite Zakum or Horntail with the Weapon Shop’s Elven Longbow. It reaches 16.5 m. Jump over quakes. Stay grounded and dodge left for a strike on the right, right for one on the left. For aerial blasts, back up beyond 14.5 m and keep your feet down. Jumping doubles the damage!',
+      ]],
+      [['🔭 弓箭手村與培訓中心的故事', '🔭 The Story of Henesys and the School'], [
+        '村裡的孩子射中一樓箭靶的紅心後，都會跑上二樓，在綠日旗下替下一位學徒加油。我的老友漢斯曾從魔法森林圖書館用望遠鏡看見旗子晃動，還寫信問我，弓箭手村怎麼一天能升起那麼多次太陽呢？',
+        'When a child hits the bull’s-eye downstairs, they run up to cheer the next archer under our green sun banner. My old friend Grendel spotted it waving through his telescope at Ellinia’s Magic Library. He wrote to ask how often the sun rises in Henesys!',
+      ]],
+    ],
+  },
   grendel: {
     greeting: ['噓，書頁翻動的聲音，就是魔法森林的呼吸。', 'Hush. Hear those pages turning? That’s the forest breathing.'],
     topics: [
@@ -567,7 +611,7 @@ const hairResults: Line[] = [
 ]
 const reply = ref<Line>(['', ''])
 const portalOpen = ref(false)
-const portals = [['魔法圖書館', 'Magic Library'], ['聖小熊小屋', 'HolyBear Cabin'], ['邱比特公園', 'Cupid Park'], ['武器商店', 'Weapon Shop'], ['🔥 深林討伐戰（6大BOSS）', '🔥 Deep Forest Boss Raid']] as const
+const portals = [['魔法圖書館', 'Magic Library'], ['聖小熊小屋', 'HolyBear Cabin'], ['邱比特公園', 'Cupid Park'], ['武器商店', 'Weapon Shop'], ['🔥 深林討伐戰（6大BOSS）', '🔥 Deep Forest Boss Raid'], ['🏹 弓箭手培訓中心', '🏹 Bowman School']] as const
 function talk() {
   if (!nearbyNpc.value || locked.value) return
   stop()
@@ -593,10 +637,15 @@ function claimOnce(key: string, amount: number, firstLine: Line, againLine: Line
 }
 function chooseTopic([, line, action]: Topic) {
   if (action === 'heal') injuries.value = 0
+  if (action === 'windBlessing') grantWindBlessing()
   portalOpen.value = action === 'portal'
   shopMode.value = action === 'shopWeapon' ? 'weapon' : action === 'shopPotion' ? 'potion' : 'none'
   if (action === 'style') {
     reply.value = hairResults[Math.floor(Math.random() * hairResults.length)]
+    return
+  }
+  if (action === 'questAthena') {
+    claimOnce('quest-athena', 600, line, ['見習賞金已經交給你了。今天換個練習，試著在風向改變前，聽見第一片葉子翻面的聲音。', 'You’ve collected your bounty. Today, listen for the first leaf turning just before the wind shifts.'])
     return
   }
   if (action === 'questGrendel') {
@@ -644,6 +693,7 @@ function travel(i: number) {
   activeNpc.value = null
   shopMode.value = 'none'
   if (i < 2) visit(i === 0 ? 6 : 0)
+  else if (i === 5) visit(8)
   else if (i === 4) {
     enterPath(null)
     walk.x = 0
@@ -663,14 +713,73 @@ function travel(i: number) {
 let npcDismissedAt = 0
 function dismissNpc(event: Event) {
   const recent = performance.now() - npcDismissedAt < 350
-  if (!activeNpc.value && !recent) return
+  if (!activeNpc.value && !telescopeOpen.value && !recent) return
   event.preventDefault()
   event.stopPropagation()
+  if (telescopeOpen.value) {
+    closeTelescope()
+    npcDismissedAt = performance.now()
+    return
+  }
   if (activeNpc.value) {
     activeNpc.value = null
     shopMode.value = 'none'
     npcDismissedAt = performance.now()
   }
+}
+function aimTelescopeAt(targetPos: readonly [number, number, number], zoomIdx?: number) {
+  if (!available.value) return
+  const view = scene!.MAGIC_LIBRARY_TELESCOPE_VIEW
+  const dx = targetPos[0] - view.x
+  const dy = targetPos[1] - view.y
+  const dz = targetPos[2] - view.z
+  const horiz = Math.hypot(dx, dz)
+  targetX = Math.atan2(dx, -dz)
+  targetY = Math.max(-1.32, Math.min(1.32, -Math.atan2(dy, Math.max(0.001, horiz))))
+  if (typeof zoomIdx === 'number') setScopeZoom(zoomIdx)
+  if (paused.value) { x = targetX; y = targetY; refresh() }
+}
+function setScopeZoom(idx: number) {
+  const clamped = Math.max(0, Math.min(SCOPE_ZOOMS.length - 1, idx))
+  scopeZoomIdx.value = clamped
+  walk.telescopeFov = SCOPE_ZOOMS[clamped].fov
+  if (paused.value) refresh()
+}
+function openTelescope() {
+  if (!available.value || !exploring.value || locked.value || activeNpc.value || telescopeOpen.value) return
+  stop()
+  savedScopeLook = { x: targetX, y: targetY }
+  telescopeOpen.value = true
+  setScopeZoom(0)
+  aimTelescopeAt(SCOPE_TARGETS[1].pos, 0) // 預設先瞄準弓箭手村全景，一眼震撼！
+  x = targetX
+  y = targetY
+  if (paused.value) refresh()
+}
+function closeTelescope() {
+  if (!telescopeOpen.value) return
+  stop()
+  telescopeOpen.value = false
+  walk.telescopeFov = 0
+  if (savedScopeLook) {
+    x = targetX = savedScopeLook.x
+    y = targetY = savedScopeLook.y
+    savedScopeLook = null
+  }
+  if (paused.value) refresh()
+}
+function toggleTelescope() {
+  if (telescopeOpen.value) closeTelescope()
+  else openTelescope()
+}
+function onScopeWheel(event: WheelEvent) {
+  if (!telescopeOpen.value) return
+  event.preventDefault()
+  setScopeZoom(scopeZoomIdx.value + (event.deltaY < 0 ? 1 : -1))
+}
+function compassDir(deg: number) {
+  const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']
+  return dirs[Math.round(deg / 45) % 8]
 }
 const walkState = ref<'ready' | 'air' | 'hurt' | 'lost' | 'fatal' | 'strike' | 'defeated' | 'drowning' | 'drowned'>('ready')
 const drownProgress = ref(0)
@@ -709,6 +818,7 @@ const walk = shallowReactive({
   path: null as number | 'bridge' | 'henesys' | 'shortBridge' | 'ropeBridge' | 'eastLink' | 'westLink' | null,
   height: 0, across: 0, pan: 0, returning: false, frontClimb: false, logOffset: 0,
   parkSide: null as -1 | 1 | null, parkDist: 0, room: -1, entry: 0,
+  telescopeFov: 0,
 })
 const isOpenWorld = computed(() => walk.path === null || walk.path === 'henesys')
 const junction = computed(() => walk.path !== null ? '' : (walk.z >= -.3 && walk.z <= .55 && Math.abs(walk.x) <= 2.2) ? 'village' : (walk.z >= .85 && walk.z <= 2.3 && Math.abs(walk.x) <= 1.6) ? 'porch' : (walk.z < -3 && walk.z > -13.8 && Math.abs(walk.x) <= 4.5 && walk.feetY > -1 && walk.feetY < 2) ? 'bridge' : '')
@@ -776,6 +886,14 @@ function step(seconds: number) {
     - Number(held.has('ArrowLeft') || held.has('KeyA') || held.has('Numpad4'))
   const forward = Number(held.has('ArrowUp') || held.has('KeyW') || held.has('Numpad8'))
     - Number(held.has('ArrowDown') || held.has('KeyS') || held.has('Numpad2'))
+  if (telescopeOpen.value) {
+    const zoomScale = (walk.telescopeFov || 34) / 65
+    turning = turn !== 0 || forward !== 0
+    if (turn !== 0) targetX += turn * 1.45 * zoomScale * seconds
+    if (forward !== 0) targetY = Math.max(-1.32, Math.min(1.32, targetY - forward * 1.15 * zoomScale * seconds))
+    walk.vx = walk.vz = walk.bob = walk.sway = 0
+    return
+  }
   turning = turn !== 0
   if (turning || drag || walk.path !== 'henesys') stopLookBias = false
   if (turning) {
@@ -1078,7 +1196,8 @@ function step(seconds: number) {
       walk.edgeHoldTimer = 0
     } else if (res.floorY !== null) {
       const dy = res.floorY - walk.feetY
-      walk.feetY = Math.abs(dy) <= 0.14 ? res.floorY : walk.feetY + dy * Math.min(1, seconds * 18)
+      // 培訓中心的樓梯已提供連續斜坡高度，再插值會讓疾跑時的腳底落後於坡面。
+      walk.feetY = walk.henesysRoom === 'bowmanSchool' || Math.abs(dy) <= 0.14 ? res.floorY : walk.feetY + dy * Math.min(1, seconds * 18)
       walk.fallStartY = walk.feetY
       walk.eyeOffset += (res.eyeOffset - walk.eyeOffset) * Math.min(1, seconds * 12)
       walk.height = Math.max(0, walk.feetY - (-1.73))
@@ -1211,6 +1330,8 @@ function retryWalk() {
 }
 function endWalk() {
   activeNpc.value = nearbyNpc.value = null
+  closeTelescope()
+  nearTelescope.value = false
   activeBoss.value = null
   bossIndex.value = -1
   bossWindup.value = 0
@@ -1229,6 +1350,18 @@ function press(event: KeyboardEvent) {
   if (activeNpc.value) {
     if (movementKey(event)) event.preventDefault()
     if (event.code === 'Escape') dismissNpc(event)
+    return
+  }
+  if (telescopeOpen.value) {
+    if (event.code === 'Escape') return dismissNpc(event)
+    if ((event.code === 'KeyE' || event.code === 'KeyF') && !event.repeat) return closeTelescope()
+    if ((event.code === 'Equal' || event.code === 'NumpadAdd') && !event.repeat) return setScopeZoom(scopeZoomIdx.value + 1)
+    if ((event.code === 'Minus' || event.code === 'NumpadSubtract') && !event.repeat) return setScopeZoom(scopeZoomIdx.value - 1)
+    const key = movementKey(event)
+    if (key) {
+      event.preventDefault()
+      if (!event.repeat) go(key)
+    }
     return
   }
   if (!exploring.value) return
@@ -1252,6 +1385,7 @@ function press(event: KeyboardEvent) {
   if (event.code === 'KeyR') resetLook()
   if (event.code === 'KeyQ' && !event.repeat) turnAround()
   if (event.code === 'KeyE' && !event.repeat) {
+    if (isOpenWorld.value && nearTelescope.value) return openTelescope()
     if (nearbyDoor.value >= 0) return toggleDoor()
     if (isOpenWorld.value && walk.nearVillageDoor && available.value) {
       scene!.toggleNearbyVillageDoor(walk.x, walk.z, paused.value)
@@ -1481,7 +1615,9 @@ function enterPath(path: typeof walk.path, walkingIn = false) {
   }
 }
 function visit(index: number) {
-  if ((index === 4 || index === 6 || index === 7) && !available.value) return
+  if ((index === 4 || index === 6 || index === 7 || index === 8) && !available.value) return
+  activeNpc.value = null
+  closeTelescope()
   nearbyNpc.value = null
   clearTimeout(walkTimer)
   drownProgress.value = 0
@@ -1498,6 +1634,9 @@ function visit(index: number) {
     walk.z = pose.z
     walk.feetY = walk.fallStartY = pose.floorY
     walk.eyeOffset = pose.eyeOffset
+    walk.henesysRoom = 'magicLibrary'
+    walk.henesysRoomLabel = '魔法森林圖書館'
+    walk.henesysRoomLabelEn = 'Ellinia Magic Library'
     x = targetX = pose.yaw
     y = targetY = pose.pitch
   } else if (index === 5) {
@@ -1520,6 +1659,8 @@ function visit(index: number) {
   } else if (index === 7) {
     const fmIdx = henesysStops.value.findIndex(s => s.key === 'freeMarket')
     teleportHenesysStop(fmIdx >= 0 ? fmIdx : 1)
+  } else if (index === 8) {
+    teleportHenesysStop(henesysStops.value.findIndex(s => s.key === 'bowmanSchool'))
   } else {
     enterPath(index === 1 ? 0 : 2)
     walk.feetY = walk.fallStartY = -1.73
@@ -1540,13 +1681,21 @@ function draw(now: number) {
         drownProgress.value = Math.min(1, drownProgress.value + (dt / 1000) / dur)
         if (drownProgress.value >= 1) finishWalk('drowned')
       } else if (!locked.value && !activeNpc.value) {
-        step(dt / 1000)
+        // 加速跑上培訓中心的 12 階樓梯時，每步爬升須在 0.45 m 以內。
+        const steps = walk.henesysRoom === 'bowmanSchool' ? Math.ceil(dt / 32) : 1
+        for (let i = 0; i < steps; i++) step(dt / 1000 / steps)
         updateBossEncounter(dt / 1000)
         if (walk.path === null && walk.feetY > -3 && scene!.lethalAt(walk.z)) bossStrike()
       }
     }
-    const npc = exploring.value && isOpenWorld.value && !locked.value ? scene!.getNearbyNpc(walk.x, walk.feetY, walk.z) : null
+    const npc = exploring.value && isOpenWorld.value && !locked.value && !telescopeOpen.value ? scene!.getNearbyNpc(walk.x, walk.feetY, walk.z) : null
     if (npc?.id !== nearbyNpc.value?.id) nearbyNpc.value = npc
+    const scopeNear = exploring.value && isOpenWorld.value && !locked.value && !activeNpc.value && scene!.isNearTelescope(walk.x, walk.feetY, walk.z)
+    if (scopeNear !== nearTelescope.value) nearTelescope.value = scopeNear
+    if (telescopeOpen.value) {
+      scopeAzimuth.value = Math.round((((x * 180 / Math.PI) % 360) + 360) % 360) % 360
+      scopeElevation.value = Math.round(-y * 180 / Math.PI)
+    }
     const mob = exploring.value && isOpenWorld.value && !locked.value && !activeNpc.value ? scene!.nearbyMonster(walk.x, walk.feetY, walk.z, mobAttackRange()) : null
     if (mob?.zh !== nearbyMonster.value?.zh || mob?.hp !== nearbyMonster.value?.hp || mob?.aggro !== nearbyMonster.value?.aggro || Boolean(mob) !== Boolean(nearbyMonster.value)) nearbyMonster.value = mob
     // 小怪貼身輕微碰撞受傷：開啟「🕊️ 略過怪」時可直接走路經過未激怒和平怪物不扣血；主動打到激怒追蹤中或切經典模式才會觸發輕傷（-0.25 ♥／超級綠水靈 -0.5 ♥）
@@ -1625,8 +1774,9 @@ function startLook(event: PointerEvent) {
 function move(event: PointerEvent) {
   if (exploring.value) {
     if (drag?.id !== event.pointerId) return
-    targetX += (event.clientX-drag.x)*Math.PI*2/innerWidth
-    targetY = Math.max(-1.35,Math.min(1.35,targetY+(event.clientY-drag.y)*Math.PI/innerHeight))
+    const zoomScale = telescopeOpen.value ? (walk.telescopeFov || 34) / 65 : 1
+    targetX += (event.clientX-drag.x)*Math.PI*2/innerWidth * zoomScale
+    targetY = Math.max(-1.35,Math.min(1.35,targetY+(event.clientY-drag.y)*Math.PI/innerHeight * zoomScale))
     drag.x = event.clientX
     drag.y = event.clientY
     if (paused.value && !frame) refresh()
@@ -1742,8 +1892,9 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <dialog ref="viewer" tabindex="-1" @click="focusViewer" class="forest-viewer" :class="{ 'boss-near': encounter }" :aria-label="en ? 'Forest walk' : '森林漫遊'"
+  <dialog ref="viewer" tabindex="-1" @click="focusViewer" class="forest-viewer" :class="{ 'boss-near': encounter && !telescopeOpen, 'scope-active': telescopeOpen }" :aria-label="en ? 'Forest walk' : '森林漫遊'"
     @pointerdown.self="startLook" @lostpointercapture.self="drag = null" @dblclick.self="resetLook"
+    @wheel="onScopeWheel"
     @cancel="dismissNpc" @close="endWalk">
     <div v-if="locked" class="forest-fall" :class="{ ended: gameOver }" role="status">
       <div v-if="walkState === 'strike'" class="forest-strike">
@@ -1767,7 +1918,7 @@ onUnmounted(() => {
         </div>
       </template>
     </div>
-    <div v-else-if="exploring && !activeNpc" class="forest-hearts" role="status">
+    <div v-else-if="exploring && !activeNpc && !telescopeOpen" class="forest-hearts" role="status">
       <i v-for="n in maxHearts" :key="n" class="forest-heart">
         <Heart :size="17" fill="none" />
         <Heart v-if="heartFillPct(n) > 0" class="forest-heart-fill" :size="17" fill="currentColor" :style="{ clipPath: `inset(0 ${100 - heartFillPct(n)}% 0 0)` }" />
@@ -1792,6 +1943,23 @@ onUnmounted(() => {
       <p v-if="bossWindup > 0 && currentSkill" class="forest-boss-warn">
         ⚠️ 【{{ en ? currentSkill.en : currentSkill.zh }}】{{ skillHintText(currentSkill) }}（{{ bossWindup.toFixed(1) }}s）
       </p>
+    </div>
+    <div v-if="telescopeOpen" class="forest-scope-overlay" aria-hidden="true">
+      <div class="forest-scope-ring"></div>
+      <div class="forest-scope-cross"></div>
+    </div>
+    <div v-if="telescopeOpen" class="forest-scope-hud" role="region" :aria-label="en ? 'Library Telescope' : '圖書館天文望遠鏡'" @pointerdown.stop @click.stop>
+      <div class="forest-scope-row">
+        <span class="forest-scope-readout">🔭 {{ compassDir(scopeAzimuth) }} {{ scopeAzimuth }}° · {{ scopeElevation >= 0 ? `+${scopeElevation}°` : `${scopeElevation}°` }}</span>
+        <div class="forest-scope-zooms">
+          <button v-for="(z, zi) in SCOPE_ZOOMS" :key="z.label" :class="{ active: scopeZoomIdx === zi }" @click="setScopeZoom(zi)">{{ z.label }}</button>
+        </div>
+        <button class="forest-scope-exit" @click="closeTelescope">{{ en ? 'Exit · E' : '退出望遠鏡 · E' }}</button>
+      </div>
+      <div class="forest-scope-targets">
+        <button v-for="t in SCOPE_TARGETS" :key="t.zh" @click="aimTelescopeAt(t.pos, t.zoom)">{{ en ? t.en : t.zh }}</button>
+      </div>
+      <p class="forest-scope-tip">{{ en ? 'Drag or WASD to pan · Scroll or +/- to zoom · Esc/E to exit' : '拖曳或 WASD 巡天眺望 · 滾輪或 +/- 變焦 · E／Esc 退出' }}</p>
     </div>
     <div v-if="toastText" class="forest-toast" role="status">{{ toastText }}</div>
     <div v-if="walkState === 'hurt'" class="forest-impact" :class="{ light: lightHurt }" aria-hidden="true"></div>
@@ -1847,7 +2015,8 @@ onUnmounted(() => {
       <button :aria-label="en ? 'Reset view' : '視角回正'" title="R" @click="resetLook"><Compass :size="18" /></button>
       <span class="forest-wallet-pill" :title="en ? 'Mesos & Equipped Gear (Press X near monsters to hunt!)' : '楓幣與裝備（走近怪物按 X 可打怪賺楓幣！）'">💰 {{ mesos.toLocaleString() }}<template v-if="weaponBadge || armorBadge"> {{ weaponBadge }}{{ armorBadge }}</template></span>
     </div>
-    <div v-if="nearbyNpc || activeBoss || nearbyMonster || walk.henesysRoom || junction || walk.path !== null || nearbyDoor >= 0 || walk.nearVillageDoor || nearbyLadder" class="forest-controls forest-routes">
+    <div v-if="!telescopeOpen && (nearbyNpc || nearTelescope || activeBoss || nearbyMonster || walk.henesysRoom || junction || walk.path !== null || nearbyDoor >= 0 || walk.nearVillageDoor || nearbyLadder)" class="forest-controls forest-routes">
+      <button v-if="nearTelescope" class="forest-scope-btn" aria-keyshortcuts="E" @click="toggleTelescope">{{ en ? '🔭 Look through Telescope · E' : '🔭 透過望遠鏡觀測 · E' }}</button>
       <button v-if="nearbyNpc" class="forest-talk" aria-keyshortcuts="F" @click="talk">{{ en ? `Talk to ${nearbyNpc.nameEn}` : `與 ${nearbyNpc.nameZh} 交談` }} · F</button>
       <button v-if="activeBoss" class="forest-hunt" aria-keyshortcuts="X" @click="strikeActiveBoss">{{ en ? `⚔️ Attack ${activeBoss.en}` : `⚔️ 決戰 ${activeBoss.zh}` }} · X</button>
       <button v-else-if="nearbyMonster" class="forest-hunt" aria-keyshortcuts="X" @click="huntNearby">{{ nearbyMonster.aggro ? (en ? `🔥 ${nearbyMonster.en} (${nearbyMonster.hp}/${nearbyMonster.maxHp})` : `🔥 反擊 ${nearbyMonster.zh} (${nearbyMonster.hp}/${nearbyMonster.maxHp})`) : (en ? `⚔️ ${nearbyMonster.en} (${nearbyMonster.hp}/${nearbyMonster.maxHp})` : `⚔️ 攻擊 ${nearbyMonster.zh} (${nearbyMonster.hp}/${nearbyMonster.maxHp})`) }} · X</button>
@@ -1991,7 +2160,7 @@ onUnmounted(() => {
       <span>WARNING · BOSS</span>{{ encounter }}
     </p>
     <div class="forest-controls places">
-      <button v-for="(place,i) in (en ? ['My cabin','Ladders','Bridge','Village','Henesys','Loft','Magic Library','Free Market'] : ['我的小屋','林間木梯','林間吊橋','樹屋村落','弓箭手村','二樓臥室','魔法圖書館','自由市場'])" :key="place" :aria-pressed="destination === i" @click="visit(i)">{{ place }}</button>
+      <button v-for="(place,i) in (en ? ['My cabin','Ladders','Bridge','Village','Henesys','Loft','Magic Library','Free Market','Bowman School'] : ['我的小屋','林間木梯','林間吊橋','樹屋村落','弓箭手村','二樓臥室','魔法圖書館','自由市場','弓箭手培訓中心'])" :key="place" :aria-pressed="destination === i" @click="visit(i)">{{ place }}</button>
       <button :aria-label="en ? 'Close' : '返回頁面'" @click="viewer?.close()"><X :size="18" /></button>
     </div>
     <p class="forest-hint keyboard">{{ walk.room >= 0
@@ -2069,6 +2238,42 @@ onUnmounted(() => {
 .forest-pot-btn { margin-left: 6px; padding: 2px 9px; border-radius: 999px; background: #ff6b6b; color: #fff; font-size: 12px; font-weight: 700; cursor: pointer }
 .forest-pass-btn { margin-left: 4px; padding: 2px 9px; border-radius: 999px; border: 1px solid #ffb07288; background: #5a2b1de0; color: #ffd9b8; font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap }
 .forest-pass-btn.active { border-color: #7ee3a899; background: #1e4d3ce0; color: #c9ffe0 }
+.forest-scope-btn { background: linear-gradient(135deg, #2b4c7e, #1b3158) !important; color: #ffe7a8 !important; border: 1px solid #ffd57a99 !important; font-weight: 700 !important }
+.forest-scope-overlay {
+  position: fixed; inset: 0; z-index: 28; pointer-events: none;
+  background: radial-gradient(circle at 50% 50%, transparent 0%, transparent 39vmin, #070b1899 44vmin, #040711f0 52vmin, #02040af8 100%);
+}
+.forest-scope-ring {
+  position: absolute; left: 50%; top: 50%; width: 82vmin; height: 82vmin; transform: translate(-50%, -50%);
+  border-radius: 50%; border: 2px solid #f0cb7a99;
+  box-shadow: 0 0 0 6px #0c122299, 0 0 0 7.5px #d4a44e66, inset 0 0 28px #04081499;
+}
+.forest-scope-cross {
+  position: absolute; left: 50%; top: 50%; width: 22vmin; height: 22vmin; transform: translate(-50%, -50%);
+}
+.forest-scope-cross::before, .forest-scope-cross::after {
+  content: ""; position: absolute; background: #f6d98c88;
+}
+.forest-scope-cross::before { left: 50%; top: 0; width: 1px; height: 100%; transform: translateX(-50%) }
+.forest-scope-cross::after { top: 50%; left: 0; height: 1px; width: 100%; transform: translateY(-50%) }
+.forest-scope-hud {
+  position: fixed; top: max(12px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+  z-index: 38; display: flex; flex-direction: column; align-items: center; gap: 6px;
+  padding: 8px 12px; border-radius: 18px; max-width: min(94vw, 660px);
+  background: #0d1324e0; border: 1px solid #ecc67670; backdrop-filter: blur(10px);
+  box-shadow: 0 10px 28px #03071288; color: #fff0c8;
+}
+.forest-scope-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px }
+.forest-scope-readout { font: 700 13px/1 ui-monospace, SFMono-Regular, monospace; color: #ffe39b; padding: 0 4px }
+.forest-scope-zooms { display: inline-flex; gap: 4px }
+.forest-scope-zooms button, .forest-scope-targets button, .forest-scope-exit {
+  padding: 4px 10px; border-radius: 999px; border: 1px solid #f0cb7a55;
+  background: #1a2440d9; color: #f7e7be; font-size: 12px; font-weight: 700; cursor: pointer;
+}
+.forest-scope-zooms button.active { background: #e8b85b; color: #191206; border-color: #ffe39e }
+.forest-scope-exit { background: #7a2626d9; color: #fff; border-color: #ff9c9c80 }
+.forest-scope-targets { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px }
+.forest-scope-tip { margin: 0; font-size: 11px; color: #d6c9a5cc; text-align: center }
 .forest-toast { position: fixed; top: 68px; left: 50%; transform: translateX(-50%); z-index: 40; padding: 8px 18px; border-radius: 999px; border: 1.5px solid #ffd97d; background: #1c2c44eb; color: #ffebaa; font-weight: 700; font-size: 14px; box-shadow: 0 8px 24px #08152266; pointer-events: none; white-space: nowrap }
 .forest-chat-wallet { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 8px; font-size: 13px; font-weight: 700; color: #ffd97d }
 .forest-shop-list { display: grid; gap: 6px; margin: 0 0 10px }
@@ -2272,7 +2477,10 @@ html.forest-clean-view body { overflow: hidden }
 .forest-routes span { padding-inline: 10px }
 .forest-routes:has([aria-expanded="true"]) { flex-direction: column }
 body:has(.VPNavScreen) .global-forest { visibility: hidden }
-.forest-controls.places { position: fixed; bottom: max(12px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%) }
+.forest-controls.places {
+  position: fixed; bottom: max(12px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
+  width: max-content; max-width: calc(100vw - 12px); overflow-x: auto; scrollbar-width: none
+}
 .forest-controls button {
   display: inline-flex;
   align-items: center;
@@ -2355,7 +2563,6 @@ body:has(.VPNavScreen) .global-forest { visibility: hidden }
   .forest-controls { margin-top: 12px }
   .forest-controls-slot > .forest-controls { max-width: calc(100vw - 16px); flex-wrap: wrap; justify-content: center }
   .forest-controls button { justify-content: center; min-width: 36px; font-size: 12px; padding: 0 8px; min-height: 42px }
-  .forest-controls.places { max-width: calc(100vw - 12px); overflow-x: auto; scrollbar-width: none }
   .forest-controls.places button { padding: 0 6.5px; font-size: 11px; min-width: 32px; flex: 0 0 auto }
   .forest-controls.forest-routes { gap: 4px; padding: 4px 6px; font-size: 12px }
   .forest-routes span { padding-inline: 6px; line-height: 1.3 }
