@@ -1154,13 +1154,15 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
   const rainMist = new Color(0xa8c8dc), snowMist = new Color(0xd8eef8), nightMist = new Color(0x2e3c60), henesysMist = new Color(0xb4e2f2), weatherMist = new Color()
   let nextStrike = 0, strikeTime = -10
   let windOffset = 0, lastTime = 0, lastPerfMs = 0, rain = 0, snow = 0, storm = 0, clouds = 0
-  let lastClockCheckMs = -Infinity, clockHour = 12
+  let lastClockCheckMs = -Infinity, clockHour = 12, clockWinter = false
   const syncClockHour = () => {
     const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now()
     if (nowMs - lastClockCheckMs >= 1000) {
       lastClockCheckMs = nowMs
       const d = new Date()
       clockHour = d.getHours() + d.getMinutes() / 60
+      const m = d.getMonth()
+      clockWinter = m === 11 || m === 0 || m === 1
     }
     return clockHour
   }
@@ -2552,13 +2554,13 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
       // BOSS 附近天光熄滅、濃霧收攏，只剩牠的光隨心跳照在棧道上。
       const boss = portal.dread(camera.position.z)
       const dread = exploring ? boss.level : 0
-      // 網頁背景與漫遊共用六分鐘的天氣循環，先變天再降水；非漫遊自動模式壓低風雪強度以免干擾閱讀。
-      const cycle = t%360
+      // 網頁背景與漫遊共用 20 分鐘長週期（88–94% 維持晴朗／星夜）：前 5 分鐘保證好天氣、第 5 分鐘偶發約 45 秒短陣雨、僅冬季（12–2 月）第 14 分鐘偶飄約 50 秒輕雪；取消自動暴風雪以免干擾視野（手動選單仍可自由切換）。
+      const cycle = t % 1200
       const calm = auto && !exploring
-      const rainTarget = auto ? MathUtils.smoothstep(cycle,65,76)*(1-MathUtils.smoothstep(cycle,102,114)) : Number(weather === 'rain')
-      const snowTarget = auto ? MathUtils.smoothstep(cycle,210,224)*(1-MathUtils.smoothstep(cycle,286,304)) : Number(weather === 'snow' || weather === 'blizzard')
-      const stormTarget = auto ? MathUtils.smoothstep(cycle,248,254)*(1-MathUtils.smoothstep(cycle,269,275))*(calm ? .35 : 1) : Number(weather === 'blizzard')
-      const cloudsTarget = auto ? MathUtils.smoothstep(cycle,55,68)*(1-MathUtils.smoothstep(cycle,112,128)) : Number(weather === 'rain')
+      const rainTarget = auto ? MathUtils.smoothstep(cycle, 304, 314) * (1 - MathUtils.smoothstep(cycle, 348, 358)) : Number(weather === 'rain')
+      const snowTarget = auto ? (clockWinter ? MathUtils.smoothstep(cycle, 840, 852) * (1 - MathUtils.smoothstep(cycle, 892, 904)) : 0) : Number(weather === 'snow' || weather === 'blizzard')
+      const stormTarget = auto ? 0 : Number(weather === 'blizzard')
+      const cloudsTarget = auto ? MathUtils.smoothstep(cycle, 294, 306) * (1 - MathUtils.smoothstep(cycle, 355, 368)) : Number(weather === 'rain')
       // 線性漸變才會真正歸零。雨雪共用粒子，要等一方停了另一方才開始，所以各用一半時間。
       // 暫停時時間不前進，直接套用選定的天氣。
       const change = paused ? Infinity : (t-lastTime)/1.5

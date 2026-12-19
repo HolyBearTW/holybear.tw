@@ -71,6 +71,7 @@ const paused = ref(false)
 const available = ref(false)
 let scene: ReturnType<typeof import('./components/forestScene').buildForest> | undefined
 const injuries = ref(0)
+const lightHurt = ref(false)
 const nearbyNpc = ref<NearbyNpcInfo | null>(null)
 const nearbyMonster = ref<NearbyMonsterInfo | null>(null)
 const activeNpc = ref<NearbyNpcInfo | null>(null)
@@ -171,6 +172,7 @@ const bonusHearts = ref(0) // 薩爾達式永久心之容器擴充數（首殺 6
 const shopHeartsBought = ref(0)
 const defeatedBossKeys = ref<string[]>([])
 const claimedRewards = ref<string[]>([])
+const passThroughMobs = ref(true) // 允許直接走路略過未激怒小怪不扣血（可一鍵切換為經典碰怪扣血）
 const speedBuffUntil = ref(0)
 const jumpBuffUntil = ref(0)
 const fmDividendCooldown = ref(0)
@@ -196,6 +198,7 @@ function saveRpg() {
       shopHeartsBought: shopHeartsBought.value,
       defeatedBossKeys: defeatedBossKeys.value,
       claimedRewards: claimedRewards.value,
+      passThroughMobs: passThroughMobs.value,
     }))
   } catch { /* ignore quota */ }
 }
@@ -214,9 +217,24 @@ function loadRpg() {
     if (typeof d.shopHeartsBought === 'number' && Number.isFinite(d.shopHeartsBought)) shopHeartsBought.value = Math.max(0, Math.min(2, Math.round(d.shopHeartsBought)))
     if (Array.isArray(d.defeatedBossKeys)) defeatedBossKeys.value = d.defeatedBossKeys.filter((x: unknown): x is string => typeof x === 'string')
     if (Array.isArray(d.claimedRewards)) claimedRewards.value = d.claimedRewards.filter((x: unknown): x is string => typeof x === 'string')
+    if (typeof d.passThroughMobs === 'boolean') passThroughMobs.value = d.passThroughMobs
   } catch { /* ignore corrupt */ }
 }
+function togglePassThroughMobs() {
+  passThroughMobs.value = !passThroughMobs.value
+  saveRpg()
+  showToast(passThroughMobs.value
+    ? (en.value ? '🕊️ Safe Walk ON: Walk past peaceful mobs with 0 DMG (aggroed mobs still chase!)' : '🕊️ 略過小怪開啟：直接走路經過和平怪物不扣血（主動開打仍會追蹤反擊！）')
+    : (en.value ? '⚔️ Classic Contact DMG ON: Walking into patrolling mobs deals damage!' : '⚔️ 經典碰傷模式：走路直接碰到任何巡邏怪物都會扣血！'))
+}
 const maxHearts = computed(() => 2 + bonusHearts.value + (equippedArmor.value === 'paladinPlate' ? 1 : 0))
+const currentHearts = computed(() => Math.max(0, Math.round((maxHearts.value - injuries.value) * 4) / 4))
+function heartFillPct(n: number) {
+  return Math.max(0, Math.min(1, currentHearts.value - (n - 1))) * 100
+}
+function formatHearts(v: number) {
+  return Number.isInteger(v) ? String(v) : v.toFixed(2).replace(/0$/, '')
+}
 const safeDropHeight = computed(() => equippedArmor.value === 'paladinPlate' ? 5.4 : SAFE_DROP_HEIGHT)
 const weaponBadge = computed(() => WEAPON_SHOP_ITEMS.find(g => g.id === equippedWeapon.value)?.icon ?? '')
 const armorBadge = computed(() => WEAPON_SHOP_ITEMS.find(g => g.id === equippedArmor.value)?.icon ?? '')
@@ -362,11 +380,12 @@ function updateBossEncounter(dtSec: number) {
       } else {
         const rawDmg = airPunish ? sk.dmg * 2 : sk.dmg
         const finalDmg = Math.max(1, rawDmg - (equippedArmor.value === 'paladinPlate' ? 1 : 0))
-        injuries.value += finalDmg
+        injuries.value = Math.round((injuries.value + finalDmg) * 4) / 4
         if (injuries.value >= maxHearts.value) {
           bossStrike({ ...b, skillZh: sk.zh, skillEn: sk.en })
           return
         }
+        lightHurt.value = false
         walkState.value = 'hurt'
         clearTimeout(walkTimer)
         walkTimer = setTimeout(() => { if (walkState.value === 'hurt') walkState.value = 'ready' }, 1200)
@@ -1090,11 +1109,12 @@ function step(seconds: number) {
         walk.eyeOffset = land.eyeOffset
         walk.height = Math.max(0, walk.feetY - (-1.73))
         if (drop >= safeDropHeight.value) {
-          injuries.value++
+          injuries.value = Math.round((injuries.value + 1) * 4) / 4
           if (injuries.value >= maxHearts.value) {
             finishWalk('fatal')
             return
           }
+          lightHurt.value = false
           walkState.value = 'hurt'
           clearTimeout(walkTimer)
           walkTimer = setTimeout(() => { if (walkState.value === 'hurt') walkState.value = 'ready' }, 1700)
@@ -1517,23 +1537,28 @@ function draw(now: number) {
     const npc = exploring.value && isOpenWorld.value && !locked.value ? scene!.getNearbyNpc(walk.x, walk.feetY, walk.z) : null
     if (npc?.id !== nearbyNpc.value?.id) nearbyNpc.value = npc
     const mob = exploring.value && isOpenWorld.value && !locked.value && !activeNpc.value ? scene!.nearbyMonster(walk.x, walk.feetY, walk.z, mobAttackRange()) : null
-    if (mob?.zh !== nearbyMonster.value?.zh || mob?.hp !== nearbyMonster.value?.hp || Boolean(mob) !== Boolean(nearbyMonster.value)) nearbyMonster.value = mob
-    // 小怪貼身碰撞受傷（Touch Damage，< 1.15m，1.8s 無敵緩衝；穿白銀聖騎士鎧甲有 50% 格擋率！）
-    if (mob && mob.dist < 1.15 && !walk.airborne && exploring.value && !locked.value && !activeNpc.value) {
+    if (mob?.zh !== nearbyMonster.value?.zh || mob?.hp !== nearbyMonster.value?.hp || mob?.aggro !== nearbyMonster.value?.aggro || Boolean(mob) !== Boolean(nearbyMonster.value)) nearbyMonster.value = mob
+    // 小怪貼身輕微碰撞受傷：開啟「🕊️ 略過怪」時可直接走路經過未激怒和平怪物不扣血；主動打到激怒追蹤中或切經典模式才會觸發輕傷（-0.25 ♥／超級綠水靈 -0.5 ♥）
+    const mobHostile = !passThroughMobs.value || Boolean(mob?.aggro)
+    if (mob && mobHostile && mob.dist < (mob.maxHp >= 300 ? 1.15 : 0.95) && !walk.airborne && exploring.value && !locked.value && !activeNpc.value) {
       const nowMs = performance.now()
       if (nowMs - lastTouchDmgMs >= 1800) {
         lastTouchDmgMs = nowMs
         if (equippedArmor.value === 'paladinPlate' && Math.random() < 0.5) {
           showToast(en.value ? `🛡️ BLOCK! Shrugged off ${mob.en}!` : `🛡️ BLOCK！聖騎士鎧甲格擋了 ${mob.zh} 的衝撞！`)
         } else {
-          injuries.value++
+          const baseMobDmg = mob.maxHp >= 300 ? 0.5 : 0.25
+          const mobDmg = equippedArmor.value === 'paladinPlate' ? 0.25 : baseMobDmg
+          injuries.value = Math.round((injuries.value + mobDmg) * 4) / 4
           if (injuries.value >= maxHearts.value) {
             bossStrike({ zh: mob.zh, en: mob.en, skillZh: '野蠻衝撞', skillEn: 'Body Slam' })
           } else {
+            lightHurt.value = true
             walkState.value = 'hurt'
             clearTimeout(walkTimer)
-            walkTimer = setTimeout(() => { if (walkState.value === 'hurt') walkState.value = 'ready' }, 900)
-            showToast(en.value ? `💥 Bumped by ${mob.en} (-1 ♥)! Keep distance or jump!` : `💥 被 ${mob.zh} 撞傷（-1 ♥）！注意走位拉距或按 H 喝紅水！`)
+            walkTimer = setTimeout(() => { if (walkState.value === 'hurt') walkState.value = 'ready' }, 450)
+            const dmgText = formatHearts(mobDmg)
+            showToast(en.value ? `💫 Grazed by ${mob.en} (-${dmgText} ♥)` : `💫 被 ${mob.zh} 輕輕碰傷（-${dmgText} ♥）`)
           }
         }
       }
@@ -1728,9 +1753,20 @@ onUnmounted(() => {
       </template>
     </div>
     <div v-else-if="exploring && !activeNpc" class="forest-hearts" role="status">
-      <Heart v-for="n in maxHearts" :key="n" :size="17" :fill="n <= maxHearts - injuries ? 'currentColor' : 'none'" />
-      <span v-if="injuries">{{ en ? `${maxHearts - injuries}/${maxHearts}` : `${maxHearts - injuries}/${maxHearts}` }}</span>
-      <button v-if="injuries && redPotions > 0" class="forest-pot-btn" @click="drinkRedPotion">{{ en ? `🧪 Heal · H (${redPotions})` : `🧪 喝紅水 · H (${redPotions})` }}</button>
+      <i v-for="n in maxHearts" :key="n" class="forest-heart">
+        <Heart :size="17" fill="none" />
+        <Heart v-if="heartFillPct(n) > 0" class="forest-heart-fill" :size="17" fill="currentColor" :style="{ clipPath: `inset(0 ${100 - heartFillPct(n)}% 0 0)` }" />
+      </i>
+      <span v-if="injuries > 0">{{ `${formatHearts(currentHearts)}/${maxHearts}` }}</span>
+      <button v-if="injuries > 0 && redPotions > 0" class="forest-pot-btn" @pointerdown.stop @click="drinkRedPotion">{{ en ? `🧪 Heal · H (${redPotions})` : `🧪 喝紅水 · H (${redPotions})` }}</button>
+      <button
+        class="forest-pass-btn"
+        :class="{ active: passThroughMobs }"
+        :aria-pressed="passThroughMobs"
+        :title="en ? (passThroughMobs ? 'Walk past peaceful mobs safely (click for classic contact DMG)' : 'Classic contact DMG (click to allow walking past peaceful mobs)') : (passThroughMobs ? '目前可走路略過和平小怪不扣血（點擊切換經典碰怪扣血）' : '目前走路碰小怪會扣血（點擊開啟和平略過）')"
+        @pointerdown.stop
+        @click="togglePassThroughMobs"
+      >{{ passThroughMobs ? (en ? '🕊️ Safe Walk' : '🕊️ 略過怪') : (en ? '⚔️ Mob DMG' : '⚔️ 碰怪傷') }}</button>
     </div>
     <div v-if="activeBoss && !locked && !activeNpc" class="forest-boss-hud" :class="{ danger: bossWindup > 0, phase2: bossPhase2 }" role="status">
       <div class="forest-boss-head">
@@ -1743,7 +1779,7 @@ onUnmounted(() => {
       </p>
     </div>
     <div v-if="toastText" class="forest-toast" role="status">{{ toastText }}</div>
-    <div v-if="walkState === 'hurt'" class="forest-impact" aria-hidden="true"></div>
+    <div v-if="walkState === 'hurt'" class="forest-impact" :class="{ light: lightHurt }" aria-hidden="true"></div>
     <section v-if="activeNpc" class="forest-chat" role="dialog" :aria-label="en ? activeNpc.nameEn : activeNpc.nameZh" @click.stop>
       <figure>
         <img :src="activeNpc.portraitUrl" alt="">
@@ -1751,7 +1787,7 @@ onUnmounted(() => {
       </figure>
       <div>
         <div class="forest-chat-wallet">
-          <span>❤️ {{ maxHearts - injuries }}/{{ maxHearts }}</span>
+          <span>❤️ {{ formatHearts(currentHearts) }}/{{ maxHearts }}</span>
           <span>💰 {{ mesos.toLocaleString() }} {{ en ? 'Mesos' : '楓幣' }}</span>
           <span v-if="weaponBadge || armorBadge">{{ weaponBadge }} {{ armorBadge }}</span>
           <span v-if="redPotions > 0">🧪 ×{{ redPotions }}</span>
@@ -1799,7 +1835,7 @@ onUnmounted(() => {
     <div v-if="nearbyNpc || activeBoss || nearbyMonster || walk.henesysRoom || junction || walk.path !== null || nearbyDoor >= 0 || walk.nearVillageDoor || nearbyLadder" class="forest-controls forest-routes">
       <button v-if="nearbyNpc" class="forest-talk" aria-keyshortcuts="F" @click="talk">{{ en ? `Talk to ${nearbyNpc.nameEn}` : `與 ${nearbyNpc.nameZh} 交談` }} · F</button>
       <button v-if="activeBoss" class="forest-hunt" aria-keyshortcuts="X" @click="strikeActiveBoss">{{ en ? `⚔️ Attack ${activeBoss.en}` : `⚔️ 決戰 ${activeBoss.zh}` }} · X</button>
-      <button v-else-if="nearbyMonster" class="forest-hunt" aria-keyshortcuts="X" @click="huntNearby">{{ en ? `⚔️ ${nearbyMonster.en} (${nearbyMonster.hp}/${nearbyMonster.maxHp})` : `⚔️ 攻擊 ${nearbyMonster.zh} (${nearbyMonster.hp}/${nearbyMonster.maxHp})` }} · X</button>
+      <button v-else-if="nearbyMonster" class="forest-hunt" aria-keyshortcuts="X" @click="huntNearby">{{ nearbyMonster.aggro ? (en ? `🔥 ${nearbyMonster.en} (${nearbyMonster.hp}/${nearbyMonster.maxHp})` : `🔥 反擊 ${nearbyMonster.zh} (${nearbyMonster.hp}/${nearbyMonster.maxHp})`) : (en ? `⚔️ ${nearbyMonster.en} (${nearbyMonster.hp}/${nearbyMonster.maxHp})` : `⚔️ 攻擊 ${nearbyMonster.zh} (${nearbyMonster.hp}/${nearbyMonster.maxHp})`) }} · X</button>
       <template v-if="walk.path === null">
         <span v-if="walk.henesysRoom">{{ en ? walk.henesysRoomLabelEn : walk.henesysRoomLabel }}</span>
         <button v-if="walk.nearVillageDoor" @click="toggleVillageDoor">{{ en ? walk.nearVillageDoorLabelEn : '開關' + walk.nearVillageDoorLabel }} · E</button>
@@ -2016,6 +2052,8 @@ onUnmounted(() => {
 .forest-viewer .forest-controls .forest-hunt { background: #ff7e67; color: #fff; font-weight: 750 }
 .forest-wallet-pill { display: inline-flex; align-items: center; gap: 4px; padding: 0 10px; font-size: 13px; font-weight: 700; color: #6c4300; white-space: nowrap }
 .forest-pot-btn { margin-left: 6px; padding: 2px 9px; border-radius: 999px; background: #ff6b6b; color: #fff; font-size: 12px; font-weight: 700; cursor: pointer }
+.forest-pass-btn { margin-left: 4px; padding: 2px 9px; border-radius: 999px; border: 1px solid #ffb07288; background: #5a2b1de0; color: #ffd9b8; font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap }
+.forest-pass-btn.active { border-color: #7ee3a899; background: #1e4d3ce0; color: #c9ffe0 }
 .forest-toast { position: fixed; top: 68px; left: 50%; transform: translateX(-50%); z-index: 40; padding: 8px 18px; border-radius: 999px; border: 1.5px solid #ffd97d; background: #1c2c44eb; color: #ffebaa; font-weight: 700; font-size: 14px; box-shadow: 0 8px 24px #08152266; pointer-events: none; white-space: nowrap }
 .forest-chat-wallet { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 8px; font-size: 13px; font-weight: 700; color: #ffd97d }
 .forest-shop-list { display: grid; gap: 6px; margin: 0 0 10px }
@@ -2125,13 +2163,16 @@ onUnmounted(() => {
   position: fixed;
   top: calc(max(12px, env(safe-area-inset-top)) + 48px);
   left: max(12px, env(safe-area-inset-left));
-  max-width: min(290px, 72vw);
+  max-width: min(360px, 84vw);
   z-index: 32; display: flex; flex-wrap: wrap; gap: 5px; align-items: center; padding: 6px 11px;
   color: #ff6b6b; background: #1d1a2bd9; border: 1px solid #ffffff26; border-radius: 18px;
   backdrop-filter: blur(10px); box-shadow: 0 6px 18px #08152248; pointer-events: auto;
 }
 .forest-hearts span { color: #fff4d5; font-size: 13px }
+.forest-heart { position: relative; display: inline-flex; width: 17px; height: 17px; flex: none; font-style: normal }
+.forest-heart-fill { position: absolute; inset: 0; pointer-events: none }
 .forest-impact { pointer-events: none; box-shadow: inset 0 0 12vmin #cc2020; animation: forest-impact .8s ease-out forwards }
+.forest-impact.light { box-shadow: inset 0 0 6vmin #e03a3a80; animation-duration: .42s }
 @keyframes forest-impact { to { opacity: 0 } }
 .forest-viewer .forest-routes .forest-jump { color: #fff; background: #a33a30; border-radius: 12px; font-weight: 700 }
 .forest-viewer[open] { touch-action: none; isolation: isolate; cursor: grab }

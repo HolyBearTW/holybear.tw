@@ -80,20 +80,20 @@ const CENTER = [
   [84, 84, 81, 81, 83, 80, 81, 85, 83]
 ]
 // 走路每秒前進的距離，與各怪的腳步大致相符。
-const MONSTER_LOOT: readonly { zh: string; en: string; mesos: number; hp: number; def: number }[] = [
-  { zh: '菇菇寶貝', en: 'Orange Mushroom', mesos: 25, hp: 24, def: 0 },
-  { zh: '綠水靈', en: 'Slime', mesos: 30, hp: 28, def: 0 },
-  { zh: '綠菇菇', en: 'Green Mushroom', mesos: 55, hp: 55, def: 3 },
-  { zh: '刺菇菇', en: 'Horny Mushroom', mesos: 70, hp: 75, def: 5 },
-  { zh: '木妖', en: 'Stump', mesos: 65, hp: 90, def: 6 },
-  { zh: '斧木妖', en: 'Axe Stump', mesos: 90, hp: 120, def: 9 },
-  { zh: '風獨眼獸', en: 'Evil Eye', mesos: 115, hp: 140, def: 10 },
-  { zh: '冰獨眼獸', en: 'Curse Eye', mesos: 140, hp: 170, def: 12 },
-  { zh: '猴子', en: 'Lupin', mesos: 85, hp: 110, def: 7 },
-  { zh: '藍水靈', en: 'Blue Slime', mesos: 45, hp: 42, def: 1 },
-  { zh: '超級綠水靈', en: 'King Slime', mesos: 500, hp: 400, def: 12 },
+const MONSTER_LOOT: readonly { zh: string; en: string; mesos: number; hp: number; def: number; chaseSpeed: number }[] = [
+  { zh: '菇菇寶貝', en: 'Orange Mushroom', mesos: 25, hp: 24, def: 0, chaseSpeed: 1.60 },
+  { zh: '綠水靈', en: 'Slime', mesos: 30, hp: 28, def: 0, chaseSpeed: 1.68 },
+  { zh: '綠菇菇', en: 'Green Mushroom', mesos: 55, hp: 55, def: 3, chaseSpeed: 1.72 },
+  { zh: '刺菇菇', en: 'Horny Mushroom', mesos: 70, hp: 75, def: 5, chaseSpeed: 1.78 },
+  { zh: '木妖', en: 'Stump', mesos: 65, hp: 90, def: 6, chaseSpeed: 1.32 },
+  { zh: '斧木妖', en: 'Axe Stump', mesos: 90, hp: 120, def: 9, chaseSpeed: 1.40 },
+  { zh: '風獨眼獸', en: 'Evil Eye', mesos: 115, hp: 140, def: 10, chaseSpeed: 1.88 },
+  { zh: '冰獨眼獸', en: 'Curse Eye', mesos: 140, hp: 170, def: 12, chaseSpeed: 1.95 },
+  { zh: '猴子', en: 'Lupin', mesos: 85, hp: 110, def: 7, chaseSpeed: 1.95 },
+  { zh: '藍水靈', en: 'Blue Slime', mesos: 45, hp: 42, def: 1, chaseSpeed: 1.72 },
+  { zh: '超級綠水靈', en: 'King Slime', mesos: 500, hp: 400, def: 12, chaseSpeed: 1.52 },
 ]
-export type NearbyMonsterInfo = { zh: string; en: string; mesos: number; hp: number; maxHp: number; def: number; dist: number }
+export type NearbyMonsterInfo = { zh: string; en: string; mesos: number; hp: number; maxHp: number; def: number; dist: number; aggro: boolean }
 export type MonsterHitResult = NearbyMonsterInfo & { dmg: number; killed: boolean }
 
 const PACE = .5
@@ -165,6 +165,14 @@ function isHenesysPatrolClear(x0: number, z0: number, x1: number, z1: number): b
   return true
 }
 
+function isHenesysChaseWalkable(x: number, z: number): boolean {
+  if (x < -42.2 || x > 42.2 || z > 47.0) return false
+  if (z <= northWallZ(x) + 1.15) return false
+  if (sampleRiverInfo(x, z).bankDist <= .55) return false
+  if (isInBuildingFootprint(x, z, .72)) return false
+  return true
+}
+
 type MonsterMode = 'bridge' | 'forest' | 'henesys'
 type MonsterSpot = {
   kind: number
@@ -199,7 +207,7 @@ export function addMonsters(scene: Scene, sections: Object3D[], onLoad: () => vo
   const spots: MonsterSpot[] = [
     ...[...BRIDGE, ...ENTRANCE].map(([kind, from, to, z, period]): MonsterSpot => ({
       kind, x0: from, z0: z, x1: to, z1: z, period, parent: scene,
-      ground: z > 0 ? x => bridge(x) : () => deckHeight(z),
+      ground: z > 0 ? x => bridge(x) : (_x, gz) => deckHeight(gz),
       mode: z > 0 ? 'bridge' : 'forest'
     })),
     ...sections.flatMap((parent, i) => TRAIL[i % TRAIL.length].map(([kind, from, to, z, period]): MonsterSpot => ({
@@ -228,7 +236,13 @@ export function addMonsters(scene: Scene, sections: Object3D[], onLoad: () => vo
     const cycle = move.reduce((sum, ms) => sum + ms, 0) / 1000
     const walk = Math.max(cycle, Math.round(dist / PACE / cycle) * cycle)
     const spec = MONSTER_LOOT[kind] ?? MONSTER_LOOT[0]
-    return { mesh, parent, uv: plane.getAttribute('uv'), corners: plane.getAttribute('position'), shown: -1, kind, x0, z0, x1, z1, period, walk, ground, mode, offset: index * 4.7, hp: spec.hp, maxHp: spec.hp, defeatedUntil: 0, hitUntil: 0 }
+    return {
+      mesh, parent, uv: plane.getAttribute('uv'), corners: plane.getAttribute('position'),
+      shown: -1, kind, x0, z0, x1, z1, period, walk, ground, mode, offset: index * 4.7,
+      hp: spec.hp, maxHp: spec.hp, defeatedUntil: 0, hitUntil: 0,
+      curX: x0, curZ: z0, aggroUntil: 0, returning: false,
+      faceVx: x1 - x0, faceVz: z1 - z0, chasePhase: 0,
+    }
   })
   let lastMoveTime = 0
   let darkLight = false
@@ -268,25 +282,56 @@ export function addMonsters(scene: Scene, sections: Object3D[], onLoad: () => vo
       const hit = pickNearest(px, py, pz, radius)
       if (!hit) return null
       const info = MONSTER_LOOT[hit.m.kind] ?? MONSTER_LOOT[0]
-      return { zh: info.zh, en: info.en, mesos: info.mesos, hp: hit.m.hp, maxHp: hit.m.maxHp, def: info.def, dist: hit.dist }
+      return { zh: info.zh, en: info.en, mesos: info.mesos, hp: hit.m.hp, maxHp: hit.m.maxHp, def: info.def, dist: hit.dist, aggro: lastMoveTime < hit.m.aggroUntil }
     },
     hunt(px: number, py: number, pz: number, radius = 3.3, rawAtk = 8): MonsterHitResult | null {
       const hit = pickNearest(px, py, pz, radius)
       if (!hit) return null
-      const info = MONSTER_LOOT[hit.m.kind] ?? MONSTER_LOOT[0]
+      const m = hit.m
+      const info = MONSTER_LOOT[m.kind] ?? MONSTER_LOOT[0]
       const dmg = Math.max(1, Math.round(rawAtk - info.def))
-      hit.m.hp = Math.max(0, hit.m.hp - dmg)
-      hit.m.hitUntil = lastMoveTime + 0.28
-      const killed = hit.m.hp <= 0
+      m.hp = Math.max(0, m.hp - dmg)
+      m.hitUntil = lastMoveTime + 0.28
+      const killed = m.hp <= 0
       if (killed) {
-        hit.m.defeatedUntil = lastMoveTime + 7.5
+        m.defeatedUntil = lastMoveTime + 7.5
+        m.aggroUntil = 0
+        m.returning = false
+      } else {
+        // 被打後進入 10 秒仇恨追蹤狀態（每次受擊刷新），並附帶一點受擊後退感
+        m.aggroUntil = lastMoveTime + 10.0
+        m.returning = false
+        const wp = worldPos(m)
+        const kx = wp.x - px
+        const kz = wp.z - pz
+        const kd = Math.hypot(kx, kz)
+        if (kd > 1e-4) {
+          const push = m.kind === 10 ? 0.14 : 0.26
+          const sgn = m.parent.scale.x < 0 ? -1 : 1
+          const nx = m.curX + (kx / kd) * push * sgn
+          const nz = m.curZ + (kz / kd) * push
+          if (m.mode === 'henesys') {
+            if (isHenesysChaseWalkable(nx, nz)) { m.curX = nx; m.curZ = nz }
+          } else if (m.mode === 'bridge') {
+            m.curX = MathUtils.clamp(nx, -3.95, 3.95)
+          } else {
+            const xMin = m.kind === 10 ? -1.1 : -1.18
+            const xMax = m.kind === 10 ? 1.65 : 1.18
+            const zMin = m.parent === scene ? -27.2 : m.kind === 10 ? -21.2 : -21.4
+            const zMax = m.parent === scene ? -3.6 : m.kind === 10 ? -16.6 : -1.2
+            m.curX = MathUtils.clamp(nx, xMin, xMax)
+            m.curZ = MathUtils.clamp(nz, zMin, zMax)
+          }
+        }
       }
-      return { zh: info.zh, en: info.en, mesos: info.mesos, hp: hit.m.hp, maxHp: hit.m.maxHp, def: info.def, dist: hit.dist, dmg, killed }
+      return { zh: info.zh, en: info.en, mesos: info.mesos, hp: m.hp, maxHp: m.maxHp, def: info.def, dist: hit.dist, aggro: !killed, dmg, killed }
     },
-    move(time: number, opacity: number, eye?: { x: number; z: number }) {
+    move(time: number, opacity: number, eye?: { x: number; y?: number; z: number }) {
+      const dt = lastMoveTime > 0 ? MathUtils.clamp(time - lastMoveTime, 0, 0.12) : 0
       lastMoveTime = time
       for (const monster of monsters) {
         const { mesh, parent, uv, corners, kind, x0, z0, x1, z1, period, walk, ground, mode, offset } = monster
+        const spec = MONSTER_LOOT[kind] ?? MONSTER_LOOT[0]
         if (time < monster.defeatedUntil) {
           if (time < monster.hitUntil) {
             const p = 1 - (monster.hitUntil - time) / 0.28
@@ -301,34 +346,157 @@ export function addMonsters(scene: Scene, sections: Object3D[], onLoad: () => vo
         if (monster.hp <= 0 && time >= monster.defeatedUntil) {
           monster.hp = monster.maxHp
           monster.hitUntil = 0
-          mesh.material.color.setHex(darkLight ? 0x8ca6cc : 0xffffff)
-        } else if (time < monster.hitUntil) {
-          mesh.material.color.setHex(0xffe08a)
-        } else if (monster.hitUntil > 0 && time >= monster.hitUntil) {
-          monster.hitUntil = 0
+          monster.aggroUntil = 0
+          monster.returning = false
+          monster.curX = x0
+          monster.curZ = z0
           mesh.material.color.setHex(darkLight ? 0x8ca6cc : 0xffffff)
         }
         const { width, height, stand, move, scale = 1 } = kinds[kind]
         const clock = (time + offset) % period
         const forward = clock < period / 2
         const elapsed = clock % (period / 2)
-        const walking = elapsed < walk
+        const patrolWalking = elapsed < walk
         const along = Math.min(1, elapsed / walk)
         const frac = forward ? along : 1 - along
-        const mx = x0 + (x1 - x0) * frac
-        const mz = z0 + (z1 - z0) * frac
+        const patrolX = x0 + (x1 - x0) * frac
+        const patrolZ = z0 + (z1 - z0) * frac
+        const homeX = (x0 + x1) * 0.5
+        const homeZ = (z0 + z1) * 0.5
+
+        let chasing = false
+        let walking = patrolWalking
+        let vx = forward ? x1 - x0 : x0 - x1
+        let vz = forward ? z1 - z0 : z0 - z1
+
+        if (!eye) {
+          monster.aggroUntil = 0
+          monster.returning = false
+          monster.curX = patrolX
+          monster.curZ = patrolZ
+        } else if (time < monster.aggroUntil) {
+          // 將玩家世界座標換算至該怪物的局部空間
+          const sgn = parent.scale.x < 0 ? -1 : 1
+          const localEyeX = (eye.x - parent.position.x) * sgn
+          const localEyeZ = eye.z - parent.position.z
+          const worldY = mesh.position.y + parent.position.y
+          const tooHigh = eye.y !== undefined && Math.abs(eye.y - worldY) > 4.2
+          const distToPlayer = Math.hypot(localEyeX - monster.curX, localEyeZ - monster.curZ)
+          const distFromHome = Math.hypot(localEyeX - homeX, localEyeZ - homeZ)
+          const leashOk = mode === 'henesys'
+            ? (!tooHigh && distToPlayer <= 14.5 && distFromHome <= 16.0)
+            : mode === 'bridge'
+              ? (!tooHigh && Math.abs(localEyeZ - z0) <= 3.6 && distToPlayer <= 10.5)
+              : (!tooHigh && Math.abs(localEyeX) <= 3.6 && Math.abs(localEyeZ - z0) <= 10.5 && distToPlayer <= 11.5)
+          if (!leashOk) {
+            monster.aggroUntil = 0
+            monster.returning = true
+          } else {
+            chasing = true
+            walking = true
+            monster.chasePhase += dt * 1.35
+            const stopDist = kind === 10 ? 0.92 : 0.72
+            let tx = localEyeX
+            let tz = localEyeZ
+            if (mode === 'bridge') {
+              tx = MathUtils.clamp(localEyeX, -3.95, 3.95)
+              tz = z0
+            } else if (mode === 'forest') {
+              const xMin = kind === 10 ? -1.1 : -1.18
+              const xMax = kind === 10 ? 1.65 : 1.18
+              const zMin = parent === scene ? -27.2 : kind === 10 ? -21.2 : -21.4
+              const zMax = parent === scene ? -3.6 : kind === 10 ? -16.6 : -1.2
+              tx = MathUtils.clamp(localEyeX, xMin, xMax)
+              tz = MathUtils.clamp(localEyeZ, Math.max(zMin, z0 - 9.5), Math.min(zMax, z0 + 9.5))
+            }
+            const toX = tx - monster.curX
+            const toZ = tz - monster.curZ
+            const toDist = Math.hypot(toX, toZ)
+            if (toDist > 0.04) {
+              monster.faceVx = toX
+              monster.faceVz = toZ
+            }
+            if (dt > 0 && distToPlayer > stopDist && toDist > 0.06) {
+              const step = Math.min(toDist, spec.chaseSpeed * dt)
+              const sx = (toX / toDist) * step
+              const sz = (toZ / toDist) * step
+              if (mode === 'henesys') {
+                if (isHenesysChaseWalkable(monster.curX + sx, monster.curZ + sz)) {
+                  monster.curX += sx
+                  monster.curZ += sz
+                } else if (Math.abs(sx) > 1e-4 && isHenesysChaseWalkable(monster.curX + sx, monster.curZ)) {
+                  monster.curX += sx
+                } else if (Math.abs(sz) > 1e-4 && isHenesysChaseWalkable(monster.curX, monster.curZ + sz)) {
+                  monster.curZ += sz
+                }
+              } else {
+                monster.curX += sx
+                monster.curZ += sz
+              }
+            }
+            vx = monster.faceVx
+            vz = monster.faceVz
+          }
+        } else if (monster.returning || Math.hypot(monster.curX - patrolX, monster.curZ - patrolZ) > 0.14) {
+          // 脫戰後平滑走回原本巡邏點，不瞬移
+          monster.returning = true
+          walking = true
+          monster.chasePhase += dt
+          const rx = patrolX - monster.curX
+          const rz = patrolZ - monster.curZ
+          const rd = Math.hypot(rx, rz)
+          if (rd <= 0.14) {
+            monster.curX = patrolX
+            monster.curZ = patrolZ
+            monster.returning = false
+          } else if (dt > 0) {
+            const step = Math.min(rd, Math.max(1.2, spec.chaseSpeed * 0.85) * dt)
+            const sx = (rx / rd) * step
+            const sz = (rz / rd) * step
+            if (mode !== 'henesys' || isHenesysChaseWalkable(monster.curX + sx, monster.curZ + sz)) {
+              monster.curX += sx
+              monster.curZ += sz
+            } else {
+              // 若回程被建築角卡住，沿單軸繞開或逐步貼近巡邏點
+              if (isHenesysChaseWalkable(monster.curX + sx, monster.curZ)) monster.curX += sx
+              else if (isHenesysChaseWalkable(monster.curX, monster.curZ + sz)) monster.curZ += sz
+              else { monster.curX += sx * 0.6; monster.curZ += sz * 0.6 }
+            }
+            monster.faceVx = rx
+            monster.faceVz = rz
+          }
+          vx = monster.faceVx
+          vz = monster.faceVz
+        } else {
+          monster.curX = patrolX
+          monster.curZ = patrolZ
+        }
+
+        // 受擊閃金白 → 仇恨追擊帶微怒暖紅 → 平常正常色調
+        if (time < monster.hitUntil) {
+          mesh.material.color.setHex(0xffe08a)
+        } else if (chasing) {
+          mesh.material.color.setHex(darkLight ? 0xc698b8 : 0xffd2c8)
+        } else {
+          if (monster.hitUntil > 0 && time >= monster.hitUntil) monster.hitUntil = 0
+          mesh.material.color.setHex(darkLight ? 0x8ca6cc : 0xffffff)
+        }
+
+        const mx = monster.curX
+        const mz = monster.curZ
         mesh.position.x = mx
         mesh.position.z = mz
         // 林道分段會左右鏡像並隨鏡頭前移，距離要換回世界座標。
-        const dx = eye ? eye.x - mx * parent.scale.x : 0
-        const dz = eye ? eye.z - mz - parent.position.z : 0
-        // 林道的怪是原尺寸，比吊橋與弓箭手村草坡上的早一點淡出才不會佔滿畫面。
-        const near = mode === 'bridge' ? .4 : mode === 'henesys' ? .5 : 1.2
+        const dx = eye ? eye.x - (mx * parent.scale.x + parent.position.x) : 0
+        const dz = eye ? eye.z - (mz + parent.position.z) : 0
+        // 林道一般怪收緊貼身淡出半徑至 0.55，確保追擊到玩家眼前依然清晰可見可反打。
+        const near = mode === 'bridge' ? .4 : mode === 'henesys' ? .45 : kind === 10 ? .85 : .55
         // 偶數林道段（scale.x > 0）的寬平台保留給 BOSS，超級綠水靈只在奇數段的寬平台出現。
         const bossPlatform = mode === 'forest' && kind === 10 && parent !== scene && parent.scale.x > 0
         fade(mesh.material, bossPlatform ? 0 : eye ? opacity * MathUtils.smoothstep(Math.hypot(dx, dz), near, near * 2.25) : opacity)
         if (!mesh.material.visible) continue
-        let mirrored = forward
+        // 原圖臉朝局部 -x，局部與父層 scale.x 符號會自然抵銷，故 (vx > 0) 即面向局部前進方向（從北側回看則再反轉）。
+        let mirrored = eye && dz < 0 ? vx < 0 : vx > 0
         let baseY = height * PIXEL * scale
         if (mode === 'bridge') {
           baseY *= eye ? .65 : 1
@@ -337,7 +505,7 @@ export function addMonsters(scene: Scene, sections: Object3D[], onLoad: () => vo
             // 沿橋走來時貼圖要正對鏡頭才不會歪斜；錯身瞬間必須轉半圈，所以貼身時先淡出。
             mesh.rotation.y = Math.atan2(dx, dz)
             // 從橋的另一側看，行走方向左右相反。
-            mirrored = forward === dz > 0
+            mirrored = (vx > 0) === (dz > 0)
           }
         } else if (mode === 'henesys') {
           baseY *= kind === 10 ? .72 : .85
@@ -345,19 +513,19 @@ export function addMonsters(scene: Scene, sections: Object3D[], onLoad: () => vo
           const rotY = eye ? Math.atan2(dx, dz) : Math.PI
           mesh.rotation.y = rotY
           // 行走方向 (vx, vz) 與相機螢幕右向量 (cos(rotY), -sin(rotY)) 點積為正時向右移動，翻轉鏡像使臉朝前進方向。
-          const vx = forward ? x1 - x0 : x0 - x1
-          const vz = forward ? z1 - z0 : z0 - z1
           mirrored = vx * Math.cos(rotY) - vz * Math.sin(rotY) > 0
         }
         mesh.scale.y = baseY
         // 原圖面向左。
         mesh.scale.x = (mirrored ? -1 : 1) * width / height * baseY
         const frames = walking ? move : stand
-        let rest = (walking ? elapsed : elapsed - walk) * 1000 % frames.reduce((sum, ms) => sum + ms, 0)
+        const animTime = (chasing || monster.returning) ? monster.chasePhase : (walking ? elapsed : elapsed - walk)
+        let rest = (animTime * 1000) % frames.reduce((sum, ms) => sum + ms, 0)
         let frame = 0
         while (rest >= frames[frame]) rest -= frames[frame++]
         if (walking) frame += stand.length
-        mesh.position.y = ground(mx, mz) + mesh.scale.y * (.5 - feet[kind][frame] / height)
+        const hitHop = time < monster.hitUntil ? Math.sin(((monster.hitUntil - time) / 0.28) * Math.PI) * 0.16 : 0
+        mesh.position.y = ground(mx, mz) + hitHop + mesh.scale.y * (.5 - feet[kind][frame] / height)
         if (frame === monster.shown) continue
         monster.shown = frame
         const count = stand.length + move.length
