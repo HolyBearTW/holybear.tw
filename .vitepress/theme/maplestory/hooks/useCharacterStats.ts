@@ -1,10 +1,16 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { DashboardData } from '../types';
 
-const formatNumber = (val: string) => parseInt(val.replace(/,/g, '')).toLocaleString();
+const toStatText = (val: unknown): string => {
+  if (val == null) return '0';
+  const text = String(val).trim();
+  return text || '0';
+};
 
-const formatBigNumber = (val: string) => {
-  const num = parseInt(val.replace(/,/g, ''));
+const formatNumber = (val: unknown) => parseInt(toStatText(val).replace(/,/g, ''), 10).toLocaleString();
+
+const formatBigNumber = (val: unknown) => {
+  const num = parseInt(toStatText(val).replace(/,/g, ''), 10);
   if (num > 100000000) {
     const yi = Math.floor(num / 100000000);
     const wan = Math.floor((num % 100000000) / 10000);
@@ -105,12 +111,12 @@ export const useCharacterStats = (data: DashboardData | null) => {
     
     // 官方 API 回傳「神祕力量」（祕 U+7955），與常見寫法「神秘力量」（秘 U+79D8）不同字，
     // 比對前先正規化異體字，避免 ARC 讀不到而顯示 0。
-    const normalizeStatName = (value: string) => value.replace(/祕/g, '秘');
+    const normalizeStatName = (value: unknown) => String(value ?? '').replace(/祕/g, '秘');
     const targetNames = [name, map[name]].filter((value): value is string => Boolean(value)).map(normalizeStatName);
-    const found = data?.stat.final_stat.find(s =>
+    const found = data?.stat?.final_stat?.find(s =>
        targetNames.includes(normalizeStatName(s.stat_name))
     );
-    return found ? found.stat_value : '0';
+    return found ? toStatText(found.stat_value) : '0';
   }, [data]);
 
   const currentAbilityInfo = useMemo(() => {

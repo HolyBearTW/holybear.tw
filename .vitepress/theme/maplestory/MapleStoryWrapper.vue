@@ -2867,15 +2867,29 @@ html:not(.dark) .maple-calculator-scroll::-webkit-scrollbar-thumb:hover {
 }
 
 #maplestory-root .maple-survey-card {
+  position: relative;
+  isolation: isolate;
   width: min(100%, 672px);
   box-sizing: border-box;
   margin: 20px auto 0;
   border: 1px solid rgba(129, 140, 248, 0.32);
   border-radius: 18px;
-  background: linear-gradient(135deg, rgba(20, 27, 53, 0.96), rgba(18, 25, 43, 0.94));
+  background: none;
   box-shadow: 0 12px 32px rgba(3, 7, 18, 0.18);
   color: #dbeafe;
-  overflow: hidden;
+  overflow: visible;
+}
+
+#maplestory-root .maple-survey-card::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -48px;
+  clip-path: inset(47px round 18px);
+  background: linear-gradient(135deg, rgba(20, 27, 53, 0.96), rgba(18, 25, 43, 0.94));
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  backdrop-filter: blur(22px) saturate(150%);
+  pointer-events: none;
 }
 
 #maplestory-root .maple-search-secondary {
@@ -3270,9 +3284,13 @@ html:not(.dark) #maplestory-root .maple-survey-privacy { color: #526784; }
 
 html:not(.dark) #maplestory-root .maple-survey-card {
   border-color: rgba(67, 56, 202, 0.24);
-  background: linear-gradient(135deg, rgba(248, 250, 255, 0.94), rgba(239, 246, 255, 0.92));
+  background: none;
   box-shadow: 0 12px 30px rgba(45, 55, 90, 0.1);
   color: #25385a;
+}
+
+html:not(.dark) #maplestory-root .maple-survey-card::before {
+  background: linear-gradient(135deg, rgba(248, 250, 255, 0.94), rgba(239, 246, 255, 0.92));
 }
 
 html:not(.dark) #maplestory-root .maple-sync-notice {
@@ -3299,10 +3317,19 @@ html:not(.dark) #maplestory-root .maple-survey-form fieldset label { color: #526
 
 html:not(.dark) #maplestory-root .maple-survey-eyebrow { color: #4f46e5; }
 
+html:not(.dark) #maplestory-root .maple-survey-card .maple-survey-toggle,
 html:not(.dark) #maplestory-root .maple-survey-toggle {
+  color: #4338ca;
+  background: #eef2ff;
+  border-color: rgba(99, 102, 241, 0.28);
+}
+
+html:not(.dark) #maplestory-root .maple-survey-card .maple-survey-toggle:hover,
+html:not(.dark) #maplestory-root .maple-survey-toggle:hover,
+html:not(.dark) #maplestory-root .maple-survey-card-link:hover .maple-survey-toggle {
   color: #3730a3;
-  background: rgba(99, 102, 241, 0.1);
-  border-color: rgba(67, 56, 202, 0.36);
+  background: #e0e7ff;
+  border-color: rgba(79, 70, 229, 0.4);
 }
 
 html:not(.dark) #maplestory-root .maple-survey-textarea-label :is(textarea, input[type='email']) {
@@ -3522,6 +3549,20 @@ html.dark body:has(#maplestory-root) #maplestory-root .maple-pagination-controls
   backdrop-filter: blur(24px) saturate(140%) brightness(0.9) !important;
 }
 
+#maplestory-root .maple-survey-card {
+  background: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+#maplestory-root .maple-survey-card::before {
+  background:
+    linear-gradient(135deg, rgba(224, 250, 255, 0.14), rgba(224, 250, 255, 0) 46%),
+    linear-gradient(145deg, rgba(12, 35, 55, 0.62), rgba(16, 69, 86, 0.48)) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(150%) !important;
+  backdrop-filter: blur(22px) saturate(150%) !important;
+}
+
 html:not(.dark) body:has(#maplestory-root) #maplestory-root .maple-ranking-panel,
 html:not(.dark) body:has(#maplestory-root) #maplestory-root .maple-survey-card {
   border-color: rgba(36, 94, 112, 0.28) !important;
@@ -3534,6 +3575,20 @@ html:not(.dark) body:has(#maplestory-root) #maplestory-root .maple-survey-card {
     inset 0 -1px rgba(36, 94, 112, 0.1) !important;
   -webkit-backdrop-filter: blur(24px) saturate(135%) !important;
   backdrop-filter: blur(24px) saturate(135%) !important;
+}
+
+html:not(.dark) body:has(#maplestory-root) #maplestory-root .maple-survey-card {
+  background: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+html:not(.dark) body:has(#maplestory-root) #maplestory-root .maple-survey-card::before {
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.58), rgba(255, 255, 255, 0) 52%),
+    linear-gradient(145deg, rgba(236, 249, 252, 0.74), rgba(201, 232, 239, 0.58)) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(150%) !important;
+  backdrop-filter: blur(22px) saturate(150%) !important;
 }
 
 #maplestory-root .maple-character-loading-state {

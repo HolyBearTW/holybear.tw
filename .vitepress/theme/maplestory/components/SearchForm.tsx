@@ -319,7 +319,16 @@ const SearchForm: React.FC<SearchFormProps> = ({
                 </button>
                 </div>
             </div>
-            {showUtilityTools && <UtilityToolsModal onClose={() => setShowUtilityTools(false)} />}
+            {showUtilityTools && (
+              <UtilityToolsModal
+                onClose={() => setShowUtilityTools(false)}
+                onSelectCharacter={(name) => {
+                  setShowUtilityTools(false);
+                  setCharacterName(name);
+                  handleSearch(undefined, name);
+                }}
+              />
+            )}
             {!data && quickNames.length > 0 && (
                 <div className="maple-query-quick" aria-label="收藏與最近查詢">
                     {quickNames.map((name) => (

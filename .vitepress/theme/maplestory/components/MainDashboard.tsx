@@ -40,6 +40,7 @@ import { formatCharacterLiberationStage } from '../services/growthEventFormat';
 const CharacterCalculatorModal = React.lazy(() => import('./CharacterCalculatorModal'));
 const BossDamageCalculatorModal = React.lazy(() => import('./BossDamageCalculatorModal'));
 const CharacterCardModal = React.lazy(() => import('./CharacterCardModal'));
+const GuildLookupModal = React.lazy(() => import('./GuildLookupModal'));
 
 interface MainDashboardProps {
     data: any;
@@ -236,6 +237,7 @@ const MainDashboard: React.FC<MainDashboardProps> = ({
     const [showCalculator, setShowCalculator] = React.useState(false);
     const [showBossDamageCalculator, setShowBossDamageCalculator] = React.useState(false);
     const [showCharacterCard, setShowCharacterCard] = React.useState(false);
+    const [showGuildLookup, setShowGuildLookup] = React.useState(false);
     const [growthTrackingState, setGrowthTrackingState] = React.useState<GrowthTrackingState>('loading');
     const recentPowerRankRef = React.useRef<RecentPowerRankHandle>(null);
     const growthButtonRef = React.useRef<HTMLButtonElement>(null);
@@ -262,6 +264,8 @@ const MainDashboard: React.FC<MainDashboardProps> = ({
       [appearanceSettings, data.basic.character_image],
     );
     const hasJobArtwork = Boolean(getJobArtwork(data.basic.character_class));
+    const guildName = String(data.basic.character_guild_name || '').trim();
+    const guildWorldName = String(data.basic.world_name || '').trim();
     const { android_preset_1, android_preset_2, android_preset_3 } = data.androidEquipment ?? {};
     const androidPresets = [android_preset_1, android_preset_2, android_preset_3];
     const activeAndroid = androidPresets[(data.equipment.preset_no || 1) - 1] ?? android_preset_1 ?? undefined;
@@ -294,6 +298,7 @@ const MainDashboard: React.FC<MainDashboardProps> = ({
 
     React.useEffect(() => {
       setGrowthTrackingState('loading');
+      setShowGuildLookup(false);
     }, [data.ocid]);
 
     const handleTrackingComplete = React.useCallback(() => {
@@ -399,7 +404,18 @@ const MainDashboard: React.FC<MainDashboardProps> = ({
                            )}
                          </span>
                          <span className="text-slate-600">|</span>
-                         <span>{data.basic.character_guild_name || '無公會'}</span>
+                         {guildName ? (
+                           <button
+                             type="button"
+                             className="underline decoration-dotted underline-offset-2 hover:text-indigo-300 focus-visible:text-indigo-300 focus-visible:outline-none"
+                             aria-label={`查詢公會 ${guildName}`}
+                             onClick={() => setShowGuildLookup(true)}
+                           >
+                             {guildName}
+                           </button>
+                         ) : (
+                           <span>無公會</span>
+                         )}
                          <span className="text-slate-600">|</span>
                          <span className="flex items-center gap-1">
                            {SERVER_ICONS[data.basic.world_name] ? <img src={SERVER_ICONS[data.basic.world_name]} alt={data.basic.world_name} className="w-4 h-4 object-contain align-middle" /> : <Globe className="w-3 h-3 text-indigo-400 align-middle" />}
@@ -648,6 +664,25 @@ const MainDashboard: React.FC<MainDashboardProps> = ({
                 <BossDamageCalculatorModal data={data} apiKey={apiKey} onClose={() => setShowBossDamageCalculator(false)} />
               </React.Suspense>
             )}
+            {showGuildLookup && guildName ? (
+              <React.Suspense fallback={(
+                <div className="fixed inset-0 z-[10020] flex items-center justify-center bg-black/70 backdrop-blur-sm">
+                  <div className="flex items-center gap-2 rounded-xl border border-slate-700 bg-[#161b22] px-5 py-3 text-sm font-bold text-cyan-200 shadow-2xl">
+                    <Loader2 className="h-4 w-4 animate-spin" /> 正在開啟公會查詢...
+                  </div>
+                </div>
+              )}>
+                <GuildLookupModal
+                  onClose={() => setShowGuildLookup(false)}
+                  initialGuildName={guildName}
+                  initialWorldName={guildWorldName}
+                  onSelectCharacter={(name) => {
+                    setShowGuildLookup(false);
+                    onSelectCharacter(name);
+                  }}
+                />
+              </React.Suspense>
+            ) : null}
             {showCharacterCard && (
               <React.Suspense fallback={(
                 <div className="fixed inset-0 z-[10020] flex items-center justify-center bg-black/70 backdrop-blur-sm">

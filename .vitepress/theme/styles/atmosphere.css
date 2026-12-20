@@ -349,10 +349,10 @@ html[data-background-theme] body:has(.forest-world) #maplestory-root .maple-resu
 }
 
 /* Frosted glass: the artwork stays visible as soft colour, never as detail behind the text. */
-:root { --hb-glass: rgb(247 252 252 / 62%); --hb-glass-line: rgb(255 255 255 / 62%); --hb-glass-ink: #173746; --hb-glass-sub: #2f4c58 }
-html.dark { --hb-glass: rgb(8 24 34 / 58%); --hb-glass-line: rgb(160 232 244 / 22%); --hb-glass-ink: #f0fafc; --hb-glass-sub: #c3d8df }
+:root { --hb-glass: rgb(247 252 252 / 90%); --hb-glass-line: rgb(255 255 255 / 62%); --hb-glass-ink: #173746; --hb-glass-sub: #2f4c58 }
+html.dark { --hb-glass: rgb(8 24 34 / 86%); --hb-glass-line: rgb(160 232 244 / 22%); --hb-glass-ink: #f0fafc; --hb-glass-sub: #c3d8df }
 html[data-background-theme] body:is(.theme-mapleforest, .theme-uponthesky) :is(.opencc-converter-page .converter-container, .sponsor-page .payment-card),
-html[data-background-theme] body:has(.forest-world) #maplestory-root#maplestory-root :is(.maple-search-form.maple-query-card, .maple-sync-notice, .maple-ranking-panel, .maple-update-log-panel.custom-vp-tip),
+html[data-background-theme] body:has(.forest-world) #maplestory-root#maplestory-root :is(.maple-search-form.maple-query-card, .maple-sync-notice, .maple-ranking-panel, .maple-survey-card, .maple-update-log-panel.custom-vp-tip),
 html[data-background-theme] body.theme-mapleforest .VPDoc .content:not(.VPDocAsideOutline, .VPDocAsideOutline *) {
   border: 1px solid var(--hb-glass-line) !important;
   position: relative;
@@ -386,6 +386,7 @@ html[data-background-theme] body.theme-mapleforest .VPDoc .content:not(.VPDocAsi
 }
 html[data-background-theme] body:has(.forest-world) #maplestory-root#maplestory-root .maple-query-card { --hb-glass-radius: 24px }
 html[data-background-theme] body:has(.forest-world) #maplestory-root#maplestory-root :is(.maple-ranking-panel, .maple-update-log-panel) { --hb-glass-radius: 22px }
+html[data-background-theme] body:has(.forest-world) #maplestory-root#maplestory-root .maple-survey-card { --hb-glass-radius: 18px }
 html[data-background-theme] body .sponsor-page .payment-card { --hb-glass-radius: 30px }
 /* Long reading needs a calmer sheet than tool panels. */
 html[data-background-theme] body.theme-mapleforest .VPDoc .content:not(.VPDocAsideOutline, .VPDocAsideOutline *) { --hb-glass: rgb(247 252 252 / 76%); border-radius: 18px !important }

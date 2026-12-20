@@ -8,6 +8,7 @@ import {
   type CubeCategory,
   type OfficialCubeEntry,
 } from '../data/officialCubeRates';
+import officialCubeLinesJson from '../data/officialCubeLines.json';
 import './modals.css';
 
 const CATEGORY_TABS: ReadonlyArray<{ id: CubeCategory; label: string; url: string }> = [
@@ -24,6 +25,59 @@ const UPGRADE_PATHS: ReadonlyArray<{ id: UpgradePath; label: string }> = [
   { id: 'rareToEpic', label: '稀有 → 罕見' },
   { id: 'epicToLegendary', label: '罕見 → 傳說' },
 ];
+
+type CubeLineCategory = Exclude<CubeCategory, 'familiar'>;
+
+interface OfficialCubeLineRow {
+  tier: string;
+  cat: string;
+  slot: string;
+  opt: string;
+  type: string;
+  rates: Record<string, string>;
+}
+
+interface OfficialCubeLinesFile {
+  main: OfficialCubeLineRow[];
+  bonus: OfficialCubeLineRow[];
+  craft: OfficialCubeLineRow[];
+}
+
+const officialCubeLines = officialCubeLinesJson as OfficialCubeLinesFile;
+
+const LINE_RATE_COLUMNS: Record<CubeLineCategory, ReadonlyArray<{ key: string; label: string }>> = {
+  main: [
+    { key: 'recovery', label: '恢復' },
+    { key: 'mirror', label: '閃耀鏡射' },
+    { key: 'hexa', label: '閃炫' },
+    { key: 'equality', label: '新對等' },
+    { key: 'uni', label: '結合' },
+  ],
+  bonus: [
+    { key: 'precious', label: '珍貴附加' },
+    { key: 'recoveryB', label: '恢復附加' },
+    { key: 'shiny', label: '閃亮附加' },
+    { key: 'abs', label: '絕對附加' },
+    { key: 'uniB', label: '結合附加' },
+  ],
+  craft: [
+    { key: 'artisan', label: '工匠' },
+    { key: 'meister', label: '名匠' },
+  ],
+};
+
+const LINE_PAGE_SIZE = 40;
+
+function uniqueInOrder(values: readonly string[]): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const value of values) {
+    if (seen.has(value)) continue;
+    seen.add(value);
+    result.push(value);
+  }
+  return result;
+}
 
 const ink = 'var(--mm-ink, var(--dash-ink, #16323d))';
 const muted = 'var(--mm-muted, var(--dash-muted, #47626d))';
@@ -100,6 +154,10 @@ export default function CubeRateTool() {
   const [selectedCubeId, setSelectedCubeId] = useState<string>('recovery');
   const [upgradePath, setUpgradePath] = useState<UpgradePath>('epicToLegendary');
   const [drawsInput, setDrawsInput] = useState<string>('50');
+  const [lineTier, setLineTier] = useState<string>('all');
+  const [lineCat, setLineCat] = useState<string>('all');
+  const [lineQuery, setLineQuery] = useState<string>('');
+  const [lineVisibleCount, setLineVisibleCount] = useState<number>(LINE_PAGE_SIZE);
 
   const categoryCubes = useMemo(
     () => OFFICIAL_CUBES.filter((cube) => cube.category === category),
@@ -129,6 +187,32 @@ export default function CubeRateTool() {
   }, [selectedCube, upgradePath, parsedDraws]);
 
   const activeCategoryMeta = CATEGORY_TABS.find((t) => t.id === category) ?? CATEGORY_TABS[0];
+
+  const lineCategory: CubeLineCategory | null = category === 'familiar' ? null : category;
+  const lineRows = lineCategory ? officialCubeLines[lineCategory] : [];
+  const lineRateColumns = lineCategory ? LINE_RATE_COLUMNS[lineCategory] : [];
+
+  const lineTierOptions = useMemo(
+    () => uniqueInOrder(lineRows.map((row) => row.tier)),
+    [lineRows],
+  );
+  const lineCatOptions = useMemo(
+    () => uniqueInOrder(lineRows.map((row) => row.cat)),
+    [lineRows],
+  );
+
+  const filteredLineRows = useMemo(() => {
+    const query = lineQuery.trim().toLowerCase();
+    return lineRows.filter((row) => {
+      if (lineTier !== 'all' && row.tier !== lineTier) return false;
+      if (lineCat !== 'all' && row.cat !== lineCat) return false;
+      if (!query) return true;
+      return [row.opt, row.slot, row.type].some((value) => value.toLowerCase().includes(query));
+    });
+  }, [lineRows, lineTier, lineCat, lineQuery]);
+
+  const visibleLineRows = filteredLineRows.slice(0, lineVisibleCount);
+  const hasMoreLineRows = filteredLineRows.length > lineVisibleCount;
 
   return (
     <section
@@ -165,6 +249,10 @@ export default function CubeRateTool() {
                 setCategory(tab.id);
                 const first = OFFICIAL_CUBES.find((c) => c.category === tab.id);
                 if (first) setSelectedCubeId(first.id);
+                setLineTier('all');
+                setLineCat('all');
+                setLineQuery('');
+                setLineVisibleCount(LINE_PAGE_SIZE);
               }}
             >
               {tab.label}
@@ -400,6 +488,139 @@ export default function CubeRateTool() {
                     </tbody>
                   </table>
                 </div>
+              )}
+            </section>
+          )}
+
+          {lineCategory && (
+            <section
+              className="min-w-0 space-y-3 rounded-2xl p-3 sm:p-4"
+              style={{ border: `1px solid ${line}`, background: surface }}
+            >
+              <h3 className="m-0 text-base font-extrabold">各部位詞條出現機率查詢</h3>
+              <p className="m-0 text-xs leading-relaxed" style={{ color: muted }}>
+                機率為官方單排／單條出現率（四捨五入至小數點後兩位）；實際洗裝受排數等級套用規則及重複上限影響，請對照上方規則
+              </p>
+
+              <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-3">
+                <label className="flex min-w-0 flex-col gap-1 text-xs font-bold">
+                  潛能階級
+                  <select
+                    aria-label="潛能階級"
+                    value={lineTier}
+                    onChange={(event) => {
+                      setLineTier(event.target.value);
+                      setLineVisibleCount(LINE_PAGE_SIZE);
+                    }}
+                    className="min-h-10 w-full min-w-0 rounded-lg px-2.5 py-1.5 text-sm font-bold outline-none"
+                    style={{ border: `1px solid ${line}`, background: inputBg, color: ink }}
+                  >
+                    <option value="all">全部</option>
+                    {lineTierOptions.map((tier) => (
+                      <option key={tier} value={tier}>{tier}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="flex min-w-0 flex-col gap-1 text-xs font-bold">
+                  裝備分類
+                  <select
+                    aria-label="裝備分類"
+                    value={lineCat}
+                    onChange={(event) => {
+                      setLineCat(event.target.value);
+                      setLineVisibleCount(LINE_PAGE_SIZE);
+                    }}
+                    className="min-h-10 w-full min-w-0 rounded-lg px-2.5 py-1.5 text-sm font-bold outline-none"
+                    style={{ border: `1px solid ${line}`, background: inputBg, color: ink }}
+                  >
+                    <option value="all">全部</option>
+                    {lineCatOptions.map((cat) => (
+                      <option key={cat} value={cat}>{cat}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="flex min-w-0 flex-col gap-1 text-xs font-bold">
+                  關鍵字搜尋
+                  <input
+                    type="search"
+                    aria-label="關鍵字搜尋詞條、部位或類型"
+                    placeholder="詞條、部位或類型"
+                    value={lineQuery}
+                    onChange={(event) => {
+                      setLineQuery(event.target.value);
+                      setLineVisibleCount(LINE_PAGE_SIZE);
+                    }}
+                    className="min-h-10 w-full min-w-0 rounded-lg px-2.5 py-1.5 text-sm font-bold outline-none"
+                    style={{ border: `1px solid ${line}`, background: inputBg, color: ink }}
+                  />
+                </label>
+              </div>
+
+              <p className="m-0 text-xs" style={{ color: muted }}>
+                顯示 {visibleLineRows.length} / {filteredLineRows.length} 筆
+              </p>
+
+              <div className="min-w-0 overflow-x-auto">
+                <table className="w-full min-w-[780px] border-collapse text-left text-xs sm:text-sm">
+                  <thead>
+                    <tr style={{ borderBottom: `1px solid ${line}`, color: muted }}>
+                      <th className="py-2 pr-2 font-bold whitespace-nowrap">階級</th>
+                      <th className="py-2 pr-2 font-bold">部位</th>
+                      <th className="py-2 pr-2 font-bold">詞條</th>
+                      <th className="py-2 pr-2 font-bold whitespace-nowrap">類型</th>
+                      {lineRateColumns.map((column) => (
+                        <th key={column.key} className="py-2 pr-2 text-right font-bold whitespace-nowrap">
+                          {column.label}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {visibleLineRows.length === 0 ? (
+                      <tr>
+                        <td
+                          className="py-3 text-xs"
+                          colSpan={4 + lineRateColumns.length}
+                          style={{ color: muted }}
+                        >
+                          沒有符合條件的詞條
+                        </td>
+                      </tr>
+                    ) : (
+                      visibleLineRows.map((row, index) => (
+                        <tr
+                          key={`${row.tier}-${row.cat}-${row.slot}-${row.opt}-${row.type}-${index}`}
+                          style={{ borderBottom: `1px solid ${line}` }}
+                        >
+                          <td className="py-2 pr-2 font-bold whitespace-nowrap">{row.tier}</td>
+                          <td className="max-w-[12rem] py-2 pr-2 break-words sm:max-w-[16rem]">{row.slot}</td>
+                          <td className="py-2 pr-2 break-words">{row.opt}</td>
+                          <td className="py-2 pr-2 whitespace-nowrap">{row.type}</td>
+                          {lineRateColumns.map((column) => (
+                            <td
+                              key={column.key}
+                              className="py-2 pr-2 text-right font-bold tabular-nums whitespace-nowrap"
+                              style={{ color: cyan }}
+                            >
+                              {row.rates[column.key] ?? '—'}
+                            </td>
+                          ))}
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              {hasMoreLineRows && (
+                <button
+                  type="button"
+                  className="min-h-10 rounded-xl px-3 py-1.5 text-xs font-bold sm:text-sm"
+                  style={{ border: `1px solid ${line}`, background: fill, color: cyan }}
+                  onClick={() => setLineVisibleCount((count) => count + LINE_PAGE_SIZE)}
+                >
+                  顯示更多
+                </button>
               )}
             </section>
           )}

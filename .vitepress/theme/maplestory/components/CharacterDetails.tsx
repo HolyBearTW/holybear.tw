@@ -225,8 +225,8 @@ const LinkSkillSection = ({ linkSkill }: { linkSkill: any }) => {
                       </div>
                       <span className="maple-rs-link-lv">Lv.{ownedSkill.skill_level}</span>
                     </div>
-                    {ownedSkill.skill_effect && <p className="maple-rs-link-effect line-clamp-2" title={ownedSkill.skill_effect}>{ownedSkill.skill_effect.replace(/\\n/g, ' ')}</p>}
-                    <p className="maple-rs-link-desc line-clamp-2" title={ownedSkill.skill_description}>{ownedSkill.skill_description.replace(/\\n/g, ' ')}</p>
+                    {ownedSkill.skill_effect && <p className="maple-rs-link-effect line-clamp-2" title={ownedSkill.skill_effect}>{String(ownedSkill.skill_effect).replace(/\\n/g, ' ')}</p>}
+                    <p className="maple-rs-link-desc line-clamp-2" title={ownedSkill.skill_description}>{String(ownedSkill.skill_description || '').replace(/\\n/g, ' ')}</p>
                   </div>
               </div>
           )}
@@ -238,8 +238,8 @@ const LinkSkillSection = ({ linkSkill }: { linkSkill: any }) => {
                   <span className="maple-rs-link-name">{skill.skill_name}</span>
                   <span className="maple-rs-link-lv">Lv.{skill.skill_level}</span>
                 </div>
-                {skill.skill_effect && <p className="maple-rs-link-effect line-clamp-2" title={skill.skill_effect}>{skill.skill_effect.replace(/\\n/g, ' ')}</p>}
-                <p className="maple-rs-link-desc line-clamp-2" title={skill.skill_description}>{skill.skill_description.replace(/\\n/g, ' ')}</p>
+                {skill.skill_effect && <p className="maple-rs-link-effect line-clamp-2" title={skill.skill_effect}>{String(skill.skill_effect).replace(/\\n/g, ' ')}</p>}
+                <p className="maple-rs-link-desc line-clamp-2" title={skill.skill_description}>{String(skill.skill_description || '').replace(/\\n/g, ' ')}</p>
               </div>
             </div>
           ))}
@@ -475,9 +475,12 @@ const CharacterDetails: React.FC<CharacterDetailsProps> = ({ data, apiKey }) => 
       if (!name) return undefined;
       const cleanName = name.replace(/ Node$/, '').split('/')[0].trim();
       const searchIn = (skills?: any) => {
-          if (!skills) return undefined;
+          if (!skills?.character_skill) return undefined;
           let found = skills.character_skill.find((s: any) => s.skill_name === cleanName);
-          if (!found) found = skills.character_skill.find((s: any) => cleanName.includes(s.skill_name) || s.skill_name.includes(cleanName));
+          if (!found) found = skills.character_skill.find((s: any) => {
+            const skillName = String(s?.skill_name || '');
+            return Boolean(skillName) && (cleanName.includes(skillName) || skillName.includes(cleanName));
+          });
           return found?.skill_icon;
       };
       return searchIn(skill6) || searchIn(skill5) || searchIn(skillHyper) || searchIn(skill4) || searchIn(skill3) || searchIn(skill2) || searchIn(skill1) || searchIn(skill0);
@@ -491,11 +494,12 @@ const CharacterDetails: React.FC<CharacterDetailsProps> = ({ data, apiKey }) => 
         units = curve[level] || level;
     }
     let unitValue = 0;
-    if (['STR', 'DEX', 'INT', 'LUK'].some(s => name.includes(s)) || name.includes('主要屬性')) unitValue = 100;
-    else if (name.toLowerCase().includes('boss') || name.includes('無視') || name.includes('防禦')) unitValue = 1;
-    else if (name.includes('爆擊傷害') || name.includes('Critical Damage')) unitValue = 0.35;
-    else if (name === '傷害' || name === 'Damage') unitValue = 0.75;
-    else if (name.includes('攻擊力') || name.includes('Attack') || name.includes('魔法') || name.includes('魔力')) unitValue = 5;
+    const label = String(name || '');
+    if (['STR', 'DEX', 'INT', 'LUK'].some(s => label.includes(s)) || label.includes('主要屬性')) unitValue = 100;
+    else if (label.toLowerCase().includes('boss') || label.includes('無視') || label.includes('防禦')) unitValue = 1;
+    else if (label.includes('爆擊傷害') || label.includes('Critical Damage')) unitValue = 0.35;
+    else if (label === '傷害' || label === 'Damage') unitValue = 0.75;
+    else if (label.includes('攻擊力') || label.includes('Attack') || label.includes('魔法') || label.includes('魔力')) unitValue = 5;
     return units * unitValue;
   };
 
@@ -503,7 +507,8 @@ const CharacterDetails: React.FC<CharacterDetailsProps> = ({ data, apiKey }) => 
     const val = calculateHexaStatValue(name, level, isMain);
     if (val === 0 && level > 0) return `Lv.${level}`;
     if (val === 0) return '';
-    const isPercent = name.toLowerCase().includes('boss') || name.includes('無視') || name.includes('防禦') || name.includes('爆擊傷害') || name.includes('Critical') || name === '傷害' || name === 'Damage';
+    const label = String(name || '');
+    const isPercent = label.toLowerCase().includes('boss') || label.includes('無視') || label.includes('防禦') || label.includes('爆擊傷害') || label.includes('Critical') || label === '傷害' || label === 'Damage';
     return isPercent ? `+${val.toFixed(2)}%` : `+${val}`;
   };
 
@@ -978,17 +983,17 @@ const CharacterDetails: React.FC<CharacterDetailsProps> = ({ data, apiKey }) => 
                   <div>
                     <div className="maple-hexa-stat-row is-main">
                       <div className="flex justify-between items-baseline mb-0.5"><span className="maple-rs-hexa-row-tag">MAIN STAT</span><span className="maple-rs-note font-mono">Lv.{stat.main_stat_level}</span></div>
-                      <div className="flex justify-between items-baseline gap-2"><span className="text-sm font-semibold" style={{ color: 'var(--rs-ink)' }}>{stat.main_stat_name.replace(/boss/gi, 'BOSS')}</span><span className="maple-rs-hexa-row-val">{getHexaStatValue(stat.main_stat_name, stat.main_stat_level, true)}</span></div>
+                      <div className="flex justify-between items-baseline gap-2"><span className="text-sm font-semibold" style={{ color: 'var(--rs-ink)' }}>{String(stat.main_stat_name || '').replace(/boss/gi, 'BOSS')}</span><span className="maple-rs-hexa-row-val">{getHexaStatValue(stat.main_stat_name, stat.main_stat_level, true)}</span></div>
                       <div className="maple-rs-progress-track mt-1.5" style={{ height: '4px' }}><div className="maple-rs-progress-fill" style={{ width: `${(stat.main_stat_level / 10) * 100}%` }} /></div>
                     </div>
                     <div className="maple-hexa-stat-row">
                       <div className="flex justify-between items-baseline mb-0.5"><span className="maple-rs-hexa-row-tag">ADDITIONAL</span><span className="maple-rs-note font-mono">Lv.{stat.sub_stat_level_1}</span></div>
-                      <div className="flex justify-between items-baseline gap-2"><span className="text-xs" style={{ color: 'var(--rs-muted)' }}>{stat.sub_stat_name_1.replace(/boss/gi, 'BOSS')}</span><span className="maple-rs-hexa-row-val">{getHexaStatValue(stat.sub_stat_name_1, stat.sub_stat_level_1)}</span></div>
+                      <div className="flex justify-between items-baseline gap-2"><span className="text-xs" style={{ color: 'var(--rs-muted)' }}>{String(stat.sub_stat_name_1 || '').replace(/boss/gi, 'BOSS')}</span><span className="maple-rs-hexa-row-val">{getHexaStatValue(stat.sub_stat_name_1, stat.sub_stat_level_1)}</span></div>
                       <div className="maple-rs-progress-track mt-1.5" style={{ height: '4px' }}><div className="maple-rs-progress-fill" style={{ width: `${(stat.sub_stat_level_1 / 10) * 100}%`, opacity: 0.65 }} /></div>
                     </div>
                     <div className="maple-hexa-stat-row">
                       <div className="flex justify-between items-baseline mb-0.5"><span className="maple-rs-hexa-row-tag">ADDITIONAL</span><span className="maple-rs-note font-mono">Lv.{stat.sub_stat_level_2}</span></div>
-                      <div className="flex justify-between items-baseline gap-2"><span className="text-xs" style={{ color: 'var(--rs-muted)' }}>{stat.sub_stat_name_2.replace(/boss/gi, 'BOSS')}</span><span className="maple-rs-hexa-row-val">{getHexaStatValue(stat.sub_stat_name_2, stat.sub_stat_level_2)}</span></div>
+                      <div className="flex justify-between items-baseline gap-2"><span className="text-xs" style={{ color: 'var(--rs-muted)' }}>{String(stat.sub_stat_name_2 || '').replace(/boss/gi, 'BOSS')}</span><span className="maple-rs-hexa-row-val">{getHexaStatValue(stat.sub_stat_name_2, stat.sub_stat_level_2)}</span></div>
                       <div className="maple-rs-progress-track mt-1.5" style={{ height: '4px' }}><div className="maple-rs-progress-fill" style={{ width: `${(stat.sub_stat_level_2 / 10) * 100}%`, opacity: 0.65 }} /></div>
                     </div>
                   </div>

@@ -7059,12 +7059,24 @@ html:not(.dark) body.theme-uponthesky .maple-survey-page-heading > p:last-child 
   text-shadow: 0 1px 7px rgba(0, 24, 58, 0.76) !important;
 }
 
-html:not(.dark) body.theme-uponthesky .maple-survey-page-card,
-html:not(.dark) body.theme-uponthesky #maplestory-root .maple-survey-card {
+html:not(.dark) body.theme-uponthesky .maple-survey-page-card {
   color: var(--hb-upon-light-text) !important;
   background: linear-gradient(135deg, var(--hb-upon-light-surface), var(--hb-upon-light-surface-soft)) !important;
   border-color: var(--hb-upon-light-border) !important;
   box-shadow: 0 16px 36px rgba(18, 64, 91, 0.18) !important;
+}
+
+html:not(.dark) body.theme-uponthesky #maplestory-root .maple-survey-card {
+  color: var(--hb-upon-light-text) !important;
+  background: none !important;
+  border-color: var(--hb-upon-light-border) !important;
+  box-shadow: 0 16px 36px rgba(18, 64, 91, 0.18) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+html:not(.dark) body.theme-uponthesky #maplestory-root .maple-survey-card::before {
+  background: linear-gradient(135deg, var(--hb-upon-light-surface), var(--hb-upon-light-surface-soft)) !important;
 }
 
 html:not(.dark) body.theme-uponthesky .maple-survey-form legend,
@@ -7108,19 +7120,31 @@ html:not(.dark) body.theme-uponthesky .maple-survey-textarea-label :is(textarea,
   color: var(--hb-upon-light-text-faint) !important;
 }
 
-html:not(.dark) body.theme-uponthesky .maple-survey-toggle,
 html:not(.dark) body.theme-uponthesky .maple-survey-submit {
   color: #ffffff !important;
   background: var(--hb-upon-light-accent) !important;
   border-color: var(--hb-upon-light-accent-hover) !important;
 }
 
-html:not(.dark) body.theme-uponthesky .maple-survey-toggle:hover,
-html:not(.dark) body.theme-uponthesky .maple-survey-submit:hover:not(:disabled),
-html:not(.dark) body.theme-uponthesky #maplestory-root .maple-survey-card-link:hover .maple-survey-toggle {
+html:not(.dark) body.theme-uponthesky .maple-survey-toggle,
+html:not(.dark) body.theme-uponthesky #maplestory-root .maple-survey-card .maple-survey-toggle {
+  color: #075a70 !important;
+  background: #e8f6fa !important;
+  border-color: rgba(8, 127, 148, 0.32) !important;
+}
+
+html:not(.dark) body.theme-uponthesky .maple-survey-submit:hover:not(:disabled) {
   color: #ffffff !important;
   background: var(--hb-upon-light-accent-hover) !important;
   border-color: #06485b !important;
+}
+
+html:not(.dark) body.theme-uponthesky .maple-survey-toggle:hover,
+html:not(.dark) body.theme-uponthesky #maplestory-root .maple-survey-card-link:hover .maple-survey-toggle,
+html:not(.dark) body.theme-uponthesky #maplestory-root .maple-survey-card .maple-survey-toggle:hover {
+  color: #06485b !important;
+  background: #d7eef4 !important;
+  border-color: rgba(8, 127, 148, 0.46) !important;
 }
 
 html:not(.dark) body.theme-uponthesky .maple-survey-submit:disabled {

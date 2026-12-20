@@ -221,9 +221,14 @@ html:not(.dark) body.theme-uponthesky .VPDoc .vp-doc {
    has a stable contrast background. */
 html:not(.dark) body.theme-uponthesky #maplestory-root .maple-survey-card {
   color: var(--hb-upon-light-text) !important;
-  background: linear-gradient(135deg, rgba(248, 252, 255, 0.96), rgba(232, 246, 250, 0.94)) !important;
+  background: none !important;
   border-color: var(--hb-upon-light-border) !important;
   box-shadow: 0 16px 36px rgba(18, 64, 91, 0.18) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+html:not(.dark) body.theme-uponthesky #maplestory-root .maple-survey-card::before {
+  background: linear-gradient(135deg, rgba(248, 252, 255, 0.96), rgba(232, 246, 250, 0.94)) !important;
 }
 html:not(.dark) body.theme-uponthesky #maplestory-root .maple-survey-card h2 {
   color: var(--hb-upon-light-text-strong) !important;
@@ -239,6 +244,6 @@ html:not(.dark) body.theme-uponthesky #maplestory-root .maple-survey-eyebrow {
 }
 html:not(.dark) body.theme-uponthesky #maplestory-root .maple-survey-toggle {
   color: #075a70 !important;
-  background: rgba(8, 127, 148, 0.1) !important;
-  border-color: rgba(8, 127, 148, 0.36) !important;
+  background: #e8f6fa !important;
+  border-color: rgba(8, 127, 148, 0.32) !important;
 }

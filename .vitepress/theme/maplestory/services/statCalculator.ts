@@ -238,6 +238,7 @@ const getUnionStatValue = (unionRaider: CharacterUnionRaider | undefined, statKe
     ];
 
     allLines.forEach((line: string) => {
+        if (typeof line !== 'string' || !line) return;
         for (const k of keywords) {
              if (line.includes(k)) {
                  if (statKey === '攻擊力' && (line.includes('魔法') || line.includes('Magic'))) continue;
@@ -270,6 +271,7 @@ const getUnionStatValue = (unionRaider: CharacterUnionRaider | undefined, statKe
 
         const reportedSpecialEffectCounts = new Map<number, number>();
         allLines.forEach((line: string) => {
+            if (typeof line !== 'string' || !line) return;
             const normalized = line.replace(/\s+/g, '').replace(/／/g, '/');
             if (!normalized.includes('攻擊力/魔力') && !normalized.includes('魔力/攻擊力')) return;
             const value = Number(normalized.match(/(\d+(?:\.\d+)?)/)?.[1]);
@@ -626,6 +628,12 @@ const sumSetEffect = (setEffect: any, statKey: string): number => {
     return sum;
 };
 
+const parseStatNumber = (value: unknown): number => {
+    if (value == null) return 0;
+    const parsed = parseFloat(String(value).replace(/,/g, ''));
+    return Number.isFinite(parsed) ? parsed : 0;
+};
+
 const estimateMainStat = (stat: any): string => {
     if (!stat?.final_stat) return 'STR';
     // 簡單判斷: 找出 STR, DEX, INT, LUK 中數值最高的
@@ -636,7 +644,7 @@ const estimateMainStat = (stat: any): string => {
     attrs.forEach(key => {
         const item = stat.final_stat.find((s: any) => s.stat_name === key);
         if (item) {
-            const v = parseFloat(item.stat_value.replace(/,/g, ''));
+            const v = parseStatNumber(item.stat_value);
             if (v > maxVal) {
                 maxVal = v;
                 maxKey = key;
@@ -722,7 +730,7 @@ const getOfficialTotal = (data: DashboardData, statKey: string): number => {
         return false;
     });
 
-    return target ? parseFloat(target.stat_value.replace(/,/g, '')) : 0;
+    return target ? parseStatNumber(target.stat_value) : 0;
 };
 
 const filterItems = (items: BreakdownItem[]): BreakdownItem[] => {

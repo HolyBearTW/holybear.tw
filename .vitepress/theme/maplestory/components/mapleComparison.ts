@@ -1,12 +1,84 @@
-import type { DashboardData, EquipmentItem, ItemOption } from '../types';
+import type { DashboardData, EquipmentItem, HexaStatCore, ItemOption } from '../types';
 import { calculateHexaProgress } from '../services/hexaProgress';
 
 export const comparisonTabs = {
   stat: '能力差距', equipment: '裝備比較', hexaMatrix: 'HEXA 核心',
   symbolEquipment: '符文', union: '戰地聯盟', vMatrix: 'V 矩陣',
+  advanced: '進階指標',
 };
-export type ExtraSection = Exclude<keyof typeof comparisonTabs, 'stat' | 'equipment'>;
+export type ExtraSection = Exclude<keyof typeof comparisonTabs, 'stat' | 'equipment' | 'advanced'>;
 export type Metric = { value?: number | null; unit?: string; note?: string; icon?: string; description?: string };
+
+const finiteNumber = (value: unknown): number | null => {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string' && value.trim()) {
+    const parsed = Number(value.replaceAll(',', '').replace(/%$/, ''));
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
+};
+
+const popularityOf = (data: Partial<DashboardData>) => {
+  const fromPop = finiteNumber(data.stat?.pop);
+  if (fromPop != null) return fromPop;
+  const raw = data.stat?.final_stat?.find(item => item.stat_name === 'Popularity' || item.stat_name === '名聲')?.stat_value;
+  return finiteNumber(raw);
+};
+
+const hexaCoreMetric = (cores: HexaStatCore[] | undefined): Metric => {
+  const core = cores?.find(item => item);
+  if (!core) return { value: null };
+  const levels: number[] = [];
+  const notes: string[] = [];
+  const add = (label: string, name: string | undefined, level: unknown) => {
+    const value = finiteNumber(level);
+    if (value == null) return;
+    levels.push(value);
+    notes.push([label, name, 'Lv.' + value].filter(Boolean).join(' '));
+  };
+  add('主', core.main_stat_name, core.main_stat_level);
+  add('副', core.sub_stat_name_1, core.sub_stat_level_1);
+  add('副', core.sub_stat_name_2, core.sub_stat_level_2);
+  return levels.length ? { value: levels.reduce((sum, value) => sum + value, 0), note: notes.join(' · ') } : { value: null };
+};
+
+const mentorshipRows = (data: Partial<DashboardData>) => {
+  const raw = (data.stat as unknown as Record<string, unknown> | undefined)?.mentorship_stat;
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap(item => {
+    if (!item || typeof item !== 'object') return [];
+    const row = item as { stat_name?: unknown; stat_value?: unknown };
+    const name = typeof row.stat_name === 'string' ? row.stat_name.trim() : '';
+    if (!name) return [];
+    return [{ name, value: finiteNumber(row.stat_value) }];
+  });
+};
+
+export function advancedComparisonMetrics(data: Partial<DashboardData>) {
+  const rows = new Map<string, Metric>();
+  const floor = finiteNumber(data.dojo?.dojang_best_floor);
+  const time = finiteNumber(data.dojo?.dojang_best_time);
+  rows.set('武陵道場最高層數', {
+    value: floor,
+    unit: floor == null ? undefined : '層',
+    note: time == null ? undefined : '紀錄時間 ' + time + ' 秒（同層時較短較快）',
+  });
+  rows.set('人氣值', { value: popularityOf(data) });
+  const cores = [
+    hexaCoreMetric(data.hexaMatrixStat?.character_hexa_stat_core),
+    hexaCoreMetric(data.hexaMatrixStat?.character_hexa_stat_core_2),
+    hexaCoreMetric(data.hexaMatrixStat?.character_hexa_stat_core_3),
+  ];
+  cores.forEach((metric, index) => rows.set('HEXA 屬性核心 ' + (index + 1), metric));
+  const present = cores.filter(metric => metric.value != null);
+  rows.set('HEXA 屬性核心等級總和', {
+    value: present.length ? present.reduce((sum, metric) => sum + (metric.value ?? 0), 0) : null,
+  });
+  const mentorship = mentorshipRows(data);
+  if (!mentorship.length) rows.set('師徒加成', { value: null });
+  else for (const item of mentorship) rows.set('師徒 · ' + item.name, { value: item.value });
+  return rows;
+}
 
 export function comparisonMetrics(data: Partial<DashboardData>, section: ExtraSection) {
   const rows = new Map<string, Metric>();

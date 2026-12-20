@@ -13,10 +13,14 @@ import JobRandomizerTool from '../../.vitepress/theme/maplestory/components/JobR
 import NameRandomizerTool from '../../.vitepress/theme/maplestory/components/NameRandomizerTool';
 import MesoGoalTool from '../../.vitepress/theme/maplestory/components/MesoGoalTool';
 import CubeRateTool from '../../.vitepress/theme/maplestory/components/CubeRateTool';
+import OfficialExtrasTool from '../../.vitepress/theme/maplestory/components/OfficialExtrasTool';
+import SymbolCalcTool from '../../.vitepress/theme/maplestory/components/SymbolCalcTool';
+import MidnightChaserTool from '../../.vitepress/theme/maplestory/components/MidnightChaserTool';
 import BossDatabaseModal from '../../.vitepress/theme/maplestory/components/BossDatabaseModal';
 import GuildLookupModal from '../../.vitepress/theme/maplestory/components/GuildLookupModal';
 import UtilityToolsModal from '../../.vitepress/theme/maplestory/components/UtilityToolsModal';
 import MapleTools from '../../.vitepress/theme/maplestory/components/MapleTools';
+import { getStatBreakdown } from '../../.vitepress/theme/maplestory/services/statCalculator';
 
 const mounted: Array<() => void> = [];
 
@@ -389,6 +393,24 @@ describe('CubeRateTool and verified boss defense', () => {
     expect(view.container.textContent).toContain('未公布跳框機率');
   });
 
+  it('looks up official main-cube line rates and hides the lookup on the familiar tab', async () => {
+    const view = mount(<CubeRateTool />);
+    await act(async () => {});
+
+    const mainTab = Array.from(view.container.querySelectorAll('button[role="tab"]')).find(b => b.textContent?.includes('商城主潛方塊'))!;
+    await act(async () => mainTab.click());
+    expect(view.container.textContent).toContain('各部位詞條出現機率查詢');
+
+    const search = view.container.querySelector<HTMLInputElement>('input[aria-label="關鍵字搜尋詞條、部位或類型"]')!;
+    await act(async () => setInputValue(search, 'BOSS'));
+    expect(view.container.textContent).toMatch(/8\.89%|6\.52%|4\.44%/);
+
+    const familiarTab = Array.from(view.container.querySelectorAll('button[role="tab"]')).find(b => b.textContent?.includes('萌獸方塊'))!;
+    await act(async () => familiarTab.click());
+    expect(view.container.textContent).toContain('未公布跳框機率');
+    expect(view.container.textContent).not.toContain('各部位詞條出現機率查詢');
+  });
+
   it('shows verified defense rates and leaves disputed bosses as —', async () => {
     mount(<BossDatabaseModal onClose={vi.fn()} />);
     await act(async () => {});
@@ -404,6 +426,70 @@ describe('CubeRateTool and verified boss defense', () => {
     await act(async () => setInputValue(search, '瑪麗西亞'));
     const baldRows = Array.from(document.body.querySelectorAll('.maple-boss-db-row')).map(el => el.textContent ?? '');
     expect(baldRows.every(t => !t.includes('380%'))).toBe(true);
+  });
+});
+
+describe('OfficialExtrasTool', () => {
+  it('renders official extra rates for pet boxes and magic aura', async () => {
+    const view = mount(<OfficialExtrasTool />);
+    await act(async () => {});
+    expect(view.container.textContent).toContain('官方機率百科');
+
+    const petTab = Array.from(view.container.querySelectorAll('button[role="tab"]')).find(b => b.textContent?.includes('寵物強化箱'))!;
+    await act(async () => petTab.click());
+    expect(view.container.textContent).toContain('20%');
+
+    const auraTab = Array.from(view.container.querySelectorAll('button[role="tab"]')).find(b => b.textContent?.includes('魔法靈氣'))!;
+    await act(async () => auraTab.click());
+    expect(view.container.textContent).toMatch(/1階段|5\.00%/);
+  });
+});
+
+describe('SymbolCalcTool', () => {
+  it('shows arcane 1 to 20 remaining counts without estimating mesos', async () => {
+    const view = mount(<SymbolCalcTool />);
+    await act(async () => {});
+    expect(view.container.textContent).toContain('祕法');
+    expect(view.container.textContent).toContain('不推測楓幣');
+
+    const ownedInput = Array.from(view.container.querySelectorAll<HTMLInputElement>('input')).find(input => input.placeholder === '空白視為 0')!;
+    await act(async () => setInputValue(ownedInput, '0'));
+    expect(view.container.textContent).toMatch(/2679|2,679/);
+  });
+});
+
+describe('getStatBreakdown null stat values', () => {
+  it('does not throw when official MP or STR values are null', () => {
+    const data = makeData({
+      stat: {
+        final_stat: [
+          { stat_name: '戰鬥力', stat_value: '100,000' },
+          { stat_name: 'STR', stat_value: '4879' },
+          { stat_name: 'DEX', stat_value: null },
+          { stat_name: 'INT', stat_value: '3336' },
+          { stat_name: 'LUK', stat_value: '2905' },
+          { stat_name: 'MP', stat_value: null },
+          { stat_name: '攻擊力', stat_value: '14332' },
+        ],
+        remain_ap: 0,
+      } as DashboardData['stat'],
+      unionRaider: { union_raider_stat: [null] } as unknown as DashboardData['unionRaider'],
+    });
+
+    expect(() => getStatBreakdown(data, 'MP')).not.toThrow();
+    expect(() => getStatBreakdown(data, 'STR')).not.toThrow();
+    expect(() => getStatBreakdown(data, '攻擊力')).not.toThrow();
+    expect(getStatBreakdown(data, 'MP')?.sections[0]?.summary).toContain('目前計算總和');
+  });
+});
+
+describe('MidnightChaserTool', () => {
+  it('renders the 3x3 helper title and a 9-cell board', async () => {
+    const view = mount(<MidnightChaserTool />);
+    await act(async () => {});
+    expect(view.container.textContent).toMatch(/午夜追擊者/);
+    expect(view.container.textContent).toMatch(/3[x×]3|九宮格/);
+    expect(view.container.querySelectorAll('[role="gridcell"]').length).toBe(9);
   });
 });
 
@@ -451,6 +537,38 @@ describe('GuildLookupModal', () => {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     });
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('calls onSelectCharacter for a selected guild member', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(Response.json({ oguild_id: 'oguild-select-1' }))
+      .mockResolvedValueOnce(Response.json({
+        guild_name: '選角公會',
+        world_name: '艾麗亞',
+        guild_level: 10,
+        guild_fame: 1000,
+        guild_point: 100,
+        guild_master_name: '會長小熊',
+        guild_member_count: 2,
+        guild_member: ['會長小熊', '團員貓貓'],
+        guild_skill: [],
+        guild_noblesse_skill: [],
+      }));
+    vi.stubGlobal('fetch', fetchMock);
+    const onSelectCharacter = vi.fn();
+
+    mount(<GuildLookupModal onClose={vi.fn()} onSelectCharacter={onSelectCharacter} />);
+    await act(async () => {});
+    const input = document.body.querySelector<HTMLInputElement>('input[placeholder="輸入公會名稱"]')!;
+    await act(async () => setInputValue(input, '選角公會'));
+    await act(async () => { input.form!.requestSubmit(); });
+    expect(document.body.textContent).toContain('選角公會');
+
+    const memberBtn = Array.from(document.body.querySelectorAll('button')).find(b => b.textContent?.includes('團員貓貓'))!;
+    await act(async () => memberBtn.click());
+    const lookupBtn = Array.from(document.body.querySelectorAll('button')).find(b => b.textContent?.includes('查詢此角色'))!;
+    await act(async () => lookupBtn.click());
+    expect(onSelectCharacter).toHaveBeenCalledWith('團員貓貓');
   });
 });
 

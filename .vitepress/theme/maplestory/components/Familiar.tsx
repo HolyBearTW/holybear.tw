@@ -154,9 +154,9 @@ const Familiar: React.FC<FamiliarProps> = ({ data }) => {
     };
   };
 
-  const parseOptionValue = (value?: string) => {
+  const parseOptionValue = (value?: string | null) => {
     if (!value) return Number.NEGATIVE_INFINITY;
-    const matched = value.match(/-?\d+(?:\.\d+)?/);
+    const matched = String(value).match(/-?\d+(?:\.\d+)?/);
     return matched ? Number(matched[0]) : Number.NEGATIVE_INFINITY;
   };
 

@@ -29,7 +29,7 @@ export interface CharacterBasic {
 
 export interface FinalStat {
   stat_name: string;
-  stat_value: string;
+  stat_value: string | null;
 }
 
 export interface CharacterStat {

@@ -1,5 +1,5 @@
-import { fetchCharacterBasic, fetchCharacterData, fetchComparisonSection, getTaiwanDate } from '../services/nexonService';
-import { comparisonTabs, comparisonMetrics, optionSources, optionLabels, type Metric, type ExtraSection } from './mapleComparison';
+import { fetchCharacterBasic, fetchCharacterData, fetchComparisonDetail, fetchComparisonSection, getTaiwanDate } from '../services/nexonService';
+import { comparisonTabs, comparisonMetrics, advancedComparisonMetrics, optionSources, optionLabels, type Metric, type ExtraSection } from './mapleComparison';
 import { useFullCharacterImage } from '../hooks/useFullCharacterImage';
 import './mapleCompare.css';
 import { Crown, Plus, Star, X } from 'lucide-react';
@@ -39,6 +39,7 @@ let pinned: ReturnType<typeof snapshot>[] = [];
 const numberFormat = new Intl.NumberFormat('zh-TW', { maximumFractionDigits: 6 });
 const difference = new Intl.NumberFormat('zh-TW', { maximumFractionDigits: 6, signDisplay: 'exceptZero' });
 const sections = new WeakMap<DashboardData, Map<ExtraSection, Promise<Map<string, Metric>>>>();
+const advancedSections = new WeakMap<DashboardData, Promise<Map<string, Metric>>>();
 
 function loadMetrics(data: DashboardData, tab: ExtraSection) {
   const cache = sections.get(data) ?? new Map<ExtraSection, Promise<Map<string, Metric>>>();
@@ -54,6 +55,19 @@ function loadMetrics(data: DashboardData, tab: ExtraSection) {
     throw error;
   });
   cache.set(tab, request);
+  return request;
+}
+
+function loadAdvancedMetrics(data: DashboardData) {
+  const existing = advancedSections.get(data);
+  if (existing) return existing;
+  const request = fetchComparisonDetail(data).then(result =>
+    advancedComparisonMetrics({ ...data, ...result }),
+  ).catch(error => {
+    advancedSections.delete(data);
+    throw error;
+  });
+  advancedSections.set(data, request);
   return request;
 }
 
@@ -134,19 +148,24 @@ export default function MapleCompare({ data, favorites }: { data: DashboardData;
   const [failed, setFailed] = React.useState(false);
   const [retry, setRetry] = React.useState(0);
   const rival = opponent?.data;
-  const extra = tab !== 'stat' && tab !== 'equipment';
+  const extra = tab === 'hexaMatrix' || tab === 'symbolEquipment' || tab === 'union' || tab === 'vMatrix';
+  const advanced = tab === 'advanced';
+  const metricTab = extra || advanced;
   React.useEffect(() => {
-    if (!extra || !rival) return;
+    if (!metricTab || !rival) return;
     setMetrics(undefined);
     setFailed(false);
     let active = true;
-    Promise.all([loadMetrics(data, tab), loadMetrics(rival, tab)]).then(result => {
+    const request = extra
+      ? Promise.all([loadMetrics(data, tab), loadMetrics(rival, tab)])
+      : Promise.all([loadAdvancedMetrics(data), loadAdvancedMetrics(rival)]);
+    request.then(result => {
       if (active) setMetrics(result);
     }).catch(() => { if (active) setFailed(true); });
     return () => { active = false; };
-  }, [tab, extra, data, rival, retry]);
+  }, [tab, extra, metricTab, data, rival, retry]);
   const gearPair = opponent ? [current, opponent].map((s, i) => s.presets[preset[s.id] ?? (self && i ? alternative : 0)]) : [];
-  const rows = extra ? [...new Set(metrics?.flatMap(m => [...m.keys()]))].map(label => ({
+  const rows = metricTab ? [...new Set(metrics?.flatMap(m => [...m.keys()]))].map(label => ({
     label, unit: '', cells: metrics!.map(m => m.get(label)),
   })) : fields.map(([label, , unit], index) => ({
     label, unit, cells: [current, opponent].map(s => ({ value: s?.values[index] } as Metric)),
@@ -256,15 +275,17 @@ export default function MapleCompare({ data, favorites }: { data: DashboardData;
         </div>}
         <p className="text-[var(--dash-muted)]">{gear
           ? '每個部位分別比較星力、主潛與附加潛能階級。領先項目較多者獲得皇冠，缺少的項目不計分。點選裝備查看詳情。'
-          : '每列數值較高的一方獲得皇冠並得 1 分。平手或資料不全時，雙方都不計分。'}</p>
+          : advanced
+            ? '每列數值較高的一方獲得皇冠並得 1 分。平手或資料不全時，雙方都不計分。武陵道場以最高層數比較，紀錄時間只作附註；同層時較短較快。'
+            : '每列數值較高的一方獲得皇冠並得 1 分。平手或資料不全時，雙方都不計分。'}</p>
         {gear && <div className="mt-gear-options">
           <label><input type="checkbox" checked={showStats} onChange={e => setShowStats(e.target.checked)} /> 顯示屬性差異</label>
           {showStats && <label>比較來源 <select value={source} onChange={e => setSource(e.target.value as keyof typeof optionSources)}>
             {Object.entries(optionSources).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
           </select></label>}
         </div>}
-        {extra && (failed || metrics?.some(m => !m.size)) && <p role="status">部分角色沒有可比較的資料。 <button type="button" onClick={() => setRetry(retry + 1)}>重新載入</button></p>}
-        {extra && !failed && !metrics && <p role="status">正在讀取{comparisonTabs[tab]}…</p>}
+        {metricTab && (failed || metrics?.some(m => !m.size)) && <p role="status">部分角色沒有可比較的資料。 <button type="button" onClick={() => setRetry(retry + 1)}>重新載入</button></p>}
+        {metricTab && !failed && !metrics && <p role="status">正在讀取{comparisonTabs[tab]}…</p>}
         <table className="mt-duel" aria-label={comparisonTabs[tab]}>
           <thead><tr>
             {[current, opponent].map((s, i) => <React.Fragment key={s.id}>
@@ -310,7 +331,7 @@ export default function MapleCompare({ data, favorites }: { data: DashboardData;
                       {value == null ? '—' : numberFormat.format(value) + (unit || '')}
                     </b>
                     {cells[i]?.note && <small>{cells[i]?.note}</small>}
-                    {(!extra || delta != null) && <div className="mt-track" aria-hidden="true">
+                    {(!metricTab || delta != null) && <div className="mt-track" aria-hidden="true">
                       <span style={{ width: max && value != null ? Math.abs(value) / max * 100 + '%' : 0 }} />
                     </div>}
                   </td>

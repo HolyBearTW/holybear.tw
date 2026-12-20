@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Box, Coins, Dices, Hexagon, Shield, ShieldOff, Sparkles, Swords, Target, TrendingUp, Wrench, X } from 'lucide-react';
+import { BookOpen, Box, Coins, Dices, Gem, Grid3x3, Hexagon, Shield, ShieldOff, Sparkles, Swords, Target, TrendingUp, Wrench, X } from 'lucide-react';
 import MesoSplitTool from './MesoSplitTool';
 import MesoGoalTool from './MesoGoalTool';
 import ExpGoalTool from './ExpGoalTool';
@@ -9,11 +9,14 @@ import HexaTableTool from './HexaTableTool';
 import CubeRateTool from './CubeRateTool';
 import JobRandomizerTool from './JobRandomizerTool';
 import NameRandomizerTool from './NameRandomizerTool';
+import OfficialExtrasTool from './OfficialExtrasTool';
+import SymbolCalcTool from './SymbolCalcTool';
+import MidnightChaserTool from './MidnightChaserTool';
 import BossDatabaseModal from './BossDatabaseModal';
 import GuildLookupModal from './GuildLookupModal';
 import './modals.css';
 
-export type UtilityToolKey = 'meso' | 'meso-goal' | 'exp' | 'ied' | 'hexa' | 'cube' | 'job' | 'name';
+export type UtilityToolKey = 'meso' | 'meso-goal' | 'exp' | 'ied' | 'hexa' | 'cube' | 'extras' | 'symbol' | 'midnight' | 'job' | 'name';
 
 const TOOL_TABS = [
   { key: 'meso', label: '楓幣分帳', icon: Coins, basis: '純算術試算，所有金額與手續費皆由使用者依遊戲畫面自行填入（不寫死拍賣費率）' },
@@ -22,6 +25,9 @@ const TOOL_TABS = [
   { key: 'ied', label: '無視防禦', icon: ShieldOff, basis: '標準確定乘法 1 − Π(1 − sᵢ)；目標防禦率需自行填入（不預設個別 BOSS 防禦率）' },
   { key: 'hexa', label: 'HEXA 查表', icon: Hexagon, basis: '來源：台服官方 HEXA 系統分級消耗表（eventAdId=9913）；不含尚未公布之第 3 技能核心' },
   { key: 'cube', label: '方塊機率', icon: Box, basis: '來源：台服官方 beanfun 機率型道具說明（eventAdId=8421／8422／8630／8420）；不含未公告保底與未公布方塊' },
+  { key: 'extras', label: '官方機率', icon: BookOpen, basis: '來源：台服官方 beanfun 星火／魔法靈氣／寵物強化箱／圖騰卷軸／潛能等級限制公開頁' },
+  { key: 'symbol', label: '符文計算', icon: Gem, basis: '沿用站內已核實顆數公式；台服官方未公布逐級楓幣表，故不推測楓幣' },
+  { key: 'midnight', label: '午夜追擊者', icon: Grid3x3, basis: '純前端九宮格記憶標記，不讀取遊戲畫面、不呼叫 API' },
   { key: 'job', label: '職業抽選', icon: Dices, basis: '來源：站內台服職業立繪對照表 JOB_ARTWORK_MAPPING（共 55 職）' },
   { key: 'name', label: '暱稱抽選', icon: Sparkles, basis: '純前端本地元素庫隨機組合（零 AI Token、零 API／零 D1 消耗）；職業／BOSS／怪物取自站內 JOB_ARTWORK_MAPPING、BOSS_HEALTH_DATA 與 forestMonsters，不含遊戲內重名與禁字驗證' },
 ] as const;
@@ -29,9 +35,11 @@ const TOOL_TABS = [
 export default function UtilityToolsModal({
   onClose,
   initialTab = 'meso',
+  onSelectCharacter,
 }: {
   onClose: () => void;
   initialTab?: UtilityToolKey;
+  onSelectCharacter?: (name: string) => void;
 }) {
   const [tab, setTab] = useState<UtilityToolKey>(initialTab);
   const [showBossDb, setShowBossDb] = useState(false);
@@ -83,7 +91,16 @@ export default function UtilityToolsModal({
   }
 
   if (showGuildLookup) {
-    return <GuildLookupModal onClose={() => setShowGuildLookup(false)} />;
+    return (
+      <GuildLookupModal
+        onClose={() => setShowGuildLookup(false)}
+        onSelectCharacter={onSelectCharacter ? (name) => {
+          setShowGuildLookup(false);
+          onClose();
+          onSelectCharacter(name);
+        } : undefined}
+      />
+    );
   }
 
   const activeBasis = TOOL_TABS.find(item => item.key === tab)?.basis;
@@ -180,6 +197,9 @@ export default function UtilityToolsModal({
           {tab === 'ied' && <IedCalculatorTool />}
           {tab === 'hexa' && <HexaTableTool />}
           {tab === 'cube' && <CubeRateTool />}
+          {tab === 'extras' && <OfficialExtrasTool />}
+          {tab === 'symbol' && <SymbolCalcTool />}
+          {tab === 'midnight' && <MidnightChaserTool />}
           {tab === 'job' && <JobRandomizerTool />}
           {tab === 'name' && <NameRandomizerTool />}
         </div>

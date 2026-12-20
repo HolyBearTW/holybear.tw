@@ -229,10 +229,12 @@ export default function GuildLookupModal({
   onClose,
   initialGuildName = '',
   initialWorldName = '',
+  onSelectCharacter,
 }: {
   onClose: () => void;
   initialGuildName?: string;
   initialWorldName?: string;
+  onSelectCharacter?: (name: string) => void;
 }) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -530,9 +532,18 @@ export default function GuildLookupModal({
                   </label>
                 </div>
                 {selectedMember ? (
-                  <p className="maple-ui-callout-cyan mt-2 mb-0 rounded-md px-3 py-2 text-sm">
-                    已選取成員：{selectedMember}
-                  </p>
+                  <div className="maple-ui-callout-cyan mt-2 mb-0 flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-md px-3 py-2 text-sm">
+                    <p className="m-0 min-w-0 break-all">已選取成員：{selectedMember}</p>
+                    {onSelectCharacter ? (
+                      <button
+                        type="button"
+                        className="maple-ui-btn-primary inline-flex h-8 shrink-0 items-center justify-center px-3 text-xs font-bold"
+                        onClick={() => onSelectCharacter(selectedMember)}
+                      >
+                        查詢此角色
+                      </button>
+                    ) : null}
+                  </div>
                 ) : null}
                 <ul className="mt-2 mb-0 flex max-h-56 list-none flex-col gap-1 overflow-x-hidden overflow-y-auto p-0">
                   {filteredMembers.length === 0 ? (

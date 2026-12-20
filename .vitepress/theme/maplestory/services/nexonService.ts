@@ -53,6 +53,56 @@ const comparisonPaths = {
   skill6: '/character/skill',
 };
 
+const comparisonDetailPaths = {
+  dojang: '/character/dojang',
+  popularity: '/character/popularity',
+  hexaStat: '/character/hexamatrix-stat',
+} as const;
+
+const readFiniteNumber = (value: unknown): number | undefined => {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string' && value.trim()) {
+    const parsed = Number(value.replace(/,/g, ''));
+    return Number.isFinite(parsed) ? parsed : undefined;
+  }
+  return undefined;
+};
+
+const existingPopularity = (data: Partial<DashboardData>) => {
+  const fromPop = readFiniteNumber(data.stat?.pop);
+  if (fromPop != null) return fromPop;
+  const raw = data.stat?.final_stat?.find(item => item.stat_name === 'Popularity' || item.stat_name === '名聲')?.stat_value;
+  return readFiniteNumber(raw);
+};
+
+/** On-demand dojang / popularity / HEXA stat fetch for the advanced comparison tab. */
+export async function fetchComparisonDetail(
+  data: Pick<DashboardData, 'ocid' | 'lastUpdated' | 'stat'> & Partial<DashboardData>,
+): Promise<Partial<DashboardData>> {
+  const date = data.lastUpdated === getTaiwanDate() ? undefined : data.lastUpdated;
+  const knownPopularity = existingPopularity(data);
+  const [dojo, popularityPayload, hexaMatrixStat] = await Promise.all([
+    data.dojo
+      ? Promise.resolve(data.dojo)
+      : maintenanceFetch(buildUrl(comparisonDetailPaths.dojang, data.ocid, date)).then(response =>
+        readNexonJson<DashboardData['dojo']>(response)),
+    knownPopularity != null
+      ? Promise.resolve(undefined)
+      : maintenanceFetch(buildUrl(comparisonDetailPaths.popularity, data.ocid, date)).then(response =>
+        readNexonJson<{ popularity?: number | string | null }>(response)),
+    data.hexaMatrixStat
+      ? Promise.resolve(data.hexaMatrixStat)
+      : maintenanceFetch(buildUrl(comparisonDetailPaths.hexaStat, data.ocid, date)).then(response =>
+        readNexonJson<DashboardData['hexaMatrixStat']>(response)),
+  ]);
+  const result: Partial<DashboardData> = {};
+  if (dojo) result.dojo = dojo;
+  if (hexaMatrixStat) result.hexaMatrixStat = hexaMatrixStat;
+  const popularity = knownPopularity ?? readFiniteNumber(popularityPayload?.popularity);
+  if (popularity != null && data.stat) result.stat = { ...data.stat, pop: popularity };
+  return result;
+}
+
 export async function fetchComparisonSection(
   data: Pick<DashboardData, 'ocid' | 'lastUpdated'> & Partial<DashboardData>,
   section: 'hexaMatrix' | 'symbolEquipment' | 'union' | 'vMatrix',
@@ -452,8 +502,8 @@ export const findBestDateInPastWeek = async (characterName: string, apiKey: stri
       const res = await maintenanceFetch(url, { headers, cache: 'no-store' });
       const data = await readNexonJson<CharacterStat>(res);
       const cpStat = data?.final_stat?.find(s => s.stat_name === '戰鬥力' || s.stat_name === 'Combat Power');
-      if (!cpStat) return null;
-      const combatPower = parseInt(cpStat.stat_value.replace(/,/g, ''), 10);
+      if (!cpStat || cpStat.stat_value == null) return null;
+      const combatPower = parseInt(String(cpStat.stat_value).replace(/,/g, ''), 10);
       return { date, combatPower };
     } catch (err) {
       return null;
