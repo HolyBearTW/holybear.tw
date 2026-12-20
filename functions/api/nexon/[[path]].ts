@@ -11,7 +11,7 @@ const ALLOWED_PATHS = new Set([
   'character/link-skill', 'character/pet-equipment', 'character/familiar',
   'character/set-effect', 'character/vmatrix', 'character/hexamatrix',
   'character/hexamatrix-stat', 'character/dojang', 'character/skill',
-  'character/popularity', 'character/cashitem-equipment',
+  'character/popularity', 'character/propensity', 'character/cashitem-equipment',
   'character/beauty-equipment', 'character/android-equipment',
   'user/union', 'user/union-raider', 'user/union-artifact', 'user/union-champion',
 ]);
