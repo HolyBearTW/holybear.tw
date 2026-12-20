@@ -1,0 +1,802 @@
+/* BOSS 資料庫獨立彈窗：沿用 modals.css 的 --mm-* 色彩變數，支援淺色、深色與 RWD。 */
+
+.maple-boss-db-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10020;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.maple-boss-db-modal {
+  --mm-modal-max: 1180px;
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 1180px);
+  max-height: min(92vh, 920px);
+  overflow: hidden;
+}
+
+.maple-boss-db-header {
+  display: flex;
+  flex-shrink: 0;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--mm-line);
+}
+
+.maple-boss-db-heading {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+}
+
+.maple-boss-db-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  margin-top: 2px;
+}
+
+.maple-boss-db-heading-text {
+  min-width: 0;
+}
+
+.maple-boss-db-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+
+.maple-boss-db-title {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 800;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+}
+
+.maple-boss-db-version {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border: 1px solid var(--mm-line-strong);
+  border-radius: 999px;
+  background: var(--mm-cyan-soft);
+  color: var(--mm-cyan);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+
+.maple-boss-db-subtitle {
+  margin: 4px 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+
+.maple-boss-db-close {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  cursor: pointer;
+}
+
+.maple-boss-db-scroll {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.maple-boss-db-top {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 20px 12px;
+}
+
+.maple-boss-db-note {
+  margin: 0;
+  padding: 9px 12px;
+  border: 1px solid var(--mm-line);
+  border-radius: var(--mm-radius-sm);
+  background: var(--mm-surface-sub);
+  color: var(--mm-muted);
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
+.maple-boss-db-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--mm-line);
+  border-radius: var(--mm-radius-md);
+  background: var(--mm-surface-sub);
+}
+
+.maple-boss-db-search-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.maple-boss-db-search {
+  position: relative;
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.maple-boss-db-search-icon {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  width: 16px;
+  height: 16px;
+  color: var(--mm-muted);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.maple-boss-db-search-input {
+  width: 100%;
+  height: 40px;
+  padding: 0 36px 0 36px;
+  font-size: 0.875rem;
+  outline: none;
+}
+
+.maple-boss-db-search-clear {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--mm-muted);
+  cursor: pointer;
+  transform: translateY(-50%);
+}
+
+.maple-boss-db-search-clear:hover {
+  background: var(--mm-cyan-soft);
+  color: var(--mm-cyan);
+}
+
+.maple-boss-db-sort {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+  color: var(--mm-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.maple-boss-db-sort-select {
+  height: 40px;
+  padding: 0 12px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  outline: none;
+}
+
+.maple-boss-db-filter-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.maple-boss-db-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.maple-boss-db-filter-label {
+  min-width: 34px;
+  margin-right: 2px;
+  color: var(--mm-muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.maple-boss-db-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  padding: 0 11px;
+  border: 1px solid var(--mm-line);
+  border-radius: 999px;
+  background: var(--mm-surface-elevated);
+  color: var(--mm-ink);
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.maple-boss-db-chip:hover {
+  border-color: var(--mm-cyan);
+  color: var(--mm-cyan);
+}
+
+.maple-boss-db-chip.is-active {
+  border-color: var(--mm-cyan-solid);
+  background: var(--mm-cyan-solid);
+  color: var(--mm-cyan-on);
+}
+
+.maple-boss-db-calc {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--mm-line-strong);
+  border-radius: var(--mm-radius-md);
+  background: var(--mm-cyan-soft);
+}
+
+.maple-boss-db-calc-intro {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--mm-ink);
+  font-size: 0.8125rem;
+}
+
+.maple-boss-db-calc-intro svg {
+  flex-shrink: 0;
+  color: var(--mm-cyan);
+}
+
+.maple-boss-db-calc-intro strong {
+  font-weight: 700;
+}
+
+.maple-boss-db-calc-hint {
+  margin-left: 6px;
+  color: var(--mm-muted);
+  font-size: 0.78rem;
+}
+
+.maple-boss-db-calc-inputs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.maple-boss-db-calc-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--mm-ink);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.maple-boss-db-calc-field input {
+  width: 78px;
+  height: 36px;
+  padding: 0 9px;
+  font-size: 0.875rem;
+  font-weight: 700;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+}
+
+.maple-boss-db-calc-clear {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 36px;
+  padding: 0 11px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.maple-boss-db-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--mm-muted);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.maple-boss-db-summary strong {
+  color: var(--mm-ink);
+}
+
+.maple-boss-db-reset-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* 列表與表頭：桌機採 Grid 對齊欄位，平板／手機自動轉為卡片。 */
+.maple-boss-db-thead {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: grid;
+  grid-template-columns:
+    minmax(130px, 1.1fr)
+    60px
+    minmax(195px, 1.7fr)
+    62px
+    60px
+    88px
+    56px
+    minmax(160px, 1.1fr);
+  gap: 10px;
+  align-items: center;
+  padding: 10px 18px;
+  border-top: 1px solid var(--mm-line);
+  border-bottom: 1px solid var(--mm-line);
+  background: var(--mm-surface-sub);
+  color: var(--mm-muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.maple-boss-db-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.maple-boss-db-row {
+  display: grid;
+  grid-template-columns:
+    minmax(130px, 1.1fr)
+    60px
+    minmax(195px, 1.7fr)
+    62px
+    60px
+    88px
+    56px
+    minmax(160px, 1.1fr);
+  gap: 10px;
+  align-items: center;
+  margin: 0;
+  padding: 11px 18px;
+  border-bottom: 1px solid var(--mm-line);
+  background: var(--mm-surface);
+  color: var(--mm-ink);
+  transition: background-color 120ms ease;
+}
+
+.maple-boss-db-row:hover {
+  background: var(--mm-surface-sub);
+}
+
+.maple-boss-db-cell-name {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.maple-boss-db-name {
+  min-width: 0;
+  color: var(--mm-ink);
+  font-size: 0.9rem;
+  font-weight: 700;
+  line-height: 1.3;
+  word-break: break-word;
+}
+
+.maple-boss-db-diff-desktop {
+  display: inline-flex;
+  justify-content: flex-start;
+}
+
+.maple-boss-db-diff.maple-boss-db-diff-mobile {
+  display: none;
+}
+
+/* 難度標籤：與 BossDamageCalculatorModal 同色系，確保淺／深色對比度達 WCAG AA。 */
+.maple-boss-db-diff {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 48px;
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.maple-boss-db-diff.is-easy {
+  border-color: rgba(255, 255, 255, 0.22);
+  background: #4b5563;
+  color: #ffffff;
+}
+
+.maple-boss-db-diff.is-normal {
+  border-color: rgba(165, 243, 252, 0.35);
+  background: #0c8499;
+  color: #ffffff;
+}
+
+.maple-boss-db-diff.is-hard {
+  border-color: rgba(254, 205, 211, 0.35);
+  background: #a91334;
+  color: #ffffff;
+}
+
+.maple-boss-db-diff.is-chaos {
+  border-color: rgba(254, 231, 191, 0.35);
+  background: #473a30;
+  color: #ffefd6;
+}
+
+.maple-boss-db-diff.is-extreme {
+  border-color: rgba(255, 107, 129, 0.55);
+  background: #141419;
+  color: #ff6b81;
+}
+
+.maple-boss-db-cell-hp {
+  min-width: 0;
+}
+
+.maple-boss-db-hp {
+  color: var(--mm-ink);
+  font-size: 0.875rem;
+  font-weight: 800;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+
+.maple-boss-db-formula {
+  margin-top: 2px;
+  color: var(--mm-muted);
+  font-size: 0.75rem;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.maple-boss-db-meta-item {
+  font-size: 0.825rem;
+  font-weight: 600;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+
+.maple-boss-db-meta-label {
+  display: none;
+  color: var(--mm-muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.maple-boss-db-force-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border: 1px solid var(--mm-line-strong);
+  border-radius: 6px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.maple-boss-db-force-badge.is-arc {
+  border-color: var(--mm-line-strong);
+  background: var(--mm-cyan-soft);
+  color: var(--mm-cyan);
+}
+
+.maple-boss-db-force-badge.is-aut {
+  border-color: var(--mm-warn-line);
+  background: var(--mm-warn-bg);
+  color: var(--mm-warn);
+}
+
+.maple-boss-db-force-badge.is-none {
+  border-color: var(--mm-line);
+  background: var(--mm-btn-bg);
+  color: var(--mm-muted);
+}
+
+.maple-boss-db-cell-mult {
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.maple-boss-db-mult-empty {
+  color: var(--mm-muted);
+  font-size: 0.85rem;
+}
+
+.maple-boss-db-mult-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: baseline;
+  font-size: 0.76rem;
+  line-height: 1.45;
+}
+
+.maple-boss-db-mult-pair {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.maple-boss-db-mult-label {
+  color: var(--mm-muted);
+  font-weight: 600;
+}
+
+.maple-boss-db-mult-value {
+  font-weight: 800;
+}
+
+.maple-boss-db-mult-value.is-boost {
+  color: var(--mm-ok);
+}
+
+.maple-boss-db-mult-value.is-neutral {
+  color: var(--mm-ink);
+}
+
+.maple-boss-db-mult-value.is-penalty {
+  color: var(--mm-danger);
+}
+
+.maple-boss-db-mult-value.is-warn {
+  color: var(--mm-warn);
+}
+
+.maple-boss-db-mult-value.is-muted {
+  color: var(--mm-muted);
+  font-weight: 600;
+}
+
+.maple-boss-db-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 40px 20px;
+  border-top: 1px solid var(--mm-line);
+  color: var(--mm-muted);
+  text-align: center;
+  font-size: 0.9rem;
+}
+
+.maple-boss-db-meta-group {
+  display: contents;
+}
+
+/* 平板／窄桌面：切換卡片排版，避免橫向捲動。 */
+@media (max-width: 959px) {
+  .maple-boss-db-thead {
+    display: none;
+  }
+
+  .maple-boss-db-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    padding: 0 20px 20px;
+  }
+
+  .maple-boss-db-row {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 9px;
+    padding: 13px;
+    border: 1px solid var(--mm-line);
+    border-radius: var(--mm-radius-md);
+    background: var(--mm-surface-sub);
+  }
+
+  .maple-boss-db-row:hover {
+    border-color: var(--mm-line-strong);
+    background: var(--mm-surface-sub);
+  }
+
+  .maple-boss-db-cell-name {
+    justify-content: space-between;
+  }
+
+  .maple-boss-db-name-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .maple-boss-db-diff-desktop {
+    display: none;
+  }
+
+  .maple-boss-db-diff.maple-boss-db-diff-mobile {
+    display: inline-flex;
+    flex-shrink: 0;
+  }
+
+  .maple-boss-db-cell-hp {
+    padding: 8px 10px;
+    border: 1px solid var(--mm-line);
+    border-radius: 8px;
+    background: var(--mm-surface);
+  }
+
+  .maple-boss-db-meta-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+  }
+
+  .maple-boss-db-meta-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .maple-boss-db-meta-label {
+    display: inline;
+  }
+
+  .maple-boss-db-cell-mult {
+    padding-top: 8px;
+    border-top: 1px solid var(--mm-line);
+  }
+
+  .maple-boss-db-mult-empty {
+    font-size: 0.78rem;
+  }
+}
+
+.maple-boss-db-name-left {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+@media (max-width: 639px) {
+  .maple-boss-db-backdrop {
+    padding: 10px;
+  }
+
+  .maple-boss-db-modal {
+    max-height: 94vh;
+  }
+
+  .maple-boss-db-header {
+    padding: 13px 14px;
+  }
+
+  .maple-boss-db-icon {
+    width: 36px;
+    height: 36px;
+  }
+
+  .maple-boss-db-title {
+    font-size: 1.02rem;
+  }
+
+  .maple-boss-db-top {
+    padding: 12px 14px 10px;
+  }
+
+  .maple-boss-db-controls {
+    padding: 10px 12px;
+  }
+
+  .maple-boss-db-sort {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .maple-boss-db-sort-select {
+    flex: 1;
+    max-width: 210px;
+  }
+
+  .maple-boss-db-search-input,
+  .maple-boss-db-sort-select,
+  .maple-boss-db-calc-field input {
+    font-size: 1rem;
+  }
+
+  .maple-boss-db-calc {
+    padding: 10px 12px;
+  }
+
+  .maple-boss-db-calc-hint {
+    display: block;
+    margin-left: 0;
+    margin-top: 2px;
+  }
+
+  .maple-boss-db-calc-inputs {
+    width: 100%;
+  }
+
+  .maple-boss-db-calc-field {
+    flex: 1 1 78px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+  }
+
+  .maple-boss-db-calc-field input {
+    width: 100%;
+  }
+
+  .maple-boss-db-calc-clear {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .maple-boss-db-list {
+    grid-template-columns: 1fr;
+    padding: 0 14px 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .maple-boss-db-modal :is(button, .maple-boss-db-row) {
+    transition: none !important;
+  }
+}

@@ -1,3 +1,4 @@
+import { isPermanentExpiry, formatCrystalExpiry } from '../services/mapleExpiry';
 import React, { useState, useEffect, useRef, useLayoutEffect } from 'react';
 import { DashboardData } from '../types';
 import { 
@@ -449,6 +450,7 @@ const PetEquipDisplay: React.FC<{ equip: any }> = ({ equip }) => {
 
 const formatPetDate = (value?: string) => {
   if (!value) return '-';
+  if (isPermanentExpiry(value)) return '永久';
   return value.replace('T', ' ').replace('+08:00', '');
 };
 
@@ -566,6 +568,7 @@ const CharacterDetails: React.FC<CharacterDetailsProps> = ({ data, apiKey }) => 
                             <div className="maple-rs-crystal-opt">{crystal?.crystal_option_name_1}</div>
                             <div className="maple-rs-crystal-opt">{crystal?.crystal_option_name_2}</div>
                             <div className="maple-rs-crystal-opt">{crystal?.crystal_option_name_3}</div>
+                            {crystal.date_expire && <time className="maple-rs-crystal-opt" dateTime={crystal.date_expire}>到期 {formatCrystalExpiry(crystal.date_expire)}</time>}
                           </>
                         ) : (
                           <div className="maple-rs-crystal-opt">未啟用</div>

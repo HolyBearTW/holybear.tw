@@ -1,8 +1,8 @@
 /* 查詢前的首頁：標題直接落在場景上，搜尋是唯一的主卡，榜單與日誌用滿寬度。 */
 #maplestory-root#maplestory-root {
-  --home-ink: #16323d;
-  --home-muted: #47626d;
-  --home-cyan: #00687c;
+  --home-ink: #223e4b;
+  --home-muted: #526d7a;
+  --home-cyan: #09768a;
   --home-line: rgb(8 105 125 / 20%);
   --home-hover: rgb(0 150 170 / 10%);
   --home-chip: rgb(250 252 255 / 88%);

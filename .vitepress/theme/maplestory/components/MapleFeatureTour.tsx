@@ -1,11 +1,11 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
-import { Calculator, Database, Flame, ImageDown, Sparkles } from 'lucide-react';
+import { Calculator, Database, Flame, ImageDown, LayoutGrid, Sparkles } from 'lucide-react';
 import './modals.css';
 
 export type GrowthTrackingState = 'loading' | 'tracked' | 'untracked' | 'unavailable';
 
-type TourStepId = 'growth-profile' | 'character-card' | 'boss-damage-calculator' | 'ai-check' | 'combat-calculator';
+type TourStepId = 'character-tools' | 'growth-profile' | 'character-card' | 'boss-damage-calculator' | 'ai-check' | 'combat-calculator';
 
 interface TourTargetRef {
   current: HTMLButtonElement | null;
@@ -15,6 +15,7 @@ interface MapleFeatureTourProps {
   characterKey: string;
   growthTrackingState: GrowthTrackingState;
   growthTargetRef: TourTargetRef;
+  toolsTargetRef: TourTargetRef;
   characterCardTargetRef: TourTargetRef;
   aiTargetRef: TourTargetRef;
   calculatorTargetRef: TourTargetRef;
@@ -85,6 +86,7 @@ const MapleFeatureTour: React.FC<MapleFeatureTourProps> = ({
   characterKey,
   growthTrackingState,
   growthTargetRef,
+  toolsTargetRef,
   characterCardTargetRef,
   aiTargetRef,
   calculatorTargetRef,
@@ -95,12 +97,18 @@ const MapleFeatureTour: React.FC<MapleFeatureTourProps> = ({
   const initializedCharacterRef = React.useRef('');
 
   const steps = React.useMemo<TourStep[]>(() => {
-    const availableSteps: TourStep[] = [];
+    const availableSteps: TourStep[] = [{
+      id: 'character-tools',
+      title: '開啟角色工具',
+      description: '查看剩餘點數與到期提醒、規劃符文和 HEXA 資源，也能比較角色或安排每日功課。',
+      targetRef: toolsTargetRef,
+      icon: <LayoutGrid className="h-5 w-5" />,
+    }];
 
     if (growthTrackingState === 'untracked') {
       availableSteps.push({
         id: 'growth-profile',
-        title: '先建立角色的成長檔案',
+        title: '建立角色的成長檔案',
         description: '按下「生成成長檔案」後，系統會在背景整理近一年官方歷史資料並每日自動更新，完成後即可查看年度成長日曆與角色成長大事記。',
         targetRef: growthTargetRef,
         icon: <Database className="h-5 w-5" />,
@@ -139,7 +147,7 @@ const MapleFeatureTour: React.FC<MapleFeatureTourProps> = ({
     );
 
     return availableSteps;
-  }, [aiTargetRef, bossCalculatorTargetRef, calculatorTargetRef, characterCardTargetRef, growthTargetRef, growthTrackingState]);
+  }, [aiTargetRef, bossCalculatorTargetRef, calculatorTargetRef, characterCardTargetRef, growthTargetRef, growthTrackingState, toolsTargetRef]);
 
   React.useEffect(() => {
     if (!characterKey || growthTrackingState === 'loading') return;
@@ -147,11 +155,8 @@ const MapleFeatureTour: React.FC<MapleFeatureTourProps> = ({
     if (initializedCharacterRef.current === characterKey) return;
 
     initializedCharacterRef.current = characterKey;
-    const requiredGrowthStep = growthTrackingState === 'untracked'
-      ? steps.find((step) => step.id === 'growth-profile')
-      : undefined;
     const firstUnseenStep = steps.find((step) => !hasSeenStep(step.id));
-    const initialStep = requiredGrowthStep?.id ?? firstUnseenStep?.id ?? null;
+    const initialStep = firstUnseenStep?.id;
     if (initialStep) {
       rememberTourStarted();
       setCurrentStepId(initialStep);

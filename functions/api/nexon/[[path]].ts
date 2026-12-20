@@ -14,6 +14,7 @@ const ALLOWED_PATHS = new Set([
   'character/popularity', 'character/propensity', 'character/cashitem-equipment',
   'character/beauty-equipment', 'character/android-equipment',
   'user/union', 'user/union-raider', 'user/union-artifact', 'user/union-champion',
+  'guild/id', 'guild/basic',
 ]);
 
 export const onRequestGet: AppPagesFunction<'path'> = async ({ env, params, request, waitUntil }) => {

@@ -25,7 +25,7 @@ interface PotentialRule {
   thresholds: PotentialThreshold;
 }
 
-const GRADE_ORDER: PotentialGrade[] = ['rare', 'epic', 'unique', 'legendary'];
+export const GRADE_ORDER: PotentialGrade[] = ['rare', 'epic', 'unique', 'legendary'];
 const USER_PERCENT_THRESHOLDS: PotentialThreshold = { min: 2, rare: 3, epic: 6, unique: 9, legendary: 12 };
 const THREE_WEAPON_PERCENT_THRESHOLDS: PotentialThreshold = { min: 3, rare: 6, epic: 9, unique: 12, legendary: 15 };
 
@@ -408,7 +408,7 @@ const getAdditionalWeaponRule = (label: string): PotentialRule | null => {
   return null;
 };
 
-const normalizeGrade = (grade?: string): PotentialGrade | null => {
+export const normalizeGrade = (grade?: string): PotentialGrade | null => {
   const normalized = String(grade || '').toLowerCase();
   if (normalized.includes('legendary') || normalized.includes('傳說')) return 'legendary';
   if (normalized.includes('unique') || normalized.includes('罕見')) return 'unique';

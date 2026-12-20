@@ -28,4 +28,34 @@ describe('NEXON browser proxy guard', () => {
     });
     expect(() => assertAllowedBrowserOrigin(request)).toThrow('不允許跨站呼叫');
   });
+
+  it('validates guild lookup parameters and preserves character error codes', () => {
+    const guildId = buildNexonProxyTarget(
+      'guild/id',
+      new URL('https://holybear.tw/api/nexon/guild/id?guild_name=%E6%B8%AC%E8%A9%A6&world_name=%E8%89%BE%E9%BA%97%E4%BA%9E'),
+    );
+    expect(guildId.searchParams.get('guild_name')).toBe('測試');
+    expect(guildId.searchParams.get('world_name')).toBe('艾麗亞');
+
+    expect(() => buildNexonProxyTarget(
+      'guild/id',
+      new URL('https://holybear.tw/api/nexon/guild/id?guild_name=%E6%B8%AC%E8%A9%A6'),
+    )).toThrow('缺少必要查詢參數：world_name');
+
+    const guildBasic = buildNexonProxyTarget(
+      'guild/basic',
+      new URL('https://holybear.tw/api/nexon/guild/basic?oguild_id=abcdefghijklmnop1234&date=2026-12-01'),
+    );
+    expect(guildBasic.searchParams.get('oguild_id')).toBe('abcdefghijklmnop1234');
+    expect(guildBasic.searchParams.get('date')).toBe('2026-12-01');
+
+    expect(() => buildNexonProxyTarget(
+      'character/basic',
+      new URL('https://holybear.tw/api/nexon/character/basic?ocid=short'),
+    )).toThrow('OCID 格式不正確');
+    expect(() => buildNexonProxyTarget(
+      'guild/basic',
+      new URL('https://holybear.tw/api/nexon/guild/basic?oguild_id=short'),
+    )).toThrow('識別碼格式不正確');
+  });
 });

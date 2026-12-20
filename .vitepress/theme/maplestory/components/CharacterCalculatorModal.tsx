@@ -4,6 +4,7 @@ import {
   Calculator,
   BookOpen,
   ChevronDown,
+  Crown,
   Download,
   Gauge,
   Info,
@@ -50,7 +51,194 @@ interface SavedScenario {
   name: string;
   adjustment: CalculatorAdjustment;
   projectedPower: number;
+  costHundredMillion?: number;
 }
+
+type ScenarioSortKey = 'latest' | 'deltaDesc' | 'costAsc' | 'efficiencyDesc';
+
+const MAX_SAVED_SCENARIOS = 12;
+
+const SCENARIO_SORT_OPTIONS: Array<{ key: ScenarioSortKey; label: string }> = [
+  { key: 'latest', label: '最新' },
+  { key: 'deltaDesc', label: '戰力提升最多' },
+  { key: 'costAsc', label: '成本最低' },
+  { key: 'efficiencyDesc', label: '每億楓幣效益最高' },
+];
+
+const parseOptionalNonNegativeCost = (value: unknown): number | undefined => {
+  if (value === undefined || value === null || value === '') return undefined;
+  const parsed = typeof value === 'number'
+    ? value
+    : typeof value === 'string' && value.trim() !== ''
+      ? Number(value)
+      : Number.NaN;
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined;
+};
+
+const sanitizeAdjustment = (raw: unknown): CalculatorAdjustment | null => {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
+  const record = raw as Record<string, unknown>;
+  const cleaned: CalculatorAdjustment = { ...EMPTY_ADJUSTMENT };
+  for (const key of Object.keys(EMPTY_ADJUSTMENT) as Array<keyof CalculatorAdjustment>) {
+    const val = record[key];
+    const num = typeof val === 'number'
+      ? val
+      : typeof val === 'string' && val.trim() !== ''
+        ? Number(val)
+        : 0;
+    cleaned[key] = Number.isFinite(num) ? num : 0;
+  }
+  return cleaned;
+};
+
+const sanitizeSavedScenarios = (raw: unknown): SavedScenario[] => {
+  if (!Array.isArray(raw)) return [];
+  const seenIds = new Set<string>();
+  const result: SavedScenario[] = [];
+  for (const item of raw) {
+    if (typeof item !== 'object' || item === null || Array.isArray(item)) continue;
+    const record = item as Record<string, unknown>;
+    const id = typeof record.id === 'string' ? record.id.trim() : '';
+    if (!id || seenIds.has(id)) continue;
+    const adjustment = sanitizeAdjustment(record.adjustment);
+    if (!adjustment) continue;
+    const rawName = typeof record.name === 'string' ? record.name : '';
+    const projectedPower = typeof record.projectedPower === 'number'
+      && Number.isFinite(record.projectedPower)
+      && record.projectedPower >= 0
+      ? record.projectedPower
+      : 0;
+    const costHundredMillion = parseOptionalNonNegativeCost(record.costHundredMillion);
+    const scenario: SavedScenario = {
+      id,
+      name: rawName || `方案 ${result.length + 1}`,
+      adjustment,
+      projectedPower,
+    };
+    if (costHundredMillion !== undefined) {
+      scenario.costHundredMillion = costHundredMillion;
+    }
+    seenIds.add(id);
+    result.push(scenario);
+    if (result.length >= MAX_SAVED_SCENARIOS) break;
+  }
+  return result;
+};
+
+const readSavedScenarios = (storageKey: string): SavedScenario[] => {
+  if (typeof window === 'undefined') return [];
+  try {
+    return sanitizeSavedScenarios(JSON.parse(localStorage.getItem(storageKey) || '[]'));
+  } catch {
+    return [];
+  }
+};
+
+const persistSavedScenarios = (storageKey: string, scenarios: SavedScenario[]) => {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(scenarios));
+  } catch {
+    // 忽略儲存空間不足或受限環境的寫入例外，不中斷介面操作。
+  }
+};
+
+const formatEfficiency = (value: number): string => {
+  if (value >= 100) return Math.round(value).toLocaleString();
+  return value.toLocaleString(undefined, { maximumFractionDigits: value < 10 ? 2 : 1 });
+};
+
+const formatSignedPercent = (value: number): string =>
+  `${value >= 0 ? '+' : ''}${value.toFixed(3)}%`;
+
+const nextScenarioName = (scenarios: SavedScenario[]): string => {
+  let maxNumber = 0;
+  for (const scenario of scenarios) {
+    const match = scenario.name.trim().match(/^方案\s*(\d+)$/);
+    if (match) {
+      const parsed = Number(match[1]);
+      if (Number.isFinite(parsed) && parsed > maxNumber) maxNumber = parsed;
+    }
+  }
+  return `方案 ${Math.max(maxNumber, scenarios.length) + 1}`;
+};
+
+const ScenarioCostInput = ({
+  id,
+  name,
+  value,
+  onChange,
+}: {
+  id: string;
+  name: string;
+  value?: number;
+  onChange: (nextCost: number | undefined) => void;
+}) => {
+  const [draft, setDraft] = React.useState<string>(() => (value === undefined ? '' : String(value)));
+  const lastEmittedRef = React.useRef<number | undefined>(value);
+
+  React.useEffect(() => {
+    if (value === lastEmittedRef.current) return;
+    lastEmittedRef.current = value;
+    setDraft(value === undefined ? '' : String(value));
+  }, [value]);
+
+  const emit = (nextCost: number | undefined) => {
+    lastEmittedRef.current = nextCost;
+    onChange(nextCost);
+  };
+
+  const handleChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const raw = event.target.value;
+    setDraft(raw);
+    const trimmed = raw.trim();
+    if (trimmed === '') {
+      emit(undefined);
+      return;
+    }
+    const parsed = Number(trimmed);
+    if (!Number.isFinite(parsed) || parsed < 0) {
+      emit(undefined);
+      return;
+    }
+    emit(parsed);
+  };
+
+  const handleBlur = () => {
+    const trimmed = draft.trim();
+    if (trimmed === '') {
+      setDraft('');
+      return;
+    }
+    const parsed = Number(trimmed);
+    if (!Number.isFinite(parsed) || parsed < 0) {
+      setDraft('');
+      emit(undefined);
+      return;
+    }
+    setDraft(String(parsed));
+  };
+
+  return (
+    <div className="relative min-w-0 flex-1">
+      <input
+        id={`scenario-cost-${id}`}
+        type="number"
+        inputMode="decimal"
+        min="0"
+        step="any"
+        placeholder="預估花費"
+        aria-label={`${name || '方案'}預估花費（億楓幣）`}
+        value={draft}
+        onChange={handleChange}
+        onBlur={handleBlur}
+        className="maple-ui-input w-full min-w-0 py-1.5 pl-2.5 pr-12 font-mono text-xs font-bold outline-none"
+      />
+      <span className="maple-ui-muted pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-semibold">
+        億楓幣
+      </span>
+    </div>
+  );
+};
 
 interface CalculatorActionNotice {
   type: 'clear' | 'reset';
@@ -211,7 +399,7 @@ const CharacterCalculatorModal: React.FC<CharacterCalculatorModalProps> = ({ dat
   const [adjustment, setAdjustment] = React.useState<CalculatorAdjustment>(() => {
     if (typeof window === 'undefined') return { ...EMPTY_ADJUSTMENT };
     try {
-      return { ...EMPTY_ADJUSTMENT, ...JSON.parse(localStorage.getItem(draftKey) || '{}') };
+      return sanitizeAdjustment(JSON.parse(localStorage.getItem(draftKey) || '{}'));
     } catch {
       return { ...EMPTY_ADJUSTMENT };
     }
@@ -223,17 +411,13 @@ const CharacterCalculatorModal: React.FC<CharacterCalculatorModalProps> = ({ dat
   const handleFullDirtyChange = React.useCallback((dirty: boolean) => setFullCalculatorDirty(dirty), []);
   const handleFullResultChange = React.useCallback((next: MapleCombatSectionResult) => setFullResult(next), []);
   const storageKey = `maple_calculator_scenarios_${profile.characterName}`;
-  const [savedScenarios, setSavedScenarios] = React.useState<SavedScenario[]>(() => {
-    if (typeof window === 'undefined') return [];
-    try {
-      return JSON.parse(localStorage.getItem(storageKey) || '[]');
-    } catch {
-      return [];
-    }
-  });
+  const [savedScenarios, setSavedScenarios] = React.useState<SavedScenario[]>(() => readSavedScenarios(storageKey));
+  const [scenarioSort, setScenarioSort] = React.useState<ScenarioSortKey>('latest');
 
   React.useEffect(() => {
-    localStorage.setItem(draftKey, JSON.stringify(adjustment));
+    try {
+      localStorage.setItem(draftKey, JSON.stringify(adjustment));
+    } catch { /* ignore storage quota or privacy errors */ }
   }, [adjustment, draftKey]);
 
   React.useEffect(() => () => {
@@ -375,23 +559,123 @@ const CharacterCalculatorModal: React.FC<CharacterCalculatorModalProps> = ({ dat
     });
   };
 
+  const updateSavedScenarios = React.useCallback((updater: (current: SavedScenario[]) => SavedScenario[]) => {
+    setSavedScenarios((current) => {
+      const updated = updater(current);
+      persistSavedScenarios(storageKey, updated);
+      return updated;
+    });
+  }, [storageKey]);
+
   const saveScenario = () => {
-    const next: SavedScenario = {
-      id: `${Date.now()}`,
-      name: `方案 ${savedScenarios.length + 1}`,
-      adjustment: { ...adjustment },
-      projectedPower: calculateProjection(profile, adjustment).projectedPower,
-    };
-    const updated = [next, ...savedScenarios].slice(0, 6);
-    setSavedScenarios(updated);
-    localStorage.setItem(storageKey, JSON.stringify(updated));
+    const uniqueId = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    updateSavedScenarios((current) => {
+      const next: SavedScenario = {
+        id: uniqueId,
+        name: nextScenarioName(current),
+        adjustment: { ...adjustment },
+        projectedPower: calculateProjection(profile, adjustment).projectedPower,
+      };
+      return [next, ...current].slice(0, MAX_SAVED_SCENARIOS);
+    });
+  };
+
+  const updateScenarioName = (id: string, name: string) => {
+    updateSavedScenarios((current) => current.map((scenario) => (
+      scenario.id === id ? { ...scenario, name } : scenario
+    )));
+  };
+
+  const updateScenarioCost = (id: string, costHundredMillion: number | undefined) => {
+    updateSavedScenarios((current) => current.map((scenario) => {
+      if (scenario.id !== id) return scenario;
+      if (costHundredMillion === undefined) {
+        const rest: SavedScenario = { ...scenario };
+        delete rest.costHundredMillion;
+        return rest;
+      }
+      return { ...scenario, costHundredMillion };
+    }));
   };
 
   const removeScenario = (id: string) => {
-    const updated = savedScenarios.filter((scenario) => scenario.id !== id);
-    setSavedScenarios(updated);
-    localStorage.setItem(storageKey, JSON.stringify(updated));
+    updateSavedScenarios((current) => current.filter((scenario) => scenario.id !== id));
   };
+
+  const currentBaselinePower = result.currentPower;
+  const scenarioAnalysis = React.useMemo(() => {
+    const hasValidBaseline = currentBaselinePower > 0;
+    const entries = savedScenarios.map((scenario, index) => {
+      const projection = calculateProjection(profile, scenario.adjustment);
+      const projectedPower = projection.projectedPower;
+      const delta = projectedPower - currentBaselinePower;
+      const percentChange = hasValidBaseline ? projection.percentChange : null;
+      const hasValidCost = typeof scenario.costHundredMillion === 'number'
+        && Number.isFinite(scenario.costHundredMillion)
+        && scenario.costHundredMillion > 0;
+      const rawEfficiency = hasValidBaseline && hasValidCost && delta > 0
+        ? delta / scenario.costHundredMillion!
+        : null;
+      const efficiency = rawEfficiency !== null && Number.isFinite(rawEfficiency) && rawEfficiency > 0
+        ? rawEfficiency
+        : null;
+      const adjustmentSummary = adjustmentKeys
+        .filter((field) => !field.key.startsWith('secondSub') || profile.secondSubStat)
+        .map((field) => ({
+          label: field.label(profile.mainStat, profile.subStat, profile.secondSubStat, profile.usesMagic),
+          suffix: field.suffix || '',
+          value: Number(scenario.adjustment[field.key]) || 0,
+        }))
+        .filter((item) => Math.abs(item.value) > 0)
+        .map((item) => `${item.label} ${item.value > 0 ? '+' : ''}${item.value}${item.suffix}`);
+
+      return {
+        scenario,
+        index,
+        projectedPower,
+        delta,
+        percentChange,
+        hasValidCost,
+        efficiency,
+        adjustmentSummary,
+      };
+    });
+
+    let bestScenarioId: string | null = null;
+    let bestEfficiency = -Infinity;
+    for (const entry of entries) {
+      if (entry.efficiency !== null && entry.efficiency > bestEfficiency) {
+        bestEfficiency = entry.efficiency;
+        bestScenarioId = entry.scenario.id;
+      }
+    }
+
+    const sorted = [...entries].sort((left, right) => {
+      if (scenarioSort === 'deltaDesc') {
+        if (!hasValidBaseline) return left.index - right.index;
+        return right.delta - left.delta || left.index - right.index;
+      }
+      if (scenarioSort === 'costAsc') {
+        if (left.hasValidCost && right.hasValidCost) {
+          return left.scenario.costHundredMillion! - right.scenario.costHundredMillion! || left.index - right.index;
+        }
+        if (left.hasValidCost) return -1;
+        if (right.hasValidCost) return 1;
+        return left.index - right.index;
+      }
+      if (scenarioSort === 'efficiencyDesc') {
+        if (left.efficiency !== null && right.efficiency !== null) {
+          return right.efficiency - left.efficiency || left.index - right.index;
+        }
+        if (left.efficiency !== null) return -1;
+        if (right.efficiency !== null) return 1;
+        return left.index - right.index;
+      }
+      return left.index - right.index;
+    });
+
+    return { hasValidBaseline, bestScenarioId, sorted };
+  }, [currentBaselinePower, profile, savedScenarios, scenarioSort]);
 
   return createPortal((
     <div
@@ -731,7 +1015,12 @@ const CharacterCalculatorModal: React.FC<CharacterCalculatorModalProps> = ({ dat
                   <button type="button" onClick={() => setAdjustment({ ...EMPTY_ADJUSTMENT })} className="maple-ui-btn flex items-center gap-1.5 px-3 py-2 text-xs font-bold">
                     <RotateCcw className="h-3.5 w-3.5" /> 清除
                   </button>
-                  <button type="button" onClick={saveScenario} className="maple-ui-btn-primary flex items-center gap-1.5 px-3 py-2 text-xs font-bold">
+                  <button
+                    type="button"
+                    onClick={saveScenario}
+                    title={savedScenarios.length >= MAX_SAVED_SCENARIOS ? `已達 ${MAX_SAVED_SCENARIOS} 筆上限，再儲存將取代最舊方案` : `儲存目前模擬方案（上限 ${MAX_SAVED_SCENARIOS} 筆）`}
+                    className="maple-ui-btn-primary flex items-center gap-1.5 px-3 py-2 text-xs font-bold"
+                  >
                     <Save className="h-3.5 w-3.5" /> 儲存方案
                   </button>
                 </div>
@@ -752,20 +1041,147 @@ const CharacterCalculatorModal: React.FC<CharacterCalculatorModalProps> = ({ dat
               </div>
 
               {savedScenarios.length > 0 && (
-                <div className="mt-5">
-                  <h4 className="maple-ui-label mb-2 text-xs font-bold uppercase tracking-wider">已儲存的比較方案</h4>
-                  <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                    {savedScenarios.map((scenario) => (
-                      <div key={scenario.id} className="maple-ui-subcard flex items-center justify-between gap-3 p-3">
-                        <button type="button" onClick={() => setAdjustment({ ...scenario.adjustment })} className="min-w-0 flex-1 text-left">
-                          <div className="maple-ui-title truncate text-xs font-bold">{scenario.name}</div>
-                          <div className="maple-ui-accent mt-1 font-mono text-sm font-bold">{formatPower(scenario.projectedPower)}</div>
-                        </button>
-                        <button type="button" onClick={() => removeScenario(scenario.id)} className="maple-ui-btn-danger p-1.5" aria-label={`刪除${scenario.name}`}>
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    ))}
+                <div className="mt-5 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
+                      <h4 className="maple-ui-title text-sm font-black">方案比較與投資效益</h4>
+                      <span className="maple-ui-badge-neutral rounded-full px-2 py-0.5 font-mono text-[11px] font-bold">
+                        {savedScenarios.length} / {MAX_SAVED_SCENARIOS}
+                      </span>
+                    </div>
+                    <div role="group" aria-label="方案排序方式" className="flex flex-wrap gap-1.5">
+                      {SCENARIO_SORT_OPTIONS.map((option) => {
+                        const active = scenarioSort === option.key;
+                        return (
+                          <button
+                            key={option.key}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => setScenarioSort(option.key)}
+                            className={`${active ? 'maple-ui-btn-active' : 'maple-ui-btn'} px-2.5 py-1.5 text-[11px] font-bold`}
+                          >
+                            {option.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {!scenarioAnalysis.hasValidBaseline && (
+                    <div role="status" className="maple-ui-callout maple-ui-callout-warn flex items-start gap-2 px-3 py-2.5 text-xs font-semibold leading-relaxed">
+                      <Info className="mt-0.5 h-4 w-4 shrink-0" />
+                      <span>官方面板或基準戰力尚未完整取得，無法計算準確增幅。</span>
+                    </div>
+                  )}
+
+                  <div className="grid gap-3 md:grid-cols-2">
+                    {scenarioAnalysis.sorted.map(({
+                      scenario,
+                      projectedPower,
+                      delta,
+                      percentChange,
+                      efficiency,
+                      adjustmentSummary,
+                    }) => {
+                      const isBest = scenarioAnalysis.bestScenarioId === scenario.id;
+                      const positiveDelta = delta > 0;
+                      const negativeDelta = delta < 0;
+                      const deltaToneClass = !scenarioAnalysis.hasValidBaseline
+                        ? 'maple-ui-muted'
+                        : positiveDelta
+                          ? 'maple-ui-ok'
+                          : negativeDelta
+                            ? 'maple-ui-danger'
+                            : 'maple-ui-muted';
+                      const displayName = scenario.name.trim() || '未命名方案';
+                      return (
+                        <article
+                          key={scenario.id}
+                          className={`${isBest ? 'maple-ui-callout maple-ui-callout-warn' : 'maple-ui-subcard'} flex min-w-0 flex-col gap-3 p-3`}
+                        >
+                          <div className="flex min-w-0 flex-col gap-2">
+                            {isBest && (
+                              <div className="flex items-center">
+                                <span className="maple-ui-badge-warn inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-black">
+                                  <Crown className="h-3.5 w-3.5 shrink-0" />
+                                  每億楓幣效益最高
+                                </span>
+                              </div>
+                            )}
+                            <div className="flex min-w-0 items-center gap-2">
+                              <input
+                                type="text"
+                                value={scenario.name}
+                                placeholder="輸入方案名稱（如：換武器）"
+                                aria-label={`編輯方案名稱：${displayName}`}
+                                onChange={(event) => updateScenarioName(scenario.id, event.target.value)}
+                                className="maple-ui-input min-w-0 flex-1 px-2.5 py-1.5 text-xs font-bold outline-none"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => removeScenario(scenario.id)}
+                                className="maple-ui-btn-danger shrink-0 p-2"
+                                aria-label={`刪除${displayName}`}
+                                title={`刪除${displayName}`}
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                            <div className="min-w-0">
+                              <div className="maple-ui-label text-[11px] font-semibold">模擬後戰力</div>
+                              <div className="maple-ui-accent mt-0.5 truncate font-mono text-sm font-bold">
+                                {formatPower(projectedPower)}
+                              </div>
+                            </div>
+                            <div className="min-w-0">
+                              <div className="maple-ui-label text-[11px] font-semibold">戰力提升</div>
+                              <div className={`mt-0.5 truncate font-mono text-sm font-bold ${deltaToneClass}`}>
+                                {scenarioAnalysis.hasValidBaseline ? formatSigned(delta) : '—'}
+                              </div>
+                              <div className={`truncate font-mono text-[11px] font-semibold ${deltaToneClass}`}>
+                                {percentChange !== null ? formatSignedPercent(percentChange) : '—'}
+                              </div>
+                            </div>
+                            <div className="col-span-2 min-w-0 sm:col-span-1">
+                              <div className="maple-ui-label text-[11px] font-semibold">每億楓幣戰力提升</div>
+                              <div className={`mt-0.5 truncate font-mono text-sm font-bold ${efficiency === null ? 'maple-ui-muted' : isBest ? 'maple-ui-warn' : 'maple-ui-ok'}`}>
+                                {efficiency !== null ? `+${formatEfficiency(efficiency)}` : '—'}
+                              </div>
+                            </div>
+                          </div>
+
+                          {adjustmentSummary.length > 0 ? (
+                            <p className="maple-ui-muted break-words text-[11px] leading-relaxed">
+                              {adjustmentSummary.join('・')}
+                            </p>
+                          ) : (
+                            <p className="maple-ui-muted text-[11px]">尚未設定調整差值</p>
+                          )}
+
+                          <div className="maple-ui-divider flex flex-wrap items-center gap-2 border-t pt-2.5">
+                            <label htmlFor={`scenario-cost-${scenario.id}`} className="maple-ui-label shrink-0 text-[11px] font-semibold">
+                              預估花費
+                            </label>
+                            <ScenarioCostInput
+                              id={scenario.id}
+                              name={displayName}
+                              value={scenario.costHundredMillion}
+                              onChange={(nextCost) => updateScenarioCost(scenario.id, nextCost)}
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setAdjustment({ ...scenario.adjustment })}
+                              className="maple-ui-btn-cyan ml-auto shrink-0 px-3 py-1.5 text-xs font-bold"
+                            >
+                              套用方案
+                            </button>
+                          </div>
+                        </article>
+                      );
+                    })}
                   </div>
                 </div>
               )}

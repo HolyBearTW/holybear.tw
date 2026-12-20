@@ -7,19 +7,29 @@ const COMMON_OCID_PARAMS = new Set(['ocid', 'date']);
 const PATH_PARAMS: Record<string, ReadonlySet<string>> = {
   id: new Set(['character_name']),
   'character/skill': new Set(['ocid', 'date', 'character_skill_grade']),
+  'guild/id': new Set(['guild_name', 'world_name']),
+  'guild/basic': new Set(['oguild_id', 'date']),
 };
 
 const validateSingleValue = (key: string, value: string) => {
-  if (key === 'character_name') {
+  if (key === 'character_name' || key === 'guild_name' || key === 'world_name') {
     const normalized = value.trim().normalize('NFC');
     if (!normalized || [...normalized].length > 64) {
-      throw new HttpError(400, 'invalid_character_name', '角色名稱格式不正確');
+      throw new HttpError(
+        400,
+        key === 'character_name' ? 'invalid_character_name' : 'invalid_query_name',
+        key === 'character_name' ? '角色名稱格式不正確' : '名稱格式不正確',
+      );
     }
     return normalized;
   }
-  if (key === 'ocid') {
+  if (key === 'ocid' || key === 'oguild_id') {
     if (!/^[A-Za-z0-9_-]{16,128}$/.test(value)) {
-      throw new HttpError(400, 'invalid_ocid', 'OCID 格式不正確');
+      throw new HttpError(
+        400,
+        key === 'ocid' ? 'invalid_ocid' : 'invalid_identifier',
+        key === 'ocid' ? 'OCID 格式不正確' : '識別碼格式不正確',
+      );
     }
     return value;
   }
@@ -64,9 +74,12 @@ export const buildNexonProxyTarget = (path: string, requestUrl: URL) => {
     target.searchParams.set(key, validateSingleValue(key, values[0]));
   }
 
-  const required = path === 'id' ? 'character_name' : 'ocid';
+  const required = path === 'id' ? 'character_name' : path === 'guild/id' ? 'guild_name' : path === 'guild/basic' ? 'oguild_id' : 'ocid';
   if (!target.searchParams.has(required)) {
     throw new HttpError(400, 'missing_query_parameter', `缺少必要查詢參數：${required}`);
+  }
+  if (path === 'guild/id' && !target.searchParams.has('world_name')) {
+    throw new HttpError(400, 'missing_query_parameter', '缺少必要查詢參數：world_name');
   }
   return target;
 };

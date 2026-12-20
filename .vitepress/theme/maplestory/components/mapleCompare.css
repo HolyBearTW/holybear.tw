@@ -1,0 +1,53 @@
+.mt-compare {
+  & .mt-preset-mode { color:var(--dash-cyan); font-weight:600; padding:8px 12px; border-radius:9px; background:var(--dash-fill) }
+  & .mt-gear-options { display:flex; gap:14px; align-items:center; flex-wrap:wrap }
+  & .mt-gear-options input { accent-color:var(--dash-cyan); vertical-align:middle }
+  & .mt-gear-select { margin-top:10px; appearance:auto; font-size:13px; border:1px solid var(--dash-line) }
+  & .mt-option-row > * { background:var(--dash-fill); padding-block:5px; font-size:13px }
+  & .mt-metric-icon { display:inline-block; width:30px; height:30px; object-fit:contain; margin-bottom:4px }
+  & .mt-duel tbody small { line-height:1.5 }
+  & .mt-starforce { color:var(--dash-amber); font-weight:700 }
+  & .mt-fav-picks { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px }
+  & .mt-fav-picks button {
+    display:flex; align-items:center; gap:6px; height:auto; min-height:36px;
+    padding:4px 10px 4px 4px; border-radius:999px; border:1px solid var(--dash-line);
+    background:var(--dash-fill); color:var(--dash-ink); font-size:13px; font-weight:600;
+  }
+  & .mt-fav-picks button[aria-pressed=true] { border-color:var(--dash-cyan); color:var(--dash-cyan); box-shadow:0 0 0 1px var(--dash-cyan) }
+  & .mt-fav-picks img, & .mt-fav-fallback {
+    width:28px; height:28px; border-radius:50%; object-fit:contain; flex:none; background:var(--dash-glow);
+  }
+  & .mt-fav-fallback { display:grid; place-items:center; font-size:12px; font-weight:700; color:var(--dash-muted) }
+  & .mt-duel thead th { overflow:visible }
+  & .mt-duel .mt-versus { position:relative; z-index:2; background:var(--dash-fill) }
+  & .mt-duel .mt-fighter { position:relative; overflow:visible }
+  & .mt-duel .mt-fighter > div { position:relative; z-index:2 }
+  & .mt-duel .mt-fighter button { position:relative; z-index:3 }
+  & .mt-duel .mt-fighter-figure {
+    position:relative; width:78px; height:78px; flex:none; overflow:visible; z-index:1;
+  }
+  & .mt-duel .mt-fighter-figure img { width:78px; height:78px; object-fit:contain }
+  & .mt-duel .mt-fighter-figure img.is-full-figure {
+    --fig-scale: 0.96;
+    position:absolute;
+    width:calc(var(--fig-w) * var(--fig-scale));
+    height:auto;
+    max-width:none;
+    max-height:none;
+    left:calc(50% - var(--fig-cx) * var(--fig-scale));
+    bottom:calc(2px - var(--fig-below) * var(--fig-scale));
+    pointer-events:none;
+    z-index:1;
+  }
+  @media (max-width:660px) {
+    & .mt-switch { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px }
+    & .mt-switch label { grid-column:1/-1 }
+    & .mt-switch button { font-size:13px; padding:10px 2px }
+    & .mt-gear-select { padding:6px 2px; width:100% }
+    & .mt-duel .mt-fighter { overflow:visible }
+    & .mt-duel .mt-fighter button { position:absolute; z-index:4 }
+    & .mt-duel .mt-fighter-figure { width:54px; height:54px; overflow:hidden }
+    & .mt-duel .mt-fighter-figure img { width:54px; height:54px }
+    & .mt-duel .mt-fighter-figure img.is-full-figure { --fig-scale: 0.64; bottom:calc(1px - var(--fig-below) * var(--fig-scale)) }
+  }
+}

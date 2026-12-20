@@ -1,9 +1,10 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Search, Loader2, TrendingUp, Star, History, X, AlertCircle } from 'lucide-react';
+import { Search, Loader2, TrendingUp, Star, History, X, AlertCircle, LayoutGrid, ArrowLeft, Wrench } from 'lucide-react';
 import { SERVER_ICONS } from '../constants';
 import { fetchHolyBearCharacterRank, HolyBearCharacterRank } from '../services/holyBearService';
 import { fetchCharacterBasic } from '../services/nexonService';
 import { CharacterBasic } from '../types';
+import UtilityToolsModal from './UtilityToolsModal';
 import CharacterAvatar from './CharacterAvatar';
 import './SearchForm.css';
 
@@ -14,6 +15,8 @@ interface SearchFormProps {
     characterName: string;
     setCharacterName: (name: string) => void;
     handleSearch: (e?: React.FormEvent, nameOverride?: string) => void;
+    onToolsSearch: (name: string) => void;
+    toolsOnly: boolean;
     handleBestSearch: (nameOverride?: string) => void;
     loading: boolean;
     isScanningBest: boolean;
@@ -31,7 +34,7 @@ const SearchForm: React.FC<SearchFormProps> = ({
     characterName,
     setCharacterName,
     handleSearch,
-    handleBestSearch,
+    onToolsSearch, toolsOnly, handleBestSearch,
     loading,
     isScanningBest,
     data,
@@ -40,7 +43,9 @@ const SearchForm: React.FC<SearchFormProps> = ({
     searchHistory,
     setSearchHistory
 }) => {
+    const [loadRanks, setLoadRanks] = useState(false);
     const [showHistory, setShowHistory] = useState(false);
+    const [showUtilityTools, setShowUtilityTools] = useState(false);
     const searchInputRef = useRef<HTMLInputElement>(null);
     const lastLocallyEditedName = useRef(characterName);
     const deferredNameTimer = useRef<number | null>(null);
@@ -60,6 +65,7 @@ const SearchForm: React.FC<SearchFormProps> = ({
     }, []);
 
     useEffect(() => {
+        if (!loadRanks) return;
         const names = Array.from(new Set([...favorites, ...searchHistory]));
         if (names.length === 0) {
             setCharacterRanks({});
@@ -86,19 +92,13 @@ const SearchForm: React.FC<SearchFormProps> = ({
         return () => {
             active = false;
         };
-    }, [favorites, searchHistory]);
+    }, [favorites, searchHistory, loadRanks]);
 
     useEffect(() => {
         if (!showHistory) return;
         const names = Array.from(new Set([...favorites, ...searchHistory]));
-        const rankingLookupPending = names.some((name) => (
-            !Object.prototype.hasOwnProperty.call(characterRanks, name) && !rankUnavailable.has(name)
-        ));
-        if (rankingLookupPending) return;
-
         const namesMissingBasic = names.filter((name) => (
-            !characterRanks[name]?.entry
-            && !Object.prototype.hasOwnProperty.call(characterBasics, name)
+            !Object.prototype.hasOwnProperty.call(characterBasics, name)
         ));
         if (namesMissingBasic.length === 0) return;
 
@@ -111,15 +111,15 @@ const SearchForm: React.FC<SearchFormProps> = ({
                 });
             });
         return () => { active = false; };
-    }, [apiKey, characterBasics, characterRanks, favorites, rankUnavailable, searchHistory, showHistory]);
+    }, [apiKey, characterBasics, favorites, searchHistory, showHistory]);
 
     const renderCharacterMeta = (name: string) => {
         const rankInfo = characterRanks[name];
         const entry = rankInfo?.entry;
-        const basic = characterBasics[name];
+        const basic = data?.basic.character_name === name ? data.basic : characterBasics[name];
         const hasRankLookup = Object.prototype.hasOwnProperty.call(characterRanks, name);
         const isRankUnavailable = rankUnavailable.has(name);
-        const characterImage = entry?.characterImage || basic?.character_image;
+        const characterImage = basic?.character_image || entry?.characterImage;
         const characterClass = entry?.jobName || basic?.character_class || '';
         const worldName = entry?.worldName || basic?.world_name;
         return (
@@ -134,19 +134,26 @@ const SearchForm: React.FC<SearchFormProps> = ({
                         {worldName && SERVER_ICONS[worldName] ? <img src={SERVER_ICONS[worldName]} alt="" width={12} height={12} className="shrink-0" aria-hidden="true" /> : null}
                         <span className="truncate">{name}</span>
                     </div>
-                    <div className="maple-query-item-meta mt-0.5 flex items-center gap-1 text-xs">
+                    {loadRanks && <div className="maple-query-item-meta mt-0.5 flex items-center gap-1 text-xs">
                         {isRankUnavailable ? <span>排名暫時無法取得</span> : !hasRankLookup ? <span>排名資料查詢中…</span> : rankInfo ? <><span>第 {rankInfo.rank.toLocaleString()} 名</span><span>・</span><span>{entry.combatPower.toLocaleString()}</span></> : <span>未列入近期戰力排名</span>}
-                    </div>
+                    </div>}
                 </div>
             </>
         );
+    };
+
+    const safeSetStorage = (key: string, value: string) => {
+        try { localStorage.setItem(key, value); } catch { /* ignore storage errors */ }
+    };
+    const safeRemoveStorage = (key: string) => {
+        try { localStorage.removeItem(key); } catch { /* ignore storage errors */ }
     };
 
     const removeFromHistory = (name: string) => {
         searchInputRef.current?.focus();
         const newHistory = searchHistory.filter(h => h !== name);
         setSearchHistory(newHistory);
-        localStorage.setItem('maple_search_history', JSON.stringify(newHistory));
+        safeSetStorage('maple_search_history', JSON.stringify(newHistory));
     };
 
     const submitSearch = (e: React.FormEvent) => {
@@ -155,23 +162,24 @@ const SearchForm: React.FC<SearchFormProps> = ({
         if (deferredNameTimer.current !== null) window.clearTimeout(deferredNameTimer.current);
         setShowHistory(false);
         searchInputRef.current?.blur();
-        if (name) localStorage.setItem('maple_last_search_name', name);
+        if (name) safeSetStorage('maple_last_search_name', name);
         setCharacterName(draftName);
         handleSearch(e, draftName);
     };
 
-    const startBestSearch = () => {
+    const startSearch = (search: (name: string) => void) => {
         const draftName = searchInputRef.current?.value ?? characterName;
         const name = draftName.trim();
         if (deferredNameTimer.current !== null) window.clearTimeout(deferredNameTimer.current);
         setShowHistory(false);
         searchInputRef.current?.blur();
-        if (name) localStorage.setItem('maple_last_search_name', name);
+        if (name) safeSetStorage('maple_last_search_name', name);
         setCharacterName(draftName);
-        handleBestSearch(draftName);
+        search(draftName);
     };
 
     const updateDraftName = (name: string) => {
+        setShowHistory(false);
         lastLocallyEditedName.current = name;
         if (deferredNameTimer.current !== null) window.clearTimeout(deferredNameTimer.current);
         deferredNameTimer.current = window.setTimeout(() => {
@@ -195,6 +203,7 @@ const SearchForm: React.FC<SearchFormProps> = ({
     return (
         <div className="maple-search-form maple-query-card">
             <form
+                autoComplete="off"
                 onSubmit={submitSearch}
                 onBlur={(e) => {
                     if (e.currentTarget.contains(e.relatedTarget)) return;
@@ -215,60 +224,65 @@ const SearchForm: React.FC<SearchFormProps> = ({
                         <Search className="maple-search-leading-icon" aria-hidden="true" />
                         <input
                             id="maple-character-name"
+                            type="text"
+                            autoComplete="off"
+                            autoCorrect="off"
+                            autoCapitalize="none"
+                            spellCheck={false}
                             ref={searchInputRef}
                             defaultValue={characterName}
                             onChange={(e) => updateDraftName(e.target.value)}
                             onFocus={() => React.startTransition(() => setShowHistory(true))}
                             onBlur={() => {
                                 const name = (searchInputRef.current?.value ?? characterName).trim();
-                                if (name) localStorage.setItem('maple_last_search_name', name);
+                                if (name) safeSetStorage('maple_last_search_name', name);
                             }}
                             placeholder="輸入角色名稱"
                             onClick={() => setShowHistory(true)}
                             enterKeyHint="search"
                             className="maple-character-search-input"
                         />
+                        {(showHistory && (searchHistory.length > 0 || favorites.length > 0)) && (
+                            // 保留輸入框焦點，避免捲動或點選清單時因 blur 提前關閉。
+                            <div onMouseDown={(e) => e.preventDefault()} className="maple-search-history-panel animate-in fade-in slide-in-from-top-2">
+                                {!loadRanks && <button type="button" className="px-3 py-2 text-sm" onClick={() => setLoadRanks(true)}>載入收藏與紀錄的近期排名</button>}
+                                {favorites.length > 0 && (
+                                    <div className="maple-query-group">
+                                        <div className="maple-query-group-title">
+                                            <span><Star className="maple-query-star w-3.5 h-3.5" aria-hidden="true" /> 收藏角色</span>
+                                        </div>
+                                        {favorites.map((name) => (
+                                            <div key={name} className="maple-query-item group/item">
+                                                <button type="button" onClick={() => selectHistoryName(name)} className="maple-query-item-main">{renderCharacterMeta(name)}</button>
+                                                <button type="button" onClick={(e) => { searchInputRef.current?.focus(); toggleFavorite(e, name); }} className="maple-query-item-action" aria-label={`取消收藏 ${name}`}>
+                                                    <Star className="maple-query-star w-4 h-4" />
+                                                </button>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                                {searchHistory.length > 0 && (
+                                    <div className="maple-query-group">
+                                        <div className="maple-query-group-title">
+                                            <span><History className="w-3.5 h-3.5" aria-hidden="true" /> 搜尋紀錄</span>
+                                            <button type="button" onClick={() => { searchInputRef.current?.focus(); setSearchHistory([]); safeRemoveStorage('maple_search_history'); }} className="maple-query-clear">清除全部</button>
+                                        </div>
+                                        {searchHistory.map((name) => (
+                                            <div key={name} className="maple-query-item group/item">
+                                                <button type="button" onClick={() => selectHistoryName(name)} className="maple-query-item-main">{renderCharacterMeta(name)}</button>
+                                                <button type="button" onClick={() => removeFromHistory(name)} className="maple-query-item-action" aria-label={`移除搜尋紀錄 ${name}`}><X className="w-4 h-4" /></button>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                        )}
                     </div>
                     <button type="submit" disabled={loading || isScanningBest} className="maple-query-submit">
                         {loading && !isScanningBest && <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" />}
                         查詢
                     </button>
                 </div>
-
-                {(showHistory && (searchHistory.length > 0 || favorites.length > 0)) && (
-                    // 保留輸入框焦點，避免捲動或點選清單時因 blur 提前關閉。
-                    <div onMouseDown={(e) => e.preventDefault()} className="maple-search-history-panel animate-in fade-in slide-in-from-top-2">
-                        {favorites.length > 0 && (
-                            <div className="maple-query-group">
-                                <div className="maple-query-group-title">
-                                    <span><Star className="maple-query-star w-3.5 h-3.5" aria-hidden="true" /> 收藏角色</span>
-                                </div>
-                                {favorites.map((name) => (
-                                    <div key={name} className="maple-query-item group/item">
-                                        <button type="button" onClick={() => selectHistoryName(name)} className="maple-query-item-main">{renderCharacterMeta(name)}</button>
-                                        <button type="button" onClick={(e) => { searchInputRef.current?.focus(); toggleFavorite(e, name); }} className="maple-query-item-action" aria-label={`取消收藏 ${name}`}>
-                                            <Star className="maple-query-star w-4 h-4" />
-                                        </button>
-                                    </div>
-                                ))}
-                            </div>
-                        )}
-                        {searchHistory.length > 0 && (
-                            <div className="maple-query-group">
-                                <div className="maple-query-group-title">
-                                    <span><History className="w-3.5 h-3.5" aria-hidden="true" /> 搜尋紀錄</span>
-                                    <button type="button" onClick={() => { searchInputRef.current?.focus(); setSearchHistory([]); localStorage.removeItem('maple_search_history'); }} className="maple-query-clear">清除全部</button>
-                                </div>
-                                {searchHistory.map((name) => (
-                                    <div key={name} className="maple-query-item group/item">
-                                        <button type="button" onClick={() => selectHistoryName(name)} className="maple-query-item-main">{renderCharacterMeta(name)}</button>
-                                        <button type="button" onClick={() => removeFromHistory(name)} className="maple-query-item-action" aria-label={`移除搜尋紀錄 ${name}`}><X className="w-4 h-4" /></button>
-                                    </div>
-                                ))}
-                            </div>
-                        )}
-                    </div>
-                )}
             </form>
 
             <div className="maple-query-options">
@@ -276,9 +290,16 @@ const SearchForm: React.FC<SearchFormProps> = ({
                     <span>指定日期（選填）</span>
                     <input type="date" value={selectedDate} onChange={(e) => setSelectedDate(e.target.value)} />
                 </label>
+                <div className="maple-query-actions">
+                <button type="button" disabled={loading || isScanningBest} className="maple-search-best maple-query-tools"
+                    title={toolsOnly ? '返回角色完整分析' : '開啟健檢、符文、核心、比較與功課'}
+                    onClick={() => startSearch(onToolsSearch)}>
+                    {toolsOnly ? <ArrowLeft size={16} /> : <LayoutGrid size={16} />}
+                    {toolsOnly ? '返回完整分析' : '角色工具'}
+                </button>
                 <button
                     type="button"
-                    onClick={startBestSearch}
+                    onClick={() => startSearch(handleBestSearch)}
                     disabled={loading || isScanningBest}
                     className="maple-search-best"
                     title="自動搜尋近七日最高戰力"
@@ -286,7 +307,19 @@ const SearchForm: React.FC<SearchFormProps> = ({
                     {isScanningBest ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <TrendingUp className="w-4 h-4" aria-hidden="true" />}
                     近七日最高戰力
                 </button>
+                <button
+                    type="button"
+                    onClick={() => setShowUtilityTools(true)}
+                    className="maple-search-best"
+                    title="開啟楓幣分帳、每日經驗、無視防禦、HEXA 查表與 BOSS 資料庫"
+                    aria-haspopup="dialog"
+                >
+                    <Wrench size={16} aria-hidden="true" />
+                    實用工具
+                </button>
+                </div>
             </div>
+            {showUtilityTools && <UtilityToolsModal onClose={() => setShowUtilityTools(false)} />}
             {!data && quickNames.length > 0 && (
                 <div className="maple-query-quick" aria-label="收藏與最近查詢">
                     {quickNames.map((name) => (

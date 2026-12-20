@@ -25,6 +25,7 @@ import {
   validateMaintenanceBypass,
 } from './services/maintenanceAccess';
 
+const MapleTools = React.lazy(() => import('./components/MapleTools'));
 const loadMainDashboard = () => import('./components/MainDashboard');
 const loadCharacterGrowthHistory = () => import('./components/CharacterGrowthHistory');
 const loadAiAnalysisPanel = () => import('./components/AiAnalysisPanel');
@@ -64,7 +65,7 @@ const ResultLoading = () => {
 const SERVICE_NOTICE_EXPIRATIONS = [
   Date.parse('2026-10-12T00:00:00+08:00'),
   Date.parse('2026-10-08T00:00:00+08:00'),
-  Number.POSITIVE_INFINITY, // 2026/10/21 MIT 授權正式公告
+  Date.parse('2026-11-21T00:00:00+08:00'), // 2026/10/21 MIT 授權正式公告（滿一個月自動隱藏）
 ];
 
 const ServiceAdjustmentNotice = () => {
@@ -101,6 +102,8 @@ const ServiceAdjustmentNotice = () => {
     }, 6500);
     return () => window.clearInterval(timer);
   }, [visibleNotices]);
+
+  if (visibleNotices.length === 0) return null;
 
   const isRedNotice = activeNotice === 0 || activeNotice === 1;
   const targetHref = activeNotice === 0
@@ -155,7 +158,7 @@ const AuthorizedApp: React.FC<{ bypassKey: string }> = ({ bypassKey }) => {
   const {
     characterName, setCharacterName,
     selectedDate, setSelectedDate,
-    data,
+    data, toolsOnly, hasFullData,
     loading,
     isScanningBest,
     searchHistory, setSearchHistory,
@@ -195,8 +198,9 @@ const AuthorizedApp: React.FC<{ bypassKey: string }> = ({ bypassKey }) => {
 
   React.useEffect(() => {
     if (!loading) return;
+    if (toolsOnly) { void import('./components/MapleTools'); return; }
     void preloadResultSections();
-  }, [loading]);
+  }, [loading, toolsOnly]);
 
   return (
     <div className="relative min-h-screen bg-transparent text-slate-200 font-sans">
@@ -233,6 +237,8 @@ const AuthorizedApp: React.FC<{ bypassKey: string }> = ({ bypassKey }) => {
           characterName={characterName}
           setCharacterName={setCharacterName}
           handleSearch={handleSearch}
+          toolsOnly={toolsOnly}
+          onToolsSearch={name => handleSearch(undefined, name.trim() || data?.basic.character_name, { lightweight: !toolsOnly })}
           handleBestSearch={handleBestSearch}
           loading={loading}
           isScanningBest={isScanningBest}
@@ -266,11 +272,14 @@ const AuthorizedApp: React.FC<{ bypassKey: string }> = ({ bypassKey }) => {
           isScanningBest={isScanningBest}
           data={data}
           error={error}
-          handleSearch={handleSearch}
+          handleSearch={() => handleSearch(undefined, undefined, { lightweight: toolsOnly })}
         />
 
-        {data && !loading && (
-          <>
+        {data && !loading && toolsOnly && <React.Suspense fallback={<ResultLoading />}>
+          <MapleTools data={data} favorites={favorites} toggleFavorite={toggleFavorite} toolsOnly onFull={() => { setCharacterName(data.basic.character_name); void handleSearch(undefined, data.basic.character_name); }} />
+        </React.Suspense>}
+        {data && !loading && hasFullData && (
+          <div style={{ display: toolsOnly ? 'none' : 'contents' }}>
             <React.Suspense fallback={<ResultLoading />}>
             <MainDashboard
               data={data}
@@ -334,7 +343,7 @@ const AuthorizedApp: React.FC<{ bypassKey: string }> = ({ bypassKey }) => {
               <ShareModal characterName={data.basic.character_name} onClose={() => setShowShareModal(false)} />
             </React.Suspense>
           )}
-          </>
+          </div>
         )}
 
         {!data && !loading && !error && (

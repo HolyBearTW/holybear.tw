@@ -1,3 +1,4 @@
+import { fetchPreviousWeekBasic } from '../services/nexonService';
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { DashboardData } from '../types';
 import { AI_MODEL_OPTIONS, DEFAULT_AI_MODEL, discoverAiModels, getRecommendedAiModel, isCompatibleAiModel, isOpenAiModel } from '../data/aiModels';
@@ -173,7 +174,8 @@ export const useAiAnalysis = (
 
       // AI provider SDKs are large and are only needed after the user starts an analysis.
       const { analyzeCharacter } = await import('../services/geminiService');
-      const result = await analyzeCharacter(data, bossDamageSnapshot, keyToUse, openAiKey || '', {
+      const previous = await fetchPreviousWeekBasic(data).catch(() => undefined);
+      const result = await analyzeCharacter({ ...data, character_basic_7days_ago: previous }, bossDamageSnapshot, keyToUse, openAiKey || '', {
         apiKey: compatibleAiKey || '',
         baseUrl: compatibleAiBaseUrl,
         model: compatibleAiModel,

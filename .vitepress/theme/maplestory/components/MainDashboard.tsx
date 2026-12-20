@@ -4,9 +4,10 @@ import { mapleAsset } from '../assets';
 import { getJobBackgroundMap, SERVER_ICONS } from '../constants';
 import React from 'react';
 import { calculateWeeklyGrowth } from './ExpTrendChart';
-import { ThumbsUp, Star, Globe, Zap, ChevronUp, ChevronDown, Info, Mail, Share2, Loader2, Wand2, Sword, Shield, Flame, Calculator, ImageDown } from 'lucide-react';
+import { ThumbsUp, Star, Globe, Zap, ChevronUp, ChevronDown, Info, Mail, Share2, Loader2, Wand2, Sword, Shield, Flame, Calculator, ImageDown, LayoutGrid, X } from 'lucide-react';
 import StatCard from './StatCard';
 import './dashboard.css';
+import MapleTools from './MapleTools';
 import StatRadarChart from './StatRadarChart';
 import PresetSwitcher from './PresetSwitcher';
 import StatTooltip from './StatTooltip';
@@ -154,24 +155,30 @@ const WeeklyGrowthValue = React.memo(({ characterName, apiKey }: { characterName
 WeeklyGrowthValue.displayName = 'WeeklyGrowthValue';
 
 const BestCombatPowerInfo = React.memo(({ characterName, apiKey }: { characterName: string; apiKey: string }) => {
+  const [requested, setRequested] = React.useState(false);
   const [record, setRecord] = React.useState<{ date: string; combatPower: number } | null>(null);
   const [show, setShow] = React.useState(false);
 
   React.useEffect(() => {
+    if (!requested) return;
     let active = true;
     findBestDateInPastWeek(characterName, apiKey)
       .then((result) => {
-        if (active) setRecord(result);
+        if (active && result) setRecord(result);
+        else if (active) setRequested(false);
       })
       .catch(() => {
-        if (active) setRecord(null);
+        if (active) setRequested(false);
       });
     return () => {
       active = false;
     };
-  }, [characterName, apiKey]);
+  }, [characterName, apiKey, requested]);
 
-  if (!record) return null;
+  if (!record) return <button type="button" className="text-xs underline underline-offset-4"
+    disabled={requested} onClick={() => { setRequested(true); setShow(true); }}>
+    {requested ? '查詢中…' : '查近七日最高'}
+  </button>;
 
   return (
     <>
@@ -232,6 +239,9 @@ const MainDashboard: React.FC<MainDashboardProps> = ({
     const [growthTrackingState, setGrowthTrackingState] = React.useState<GrowthTrackingState>('loading');
     const recentPowerRankRef = React.useRef<RecentPowerRankHandle>(null);
     const growthButtonRef = React.useRef<HTMLButtonElement>(null);
+    const toolsButtonRef = React.useRef<HTMLButtonElement>(null);
+    const toolsDialog = React.useRef<HTMLDialogElement>(null);
+    const [showTools, setShowTools] = React.useState(false);
     const characterCardButtonRef = React.useRef<HTMLButtonElement>(null);
     const aiCheckButtonRef = React.useRef<HTMLButtonElement>(null);
     const calculatorButtonRef = React.useRef<HTMLButtonElement>(null);
@@ -445,6 +455,12 @@ const MainDashboard: React.FC<MainDashboardProps> = ({
                          </div>
                       </div>
 
+                      <div className="maple-tool-grid">
+                        <button type="button" ref={toolsButtonRef} className="maple-open-tools col-span-2 flex items-center justify-center font-bold"
+                          aria-haspopup="dialog" onClick={() => { setShowTools(true); toolsDialog.current!.showModal(); }}>
+                          <LayoutGrid size={18} />角色工具
+                        </button>
+                      </div>
                       <GrowthTracker
                         ocid={data.ocid}
                         characterName={data.basic.character_name}
@@ -602,6 +618,14 @@ const MainDashboard: React.FC<MainDashboardProps> = ({
                 onSelectCharacter={onSelectCharacter}
               />
             </div>
+            <dialog ref={toolsDialog} className="maple-tools-dialog" aria-labelledby="maple-tools-title"
+              onClose={() => setShowTools(false)} onClick={e => { if (e.target === e.currentTarget) toolsDialog.current!.close(); }}>
+              <header>
+                <h2 id="maple-tools-title"><LayoutGrid size={19} />角色工具 · {data.basic.character_name}</h2>
+                <button type="button" aria-label="關閉角色工具" onClick={() => toolsDialog.current!.close()}><X size={20} /></button>
+              </header>
+              {showTools && <MapleTools data={data} favorites={favorites} toolsOnly={false} />}
+            </dialog>
             {showCalculator && (
               <React.Suspense fallback={(
                 <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/70 backdrop-blur-sm">
@@ -640,6 +664,7 @@ const MainDashboard: React.FC<MainDashboardProps> = ({
               </React.Suspense>
             )}
             <MapleFeatureTour
+              toolsTargetRef={toolsButtonRef}
               characterKey={data.ocid || data.basic.character_name}
               growthTrackingState={growthTrackingState}
               growthTargetRef={growthButtonRef}

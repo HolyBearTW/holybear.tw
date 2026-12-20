@@ -11,8 +11,8 @@ export { normalizeCharacterBasic };
 // bypass credential to avoid a broad component-prop migration.
 const BASE_URL = '/api/nexon';
 
-const readNexonJson = async <T>(response: Response): Promise<T | undefined> =>
-  response.ok ? (await response.json() as T | null) ?? undefined : undefined;
+const readNexonJson = async <T>(response: Response | undefined): Promise<T | undefined> =>
+  response?.ok ? (await response.json() as T | null) ?? undefined : undefined;
 
 const readNexonOcid = async (response: Response) => {
   const payload = await readNexonJson<OcidResponse>(response);
@@ -20,7 +20,7 @@ const readNexonOcid = async (response: Response) => {
 };
 
 // Helper to get date in Taiwan timezone (UTC+8)
-const getTaiwanDate = (offsetDays = 0) => {
+export const getTaiwanDate = (offsetDays = 0) => {
   const now = new Date();
   const twTimestamp = now.getTime() + (3600000 * 8); 
   const twDate = new Date(twTimestamp);
@@ -41,7 +41,55 @@ const getTaiwanDate = (offsetDays = 0) => {
   return `${year}-${month}-${day}`;
 };
 
-const getDateBefore = (days: number) => getTaiwanDate(days);
+const comparisonPaths = {
+  hexaMatrix: '/character/hexamatrix',
+  symbolEquipment: '/character/symbol-equipment',
+  vMatrix: '/character/vmatrix',
+  union: '/user/union',
+  unionArtifact: '/user/union-artifact',
+  unionChampion: '/user/union-champion',
+  unionRaider: '/user/union-raider',
+  skill5: '/character/skill',
+  skill6: '/character/skill',
+};
+
+export async function fetchComparisonSection(
+  data: Pick<DashboardData, 'ocid' | 'lastUpdated'> & Partial<DashboardData>,
+  section: 'hexaMatrix' | 'symbolEquipment' | 'union' | 'vMatrix',
+): Promise<Partial<DashboardData>> {
+  const date = data.lastUpdated === getTaiwanDate() ? undefined : data.lastUpdated;
+  const keys: (keyof typeof comparisonPaths)[] = section === 'union'
+    ? ['union', 'unionArtifact', 'unionChampion', 'unionRaider']
+    : section === 'hexaMatrix'
+      ? ['hexaMatrix', 'skill6']
+      : section === 'vMatrix'
+        ? ['vMatrix', 'skill5']
+        : [section];
+  const entries = await Promise.all(keys.map(async key => {
+    if (data[key]) return [key, data[key]] as const;
+    const base = buildUrl(comparisonPaths[key], data.ocid, date);
+    const url = key === 'skill6' ? `${base}&character_skill_grade=6`
+      : key === 'skill5' ? `${base}&character_skill_grade=5`
+        : base;
+    const response = await maintenanceFetch(url);
+    return [key, await readNexonJson<DashboardData[typeof key]>(response)] as const;
+  }));
+  return Object.fromEntries(entries);
+}
+
+export const fetchHexaSkills = async (data: DashboardData) => {
+  const date = data.lastUpdated === getTaiwanDate() ? undefined : data.lastUpdated;
+  const response = await maintenanceFetch(buildUrl('/character/skill', data.ocid, date) + '&character_skill_grade=6');
+  return readNexonJson<DashboardData['skill6']>(response);
+};
+
+export const fetchPreviousWeekBasic = async (data: DashboardData) => {
+  const previous = new Date(data.lastUpdated);
+  previous.setUTCDate(previous.getUTCDate() - 7);
+  const url = buildUrl('/character/basic', data.ocid, previous.toISOString().slice(0, 10));
+  const response = await maintenanceFetch(url);
+  return readNexonJson<CharacterBasic>(response);
+};
 
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -218,7 +266,7 @@ export const fetchBossTeammateProfile = async (characterName: string, apiKey: st
   };
 };
 
-export const fetchCharacterData = async (characterName: string, apiKey: string, specificDate?: string): Promise<DashboardData> => {
+export const fetchCharacterData = async (characterName: string, apiKey: string, specificDate?: string, mode: 'full' | 'tools' | 'compare' = 'full'): Promise<DashboardData> => {
   const headers = {
     'x-bypass-key': apiKey,
     'accept': 'application/json'
@@ -250,27 +298,28 @@ export const fetchCharacterData = async (characterName: string, apiKey: string, 
   // Normalize it here so every caller (including the best-record search) is safe.
   const dateParam = specificDate === getTaiwanDate() ? undefined : specificDate;
   
-  // For historical comparison (7 days ago), we explicitly calculate the date.
-  const date7DaysAgo = getDateBefore(8); 
-
-  // 3. Fetch all details in batches
   const urls = [
     buildUrl('/character/basic', ocid, dateParam),
     buildUrl('/character/stat', ocid, dateParam),
     buildUrl('/character/item-equipment', ocid, dateParam),
+  ];
+  if (mode !== 'compare') urls.push(
     buildUrl('/character/ability', ocid, dateParam),
     buildUrl('/character/hyper-stat', ocid, dateParam),
+    buildUrl('/user/union-artifact', ocid, dateParam),
+    buildUrl('/character/pet-equipment', ocid, dateParam),
+    buildUrl('/character/symbol-equipment', ocid, dateParam),
+    buildUrl('/character/hexamatrix', ocid, dateParam),
+    buildUrl('/character/cashitem-equipment', ocid, dateParam),
+  );
+  if (mode === 'full') urls.push(
     buildUrl('/character/link-skill', ocid, dateParam),
     buildUrl('/user/union', ocid, dateParam),
     buildUrl('/user/union-raider', ocid, dateParam),
-    buildUrl('/user/union-artifact', ocid, dateParam),
     buildUrl('/user/union-champion', ocid, dateParam),
-    buildUrl('/character/pet-equipment', ocid, dateParam),
     buildUrl('/character/familiar', ocid, dateParam),
-    buildUrl('/character/symbol-equipment', ocid, dateParam),
     buildUrl('/character/set-effect', ocid, dateParam),
     buildUrl('/character/vmatrix', ocid, dateParam),
-    buildUrl('/character/hexamatrix', ocid, dateParam),
     buildUrl('/character/dojang', ocid, dateParam),
     // Skills need extra params, so we build manually but conditionally add date
     `${BASE_URL}/character/skill?ocid=${ocid}&character_skill_grade=5${dateParam ? `&date=${dateParam}` : ''}`,
@@ -280,14 +329,11 @@ export const fetchCharacterData = async (characterName: string, apiKey: string, 
     `${BASE_URL}/character/skill?ocid=${ocid}&character_skill_grade=2${dateParam ? `&date=${dateParam}` : ''}`,
     `${BASE_URL}/character/skill?ocid=${ocid}&character_skill_grade=3${dateParam ? `&date=${dateParam}` : ''}`,
     `${BASE_URL}/character/skill?ocid=${ocid}&character_skill_grade=4${dateParam ? `&date=${dateParam}` : ''}`,
-    // Historical comparison always needs a date
-    `${BASE_URL}/character/basic?ocid=${ocid}&date=${date7DaysAgo}`,
     buildUrl('/character/popularity', ocid, dateParam),
     buildUrl('/character/hexamatrix-stat', ocid, dateParam),
-    buildUrl('/character/cashitem-equipment', ocid, dateParam),
     buildUrl('/character/beauty-equipment', ocid, dateParam),
     buildUrl('/character/android-equipment', ocid, dateParam),
-  ];
+  );
 
   const responses: Response[] = [];
   const BATCH_SIZE = 5; 
@@ -308,16 +354,16 @@ export const fetchCharacterData = async (characterName: string, apiKey: string, 
   }
 
   const [
-    basicRes, statRes, equipRes, abilityRes, hyperRes, linkRes,
-    unionRes, unionRaiderRes, artifactRes, unionChampionRes, petRes, familiarRes, symbolRes, setRes, vmatrixRes, hexaRes, dojoRes,
-    skill5Res, skill6Res,
-    skill0Res, skill1Res, skill2Res, skill3Res, skill4Res,
-    basic7DaysRes, popularityRes, hexaStatRes, cashItemRes, beautyRes, androidRes
+    basicRes, statRes, equipRes, abilityRes, hyperRes, artifactRes, petRes, symbolRes, hexaRes, cashItemRes,
+    linkRes, unionRes, unionRaiderRes, unionChampionRes, familiarRes, setRes, vmatrixRes, dojoRes,
+    skill5Res, skill6Res, skill0Res, skill1Res, skill2Res, skill3Res, skill4Res,
+    popularityRes, hexaStatRes, beautyRes, androidRes
   ] = responses;
 
   const profile = await readNexonJson<CharacterBasic>(basicRes);
   if (!profile) throw new Error('Failed to fetch basic character details. API might be unstable or maintenance.');
   const basic = normalizeCharacterBasic(profile);
+  if (!dateParam) basicCharacterCache[characterName] = basic;
   const date = basic.date ?? null;
   const stat: CharacterStat = await readNexonJson<CharacterStat>(statRes) ?? {
     date, character_class: basic.character_class, final_stat: [], remain_ap: null,
@@ -339,14 +385,13 @@ export const fetchCharacterData = async (characterName: string, apiKey: string, 
   const popularity = (await readNexonJson<{ popularity: number | string | null }>(popularityRes))?.popularity
     ?? stat.final_stat?.find(s => s.stat_name === 'Popularity' || s.stat_name === '名聲')?.stat_value;
   if (popularity != null) stat.pop = typeof popularity === 'string' ? parseInt(popularity, 10) : popularity;
-  const basic7Days = await readNexonJson<CharacterBasic>(basic7DaysRes);
 
   let lastUpdated: string = specificDate || '';
   if (!lastUpdated) {
       if (basic.date) {
           lastUpdated = basic.date.split('T')[0];
       } else {
-          lastUpdated = new Date().toISOString().split('T')[0];
+          lastUpdated = getTaiwanDate();
       }
   }
 
@@ -374,7 +419,6 @@ export const fetchCharacterData = async (characterName: string, apiKey: string, 
     cashItemEquipment: await readNexonJson<DashboardData['cashItemEquipment']>(cashItemRes),
     beautyEquipment: await readNexonJson<DashboardData['beautyEquipment']>(beautyRes),
     androidEquipment: await readNexonJson<DashboardData['androidEquipment']>(androidRes),
-    character_basic_7days_ago: basic7Days ? normalizeCharacterBasic(basic7Days) : undefined,
     lastUpdated,
   };
 };

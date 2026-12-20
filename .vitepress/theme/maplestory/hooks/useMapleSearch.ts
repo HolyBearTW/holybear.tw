@@ -3,6 +3,10 @@ import { fetchCharacterData, findBestDateInPastWeek } from '../services/nexonSer
 import { DashboardData } from '../types';
 import { fetchHolyBearCharacter } from '../services/holyBearService';
 
+const buildCacheKey = (name: string, date: string) =>
+  `${name.trim().normalize('NFC').toLocaleLowerCase()}|${date}`;
+const MAX_FULL_CACHE = 3;
+
 export const useMapleSearch = (
   apiKey: string | null,
   onSearchStart: () => void,
@@ -11,6 +15,8 @@ export const useMapleSearch = (
   const [characterName, setCharacterName] = useState('');
   const [selectedDate, setSelectedDate] = useState<string>('');
   const [data, setData] = useState<DashboardData | null>(null);
+  const [toolsOnly, setToolsOnly] = useState(false);
+  const [fullQueryDate, setFullQueryDate] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [isScanningBest, setIsScanningBest] = useState(false); 
   const [searchHistory, setSearchHistory] = useState<string[]>([]);
@@ -19,6 +25,24 @@ export const useMapleSearch = (
   
   const initialSearchDone = useRef(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const fullCacheRef = useRef<Map<string, DashboardData>>(new Map());
+  const stateRef = useRef({ data, toolsOnly, selectedDate, fullQueryDate, loading });
+  stateRef.current = { data, toolsOnly, selectedDate, fullQueryDate, loading };
+  const handleSearchRef = useRef<((e?: React.FormEvent, overrideName?: string, opts?: { skipHistoryPush?: boolean; lightweight?: boolean }) => Promise<void>) | null>(null);
+
+  const rememberFullData = (name: string, date: string, result: DashboardData) => {
+    const cache = fullCacheRef.current;
+    const keys = new Set([buildCacheKey(name, date), buildCacheKey(result.basic.character_name, date)]);
+    for (const key of keys) {
+      cache.delete(key);
+      cache.set(key, result);
+    }
+    while (cache.size > MAX_FULL_CACHE * 2) {
+      const oldest = cache.keys().next().value;
+      if (oldest === undefined) break;
+      cache.delete(oldest);
+    }
+  };
 
   useEffect(() => {
     const lastSearchName = localStorage.getItem('maple_last_search_name');
@@ -40,6 +64,8 @@ export const useMapleSearch = (
 
     const resetToMapleHome = () => {
       setData(null);
+      setToolsOnly(false);
+      setFullQueryDate(null);
       setCharacterName('');
       setSelectedDate('');
       setLoading(false);
@@ -52,10 +78,11 @@ export const useMapleSearch = (
        if (lastHandledLocation === window.location.href) return;
        lastHandledLocation = window.location.href;
 
-       const hashName = decodeURIComponent(window.location.hash.substring(1));
+       const lightweight = window.location.hash.startsWith('#tools/');
+       const hashName = decodeURIComponent(window.location.hash.slice(lightweight ? 7 : 1));
        if (hashName) {
           setCharacterName(hashName);
-          handleSearch(undefined, hashName, undefined, true);
+          void handleSearchRef.current?.(undefined, hashName, { skipHistoryPush: true, lightweight });
        } else {
           resetToMapleHome();
        }
@@ -79,13 +106,8 @@ export const useMapleSearch = (
     };
 
     if (typeof window !== 'undefined' && window.location.hash && !initialSearchDone.current) {
-      const hashName = decodeURIComponent(window.location.hash.substring(1));
-      if (hashName) {
-        lastHandledLocation = window.location.href;
-        setCharacterName(hashName);
-        handleSearch(undefined, hashName, undefined, true);
-        initialSearchDone.current = true;
-      }
+      initialSearchDone.current = true;
+      syncSearchFromLocation();
     }
 
     window.addEventListener('popstate', syncSearchFromLocation);
@@ -123,36 +145,55 @@ export const useMapleSearch = (
     localStorage.setItem('maple_favorites', JSON.stringify(newFavs));
   }, [favorites]);
 
-  const handleSearch = async (e?: React.FormEvent, overrideName?: string, overrideKey?: string, skipHistoryPush?: boolean) => {
+  const handleSearch = async (e?: React.FormEvent, overrideName?: string, { skipHistoryPush, lightweight = false }: { skipHistoryPush?: boolean; lightweight?: boolean } = {}) => {
     if (e) e.preventDefault();
     
-    const targetName = overrideName !== undefined ? overrideName : characterName;
-    // The API key argument is now only the optional maintenance bypass key.
-    // Public mode intentionally passes an empty string because the Functions
-    // proxy supplies the server-side NEXON credential.
-    const targetKey = overrideKey !== undefined ? overrideKey : (apiKey || '');
+    const targetName = (overrideName !== undefined ? overrideName : characterName).trim();
+    const targetKey = apiKey || '';
+    const activeDate = stateRef.current.selectedDate;
+    const currentData = stateRef.current.data;
+    const currentFullDate = stateRef.current.fullQueryDate;
 
-    if (!targetName.trim() || loading) return;
+    if (!targetName || stateRef.current.loading) return;
 
+    const hash = (lightweight ? 'tools/' : '') + encodeURIComponent(targetName);
+    const cacheKey = buildCacheKey(targetName, activeDate);
+    const currentKey = currentData ? buildCacheKey(currentData.basic.character_name, activeDate) : null;
+    const matchesCurrentFull = currentData && currentFullDate === activeDate && currentKey === cacheKey;
+    const cachedFull = matchesCurrentFull ? currentData : fullCacheRef.current.get(cacheKey);
+    const currentToolsOnly = stateRef.current.toolsOnly;
+    const reuseFull = Boolean(cachedFull) && (currentToolsOnly !== lightweight || Boolean(skipHistoryPush) || !currentData);
+    setToolsOnly(lightweight);
+    setShowHistory(false);
+    if (reuseFull && cachedFull) {
+      if (currentData !== cachedFull) setData(cachedFull);
+      setFullQueryDate(activeDate);
+      if (!skipHistoryPush && window.location.hash.slice(1) !== hash) {
+        window.history.pushState({ character: targetName }, '', '#' + hash);
+      }
+      return;
+    }
     onSearchStart();
     setLoading(true);
     setIsScanningBest(false);
     setError(null);
     setData(null);
-    setShowHistory(false);
 
     try {
-      void fetchHolyBearCharacter(targetName).catch((discoveryError) => {
+      if (!lightweight) void fetchHolyBearCharacter(targetName).catch((discoveryError) => {
         console.warn('HolyBear character discovery is temporarily unavailable', discoveryError);
       });
-      const result = await fetchCharacterData(targetName, targetKey, selectedDate || undefined);
+      const result = await fetchCharacterData(targetName, targetKey, activeDate || undefined, lightweight ? 'tools' : 'full');
+      if (lightweight) {
+        setFullQueryDate(null);
+      } else {
+        setFullQueryDate(activeDate);
+        rememberFullData(targetName, activeDate, result);
+      }
       setData(result);
-      addToHistory(targetName);
-      if (typeof window !== 'undefined' && !skipHistoryPush) {
-        const currentHash = decodeURIComponent(window.location.hash.substring(1));
-        if (currentHash !== targetName) {
-             window.history.pushState({ character: targetName }, '', `#${targetName}`);
-        }
+      if (!lightweight) addToHistory(targetName);
+      if (!skipHistoryPush && window.location.hash.slice(1) !== hash) {
+        window.history.pushState({ character: targetName }, '', '#' + hash);
       }
     } catch (err: any) {
       console.error(err);
@@ -161,6 +202,7 @@ export const useMapleSearch = (
       setLoading(false);
     }
   };
+  handleSearchRef.current = handleSearch;
 
   const handleBestSearch = async (overrideName?: string) => {
     const targetName = overrideName !== undefined ? overrideName : characterName;
@@ -168,6 +210,7 @@ export const useMapleSearch = (
     if (!targetName.trim()) return;
     
     onSearchStart();
+    setToolsOnly(false);
     setIsScanningBest(true);
     setLoading(true);
     setError(null);
@@ -187,6 +230,8 @@ export const useMapleSearch = (
       setSelectedDate(bestRecord.date);
 
       const result = await fetchCharacterData(targetName, targetKey, bestRecord.date);
+      setFullQueryDate(bestRecord.date);
+      rememberFullData(targetName, bestRecord.date, result);
       
       setData(result);
       addToHistory(targetName);
@@ -208,7 +253,7 @@ export const useMapleSearch = (
   return {
     characterName, setCharacterName,
     selectedDate, setSelectedDate,
-    data, setData,
+    data, setData, toolsOnly, hasFullData: fullQueryDate !== null,
     loading, setLoading,
     isScanningBest, setIsScanningBest,
     searchHistory, setSearchHistory,

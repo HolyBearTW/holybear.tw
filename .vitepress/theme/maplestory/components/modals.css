@@ -11,12 +11,12 @@
   --mm-input-bg: #ffffff;
   --mm-btn-bg: #eef5f7;
   --mm-btn-hover: #dff2f5;
-  --mm-ink: #16323d;
-  --mm-muted: #455f6b;
-  --mm-cyan: #00687c;
-  --mm-cyan-hover: #004f5e;
-  --mm-cyan-solid: #00687c;
-  --mm-cyan-solid-hover: #005364;
+  --mm-ink: #223e4b;
+  --mm-muted: #526d7a;
+  --mm-cyan: #09768a;
+  --mm-cyan-hover: #075f70;
+  --mm-cyan-solid: #0c8499;
+  --mm-cyan-solid-hover: #096b7d;
   --mm-cyan-on: #ffffff;
   --mm-cyan-soft: #dff4f7;
   --mm-line: rgba(8, 105, 125, 0.2);
@@ -25,7 +25,7 @@
   --mm-ok: #046c4e;
   --mm-ok-bg: #e7f7f1;
   --mm-ok-line: rgba(4, 108, 78, 0.3);
-  --mm-warn: #8a4b00;
+  --mm-warn: #a85c08;
   --mm-warn-bg: #fef6e4;
   --mm-warn-line: rgba(138, 75, 0, 0.32);
   --mm-danger: #b4233b;

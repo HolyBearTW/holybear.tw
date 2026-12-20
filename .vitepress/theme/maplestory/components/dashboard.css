@@ -1,11 +1,16 @@
 .maple-dashboard {
-  --dash-ink: #16323d;
-  --dash-muted: #47626d;
-  --dash-amber: #934900;
-  --dash-cyan: #00687c;
+  --dash-ink: #223e4b;
+  --dash-muted: #526d7a;
+  --dash-amber: #b8680a;
+  --dash-cyan: #09768a;
   --dash-line: #08697d33;
   --dash-fill: #e8f5f7;
   --dash-glow: #bff5fa;
+  --dash-bar: linear-gradient(90deg, #1ea8be, #48c9db);
+  --dash-bar-solid: #169fb5;
+  --dash-bar-soft: #169fb528;
+  --dash-accent-btn: #0d8ea3;
+  --dash-accent-btn-hover: #0a788a;
 }
 
 .dark .maple-dashboard {
@@ -16,6 +21,15 @@
   --dash-line: #8df3ff33;
   --dash-fill: #10303c;
   --dash-glow: #164b58;
+  --dash-bar: linear-gradient(90deg, #3fd0e6, #76e6f6);
+  --dash-bar-solid: #76e6f6;
+  --dash-bar-soft: #76e6f630;
+  --dash-accent-btn: #0f7e92;
+  --dash-accent-btn-hover: #1496ad;
+}
+
+@media (max-width: 640px) {
+  #maplestory-root .maple-topbar .maple-query-options { display:grid; grid-template-columns:minmax(0,1fr); gap:8px }
 }
 
 .maple-dashboard > div,
@@ -180,26 +194,67 @@
   #maplestory-root .maple-topbar .maple-landscape::before,
   #maplestory-root .maple-topbar .maple-landscape::after { display: none }
   #maplestory-root .maple-topbar .maple-landscape button { order: 3 }
-  html[data-background-theme] body #maplestory-root .maple-topbar .maple-search-form.maple-query-card {
+  html[data-background-theme] body:is(:has(.forest-world), :not(:has(.forest-world))) #maplestory-root#maplestory-root .maple-topbar .maple-search-form.maple-query-card {
     order: 2;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 12px;
     width: 100%;
     padding: 0;
     border: 0 !important;
+    border-radius: 0 !important;
     background: none !important;
     box-shadow: none !important;
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
+    &::before { display: none !important; content: none !important }
   }
-  #maplestory-root .maple-topbar form { flex: 1; min-width: 0 }
+  #maplestory-root .maple-topbar form { flex: 1 0 370px; min-width: 0 }
   #maplestory-root .maple-topbar .maple-query-heading,
   #maplestory-root .maple-topbar .maple-date-control > span { display: none }
-  #maplestory-root .maple-topbar .maple-query-options { margin: 0 }
+  #maplestory-root .maple-topbar .maple-query-options { margin: 0; flex: 0 0 auto; gap: 10px; flex-wrap: nowrap }
   #maplestory-root .maple-topbar .maple-search-form.maple-query-card .maple-character-search-input,
-  #maplestory-root .maple-topbar .maple-query-submit { height: 44px }
+  #maplestory-root .maple-topbar .maple-search-form.maple-query-card .maple-date-control input,
+  #maplestory-root .maple-topbar .maple-query-submit,
+  #maplestory-root .maple-topbar .maple-query-actions .maple-search-best { height: 44px; border-radius: 11px }
   #maplestory-root .maple-topbar .maple-query-submit { min-width: 84px }
+  html:not(.dark) #maplestory-root .maple-topbar .maple-query-submit {
+    color: #fff;
+    background: linear-gradient(135deg, #0ea5b7, #087f94);
+    border-color: #066e80;
+    box-shadow: 0 1px 2px rgba(6, 78, 94, 0.22);
+  }
+  #maplestory-root .maple-topbar .maple-query-actions {
+    gap: 2px;
+    padding: 0;
+    border: 0 !important;
+    background: none !important;
+    box-shadow: none !important;
+  }
+  #maplestory-root .maple-topbar .maple-query-actions .maple-search-best {
+    padding-inline: 12px;
+    background: transparent !important;
+    border-color: transparent !important;
+    box-shadow: none !important;
+    font-weight: 600;
+  }
+  #maplestory-root .maple-topbar .maple-query-actions .maple-search-best:hover:not(:disabled) {
+    background: var(--query-cyan-soft) !important;
+    border-color: var(--query-border) !important;
+  }
+  #maplestory-root .maple-topbar .maple-landscape button {
+    min-height: 44px;
+    height: 44px;
+    padding-inline: 12px;
+    border-radius: 11px;
+    border-color: transparent;
+    background: transparent;
+  }
+  #maplestory-root .maple-topbar .maple-landscape button:hover {
+    background: var(--query-cyan-soft, rgba(8, 127, 148, 0.09));
+    border-color: var(--query-border, rgba(8, 105, 125, 0.22));
+  }
 }
 @media (max-width: 1023px) {
   #maplestory-root .maple-topbar { gap: 10px !important; padding-top: 12px !important }

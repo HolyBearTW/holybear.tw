@@ -1,6 +1,7 @@
 import type { CharacterHexaMatrix } from '../types';
 
-const HEXA_SETTINGS = {
+// 台服各級消耗 https://beanfun-event.beanfun.com/EventAD_Mobile/EventAD?eventAdId=9913
+export const HEXA_SETTINGS = {
   SKILL: {
     key: 'SKILL', quantity: 2, keywords: ['skill', '技能'],
     costs: [0, 30, 35, 40, 45, 50, 55, 60, 65, 200, 80, 90, 100, 110, 120, 130, 140, 150, 160, 350, 170, 180, 190, 200, 210, 220, 230, 240, 250, 500],
@@ -38,6 +39,20 @@ const getHexaCommonSkillKey = (name: string) => {
   return HEXA_COMMON_SKILLS.find((skill) => skill.matcher.test(normalized))?.key ?? null;
 };
 
+export function getHexaSetting(core: CharacterHexaMatrix['character_hexa_core_equipment'][number]) {
+  const type = (core.hexa_core_type || '').toLowerCase();
+  const commonSkillKey = getHexaCommonSkillKey(core.hexa_core_name);
+  let targetSetting: (typeof HEXA_SETTINGS)[keyof typeof HEXA_SETTINGS] | null = null;
+  if (HEXA_SETTINGS.SKILL.keywords.some((keyword) => type.includes(keyword))) targetSetting = HEXA_SETTINGS.SKILL;
+  else if (HEXA_SETTINGS.MASTERY.keywords.some((keyword) => type.includes(keyword))) targetSetting = HEXA_SETTINGS.MASTERY;
+  else if (HEXA_SETTINGS.ENHANCEMENT.keywords.some((keyword) => type.includes(keyword))) targetSetting = HEXA_SETTINGS.ENHANCEMENT;
+  else if (HEXA_SETTINGS.COMMON.keywords.some((keyword) => type.includes(keyword))) {
+    targetSetting = commonSkillKey ? HEXA_SETTINGS.COMMON : HEXA_SETTINGS.COMMON_3;
+  }
+
+  return targetSetting;
+}
+
 export interface HexaProgress {
   current: number;
   total: number;
@@ -63,6 +78,7 @@ export const calculateHexaProgress = (
   let grandTotalErda = 0;
   let hasJanus = false;
   let hasHecate = false;
+  let skillCount = 0;
   const enabledCommonCount = Object.values(commonSkillFlags).filter(Boolean).length;
 
   Object.values(HEXA_SETTINGS).forEach((setting) => {
@@ -78,19 +94,16 @@ export const calculateHexaProgress = (
 
   hexaMatrix.character_hexa_core_equipment.forEach((core) => {
     const level = Number.parseInt(String(core.hexa_core_level), 10);
-    const type = (core.hexa_core_type || '').toLowerCase();
+
     const commonSkillKey = getHexaCommonSkillKey(core.hexa_core_name || '');
     if (commonSkillKey === 'JANUS') hasJanus = true;
     if (commonSkillKey === 'HECATE') hasHecate = true;
 
-    let targetSetting: (typeof HEXA_SETTINGS)[keyof typeof HEXA_SETTINGS] | null = null;
-    if (HEXA_SETTINGS.SKILL.keywords.some((keyword) => type.includes(keyword))) targetSetting = HEXA_SETTINGS.SKILL;
-    else if (HEXA_SETTINGS.MASTERY.keywords.some((keyword) => type.includes(keyword))) targetSetting = HEXA_SETTINGS.MASTERY;
-    else if (HEXA_SETTINGS.ENHANCEMENT.keywords.some((keyword) => type.includes(keyword))) targetSetting = HEXA_SETTINGS.ENHANCEMENT;
-    else if (HEXA_SETTINGS.COMMON.keywords.some((keyword) => type.includes(keyword))) {
-      targetSetting = commonSkillKey ? HEXA_SETTINGS.COMMON : HEXA_SETTINGS.COMMON_3;
+    const targetSetting = getHexaSetting(core);
+    if (targetSetting?.key === 'SKILL') {
+      skillCount += 1;
+      if (skillCount > HEXA_SETTINGS.SKILL.quantity) return;
     }
-
     const shouldInclude = targetSetting && (
       targetSetting.key !== 'COMMON'
       || (commonSkillKey && commonSkillFlags[commonSkillKey])
@@ -108,8 +121,8 @@ export const calculateHexaProgress = (
     total: grandTotalFragments,
     percent: grandTotalFragments === 0 ? 0 : (totalFragmentsUsed / grandTotalFragments) * 100,
     currentErda: totalErdaUsed,
-    remainingFragments: grandTotalFragments - totalFragmentsUsed,
-    remainingErda: grandTotalErda - totalErdaUsed,
+    remainingFragments: Math.max(0, grandTotalFragments - totalFragmentsUsed),
+    remainingErda: Math.max(0, grandTotalErda - totalErdaUsed),
     hasJanus,
     hasHecate,
   };

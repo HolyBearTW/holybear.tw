@@ -55,7 +55,8 @@ body {
 @keyframes hb-reading { from { transform: scaleX(0) } to { transform: scaleX(1) } }
 
 /* A modal nav drawer must own the full touch surface while it is open. */
-body:has(.VPNavBarHamburger[aria-expanded="true"], .maple-search-history-panel) :is(.theme-music-prompt, .sidebar-toggle, .music-container, .global-scroll-cue, .forest-controls) {
+body:has(.VPNavBarHamburger[aria-expanded="true"]) :is(.theme-music-prompt, .sidebar-toggle, .music-container, .global-scroll-cue, .forest-controls),
+body:has(.maple-search-history-panel) :is(.theme-music-prompt, .sidebar-toggle, .music-container, .global-scroll-cue) {
   visibility: hidden !important;
   pointer-events: none !important;
 }

@@ -1,0 +1,691 @@
+/* 我的功課 2.0 樣式：使用 --dash-* token 確保淺色與深色模式高對比度，所有前綴為 .mt2- 避免影響其他分頁 */
+
+.maple-tools .mt2-root {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  color: var(--dash-ink);
+}
+
+/* 頂部操作列與角色標題 */
+.maple-tools .mt2-header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.maple-tools .mt2-header h3 {
+  margin: 0 auto 0 0;
+  font-weight: 700;
+  font-size: 1.05rem;
+  color: var(--dash-ink);
+}
+
+/* 自動重設復原橫幅 */
+.maple-tools .mt2-reset-banner {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--dash-cyan);
+  border-radius: 12px;
+  background: var(--dash-glow);
+  color: var(--dash-ink);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.maple-tools .mt2-reset-banner button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--dash-cyan);
+  background: var(--vp-c-bg);
+  color: var(--dash-cyan);
+  font-weight: 700;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.maple-tools .mt2-reset-banner button:hover {
+  background: var(--dash-fill);
+}
+
+.maple-tools .mt2-notice {
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--dash-fill);
+  color: var(--dash-ink);
+  font-size: 13px;
+  border: 1px solid var(--dash-line);
+}
+
+/* 匯入確認表單 */
+.maple-tools .mt2-import-form {
+  padding: 12px;
+  border: 1px solid var(--dash-line);
+  border-radius: 12px;
+  background: var(--dash-fill);
+}
+
+/* 多角色進度總覽與自訂時間提醒 */
+.maple-tools .mt2-roster,
+.maple-tools .mt2-reminder {
+  border: 1px solid var(--dash-line);
+  border-radius: 14px;
+  background: var(--vp-c-bg);
+  overflow: hidden;
+}
+
+.maple-tools .mt2-roster-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 14px;
+  background: var(--dash-fill);
+  color: var(--dash-ink);
+  font-size: 13px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.maple-tools .mt2-roster-toggle svg {
+  color: var(--dash-cyan);
+  flex: none;
+}
+
+.maple-tools .mt2-roster-toggle .mt2-roster-summary {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--dash-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.maple-tools .mt2-roster-body {
+  display: grid;
+  gap: 12px;
+  padding: 12px 14px 14px;
+}
+
+.maple-tools .mt2-roster-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 8px;
+}
+
+.maple-tools .mt2-roster-card {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--dash-line);
+  border-radius: 10px;
+  background: var(--dash-fill);
+  font-size: 13px;
+  min-width: 0;
+}
+
+.maple-tools .mt2-roster-card.is-current {
+  border-color: var(--dash-cyan);
+  background: linear-gradient(135deg, var(--dash-glow), var(--dash-fill) 70%);
+}
+
+.maple-tools .mt2-roster-card-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.maple-tools .mt2-roster-card-head strong {
+  overflow-wrap: anywhere;
+  color: var(--dash-ink);
+}
+
+.maple-tools .mt2-badge {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--vp-c-bg);
+  border: 1px solid var(--dash-line);
+  color: var(--dash-cyan);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.maple-tools .mt2-badge.is-amber {
+  color: var(--dash-amber);
+}
+
+.maple-tools .mt2-roster-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  font-size: 12px;
+  color: var(--dash-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.maple-tools .mt2-roster-stats span {
+  display: grid;
+  gap: 1px;
+}
+
+.maple-tools .mt2-roster-stats b {
+  color: var(--dash-ink);
+  font-size: 13px;
+}
+
+.maple-tools .mt2-fav-empty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--dash-muted);
+}
+
+.maple-tools .mt2-fav-chip {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px dashed var(--dash-line);
+  color: var(--dash-muted);
+  font-size: 12px;
+}
+
+/* 複製其他角色清單 */
+.maple-tools .mt2-copy-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--dash-line);
+  font-size: 13px;
+}
+
+.maple-tools .mt2-copy-bar label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--dash-muted);
+  font-weight: 600;
+}
+
+.maple-tools .mt2-copy-bar select,
+.maple-tools .mt2-cycle-bar select,
+.maple-tools .mt2-boss-editor select,
+.maple-tools .mt2-import-form select {
+  appearance: auto;
+  padding: 5px 8px;
+  border: 1px solid var(--dash-line);
+  border-radius: 8px;
+  background: var(--vp-c-bg);
+  color: var(--dash-ink);
+  font-size: 13px;
+  font-weight: 600;
+  max-width: 100%;
+}
+
+.maple-tools .mt2-copy-bar select option,
+.maple-tools .mt2-cycle-bar select option,
+.maple-tools .mt2-boss-editor select option,
+.maple-tools .mt2-import-form select option {
+  background: var(--vp-c-bg);
+  color: var(--dash-ink);
+}
+
+.maple-tools .mt2-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: var(--dash-fill);
+  border: 1px solid var(--dash-line);
+  color: var(--dash-cyan);
+  font-weight: 700;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.maple-tools .mt2-copy-btn:hover:not(:disabled) {
+  background: var(--dash-glow);
+  border-color: var(--dash-cyan);
+}
+
+.maple-tools .mt2-copy-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* 三欄任務網格 */
+.maple-tools .mt2-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+
+@media (min-width: 1024px) {
+  .maple-tools .mt2-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* 卡片內週期與倒數 */
+.maple-tools .mt2-cycle-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 8px;
+  margin-bottom: 8px;
+  padding: 7px 9px;
+  border-radius: 10px;
+  background: var(--dash-fill);
+  font-size: 12px;
+}
+
+.maple-tools .mt2-cycle-bar label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--dash-muted);
+  font-weight: 600;
+}
+
+.maple-tools .mt2-cycle-bar select {
+  padding: 3px 6px;
+  font-size: 12px;
+}
+
+.maple-tools .mt2-countdown {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--dash-cyan);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.maple-tools .mt2-cycle-hint {
+  width: 100%;
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--dash-muted);
+}
+
+/* 快速範本列 */
+.maple-tools .mt2-template-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.maple-tools .mt-task-list .mt2-template-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--dash-line);
+  background: var(--vp-c-bg);
+  color: var(--dash-cyan);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.maple-tools .mt-task-list .mt2-template-btn:hover:not(:disabled) {
+  background: var(--dash-glow);
+  border-color: var(--dash-cyan);
+  text-decoration: none;
+}
+
+.maple-tools .mt-task-list .mt2-template-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+/* 任務列 */
+.maple-tools .mt2-task-list {
+  display: grid;
+  margin-top: 4px;
+}
+
+.maple-tools .mt2-task-item {
+  border-bottom: 1px solid var(--dash-line);
+  padding-block: 4px;
+  min-width: 0;
+}
+
+.maple-tools .mt2-task-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.maple-tools .mt2-task-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  padding-block: 6px;
+  cursor: pointer;
+}
+
+.maple-tools .mt2-task-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.maple-tools .mt2-task-name {
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+  font-weight: 500;
+}
+
+.maple-tools .mt2-task-name.is-done {
+  text-decoration: line-through;
+  opacity: 0.6;
+}
+
+.maple-tools .mt2-task-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  font-size: 11.5px;
+  color: var(--dash-muted);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.maple-tools .mt2-task-meta .mt2-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--dash-fill);
+  color: var(--dash-cyan);
+  font-weight: 600;
+}
+
+.maple-tools .mt2-task-meta .mt2-pill.is-note {
+  color: var(--dash-ink);
+  font-weight: 500;
+}
+
+.maple-tools .mt2-task-meta .mt2-pill.is-cycle {
+  color: var(--dash-amber);
+}
+
+.maple-tools .mt2-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  flex: none;
+}
+
+.maple-tools .mt-task-list .mt2-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  min-height: 28px;
+  padding: 3px;
+  border-radius: 6px;
+  color: var(--dash-muted);
+  cursor: pointer;
+}
+
+.maple-tools .mt-task-list .mt2-icon-btn:hover:not(:disabled) {
+  background: var(--dash-fill);
+  color: var(--dash-cyan);
+  text-decoration: none;
+}
+
+.maple-tools .mt-task-list .mt2-icon-btn[aria-expanded="true"] {
+  background: var(--dash-glow);
+  color: var(--dash-cyan);
+}
+
+.maple-tools .mt-task-list .mt2-icon-btn:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+/* BOSS 難度與隊伍設定面板 */
+.maple-tools .mt2-boss-editor {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 4px 0 8px;
+  padding: 10px;
+  border: 1px solid var(--dash-line);
+  border-radius: 10px;
+  background: var(--dash-fill);
+  font-size: 12px;
+}
+
+.maple-tools .mt2-boss-editor label {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  color: var(--dash-muted);
+  font-weight: 600;
+}
+
+.maple-tools .mt2-boss-editor label.is-wide {
+  grid-column: 1 / -1;
+}
+
+.maple-tools .mt-content .mt2-boss-editor input[type="text"] {
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  padding: 4px 8px;
+  border: 1px solid var(--dash-line);
+  border-radius: 8px;
+  background: var(--vp-c-bg);
+  color: var(--dash-ink);
+  font-size: 13px;
+}
+
+.maple-tools .mt2-boss-editor select {
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  padding: 3px 6px;
+  font-size: 12.5px;
+}
+
+.maple-tools .mt2-boss-stats {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: var(--vp-c-bg);
+  border: 1px solid var(--dash-line);
+  color: var(--dash-ink);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.maple-tools .mt2-boss-stats strong {
+  color: var(--dash-cyan);
+}
+
+/* 自訂時間提醒 */
+.maple-tools .mt2-reminder-body {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px 14px;
+}
+
+.maple-tools .mt2-reminder-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+}
+
+.maple-tools .mt2-reminder-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--dash-muted);
+}
+
+.maple-tools .mt-content .mt2-reminder-time input[type="time"] {
+  height: 36px;
+  min-width: 112px;
+  padding: 4px 10px;
+  border: 1px solid var(--dash-line);
+  border-radius: 8px;
+  background: var(--vp-c-bg);
+  color: var(--dash-ink);
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color-scheme: light;
+}
+
+.dark .maple-tools .mt-content .mt2-reminder-time input[type="time"] {
+  color-scheme: dark;
+}
+
+.maple-tools .mt2-reminder-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.maple-tools .mt2-reminder-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--dash-line);
+  background: var(--dash-fill);
+  color: var(--dash-cyan);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.maple-tools .mt2-reminder-btn.is-primary {
+  border-color: var(--dash-cyan);
+  background: var(--dash-glow);
+}
+
+.maple-tools .mt2-reminder-btn:hover:not(:disabled) {
+  background: var(--dash-glow);
+  border-color: var(--dash-cyan);
+}
+
+.maple-tools .mt2-reminder-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.maple-tools .mt2-reminder-meta {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--dash-ink);
+}
+
+.maple-tools .mt2-reminder-status {
+  margin: 0;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--dash-line);
+  background: var(--dash-fill);
+  color: var(--dash-ink);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.maple-tools .mt2-reminder-note {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px dashed var(--dash-line);
+  background: var(--vp-c-bg);
+  color: var(--dash-muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+/* 鍵盤焦點可見 */
+.maple-tools .mt2-root :is(button, select, input):focus-visible {
+  outline: 2px solid var(--dash-cyan);
+  outline-offset: -1px;
+}
+
+@media (max-width: 480px) {
+  .maple-tools .mt2-boss-editor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .maple-tools .mt2-roster-toggle .mt2-roster-summary {
+    margin-left: 0;
+    width: 100%;
+  }
+
+  .maple-tools .mt2-copy-bar label {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .maple-tools .mt2-copy-bar select {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .maple-tools .mt2-reminder-time {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .maple-tools .mt2-reminder-actions {
+    width: 100%;
+  }
+
+  .maple-tools .mt2-reminder-btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+
+  .maple-tools .mt-task-list .mt2-icon-btn {
+    min-width: 24px;
+    padding: 2px;
+  }
+}

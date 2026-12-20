@@ -272,7 +272,7 @@ export interface CharacterUnionArtifact {
   }[];
   union_artifact_crystal: {
       name: string;
-      validity_date: string;
+      date_expire: string | null;
       level: number;
       crystal_option_name_1: string;
       crystal_option_name_2: string;
