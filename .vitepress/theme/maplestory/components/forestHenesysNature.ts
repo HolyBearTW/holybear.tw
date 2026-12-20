@@ -197,7 +197,7 @@ interface TubeRingSpec {
   ovalAngle?: number
 }
 
-// 平行傳輸標架有機 3D 管狀雕塑累加器（用於主幹、盤根板根與藏葉粗主枝，10–12 邊圓滑無扭轉、零縱向接縫面積加權法線）
+// 平行傳輸標架有機 3D 管狀雕塑累加器（用於主幹、外展幹基與藏葉粗主枝，10–12 邊圓滑無扭轉、零縱向接縫面積加權法線）
 function appendOrganicTube(
   acc: TrunkGeomAcc,
   rings: readonly TubeRingSpec[],
@@ -939,7 +939,7 @@ export function addHenesysNature(
   loadCard(sunflowerUrl, sunflowerMat, textures, aniso, isDisposed, useAlphaToCoverage, scheduleTextureLoadNotify)
   loadCard(fernGlowUrl, fernGlowMat, textures, aniso, isDisposed, useAlphaToCoverage, scheduleTextureLoadNotify)
 
-  // 45 棵村樹 + 5 棵公園樹：100% 真 3D 有機雕塑粗樹幹＋盤根板根＋藏葉粗主枝（1 DC `trunks`）
+  // 45 棵村樹 + 5 棵公園樹：100% 真 3D 有機雕塑粗樹幹＋外展幹基＋藏葉粗主枝（1 DC `trunks`）
   // 搭配 BOTW 球面 Soft-Billboard 蓬鬆手繪葉雲團（1 DC `henesys-crown-billboard`），360° 零紙片邊、零電線桿！
   type TreeSpecies = 'oak' | 'meadow' | 'pine'
   type TreeZone = 'park' | 'parkBackdrop' | 'riverPocket' | 'southRidge' | 'westGrove' | 'eastGrove'
@@ -1086,7 +1086,6 @@ export function addHenesysNature(
     seed: number,
   ) => {
     const rand = mulberry32(seed)
-    const sampleGround = (gx: number, gz: number) => (zone === 'park' ? ground : sampleHenesysGroundY(gx, gz))
 
     // 查詢樹腳周圍下坡最低地表高，確保主幹底盤深入地面下 ≥ 0.22m 絕不懸空
     const probeR = 0.48 * scale
@@ -1094,10 +1093,10 @@ export function addHenesysNature(
     if (zone !== 'park') {
       minBaseGround = Math.min(
         ground,
-        sampleGround(x + probeR, z),
-        sampleGround(x - probeR, z),
-        sampleGround(x, z + probeR),
-        sampleGround(x, z - probeR),
+        sampleHenesysGroundY(x + probeR, z),
+        sampleHenesysGroundY(x - probeR, z),
+        sampleHenesysGroundY(x, z + probeR),
+        sampleHenesysGroundY(x, z - probeR),
       )
     }
 
@@ -1119,7 +1118,7 @@ export function addHenesysNature(
     const rootPhase = rand() * Math.PI * 2
 
     if (species === 'pine') {
-      // 針葉奇幻松樹（15 棵）：挺拔溫潤紅棕 3D 粗樹幹（5.2–6.5 * scale）＋ 4 條板根 ＋ 5–6 層寶塔松枝葉雲
+      // 針葉奇幻松樹（15 棵）：挺拔溫潤紅棕 3D 粗樹幹（5.2–6.5 * scale）＋ 5–6 層寶塔松枝葉雲
       const trunkH = (5.25 + rand() * 1.2) * scale
       const rBase = (0.31 + rand() * 0.05) * scale
       const rWaist = (0.215 + rand() * 0.035) * scale
@@ -1178,39 +1177,8 @@ export function addHenesysNature(
         seedDir: new Vector3(leanCos, 0, leanSin),
       })
 
-      // 4 條粗壯盤根板根貼地深扎地面下 -0.22m
-      for (let k = 0; k < rootCount; k++) {
-        const ang = rootPhase + (k * Math.PI * 2) / rootCount + (rand() - 0.5) * 0.28
-        const rc = Math.cos(ang)
-        const rs = Math.sin(ang)
-        const reach = (0.64 + rand() * 0.26) * scale
-        const startH = (0.48 + rand() * 0.24) * scale
-        const rStart = (0.15 + rand() * 0.04) * scale
-        const rPts: TubeRingSpec[] = []
-        const rootSteps = [
-          { d: rBase * 0.36, yOff: startH, rMul: 1.0, cMul: 0.94, groundClamp: false },
-          { d: reach * 0.34, yOff: startH * 0.44, rMul: 0.84, cMul: 0.90, groundClamp: true },
-          { d: reach * 0.66, yOff: 0.09 * scale, rMul: 0.66, cMul: 0.86, groundClamp: true },
-          { d: reach * 0.90, yOff: -0.06, rMul: 0.48, cMul: 0.80, groundClamp: true },
-          { d: reach * 1.04, yOff: -0.22, rMul: 0.32, cMul: 0.74, groundClamp: true },
-        ]
-        for (let s = 0; s < rootSteps.length; s++) {
-          const st = rootSteps[s]
-          const px = x + rc * st.d
-          const pz = z + rs * st.d
-          const gLocal = sampleGround(px, pz)
-          const py = st.groundClamp
-            ? (s === 1 ? Math.max(gLocal + 0.18 * scale, ground + st.yOff) : gLocal + st.yOff)
-            : ground + st.yOff
-          rPts.push({
-            center: new Vector3(px, py, pz),
-            radius: rStart * st.rMul,
-            color: makeBarkCol(barkPineRootCol, st.cMul),
-            vCoord: s * 0.35,
-          })
-        }
-        appendOrganicTube(trunkAcc, rPts, 8, { capEnd: true, seedDir: new Vector3(0, 1, 0) })
-      }
+      // 跳過原本每條板根使用的 4 個亂數，維持枝葉分布。
+      for (let i = 0; i < rootCount * 4; i++) rand()
 
       // 5–6 層 3D 立體環狀層疊寶塔松枝葉雲（共 23–26 團，緊密包覆樹幹中上段）
       const tierCount = trunkH > 5.85 * scale ? 6 : 5
@@ -1330,39 +1298,8 @@ export function addHenesysNature(
       seedDir: new Vector3(leanCos, 0, leanSin),
     })
 
-    // 4–5 條粗壯圓滑向外扎地的有機板根（深入地表下 -0.22m 防斜坡懸空）
-    for (let k = 0; k < rootCount; k++) {
-      const ang = rootPhase + (k * Math.PI * 2) / rootCount + (rand() - 0.5) * 0.26
-      const rc = Math.cos(ang)
-      const rs = Math.sin(ang)
-      const reach = (0.72 + rand() * 0.28) * scale
-      const startH = (0.56 + rand() * 0.28) * scale
-      const rStart = (0.18 + rand() * 0.045) * scale
-      const rPts: TubeRingSpec[] = []
-      const rootSteps = [
-        { d: rBase * 0.38, yOff: startH, rMul: 1.0, cMul: 0.94, groundClamp: false },
-        { d: reach * 0.34, yOff: startH * 0.48, rMul: 0.86, cMul: 0.90, groundClamp: true },
-        { d: reach * 0.66, yOff: 0.11 * scale, rMul: 0.68, cMul: 0.86, groundClamp: true },
-        { d: reach * 0.90, yOff: -0.06, rMul: 0.48, cMul: 0.80, groundClamp: true },
-        { d: reach * 1.04, yOff: -0.22, rMul: 0.32, cMul: 0.74, groundClamp: true },
-      ]
-      for (let s = 0; s < rootSteps.length; s++) {
-        const st = rootSteps[s]
-        const px = x + rc * st.d
-        const pz = z + rs * st.d
-        const gLocal = sampleGround(px, pz)
-        const py = st.groundClamp
-          ? (s === 1 ? Math.max(gLocal + 0.22 * scale, ground + st.yOff) : gLocal + st.yOff)
-          : ground + st.yOff
-        rPts.push({
-          center: new Vector3(px, py, pz),
-          radius: rStart * st.rMul,
-          color: makeBarkCol(barkBroadRootCol, st.cMul),
-          vCoord: s * 0.35,
-        })
-      }
-      appendOrganicTube(trunkAcc, rPts, 8, { capEnd: true, seedDir: new Vector3(0, 1, 0) })
-    }
+    // 跳過原本每條板根使用的 4 個亂數，維持枝葉分布。
+    for (let i = 0; i < rootCount * 4; i++) rand()
 
     // 3–4 條粗壯短曲主枝（枝端彎折向上且完全包埋在厚實蓬鬆的葉冠中心內部，絕不水平伸出細白棍）
     const branchCount = rand() < 0.55 ? 4 : 3
@@ -1667,7 +1604,7 @@ export function addHenesysNature(
     }
   }
 
-  // 1) 50 棵真 3D 有機雕塑粗樹幹＋盤根板根＋藏葉粗主枝合併為單一 Mesh（1 Draw Call）
+  // 1) 50 棵真 3D 有機雕塑粗樹幹＋外展幹基＋藏葉粗主枝合併為單一 Mesh（1 Draw Call）
   const trunkGeo = new BufferGeometry()
   trunkGeo.setAttribute('position', new Float32BufferAttribute(trunkAcc.pos, 3))
   trunkGeo.setAttribute('normal', new Float32BufferAttribute(trunkAcc.nrm, 3))
