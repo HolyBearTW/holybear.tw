@@ -273,3 +273,31 @@ body:has(.maple-tools .mt-content) .sidebar-toggle { opacity: .9 }
     & .mt-track { height:6px }
   }
 }
+
+.maple-tools .mt-skills {
+  & .mt-skill-views, & .mt-skill-grades, & .mt-skill-pager {
+    display:flex; flex-wrap:wrap; align-items:center; gap:6px;
+  }
+  & :is(.mt-skill-views, .mt-skill-grades, .mt-skill-pager) button,
+  & .mt-skill-pager select {
+    display:inline-flex; align-items:center; justify-content:center; gap:4px;
+    min-height:38px; padding:6px 10px; font-size:13px; font-weight:600;
+    border:1px solid var(--dash-line); border-radius:9px; color:var(--dash-ink);
+    background:var(--dash-fill);
+  }
+  & .mt-skill-views button { flex:1; font-size:15px; min-height:42px }
+  & .mt-skill-grades span { font-size:12px; font-variant-numeric:tabular-nums }
+  & :is(.mt-skill-views,.mt-skill-grades) button[aria-pressed=true] {
+    color:var(--dash-cyan); background:var(--dash-glow); border-color:currentColor;
+  }
+  & .mt-skill-pager { justify-content:center; margin-block:8px }
+  & .mt-skill-pager button:disabled { opacity:.5; cursor:default }
+  & .mt-skill-pager select { appearance:auto; max-width:100% }
+  & input[type=search] { padding-inline-start:36px }
+  & li { overflow-wrap:anywhere }
+  @media(max-width:480px) {
+    & .mt-skill-pager { gap:4px; width:100% }
+    & .mt-skill-pager :is(button, select) { padding-inline:5px; font-size:12px }
+    & .mt-skill-pager svg { display:none }
+  }
+}

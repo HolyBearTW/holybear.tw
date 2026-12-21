@@ -61,6 +61,7 @@ export default function MapleTools({ data, favorites, toggleFavorite, toolsOnly,
     if (typeof localStorage === 'undefined') return;
     try { localStorage.setItem(ACTIVE_TAB_KEY, tool); } catch { /* ignore storage errors */ }
   };
+  const [skillView, setSkillView] = useState('傳授配置');
   const [resources, setResources] = useState<Record<string, number>>({});
   const cores = data.hexaMatrix?.character_hexa_core_equipment;
   const [common, setCommon] = useState({ JANUS: true, HECATE: true });
@@ -190,9 +191,17 @@ export default function MapleTools({ data, favorites, toggleFavorite, toolsOnly,
       {active === '符文進度' && <MapleSymbols key={data.ocid} data={data} />}
       {active === '角色比較' && <MapleCompare key={data.ocid} data={data} favorites={favorites} />}
       {active === '我的功課' && <MapleTasks key={data.ocid} data={data} favorites={favorites} />}
-      {active === '技能傳授' && <div className="space-y-5">
-        <LinkSkillPanel key={data.ocid + ':' + data.lastUpdated + ':link-skill'} data={data} />
-        <SkillSearchPanel key={data.ocid + ':' + data.lastUpdated + ':skill-search'} data={data} />
+      {active === '技能傳授' && <div className="mt-skills space-y-3">
+        <div className="mt-skill-views" role="group" aria-label="技能分類">
+          {['傳授配置', '職業技能'].map(view => <button type="button" key={view}
+            aria-pressed={skillView === view} onClick={() => setSkillView(view)}>{view}</button>)}
+        </div>
+        <div hidden={skillView !== '傳授配置'}>
+          <LinkSkillPanel key={data.ocid + ':' + data.lastUpdated + ':link-skill'} data={data} />
+        </div>
+        <div hidden={skillView !== '職業技能'}>
+          <SkillSearchPanel key={data.ocid + ':' + data.lastUpdated + ':skill-search'} data={data} />
+        </div>
       </div>}
       {active === 'HEXA 資源' && <div className="space-y-3 text-sm">
         {progress && <section className="mt-hexa-summary">

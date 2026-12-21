@@ -186,6 +186,29 @@ describe('CashSkillsPanel', () => {
 });
 
 describe('LinkSkillPanel', () => {
+  it('pages supplied link skills locally and resets the page on search or preset change', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const entries = Array.from({ length: 8 }, (_, i) => ({ skill_name: '傳授技能' + (i + 1), skill_level: 2 }));
+    const view = mount(<LinkSkillPanel data={makeData({
+      linkSkill: { character_link_skill: entries, character_link_skill_preset_2: entries },
+    } as Partial<DashboardData>)} />);
+    const preset = view.container.querySelector('[aria-label="傳授技能預設"]')!;
+    const next = () => Array.from(preset.querySelectorAll('button')).find(b => b.textContent === '下一頁')!;
+    expect(preset.querySelectorAll('li')).toHaveLength(6);
+    await act(async () => next().click());
+    expect(preset.querySelectorAll('li')).toHaveLength(2);
+    const second = Array.from(preset.querySelectorAll('button')).find(b => b.textContent?.includes('預設 2'))!;
+    await act(async () => second.click());
+    expect(preset.querySelectorAll('li')).toHaveLength(6);
+    await act(async () => next().click());
+    const input = view.container.querySelector<HTMLInputElement>('input[type=search]')!;
+    await act(async () => setInputValue(input, '傳授技能8'));
+    expect(preset.querySelectorAll('li')).toHaveLength(1);
+    expect(preset.textContent).toContain('傳授技能8');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('fetches on demand with caching, differentiates 404 codes, and diffs presets', async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(Response.json({ error: { code: 'unknown_nexon_route' } }, { status: 404 }))
@@ -249,16 +272,28 @@ describe('SkillSearchPanel', () => {
       skill6: { character_skill: [{ skill_name: '起源斬擊', skill_level: 30, skill_effect: '無敵' }] },
     } as Partial<DashboardData>)} />);
     await act(async () => {});
-    expect(view.container.textContent).toContain('符合 66 筆，目前顯示 60 筆');
-
-    const moreBtn = Array.from(view.container.querySelectorAll('button')).find(b => b.textContent?.includes('載入更多'))!;
-    await act(async () => moreBtn.click());
+    const button = (label: string) => Array.from(view.container.querySelectorAll('button')).find(b => b.textContent?.startsWith(label))!;
+    const page = view.container.querySelector<HTMLSelectElement>('select')!;
+    expect(view.container.textContent).toContain('符合 66 筆，顯示第 1～6 筆');
+    expect(button('上一頁').disabled).toBe(true);
+    await act(async () => button('下一頁').click());
+    expect(view.container.querySelectorAll('li')).toHaveLength(6);
+    expect(view.container.textContent).toContain('顯示第 7～12 筆');
+    await act(async () => setInputValue(page, '11'));
+    expect(button('下一頁').disabled).toBe(true);
     expect(view.container.textContent).toContain('起源斬擊');
-
+    await act(async () => button('4 轉').click());
+    expect(view.container.textContent).toContain('符合 65 筆，顯示第 1～6 筆');
+    await act(async () => button('下一頁').click());
     const search = view.container.querySelector<HTMLInputElement>('input[type="search"]')!;
     await act(async () => setInputValue(search, '特殊終極'));
     expect(view.container.textContent).toContain('符合 1 筆');
     expect(view.container.textContent).toContain('測試招式 65');
+    expect(view.container.querySelector('select')).toBeNull();
+    await act(async () => button('6 轉').click());
+    expect(view.container.textContent).toContain('沒有符合的技能');
+    await act(async () => setInputValue(search, ''));
+    expect(view.container.textContent).toContain('起源斬擊');
   });
 });
 
@@ -638,6 +673,13 @@ describe('UtilityToolsModal and MapleTools integration', () => {
     expect(localStorage.getItem('maple:tools-active-tab')).toBe('技能傳授');
     expect(calledPaths().some(url => url.includes('link-skill'))).toBe(true);
     expect(view.container.textContent).toContain('傳授測試');
+    const skills = view.container.querySelector('[aria-label="已查詢角色技能搜尋"]')!;
+    expect(skills.closest('[hidden]')).not.toBeNull();
+    const jobButton = Array.from(view.container.querySelectorAll('button')).find(b => b.textContent === '職業技能')!;
+    await act(async () => jobButton.click());
+    expect(skills.closest('[hidden]')).toBeNull();
+    expect(view.container.querySelector('[aria-label="傳授技能配置"]')!.closest('[hidden]')).not.toBeNull();
+    expect(calledPaths().filter(url => url.includes('link-skill'))).toHaveLength(1);
     expect(view.container.textContent).toContain('目前僅載入工具輕量資料');
   });
 });

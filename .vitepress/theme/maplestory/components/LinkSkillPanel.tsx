@@ -3,6 +3,7 @@ import { AlertCircle, Link2, LoaderCircle, RefreshCw, Search } from 'lucide-reac
 import { maintenanceFetch } from '../services/maintenanceAccess';
 import { getTaiwanDate } from '../services/nexonService';
 import type { CharacterLinkSkill, DashboardData, LinkSkill } from '../types';
+import SkillPager, { SKILLS_PER_PAGE } from './SkillPager';
 
 type PresetNo = 1 | 2 | 3;
 type TabId = 'active' | PresetNo;
@@ -193,6 +194,19 @@ function SkillRow({
         )}
       </div>
     </li>
+  );
+}
+
+function LinkSkillList({ children }: { children: React.ReactElement[] }) {
+  const [page, setPage] = useState(1);
+  const start = (page - 1) * SKILLS_PER_PAGE;
+  return (
+    <>
+      <SkillPager page={page} total={children.length} onChange={setPage} />
+      <ul className="m-0 grid list-none gap-2 p-0 lg:grid-cols-2">
+        {children.slice(start, start + SKILLS_PER_PAGE)}
+      </ul>
+    </>
   );
 }
 
@@ -494,11 +508,11 @@ export default function LinkSkillPanel({ data }: { data: DashboardData }) {
                   : '沒有符合搜尋條件的傳授技能。'}
               </p>
             ) : (
-              <ul className="m-0 grid list-none gap-2 p-0">
+              <LinkSkillList key={`${cacheKey}-${tab}-${query}`}>
                 {visibleSkills.map((skill) => (
                   <SkillRow key={`${tab}-${skill.skill_name}`} skill={skill} />
                 ))}
-              </ul>
+              </LinkSkillList>
             )}
           </section>
 
@@ -514,7 +528,7 @@ export default function LinkSkillPanel({ data }: { data: DashboardData }) {
                     : '差異項目不符合目前搜尋條件。'}
                 </p>
               ) : (
-                <ul className="m-0 grid list-none gap-2 p-0">
+                <LinkSkillList key={`${cacheKey}-${tab}-${query}`}>
                   {visibleDiffs.map((diff) => (
                     <SkillRow
                       key={`${diff.kind}-${diff.skill.skill_name}`}
@@ -527,7 +541,7 @@ export default function LinkSkillPanel({ data }: { data: DashboardData }) {
                       }
                     />
                   ))}
-                </ul>
+                </LinkSkillList>
               )}
             </section>
           )}

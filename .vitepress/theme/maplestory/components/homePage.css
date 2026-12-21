@@ -30,26 +30,15 @@ html[data-background-theme] body #maplestory-root#maplestory-root .maple-home-se
   gap: 18px;
   padding-top: 28px;
   & .maple-landscape {
-    justify-content: center;
     width: min(100%, 780px);
-    min-height: 0;
-    padding: 0;
-    overflow: visible;
-    border: 0 !important;
-    background: none !important;
-    box-shadow: none !important;
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-    &::before, &::after { display: none }
-    & button { position: absolute; right: 0; bottom: 4px; border: 1px solid var(--query-border, var(--home-line)); color: var(--home-ink); background: var(--home-chip); text-shadow: none }
-    & button:hover { color: var(--home-cyan); background: var(--home-chip) }
+    gap: 10px;
   }
   & .maple-home-link {
     gap: 16px;
     & img { width: 68px; height: 68px; filter: drop-shadow(0 4px 10px #0006) }
     & div > span { display: none }
-    & h1 { margin: 0; color: var(--home-title); font-size: clamp(26px, 4vw, 44px); letter-spacing: .02em; text-shadow: var(--home-halo) }
-    & p { margin: 6px 0 0; color: var(--home-title); font: 500 15px/1.5 var(--vp-font-family-base); letter-spacing: .02em; text-shadow: var(--home-halo) }
+    & h1 { margin: 0; color: #fff; font-size: clamp(18px, 5vw, 40px); letter-spacing: .02em; text-shadow: 0 2px 6px #07142e }
+    & p { margin: 6px 0 0; color: #f1f7ff; font: 500 15px/1.5 var(--vp-font-family-base); letter-spacing: .02em; text-shadow: 0 2px 6px #07142e }
   }
   & .maple-query-card { width: min(100%, 780px); padding: 18px; border-radius: 24px }
   & .maple-query-heading { display: none }
@@ -184,9 +173,9 @@ html.dark[data-background-theme] body #maplestory-root#maplestory-root .maple-up
       gap: 14px;
       & .maple-home-link { gap: 10px }
       & .maple-home-link img { width: 46px; height: 46px }
-      & .maple-home-link p { font-size: 13px }
-      & .maple-landscape { justify-content: flex-start; padding-right: 54px }
-      & .maple-landscape button { bottom: auto; top: 0 }
+      & .maple-home-link p { font-size: 13px; text-wrap: balance }
+      & .maple-landscape { padding: 14px }
+      & .maple-landscape button { flex-shrink: 0 }
       & .maple-query-card { padding: 14px }
       & :is(.maple-character-search-input, .maple-query-submit) { height: 54px }
       & .maple-query-submit { min-width: 0 }

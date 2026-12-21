@@ -2869,9 +2869,10 @@ html:not(.dark) .maple-calculator-scroll::-webkit-scrollbar-thumb:hover {
 #maplestory-root .maple-survey-card {
   position: relative;
   isolation: isolate;
-  width: min(100%, 672px);
+  width: 100%;
+  container-type: inline-size;
   box-sizing: border-box;
-  margin: 20px auto 0;
+  margin: var(--maple-card-gap, 24px) auto 0;
   border: 1px solid rgba(129, 140, 248, 0.32);
   border-radius: 18px;
   background: none;
@@ -3338,11 +3339,7 @@ html:not(.dark) #maplestory-root .maple-survey-textarea-label :is(textarea, inpu
   color: #243654;
 }
 
-@media (max-width: 640px) {
-  #maplestory-root .maple-survey-card {
-    width: calc(100% - 24px);
-  }
-
+@container (max-width: 600px) {
   #maplestory-root .maple-survey-card-header {
     display: block;
     padding: 14px 36px 14px 14px;
@@ -3350,6 +3347,8 @@ html:not(.dark) #maplestory-root .maple-survey-textarea-label :is(textarea, inpu
 
   #maplestory-root .maple-survey-card h2 { font-size: 0.96rem; }
   #maplestory-root .maple-survey-toggle { margin-top: 10px; }
+}
+@media (max-width: 640px) {
   #maplestory-root .maple-survey-form { padding: 18px 16px 20px; }
   #maplestory-root .maple-survey-score-options span { width: 40px; }
 }

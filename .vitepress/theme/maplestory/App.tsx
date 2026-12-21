@@ -185,7 +185,6 @@ const AuthorizedApp: React.FC<{ bypassKey: string }> = ({ bypassKey }) => {
   } = useAiAnalysis(data, setError, error);
 
   const {
-    showDetailStats, setShowDetailStats,
     abilityPreset, setAbilityPreset,
     showShareModal, setShowShareModal,
     getStatVal, detailedStats, getAbilityStyle, currentAbilityInfo
@@ -286,8 +285,6 @@ const AuthorizedApp: React.FC<{ bypassKey: string }> = ({ bypassKey }) => {
               apiKey={apiKey || ''}
               loading={loading}
               isScanningBest={isScanningBest}
-              showDetailStats={showDetailStats}
-              setShowDetailStats={setShowDetailStats}
               getStatVal={getStatVal}
               detailedStats={detailedStats}
               favorites={favorites}

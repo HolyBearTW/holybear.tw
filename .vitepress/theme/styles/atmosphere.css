@@ -277,22 +277,13 @@ html.dark body:has(.forest-world) #maplestory-root {
   --forest-ink: #f0fafc;
   --forest-sub: #b5ccd4;
 }
-html[data-background-theme] body:has(.forest-world) #maplestory-root :is(.maple-landscape, .maple-search-form.maple-query-card, .maple-sync-notice, .maple-ranking-panel) {
+html[data-background-theme] body:has(.forest-world) #maplestory-root :is(.maple-search-form.maple-query-card, .maple-sync-notice, .maple-ranking-panel) {
   border: 1px solid var(--forest-line) !important;
   border-radius: 18px !important;
   background: var(--forest-card) !important;
   box-shadow: 0 10px 28px rgb(4 30 36 / 16%) !important;
   backdrop-filter: blur(18px) saturate(130%) !important;
   -webkit-backdrop-filter: blur(18px) saturate(130%) !important;
-}
-body:has(.forest-world) #maplestory-root .maple-landscape::before,
-body:has(.forest-world) #maplestory-root .maple-landscape::after { display: none }
-body:has(.forest-world) #maplestory-root .maple-home-link { color: var(--query-cyan, #08697d) }
-body:has(.forest-world) #maplestory-root .maple-home-link h1 { color: var(--forest-ink); text-shadow: none }
-html[data-background-theme] body:has(.forest-world) #maplestory-root .maple-landscape button {
-  border-color: var(--forest-line);
-  background: transparent;
-  color: var(--forest-ink);
 }
 html[data-background-theme] body:has(.forest-world) #maplestory-root .maple-sync-notice { padding: 10px 16px; color: var(--forest-sub) }
 body:has(.forest-world) #maplestory-root .maple-search-secondary { margin-top: 0 }
@@ -338,16 +329,6 @@ html[data-background-theme] body:has(.forest-world) #maplestory-root .maple-resu
   background: var(--forest-card) !important;
   box-shadow: 0 10px 28px rgb(4 30 36 / 16%) !important;
 }
-@media (min-width: 1024px) {
-  html[data-background-theme] body #maplestory-root .maple-topbar {
-    border: 1px solid var(--forest-line, var(--hb-edge));
-    border-radius: 18px;
-    background: var(--forest-card, var(--hb-menu-surface));
-    box-shadow: 0 10px 28px rgb(4 30 36 / 14%);
-  }
-  html[data-background-theme] body:not(:has(.forest-world)) #maplestory-root .maple-topbar :is(.maple-home-link h1, .maple-landscape button) { color: var(--hb-menu-text); background: none; text-shadow: none; border-color: var(--hb-edge) }
-}
-
 /* Frosted glass: the artwork stays visible as soft colour, never as detail behind the text. */
 :root { --hb-glass: rgb(247 252 252 / 90%); --hb-glass-line: rgb(255 255 255 / 62%); --hb-glass-ink: #173746; --hb-glass-sub: #2f4c58 }
 html.dark { --hb-glass: rgb(8 24 34 / 86%); --hb-glass-line: rgb(160 232 244 / 22%); --hb-glass-ink: #f0fafc; --hb-glass-sub: #c3d8df }

@@ -2318,7 +2318,7 @@ onUnmounted(() => {
   background: linear-gradient(#355765, #8fc6b1);
 }
 .forest-controls-slot { display: flow-root }
-.theme-mapleforest .forest-controls-slot { min-height: 64px }
+.theme-mapleforest:not(:has([data-maple-result="true"])) .forest-controls-slot { min-height: 64px }
 .forest-world { z-index: -1; pointer-events: none }
 .forest-strike {
   position: absolute; inset: 0; display: grid; place-items: center; overflow: hidden;
@@ -2614,8 +2614,6 @@ body:has(.VPNavScreen) .global-forest { visibility: hidden }
     line-height: 0;
   }
 }
-body:has(.forest-world) .maple-landscape::before { background: linear-gradient(110deg, #102538 20%, #24514b99) }
-body:has(.forest-world) #maplestory-root .maple-landscape { background: #13253b55; min-height: 0; padding-block: 16px; border-color: #00ffee50 }
 body:has(.forest-world) .maple-stage.is-prompt { background: var(--stage-bg); padding: 8px 14px }
 #maplestory-root > div > div:has(> .maple-landscape) { padding-top: 16px; gap: 16px }
 #maplestory-root .maple-search-secondary { margin-top: -4px }

@@ -1,3 +1,7 @@
+#maplestory-root {
+  --maple-forest-image: url('../assets/map-banners/101000000.webp');
+  --maple-forest-banner: var(--maple-forest-image) center 52% / cover;
+}
 #maplestory-root .maple-landscape {
   position: relative;
   isolation: isolate;
@@ -20,7 +24,7 @@
   z-index: -1;
 }
 .maple-landscape::before {
-  background: url('../assets/map-banners/101000000.webp') center 52% / cover;
+  background: var(--maple-forest-banner);
 }
 .maple-landscape::after {
   background: linear-gradient(95deg, #0b1434f5, #141737be 42%, #1714331f 83%), linear-gradient(0deg, #090a2d6b, transparent);

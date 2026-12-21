@@ -4,7 +4,7 @@ import { mapleAsset } from '../assets';
 import { getJobBackgroundMap, SERVER_ICONS } from '../constants';
 import React from 'react';
 import { calculateWeeklyGrowth } from './ExpTrendChart';
-import { ThumbsUp, Star, Globe, Zap, ChevronUp, ChevronDown, Info, Mail, Share2, Loader2, Wand2, Sword, Shield, Flame, Calculator, ImageDown, LayoutGrid, X } from 'lucide-react';
+import { ThumbsUp, Star, Globe, Zap, Info, Mail, Share2, Loader2, Wand2, Sword, Shield, Flame, Calculator, ImageDown, LayoutGrid, X } from 'lucide-react';
 import StatCard from './StatCard';
 import './dashboard.css';
 import MapleTools from './MapleTools';
@@ -47,8 +47,6 @@ interface MainDashboardProps {
     apiKey: string;
     loading: boolean;
     isScanningBest: boolean;
-    showDetailStats: boolean;
-    setShowDetailStats: (show: boolean) => void;
     getStatVal: (key: string) => string | number;
     detailedStats: any[];
     favorites?: string[];
@@ -216,8 +214,6 @@ const MainDashboard: React.FC<MainDashboardProps> = ({
     apiKey,
     loading,
     isScanningBest,
-    showDetailStats,
-    setShowDetailStats,
     getStatVal,
     detailedStats,
     favorites = [],
@@ -589,33 +585,18 @@ const MainDashboard: React.FC<MainDashboardProps> = ({
             </div>
             </div>
             <section className="maple-detail-panel maple-result-surface lg:col-span-12" aria-label="詳細屬性">
-              <button 
-                type="button"
-                aria-expanded={showDetailStats}
-                onClick={() => setShowDetailStats(!showDetailStats)}
-                className="maple-details-toggle"
-              >
-                {showDetailStats ? '收起詳細屬性' : '顯示詳細屬性'} 
-                {showDetailStats ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-              </button>
-              
-              {showDetailStats && (
-                <div className="maple-detail-grid grid gap-x-4 gap-y-2 mt-3 animate-in fade-in slide-in-from-top-1 bg-[#0d1117] p-3 rounded-lg border border-slate-800">
-                  {detailedStats.map((stat, i) => {
-                    const val = stat.format ? stat.format(getStatVal(stat.key)) : getStatVal(stat.key);
-                    const breakdown = getStatBreakdown(data, stat.key);
-                    return (
-                      <StatTooltip 
-                        key={i} 
-                        label={stat.label} 
-                        value={val} 
-                        suffix={stat.suffix} 
-                        breakdown={breakdown} 
-                      />
-                    );
-                  })}
-                </div>
-              )}
+              <h3>詳細屬性</h3>
+              <div className="maple-detail-grid">
+                {detailedStats.map(stat => (
+                  <StatTooltip
+                    key={stat.key}
+                    label={stat.label}
+                    value={stat.format ? stat.format(getStatVal(stat.key)) : getStatVal(stat.key)}
+                    suffix={stat.suffix}
+                    breakdown={getStatBreakdown(data, stat.key)}
+                  />
+                ))}
+              </div>
               {/* Notice / Disclaimer */}
               <div className="maple-source-note text-slate-500">
                 <div className="flex gap-2 items-start">
@@ -624,7 +605,7 @@ const MainDashboard: React.FC<MainDashboardProps> = ({
                 </div>
                 <div className="flex gap-2 items-start">
                   <Mail className="w-3.5 h-3.5 mt-0.5 shrink-0 text-slate-400" />
-                  <p className="leading-relaxed">若數值與遊戲內不符，請聯繫站長聖小熊：<a href="mailto:holybear@holybear.tw" className="text-indigo-400 hover:underline hover:text-indigo-300 transition-colors">holybear@holybear.tw</a></p>
+                  <p className="leading-relaxed">若數值與遊戲內不符，請聯繫站長聖小熊：<a href="mailto:support@holybear.tw" className="text-indigo-400 hover:underline hover:text-indigo-300 transition-colors">support@holybear.tw</a></p>
                 </div>
               </div>
             </section>
