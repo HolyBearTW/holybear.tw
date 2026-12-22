@@ -196,6 +196,35 @@ describe('survey submission API', () => {
     expect((await response.json() as { ok?: boolean }).ok).toBe(true);
   });
 
+  it('queues one Telegram summary without personal details and isolates delivery failures', async () => {
+    const env = {
+      ...(envFor(makeStatefulDb().db) as object),
+      SURVEY_TELEGRAM_BOT_TOKEN: 'test-token',
+      SURVEY_TELEGRAM_CHAT_ID: '12345',
+    };
+    const telegram = 'https://api.telegram.org/bottest-token/sendMessage';
+    vi.mocked(fetch).mockImplementation(async url => {
+      if (String(url) === telegram) throw new Error('offline');
+      return Response.json({ success: true });
+    });
+    const waitUntil = vi.fn();
+    const body = { ...validBody, contactEmail: 'reply@example.com' };
+    const first = await submitSurvey({ env, request: makeRequest(body), waitUntil } as never);
+    expect(first.status).toBe(201);
+    await waitUntil.mock.calls[0][0];
+
+    const duplicate = await submitSurvey({ env, request: makeRequest(body), waitUntil } as never);
+    expect(duplicate.status).toBe(409);
+    expect(waitUntil).toHaveBeenCalledOnce();
+    const messages = vi.mocked(fetch).mock.calls.filter(([url]) => String(url) === telegram);
+    expect(messages).toHaveLength(1);
+    const payload = messages[0][1]?.body as string;
+    expect(JSON.parse(payload)).toMatchObject({ chat_id: '12345', text: expect.stringContaining('滿意度：5 / 5') });
+    expect(payload).not.toContain(body.contactEmail);
+    expect(payload).not.toContain(body.improvementFeedback);
+    expect(payload).not.toContain(body.otherFeedback);
+  });
+
   it.each([undefined, '', 'invalid', 'a@b', false])('rejects missing or invalid contact email %s', async (contactEmail) => {
     const response = await submitSurvey({ env: envFor(), request: makeRequest({ ...validBody, contactEmail }) } as never);
     expect(response.status).toBe(400);

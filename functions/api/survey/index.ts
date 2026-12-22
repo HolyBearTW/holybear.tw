@@ -12,7 +12,7 @@ import {
   type SurveySubmission,
 } from '../../_shared/survey';
 
-export const onRequestPost: AppPagesFunction = async ({ env, request }) => {
+export const onRequestPost: AppPagesFunction = async ({ env, request, waitUntil }) => {
   try {
     if (!env.SURVEY_DB) throw new HttpError(503, 'survey_storage_unavailable', '問卷資料庫尚未設定');
     const ipFingerprint = await createSurveyIpFingerprint(request, env.SURVEY_FINGERPRINT_SECRET);
@@ -97,6 +97,26 @@ export const onRequestPost: AppPagesFunction = async ({ env, request }) => {
       }
 
       throw new HttpError(409, 'survey_submission_conflict', '問卷送出時發生衝突，請稍後再試');
+    }
+
+    const { SURVEY_TELEGRAM_BOT_TOKEN: token, SURVEY_TELEGRAM_CHAT_ID: chatId } = env;
+    if (token && chatId) {
+      const frequency = { frequent: '經常使用', occasional: '偶爾使用', rare: '很少使用', stopped: '已停止使用' };
+      const support = { support: '支持', indifferent: '無所謂', oppose: '不支持' };
+      const text = [
+        '🔔 聖小熊｜收到新問卷',
+        `滿意度：${submission.satisfactionScore} / 5`,
+        `使用頻率：${frequency[submission.usageFrequency]}`,
+        `繼續營運：${support[submission.supportContinue]}`,
+        '查看後台 https://holybear.tw/admin/survey',
+      ].join('\n');
+      waitUntil(fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chat_id: chatId, text, link_preview_options: { is_disabled: true } }),
+      }).then(response => {
+        if (!response.ok) console.error('Survey Telegram notification failed', response.status);
+      }).catch(() => console.error('Survey Telegram notification failed')));
     }
 
     return json({
