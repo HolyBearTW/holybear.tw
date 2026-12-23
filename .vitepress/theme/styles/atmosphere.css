@@ -13,6 +13,23 @@
 [data-background-theme="hyperos2"] { --hb-a: #7246ed; --hb-b: #fa746b }
 [data-background-theme="halloween"] { --hb-a: #ff8b16; --hb-b: #af50f8 }
 [data-background-theme="christmas"] { --hb-a: #09bca2; --hb-b: #4192ff }
+[data-background-theme="letterglitch"] { --hb-a: #116151; --hb-b: #285483 }
+[data-background-theme="orb"] { --hb-a: #4b4895; --hb-b: #7e3980 }
+[data-background-theme="griddistortion"] { --hb-a: #224f85; --hb-b: #573b91 }
+[data-background-theme="dotfield"] { --hb-a: #6d3787; --hb-b: #3b4a93 }
+[data-background-theme="liquidchrome"] { --hb-a: #245675; --hb-b: #494b85 }
+[data-background-theme="grainient"] { --hb-a: #85445d; --hb-b: #553b88 }
+[data-background-theme="floatinglines"] { --hb-a: #265399; --hb-b: #6a4092 }
+[data-background-theme="topography"] { --hb-a: #146960; --hb-b: #23558a }
+[data-background-theme="lightpillar"] { --hb-a: #59398b; --hb-b: #8b4260 }
+[data-background-theme="magicrings"] { --hb-a: #6f3a94; --hb-b: #32528a }
+[data-background-theme="beams"] { --hb-a: #284e85; --hb-b: #6b417a }
+[data-background-theme="softaurora"] { --hb-a: #006368; --hb-b: #5c4587 }
+[data-background-theme="colorbends"] { --hb-a: #6a4387; --hb-b: #96405f }
+[data-background-theme="ripplegrid"] { --hb-a: #135f81; --hb-b: #38518a }
+[data-background-theme="prism"] { --hb-a: #4a459e; --hb-b: #86396a }
+[data-background-theme="gradientblinds"] { --hb-a: #903a58; --hb-b: #604585 }
+[data-background-theme="waves"] { --hb-a: #155e78; --hb-b: #2b548e }
 [data-background-theme="aurora"] { --hb-a: #087476; --hb-b: #58439e }
 [data-background-theme="galaxy"] { --hb-a: #4649a6; --hb-b: #793a92 }
 [data-background-theme="silk"] { --hb-a: #794580; --hb-b: #524697 }
@@ -33,6 +50,35 @@ html:not(.dark) body:has(.hb-bits) #app {
   & .VPNav { --hb-nav-hover-color: #064e64 !important }
   & .VPNavBarMenuGroup.active > .button, & .VPNavBarMenuGroup.active > .button * { color: #064e64 !important }
   & .opencc-converter-page > .intro-text, & .VPHero .tagline { color: #293952 !important }
+}
+
+/* The converter's unboxed copy can cross the brightest animated highlights. */
+html.dark body:has(.hb-bits) #app .Layout:has(.opencc-converter-page) :is(.VPHero .tagline, .opencc-converter-page > .intro-text) {
+  color: #eff7ff !important;
+  text-shadow: 0 1px 3px #081326, 0 0 8px #081326;
+}
+
+/* Keep the original chrome reflections intact. Protect only foreground copy. */
+html[data-background-theme="liquidchrome"] body #app {
+  --chrome-halo: #fff;
+  --chrome-bar: rgb(248 252 255 / 78%);
+  & .astra h1 {
+    filter: drop-shadow(0 0 2px var(--chrome-halo)) drop-shadow(0 1px 5px var(--chrome-halo));
+  }
+  & .VPNav:has(.VPNavBar.top) {
+    --nav-opacity: 1;
+    --nav-tint: var(--chrome-bar);
+  }
+  & .BlogVPFooter, & .Layout:not(:has(.astra)) .VPNavBar.top {
+    box-shadow: inset 0 0 0 100vmax var(--chrome-bar) !important;
+  }
+  & :is(.site-mark, .VPHero .text, .VPHero .tagline, .opencc-converter-page > h1, .opencc-converter-page > .intro-text) {
+    text-shadow: 0 0 2px var(--chrome-halo), 0 1px 5px var(--chrome-halo) !important;
+  }
+}
+html.dark[data-background-theme="liquidchrome"] body #app {
+  --chrome-halo: #050917;
+  --chrome-bar: rgb(8 14 26 / 78%);
 }
 
 /* Carry each backdrop's palette into the foreground without another render loop. */

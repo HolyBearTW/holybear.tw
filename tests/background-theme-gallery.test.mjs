@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import sharp from 'sharp'
-import { backgroundThemes } from '../.vitepress/theme/background/themes.ts'
+import { backgroundThemes, themeCategories } from '../.vitepress/theme/background/themes.ts'
 import { bitThemes } from '../.vitepress/theme/background/bitThemes.ts'
 
 test('every selectable scene has a unique ID and a real 16:9 preview', async () => {
@@ -24,4 +24,11 @@ test('each Vue Bits scene is selectable and supplies both homepage title colors'
     assert.match(palette, /--hb-a:/, id)
     assert.match(palette, /--hb-b:/, id)
   }
+})
+
+test('each scene has a filter and each filter contains scenes', () => {
+  const filters = themeCategories.map(([id]) => id).filter(id => id !== 'all')
+  const scenes = backgroundThemes.filter(([, , id]) => id !== 'none')
+  assert.deepEqual(new Set(scenes.map(([, , , , group]) => group)), new Set(filters))
+  assert.equal(backgroundThemes.find(([, , id]) => id === 'liquidchrome')?.[4], 'flow')
 })

@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useData, withBase } from 'vitepress'
-import { backgroundThemes, defaultTheme, THEME_STORAGE_KEY, THEME_CHANGE_EVENT, getInitialBackgroundTheme } from './background/themes'
-import { bitThemes, type BitId } from './background/bitThemes'
+import { themeCategories, backgroundThemes, defaultTheme, THEME_STORAGE_KEY, THEME_CHANGE_EVENT, getInitialBackgroundTheme } from './background/themes'
 
 const { lang } = useData()
 const en = computed(() => lang.value.startsWith('en'))
@@ -10,17 +9,7 @@ const currentTheme = ref<string>(defaultTheme)
 const picker = ref<HTMLDialogElement>()
 const opened = ref(false)
 const category = ref('all')
-const groups = [
-  ['all', '全部', 'All'],
-  ['world', '楓之谷', 'MapleStory'],
-  ['bits', '光影', 'Light'],
-  ['classic', '經典', 'Classic'],
-  ['season', '節慶', 'Seasonal']
-]
-const items = backgroundThemes.map(([zh, english, id, icon]) => {
-  const bit = bitThemes[id as BitId]
-  const group = bit ? 'bits' : ['mapleforest', 'sunsetskycity', 'uponthesky', 'coretower'].includes(id)
-    ? 'world' : ['halloween', 'christmas'].includes(id) ? 'season' : 'classic'
+const items = backgroundThemes.map(([zh, english, id, icon, group]) => {
   return { zh: zh.slice(icon.length).trim(), english: english.slice(icon.length).trim(), id, group }
 })
 const visible = computed(() => items.filter(item => item.id !== 'none' &&
@@ -40,7 +29,6 @@ function openPicker() {
   category.value = 'all'
   document.querySelector<HTMLElement>('.VPNavBarHamburger[aria-expanded="true"]')?.click()
   picker.value?.showModal()
-  picker.value?.querySelector('.choices')?.scrollTo(0, 0)
 }
 function handleClick(event: MouseEvent) {
   if (!(event.target instanceof Element) || !event.target.closest('a[href$="#background-picker"]')) return
@@ -85,7 +73,7 @@ onUnmounted(() => {
             <button class="close" :aria-label="en ? 'Close' : '關閉'" autofocus @click="picker?.close()">×</button>
           </header>
           <div class="filters">
-            <button v-for="[id, zh, english] in groups" :key="id" :aria-pressed="category === id"
+            <button v-for="[id, zh, english] in themeCategories" :key="id" :aria-pressed="category === id"
               @click="category = id">{{ en ? english : zh }}</button>
           </div>
           <div v-if="opened" :key="category" class="choices">
@@ -140,6 +128,7 @@ button { color: var(--ink); font-size: 14px; font-weight: 600; padding: 8px 12px
 button:focus-visible { outline: 2px solid var(--active); outline-offset: -3px }
 .close { font-size: 26px; line-height: 1 }
 .filters { flex-wrap: wrap; justify-content: start }
+.filters button { padding-inline: 10px }
 .filters button, .bottom button { background: var(--tile); border: 1px solid var(--line) }
 .choices { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); overflow-y: auto; overscroll-behavior: contain; gap: 10px; padding: 1px }
 .choices button { display: grid; position: relative; padding: 6px 6px 10px; gap: 8px; border: 1px solid var(--line); background: var(--tile) }
@@ -151,6 +140,7 @@ button:hover, button[aria-pressed=true] { color: var(--active); background: var(
 @media (max-width: 560px) {
   .panel { padding: 14px; gap: 12px }
   .choices { grid-template-columns: repeat(2,minmax(0,1fr)) }
-  .filters button { padding: 8px; font-size: 13px }
+  .filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) }
+  .filters button { padding: 7px 0; font-size: clamp(11px, 3.3vw, 13px) }
 }
 </style>
