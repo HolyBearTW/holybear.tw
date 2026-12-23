@@ -543,7 +543,12 @@ const bossBattleHandler = async (e) => {
 
 const themeHandler = (e) => {
   currentBackgroundTheme = e.detail?.theme || currentBackgroundTheme;
-  if (!e.detail?.userInitiated || !getThemeMusic()) return
+  if (!getThemeMusic()) {
+    showThemeMusicPrompt.value = false
+    clearThemeMusicPromptInteraction()
+    return
+  }
+  if (!e.detail?.userInitiated) return
   if (themeMusicEnabled.value === null) {
     showThemeMusicPrompt.value = true
     clearThemeMusicPromptInteraction()

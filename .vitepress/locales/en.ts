@@ -1,5 +1,3 @@
-import { generateNavThemes } from '../theme/background/themes.ts';
-
 export default {
   lang: 'en',
   description: "HolyBear's personal site, showcasing HyperOS module projects and a MapleStory combat power analysis tool, alongside technical notes and open-source work.",
@@ -12,7 +10,7 @@ export default {
       { text: 'Donate', link: '/en/sponsor' },
       { 
         text: 'Themes', 
-        items: generateNavThemes('en')
+        link: '#background-picker'
       }
     ],
     sidebarMenuLabel: 'Blog List',

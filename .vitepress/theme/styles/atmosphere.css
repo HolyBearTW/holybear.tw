@@ -13,7 +13,27 @@
 [data-background-theme="hyperos2"] { --hb-a: #7246ed; --hb-b: #fa746b }
 [data-background-theme="halloween"] { --hb-a: #ff8b16; --hb-b: #af50f8 }
 [data-background-theme="christmas"] { --hb-a: #09bca2; --hb-b: #4192ff }
+[data-background-theme="aurora"] { --hb-a: #087476; --hb-b: #58439e }
+[data-background-theme="galaxy"] { --hb-a: #4649a6; --hb-b: #793a92 }
+[data-background-theme="silk"] { --hb-a: #794580; --hb-b: #524697 }
+[data-background-theme="darkveil"] { --hb-a: #5339a5; --hb-b: #3b4ba2 }
+[data-background-theme="lightrays"] { --hb-a: #096984; --hb-b: #255b9a }
+[data-background-theme="pixelsnow"] { --hb-a: #2f5f9e; --hb-b: #156579 }
+[data-background-theme="hyperspeed"] { --hb-a: #a13764; --hb-b: #493690 }
+[data-background-theme="particles"] { --hb-a: #1a5488; --hb-b: #365896 }
+[data-background-theme="liquidether"] { --hb-a: #6239a0; --hb-b: #893d86 }
+[data-background-theme="dotgrid"] { --hb-a: #106474; --hb-b: #145484 }
+[data-background-theme="iridescence"] { --hb-a: #12626c; --hb-b: #763467 }
+[data-background-theme="threads"] { --hb-a: #105870; --hb-b: #44449e }
 [data-background-theme="none"] { --hb-a: #00b5c8; --hb-b: #007fb5 }
+
+/* Keep the converter heading and navigation legible over pale shader highlights. */
+html:not(.dark) body:has(.hb-bits) #app {
+  --vp-home-hero-name-background: linear-gradient(115deg, #113f62, #005869, #413474) !important;
+  & .VPNav { --hb-nav-hover-color: #064e64 !important }
+  & .VPNavBarMenuGroup.active > .button, & .VPNavBarMenuGroup.active > .button * { color: #064e64 !important }
+  & .opencc-converter-page > .intro-text, & .VPHero .tagline { color: #293952 !important }
+}
 
 /* Carry each backdrop's palette into the foreground without another render loop. */
 body {

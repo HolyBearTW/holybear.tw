@@ -12,6 +12,7 @@
    修正 style.css 將 body.is-blog-page 頂部按鈕一律染成白色，造成白底白圖示隱形。 */
 @media (max-width: 767px) {
   html:not(.dark):is(
+    :has(.hb-bits),
     [data-background-theme="none"],
     [data-background-theme="tech"],
     [data-background-theme="animated"],
@@ -29,6 +30,7 @@
     .VPLocalNav .VPLocalNavOutlineDropdown > button .icon
   ),
   html:not(.dark):is(
+    :has(.hb-bits),
     [data-background-theme="none"],
     [data-background-theme="tech"],
     [data-background-theme="animated"],

@@ -1,12 +1,24 @@
 // 背景主題配置文件
 // 格式: [中文名稱, 英文名稱, 主題ID, 圖標emoji]
-// 添加新主題只需在這個數組中添加一行
+
 
 export const backgroundThemes = [
   ['🌳 魔法森林世界', '🌳 Ellinia Forest', 'mapleforest', '🌳'],
   ['🌇 夕陽天空之城', '🌇 Sunset Sky City', 'sunsetskycity', '🌇'],
   ['✈️ 往天空之城', '✈️ To the Sky City', 'uponthesky', '✈️'],
   ['🏙️ 核心塔', '🏙️ Core Tower', 'coretower', '🏙️'],
+  ['🌌 極光', '🌌 Aurora', 'aurora', '🌌'],
+  ['✨ 浩瀚星河', '✨ Galaxy', 'galaxy', '✨'],
+  ['🪻 流光絲綢', '🪻 Silk', 'silk', '🪻'],
+  ['🌙 暗夜帷幕', '🌙 Dark Veil', 'darkveil', '🌙'],
+  ['☀️ 晨曦光束', '☀️ Light Rays', 'lightrays', '☀️'],
+  ['❄️ 像素飄雪', '❄️ Pixel Snow', 'pixelsnow', '❄️'],
+  ['🛣️ 極速公路', '🛣️ Hyperspeed', 'hyperspeed', '🛣️'],
+  ['🫧 漂浮粒子', '🫧 Particles', 'particles', '🫧'],
+  ['🌊 液態星雲', '🌊 Liquid Ether', 'liquidether', '🌊'],
+  ['🔹 彈性點陣', '🔹 Dot Grid', 'dotgrid', '🔹'],
+  ['🌈 幻彩流光', '🌈 Iridescence', 'iridescence', '🌈'],
+  ['〰️ 光纖波浪', '〰️ Threads', 'threads', '〰️'],
   ['⚡ 科技感', '⚡ Tech', 'tech', '⚡'],
   ['🌌 引力場', '🌌 Gravity Field', 'gravityfield', '🌌'],
   ['🌊 柔和抽象', '🌊 Soft Abstract', 'animated', '🌊'],

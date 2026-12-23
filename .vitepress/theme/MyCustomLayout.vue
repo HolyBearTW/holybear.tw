@@ -13,6 +13,8 @@ import ViewCounter from '../components/ViewCounter.vue'
 import MigrationNotice from '../components/MigrationNotice.vue'
 import mediumZoom from 'medium-zoom'
 import { data as allPosts } from './posts.data.ts'
+import BitsBackground from './background/BitsBackground.vue'
+import { bitThemes } from './background/bitThemes'
 import NavThemeHandler from './NavThemeHandler.vue'
 import HolyBearLoadingFrame from './HolyBearLoadingFrame.vue'
 import FuwariSearch from './fuwari/components/FuwariSearch.vue'
@@ -884,6 +886,8 @@ onUnmounted(() => {
             <MapleForest />
         </template>
         <template v-else>
+            <BitsBackground v-if="Object.hasOwn(bitThemes, currentBackgroundTheme)" :key="currentBackgroundTheme"
+                :theme="currentBackgroundTheme" :constrained="isConstrainedDevice" />
             <Tech v-if="!isConstrainedDevice && currentBackgroundTheme === 'tech'" />
             <Animated v-if="!isConstrainedDevice && currentBackgroundTheme === 'animated'" />
             <GamingRGB v-if="!isConstrainedDevice && currentBackgroundTheme === 'gaming'" />

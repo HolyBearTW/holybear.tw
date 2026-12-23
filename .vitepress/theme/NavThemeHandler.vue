@@ -1,125 +1,70 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, watch } from 'vue'
-import { useData, useRouter } from 'vitepress'
-import { 
-  backgroundThemes,
-  defaultTheme,
-  THEME_STORAGE_KEY, 
-  THEME_CHANGE_EVENT,
-  getAllThemeIds,
-  getInitialBackgroundTheme
-} from './background/themes'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { useData, withBase } from 'vitepress'
+import { backgroundThemes, defaultTheme, THEME_STORAGE_KEY, THEME_CHANGE_EVENT, getInitialBackgroundTheme } from './background/themes'
+import { bitThemes, type BitId } from './background/bitThemes'
 
-const { isDark } = useData()
-const router = useRouter()
+const { lang } = useData()
+const en = computed(() => lang.value.startsWith('en'))
 const currentTheme = ref<string>(defaultTheme)
-
-const handleThemeChange = (event: Event) => {
-  const theme = (event as CustomEvent<{ theme?: string }>).detail?.theme
-  if (theme) currentTheme.value = theme
-}
-
-// 切換主題的核心函數
-const changeTheme = (theme: string, userInitiated = false) => {
-  console.log('切換主題到:', theme) // 調試用
-  const themeChanged = currentTheme.value !== theme
-  currentTheme.value = theme
-  
-  // 觸發主題切換事件
-  window.dispatchEvent(new CustomEvent(THEME_CHANGE_EVENT, {
-    detail: { theme, userInitiated: userInitiated && themeChanged }
-  }))
-  
-  // 保存到 localStorage
-  localStorage.setItem(THEME_STORAGE_KEY, theme)
-}
-
-// 處理點擊事件 - 使用配置數組
-const handleClick = (event: MouseEvent) => {
-  const target = event.target as HTMLElement
-  const link = target.closest('a')
-  
-  if (link) {
-    const text = link.textContent || ''
-    const href = link.getAttribute('href') || ''
-    
-    // 遍歷所有主題配置，檢查是否匹配
-    for (const [, , themeId] of backgroundThemes) {
-      const themeHash = `#theme-${themeId}`
-      
-      // 檢查 href 是否匹配 (移除文字匹配以避免誤觸，例如側邊欄連結包含 emoji 時)
-      if (href.endsWith(themeHash)) {
-        event.preventDefault()
-        event.stopPropagation()
-        changeTheme(themeId, true)
-        return false
-      }
-    }
-  }
-}
-
-// 處理 hash 變化
-const handleHashChange = (event?: HashChangeEvent) => {
-  const hash = window.location.hash
-  // 僅當 hash 有帶 #theme- 才處理
-  if (!hash.startsWith('#theme-')) return
-  // 遍歷所有主題配置，檢查 hash 是否匹配
-  for (const [, , themeId] of backgroundThemes) {
-    if (hash === `#theme-${themeId}`) {
-      changeTheme(themeId, Boolean(event))
-      // 清除 hash
-      history.replaceState(null, '', window.location.pathname + window.location.search)
-      return
-    }
-  }
-}
-
-// 添加全局樣式來標記當前選中的主題
-const updateActiveState = (theme: string) => {
-  // 移除所有 active 標記
-  document.querySelectorAll('a').forEach(link => {
-    const href = link.getAttribute('href') || ''
-    // 檢查是否為主題鏈接
-    if (href.includes('#theme-')) {
-      link.classList.remove('theme-active')
-    }
-  })
-  
-  // 添加當前主題的 active 標記
-  document.querySelectorAll('a').forEach(link => {
-    const href = link.getAttribute('href') || ''
-    if (href === `#theme-${theme}`) {
-      link.classList.add('theme-active')
-    }
-  })
-}
-
-// 監聽主題變化
-watch(currentTheme, (newTheme) => {
-  updateActiveState(newTheme)
+const picker = ref<HTMLDialogElement>()
+const opened = ref(false)
+const category = ref('all')
+const groups = [
+  ['all', '全部', 'All'],
+  ['world', '楓之谷', 'MapleStory'],
+  ['bits', '光影', 'Light'],
+  ['classic', '經典', 'Classic'],
+  ['season', '節慶', 'Seasonal']
+]
+const items = backgroundThemes.map(([zh, english, id, icon]) => {
+  const bit = bitThemes[id as BitId]
+  const group = bit ? 'bits' : ['mapleforest', 'sunsetskycity', 'uponthesky', 'coretower'].includes(id)
+    ? 'world' : ['halloween', 'christmas'].includes(id) ? 'season' : 'classic'
+  return { zh: zh.slice(icon.length).trim(), english: english.slice(icon.length).trim(), id, group }
 })
-
+const visible = computed(() => items.filter(item => item.id !== 'none' &&
+  (category.value === 'all' || category.value === item.group)))
+const selected = computed(() => items.find(item => item.id === currentTheme.value))
+function changeTheme(theme: string, userInitiated = true) {
+  const changed = currentTheme.value !== theme
+  try { localStorage.setItem(THEME_STORAGE_KEY, theme) } catch {}
+  window.dispatchEvent(new CustomEvent(THEME_CHANGE_EVENT, { detail: { theme, userInitiated: changed && userInitiated } }))
+  picker.value?.close()
+}
+function handleThemeChange(event: Event) {
+  currentTheme.value = (event as CustomEvent).detail.theme
+}
+function openPicker() {
+  opened.value = true
+  category.value = 'all'
+  document.querySelector<HTMLElement>('.VPNavBarHamburger[aria-expanded="true"]')?.click()
+  picker.value?.showModal()
+  picker.value?.querySelector('.choices')?.scrollTo(0, 0)
+}
+function handleClick(event: MouseEvent) {
+  if (!(event.target instanceof Element) || !event.target.closest('a[href$="#background-picker"]')) return
+  event.preventDefault()
+  event.stopPropagation()
+  openPicker()
+}
+function handleHashChange(event?: HashChangeEvent) {
+  const hash = location.hash
+  if (hash === '#background-picker') openPicker()
+  else {
+    const match = items.find(item => hash === '#theme-' + item.id)
+    if (!match) return
+    changeTheme(match.id, Boolean(event))
+  }
+  history.replaceState(history.state, '', location.pathname + location.search)
+}
 onMounted(() => {
-  // 載入保存的主題
-  const initialTheme = getInitialBackgroundTheme()
-  currentTheme.value = initialTheme
-  updateActiveState(initialTheme)
+  currentTheme.value = getInitialBackgroundTheme()
   window.addEventListener(THEME_CHANGE_EVENT, handleThemeChange)
-  
-  // 使用捕獲階段監聽，確保能攔截到點擊
   document.addEventListener('click', handleClick, true)
-  
-  // 監聽 hash 變化
   window.addEventListener('hashchange', handleHashChange)
-  
-  // Consume the theme hash before the character tool interprets it as a name.
   handleHashChange()
-  // 延遲更新狀態，確保 DOM 已渲染
-  setTimeout(() => {
-    updateActiveState(currentTheme.value)
-  }, 500)
 })
-
 onUnmounted(() => {
   window.removeEventListener(THEME_CHANGE_EVENT, handleThemeChange)
   document.removeEventListener('click', handleClick, true)
@@ -128,29 +73,72 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <!-- 這個組件沒有視覺輸出，只負責邏輯處理 -->
-  <span class="nav-theme-handler" style="display: none;"></span>
+  <ClientOnly>
+    <Teleport to="body">
+      <dialog ref="picker" class="hb-picker" aria-labelledby="hb-picker-title" @click.self="picker?.close()" @close="opened = false">
+        <div class="panel">
+          <header>
+            <div>
+              <h2 id="hb-picker-title">{{ en ? 'Themes' : '佈景主題' }}</h2>
+              <p>{{ en ? 'Current · ' : '使用中 · ' }}{{ en ? selected?.english : selected?.zh }}</p>
+            </div>
+            <button class="close" :aria-label="en ? 'Close' : '關閉'" autofocus @click="picker?.close()">×</button>
+          </header>
+          <div class="filters">
+            <button v-for="[id, zh, english] in groups" :key="id" :aria-pressed="category === id"
+              @click="category = id">{{ en ? english : zh }}</button>
+          </div>
+          <div v-if="opened" :key="category" class="choices">
+            <button v-for="item in visible" :key="item.id" :data-choice="item.id"
+              :aria-pressed="currentTheme === item.id" @click="changeTheme(item.id)">
+              <img class="swatch no-zoom" :src="withBase('/theme-previews/' + item.id + '.webp')" alt="" width="384" height="216" loading="lazy" />
+              {{ en ? item.english : item.zh }}
+              <span v-if="currentTheme === item.id" class="check" aria-hidden="true">✓</span>
+            </button>
+          </div>
+          <div class="bottom">
+            <button :aria-pressed="currentTheme === 'none'" @click="changeTheme('none')">
+              {{ en ? 'No background' : '無背景' }} {{ currentTheme === 'none' ? '✓' : '' }}
+            </button>
+          </div>
+        </div>
+      </dialog>
+    </Teleport>
+  </ClientOnly>
 </template>
 
-<style>
-/* 全局樣式：為選中的主題添加視覺反饋 */
-a.theme-active {
-  color: var(--vp-c-brand-1) !important;
-  font-weight: 700 !important;
-  position: relative;
+<style scoped>
+.hb-picker {
+  --paper: #f8faff; --ink: #17253c; --muted: #485978; --line: #d6dfef;
+  --tile: white; --active: #155b74; --tint: #e0f5fc;
+  position: fixed; inset: 0; margin: auto; padding: 0; border: 0; border-radius: 22px;
+  width: min(680px, 94vw); max-width: none; max-height: 90dvh;
+  background: var(--paper); color: var(--ink); box-shadow: 0 20px 90px #040b2745;
 }
-
-a.theme-active::after {
-  content: '';
-  font-size: 12px;
-  color: var(--vp-c-brand-1);
+html.dark .hb-picker {
+  --paper: #101b2e; --ink: #f2f6ff; --muted: #c0cee6; --line: #384864;
+  --tile: #1b2940; --active: #8be6ff; --tint: #133c50;
 }
-
-/* 主題選項懸停效果 */
-.VPFlyout .VPMenu a:has-text('🌊'),
-.VPFlyout .VPMenu a:has-text('⚡'),
-.VPFlyout .VPMenu a:has-text('🎨') {
-  cursor: pointer !important;
-  transition: all 0.2s ease !important;
+.hb-picker::backdrop { background: #07152c8c; backdrop-filter: blur(6px) }
+.panel { display: flex; flex-direction: column; max-height: 90dvh; padding: 22px; gap: 16px }
+header, .filters, .bottom { display: flex; align-items: center; justify-content: space-between; gap: 5px }
+h2 { font-size: 22px; line-height: 1.4; font-weight: 750; color: var(--ink) }
+p { font-size: 14px; color: var(--muted) }
+button { color: var(--ink); font-size: 14px; font-weight: 600; padding: 8px 12px; border-radius: 12px; line-height: 1.5 }
+button:focus-visible { outline: 2px solid var(--active); outline-offset: -3px }
+.close { font-size: 26px; line-height: 1 }
+.filters { flex-wrap: wrap; justify-content: start }
+.filters button, .bottom button { background: var(--tile); border: 1px solid var(--line) }
+.choices { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); overflow-y: auto; overscroll-behavior: contain; gap: 10px; padding: 1px }
+.choices button { display: grid; position: relative; padding: 6px 6px 10px; gap: 8px; border: 1px solid var(--line); background: var(--tile) }
+.swatch { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px }
+.check { position: absolute; top: 10px; right: 10px; background: #113c50; color: white; border-radius: 50%; width: 23px; line-height: 23px }
+button:hover, button[aria-pressed=true] { color: var(--active); background: var(--tint); border-color: var(--active) }
+.bottom { padding-top: 12px; border-top: 1px solid var(--line) }
+:global(html:has(.hb-picker[open])) { overflow: hidden }
+@media (max-width: 560px) {
+  .panel { padding: 14px; gap: 12px }
+  .choices { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  .filters button { padding: 8px; font-size: 13px }
 }
 </style>

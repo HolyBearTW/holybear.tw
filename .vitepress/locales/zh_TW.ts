@@ -1,5 +1,3 @@
-import { generateNavThemes } from '../theme/background/themes.ts';
-
 export default {
   lang: 'zh-TW',
   description: '聖小熊的個人網站，展示 HyperOS 模組作品與楓之谷戰力分析工具，分享技術筆記、開發心得與開源創作。',
@@ -22,7 +20,7 @@ export default {
   },
   {
     text: '佈景主題',
-    items: generateNavThemes('zh-TW')
+    link: '#background-picker'
   }
     ],
     sidebarMenuLabel: '日誌列表',
