@@ -109,21 +109,33 @@ onUnmounted(() => {
 
 <style scoped>
 .hb-picker {
-  --paper: #f8faff; --ink: #17253c; --muted: #485978; --line: #d6dfef;
-  --tile: white; --active: #155b74; --tint: #e0f5fc;
+  --ink: var(--hb-menu-text);
+  --line: color-mix(in srgb, var(--ink) 18%, transparent);
+  --tile: color-mix(in srgb, var(--hb-menu-surface) 62%, transparent);
+  --active: var(--hb-menu-active);
+  --tint: var(--hb-menu-tint);
   position: fixed; inset: 0; margin: auto; padding: 0; border: 0; border-radius: 22px;
   width: min(680px, 94vw); max-width: none; max-height: 90dvh;
-  background: var(--paper); color: var(--ink); box-shadow: 0 20px 90px #040b2745;
+  background: var(--hb-menu-surface); color: var(--ink); box-shadow: 0 20px 90px #040b2745;
 }
-html.dark .hb-picker {
-  --paper: #101b2e; --ink: #f2f6ff; --muted: #c0cee6; --line: #384864;
-  --tile: #1b2940; --active: #8be6ff; --tint: #133c50;
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .hb-picker {
+    background: color-mix(in srgb, var(--hb-menu-surface) 66%, transparent);
+    -webkit-backdrop-filter: blur(26px) saturate(160%);
+    backdrop-filter: blur(26px) saturate(160%);
+    box-shadow: inset 0 0 0 1px #ffffff42, 0 20px 90px #040b2745;
+  }
+  html.holy-bear-constrained-device .hb-picker {
+    background: color-mix(in srgb, var(--hb-menu-surface) 85%, transparent);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+  }
 }
-.hb-picker::backdrop { background: #07152c8c; backdrop-filter: blur(6px) }
+.hb-picker::backdrop { background: #07152c52 }
 .panel { display: flex; flex-direction: column; max-height: 90dvh; padding: 22px; gap: 16px }
 header, .filters, .bottom { display: flex; align-items: center; justify-content: space-between; gap: 5px }
-h2 { font-size: 22px; line-height: 1.4; font-weight: 750; color: var(--ink) }
-p { font-size: 14px; color: var(--muted) }
+.hb-picker h2 { font-size: 22px; line-height: 1.4; font-weight: 750; color: var(--ink) !important }
+p { font-size: 14px; color: var(--ink) }
 button { color: var(--ink); font-size: 14px; font-weight: 600; padding: 8px 12px; border-radius: 12px; line-height: 1.5 }
 button:focus-visible { outline: 2px solid var(--active); outline-offset: -3px }
 .close { font-size: 26px; line-height: 1 }
