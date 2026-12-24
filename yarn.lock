@@ -2081,6 +2081,11 @@
   resolved "https://registry.npmjs.org/@webgpu/types/-/types-0.1.74.tgz#e0e0417074a90da1929c7bf710d6bb970aa91b13"
   integrity sha512-lgiI4hbuLcI9unnm2cL/tvCaQU45dp0xcLWJh5uB/9MBGvIA4F8XIk7nSiBeg+K4xWGYwgZKn80LmERI5CxoTA==
 
+"@zakisheriff/liquid-glass@^4.2.0":
+  version "4.2.0"
+  resolved "https://registry.npmjs.org/@zakisheriff/liquid-glass/-/liquid-glass-4.2.0.tgz#cb645175fdf6eaa32027c8f7a5f252d35ed9af4f"
+  integrity sha512-mS9BKmzoDHSvCGFCeZq241SIacYuDV3Mb1/8bxlOj31wygtkzX0VliFZLe6gjAMFNgQz4HLB9TxIoCxoc90zwA==
+
 agent-base@6:
   version "6.0.2"
   resolved "https://registry.yarnpkg.com/agent-base/-/agent-base-6.0.2.tgz#49fff58577cfee3f37176feab4c22e00f86d7f77"
@@ -2107,11 +2112,6 @@ algoliasearch@^5.14.2:
     "@algolia/requester-browser-xhr" "5.44.0"
     "@algolia/requester-fetch" "5.44.0"
     "@algolia/requester-node-http" "5.44.0"
-
-"@zakisheriff/liquid-glass@^4.2.0":
-  version "4.2.0"
-  resolved "https://registry.npmjs.org/@zakisheriff/liquid-glass/-/liquid-glass-4.2.0.tgz#cb645175fdf6eaa32027c8f7a5f252d35ed9af4f"
-  integrity sha512-mS9BKmzoDHSvCGFCeZq241SIacYuDV3Mb1/8bxlOj31wygtkzX0VliFZLe6gjAMFNgQz4HLB9TxIoCxoc90zwA==
 
 animejs@^5.1.0:
   version "5.1.0"
@@ -4483,10 +4483,10 @@ tapable@^2.3.3:
   resolved "https://registry.npmjs.org/tapable/-/tapable-2.3.3.tgz"
   integrity sha512-uxc/zpqFg6x7C8vOE7lh6Lbda8eEL9zmVm/PLeTPBRhh1xCgdWaQ+J1CUieGpIfm2HdtsUpRv+HshiasBMcc6A==
 
-three@^0.187.0:
-  version "0.187.0"
-  resolved "https://registry.yarnpkg.com/three/-/three-0.187.0.tgz#face29ee2de9bcc31a1b573a76f224e35e0b2894"
-  integrity sha512-Qiu7R+Cmh8CstZsY1uJOSWnVlfo7ZtNLV7mF8Jltk3LB3AtDu9cRZlcnRKkAk8Y4z6KKw35z7Y7Urd7jWY8etA==
+three@^0.188.0:
+  version "0.188.0"
+  resolved "https://registry.yarnpkg.com/three/-/three-0.188.0.tgz#879daea3c8c4236dc03ad440dc9cb06702d70b43"
+  integrity sha512-GaivmqgAanchd5Jcw3qV2BY6HwWjkJsYDIuG7MHFNAiVFqrJJjgUtZR+wfCNNIfoWb7pFGcI5nywzfeyvCamYg==
 
 timeago.js@^4.0.2:
   version "4.0.2"

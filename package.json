@@ -49,7 +49,7 @@
     "react-is": "19.3.1",
     "recharts": "^3.11.3",
     "swiper": "^14.5.0",
-    "three": "^0.187.0",
+    "three": "^0.188.0",
     "turndown": "^7.2.5",
     "vgpu": "^0.5.0",
     "vue-chartjs": "^5.3.7"
