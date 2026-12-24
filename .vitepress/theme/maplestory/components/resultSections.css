@@ -4,8 +4,8 @@
  */
 
 #maplestory-root {
-  --rs-ink: var(--forest-ink, var(--dash-ink, #202747));
-  --rs-muted: var(--forest-sub, var(--dash-muted, #505c79));
+  --rs-ink: var(--forest-ink, var(--dash-ink, #0b2635));
+  --rs-muted: var(--forest-sub, var(--dash-muted, #1e3d4f));
   --rs-cyan: var(--dash-cyan, #00687c);
   --rs-cyan-solid: #00687c;
   --rs-cyan-solid-hover: #005364;
@@ -15,10 +15,12 @@
   --rs-line: var(--forest-line, var(--dash-line, #5566a630));
   --rs-line-strong: color-mix(in srgb, var(--rs-cyan) 34%, var(--rs-line));
   --rs-fill: var(--dash-fill, #eef2ff);
-  --rs-surface: var(--forest-card, rgb(247 252 252 / 94%));
+  --rs-surface: var(--hb-glass, rgb(247 252 252 / 62%));
   --rs-surface-hover: color-mix(in srgb, var(--rs-cyan-soft) 42%, var(--rs-surface));
   --rs-tooltip-bg: rgb(252 254 255 / 98%);
   --rs-tooltip-border: rgb(8 105 125 / 32%);
+  --rs-tile: rgb(255 255 255 / 38%);
+  --rs-text-shadow: 0 1px 1px rgb(255 255 255 / 85%), 0 0 4px rgb(255 255 255 / 56%);
   --rs-radius: 18px;
   --rs-radius-sm: 12px;
   --rs-radius-xs: 8px;
@@ -26,7 +28,7 @@
   /* Charts & Radar */
   --rs-chart-line: #00687c;
   --rs-chart-axis: rgb(8 105 125 / 24%);
-  --rs-chart-tick: #505c79;
+  --rs-chart-tick: #1e3d4f;
   --rs-radar-grid: rgb(8 105 125 / 22%);
   --rs-radar-fill: rgb(0 104 124 / 16%);
   --rs-radar-stroke: #00687c;
@@ -43,7 +45,7 @@
 
 html.dark #maplestory-root {
   --rs-ink: var(--forest-ink, var(--dash-ink, #f2f5ff));
-  --rs-muted: var(--forest-sub, var(--dash-muted, #b8c4df));
+  --rs-muted: var(--forest-sub, var(--dash-muted, #d6e4f4));
   --rs-cyan: var(--dash-cyan, #76e6f6);
   --rs-cyan-solid: #0e7489;
   --rs-cyan-solid-hover: #138aa2;
@@ -53,10 +55,13 @@ html.dark #maplestory-root {
   --rs-line: var(--forest-line, var(--dash-line, #9caeff38));
   --rs-line-strong: color-mix(in srgb, var(--rs-cyan) 42%, var(--rs-line));
   --rs-fill: var(--dash-fill, #191f3b);
-  --rs-surface: var(--forest-card, rgb(14 23 36 / 84%));
+  --rs-surface: var(--hb-glass, rgb(8 24 34 / 66%));
   --rs-surface-hover: color-mix(in srgb, var(--rs-cyan-soft) 50%, var(--rs-surface));
   --rs-tooltip-bg: rgb(12 22 34 / 97%);
   --rs-tooltip-border: rgb(118 230 246 / 34%);
+
+  --rs-tile: rgb(8 22 36 / 34%);
+  --rs-text-shadow: 0 1px 2px rgb(0 8 18 / 85%), 0 0 4px rgb(0 8 18 / 58%);
 
   --rs-chart-line: #76e6f6;
   --rs-chart-axis: rgb(156 174 255 / 26%);
@@ -82,10 +87,12 @@ html:is(.dark, :not(.dark)) #maplestory-root .maple-rs-card,
 html:is(.dark, :not(.dark)) #maplestory-root .maple-radar-panel {
   border: 1px solid var(--rs-line) !important;
   border-radius: var(--rs-radius) !important;
-  background: var(--rs-surface) !important;
+  background: var(--hb-card-light), var(--hb-result-glass, var(--rs-surface)) !important;
   color: var(--rs-ink);
   padding: clamp(16px, 2.2vw, 24px);
-  box-shadow: 0 10px 28px rgb(4 30 36 / 10%) !important;
+  box-shadow: var(--hb-card-shadow) !important;
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 4px)) saturate(var(--hb-result-saturate, 160%)) !important;
+  backdrop-filter: var(--lg-filter, ) blur(var(--hb-result-blur, 4px)) saturate(var(--hb-result-saturate, 160%)) !important;
   font-variant-numeric: tabular-nums;
   min-width: 0;
   max-width: 100%;
@@ -95,6 +102,25 @@ html:is(.dark, :not(.dark)) #maplestory-root .maple-radar-panel {
 html.dark #maplestory-root .maple-rs-card,
 html.dark #maplestory-root .maple-radar-panel {
   box-shadow: 0 10px 28px rgb(0 0 0 / 24%) !important;
+}
+
+#maplestory-root .maple-rs-card {
+  text-shadow: var(--rs-text-shadow);
+}
+
+html:is(.dark, :not(.dark)) #maplestory-root .maple-rs-card :is(
+  .maple-related-character,
+  .maple-rs-link-item,
+  .maple-rs-crystal-item,
+  .maple-core-item,
+  .maple-hexa-core,
+  .maple-champion-card
+) {
+  border: 1px solid color-mix(in srgb, white 42%, var(--rs-line-strong)) !important;
+  background: var(--hb-card-light), var(--rs-tile) !important;
+  box-shadow: var(--hb-button-edge) !important;
+  text-shadow: var(--rs-text-shadow);
+  --rs-muted: color-mix(in srgb, var(--rs-ink) 72%, var(--forest-sub, var(--rs-ink)));
 }
 
 #maplestory-root .maple-rs-card *,
@@ -400,7 +426,7 @@ html:is(.dark, :not(.dark)) body:has(#maplestory-root) #maplestory-root .maple-r
 }
 
 html:is(.dark, :not(.dark)) body:has(#maplestory-root) #maplestory-root .maple-rs-pagination-btn:disabled {
-  opacity: 0.4;
+  opacity: 0.62;
   cursor: not-allowed;
 }
 
@@ -559,6 +585,32 @@ html:is(.dark, :not(.dark)) body:has(#maplestory-root) #maplestory-root .maple-r
 /* ==========================================================================
  * 4. StatRadarChart
  * ========================================================================== */
+
+/* Keep fine chart lines legible over saturated scenery. */
+html:not(.dark) #maplestory-root .maple-radar-panel {
+  --hb-result-glass: rgb(249 253 255 / 76%);
+  --hb-result-saturate: 105%;
+  --rs-muted: #254256;
+  --dash-muted: var(--rs-muted);
+  --rs-cyan: #00596b;
+  --rs-radar-grid: rgb(34 77 99 / 38%);
+  --rs-radar-fill: rgb(0 155 176 / 23%);
+  --rs-radar-stroke: #006374;
+  --rs-radar-ref: #4149a3;
+  /* Keep reference dashes visible behind coincident 2px ability lines. */
+  & .maple-rs-radar-reference { stroke-width: 3.5; stroke-linejoin: round }
+  & .maple-rs-radar-point { stroke: white; stroke-width: 1.25; paint-order: stroke }
+}
+
+html:not(.dark) #maplestory-root .maple-radar-panel :is(.maple-rs-note, .maple-rs-radar-legend, .maple-rs-radar-details) {
+  font-size: 13px;
+  line-height: 1.6;
+  text-shadow: none;
+}
+
+html:not(.dark) #maplestory-root .maple-radar-panel .maple-rs-radar-label {
+  font-size: 12.5px;
+}
 
 #maplestory-root .maple-rs-radar-hero {
   display: flex;
@@ -846,17 +898,15 @@ html:is(.dark, :not(.dark)) #maplestory-root .maple-rs-card .maple-related-chara
   min-width: 0;
   padding: 10px 12px;
   border-radius: var(--rs-radius-sm);
-  border: 1px solid var(--rs-line) !important;
-  background: transparent !important;
   color: var(--rs-ink);
   text-align: left;
-  box-shadow: none !important;
   transition: border-color 150ms ease, background-color 150ms ease;
 }
 
 html:is(.dark, :not(.dark)) #maplestory-root .maple-rs-card .maple-related-character:hover {
   border-color: var(--rs-cyan) !important;
-  background: var(--rs-surface-hover) !important;
+  background-color: color-mix(in srgb, var(--rs-tile) 82%, white) !important;
+  box-shadow: var(--hb-button-edge), inset 0 1px 3px rgb(255 255 255 / 42%) !important;
 }
 
 #maplestory-root .maple-rs-alt-avatar {
@@ -1307,8 +1357,8 @@ html:is(.dark, :not(.dark)) #maplestory-root .maple-rs-card .maple-growth-event-
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--rs-line);
+  padding: 10px 14px 10px 10px;
+  border-radius: var(--rs-radius-sm);
   min-width: 0;
 }
 
@@ -1323,9 +1373,9 @@ html:is(.dark, :not(.dark)) #maplestory-root .maple-rs-card .maple-growth-event-
 }
 
 #maplestory-root .maple-rs-link-head {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
   align-items: baseline;
-  justify-content: space-between;
   gap: 8px;
   min-width: 0;
 }
@@ -1356,7 +1406,7 @@ html:is(.dark, :not(.dark)) #maplestory-root .maple-rs-card .maple-growth-event-
   font-weight: 700;
   color: var(--rs-muted);
   white-space: nowrap;
-  flex-shrink: 0;
+  line-height: 1.5;
 }
 
 #maplestory-root .maple-rs-link-effect {
@@ -1392,8 +1442,8 @@ html:is(.dark, :not(.dark)) #maplestory-root .maple-rs-card .maple-growth-event-
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  padding: 8px 4px;
-  border-bottom: 1px solid var(--rs-line);
+  padding: 10px 8px;
+  border-radius: var(--rs-radius-sm);
   text-align: center;
   min-width: 0;
 }
@@ -1408,7 +1458,7 @@ html:is(.dark, :not(.dark)) #maplestory-root .maple-rs-card .maple-growth-event-
 }
 
 #maplestory-root .maple-rs-crystal-item.is-inactive {
-  opacity: 0.55;
+  opacity: 0.8;
 }
 
 #maplestory-root .maple-rs-crystal-img {
@@ -1447,8 +1497,6 @@ html:is(.dark, :not(.dark)) #maplestory-root .maple-rs-card .maple-core-item {
   text-align: center;
   padding: 8px 6px;
   border-radius: 10px;
-  border: 1px solid var(--rs-line) !important;
-  background: transparent !important;
 }
 
 #maplestory-root .maple-rs-core-name {
@@ -1700,9 +1748,6 @@ html:is(.dark, :not(.dark)) #maplestory-root .maple-rs-card .maple-set-count-bad
 html:is(.dark, :not(.dark)) #maplestory-root .maple-rs-card .maple-hexa-core {
   padding: 14px 16px;
   border-radius: var(--rs-radius-sm);
-  border: 1px solid var(--rs-line) !important;
-  background: transparent !important;
-  box-shadow: none !important;
   min-width: 0;
 }
 

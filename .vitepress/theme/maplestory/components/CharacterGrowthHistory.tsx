@@ -1,3 +1,4 @@
+import MapleTabs from './MapleTabs';
 import React, { useEffect, useMemo, useState } from 'react';
 import { CalendarDays, Clock3, Info, RefreshCw, TrendingUp } from 'lucide-react';
 import {
@@ -321,19 +322,9 @@ const GrowthInsightPanels: React.FC<GrowthInsightPanelsProps> = ({
             <p className="maple-rs-muted mt-0.5">每日等級與經驗進度變化</p>
           </div>
           {allowRangeSelection ? (
-            <div className="maple-rs-segmented" role="group" aria-label="經驗趨勢天數">
-              {([7, 30, 90] as TrendRange[]).map((range) => (
-                <button
-                  key={range}
-                  type="button"
-                  aria-pressed={trendRange === range}
-                  onClick={() => setTrendRange(range)}
-                  className={`maple-growth-range-button ${trendRange === range ? 'is-current' : ''}`}
-                >
-                  {range} 日
-                </button>
-              ))}
-            </div>
+            <MapleTabs label="經驗趨勢天數" className="maple-trend-tabs" minSlot={54}
+              tabs={([7, 30, 90] as TrendRange[]).map(key => ({key, label: key + ' 日'}))}
+              value={trendRange} onChange={setTrendRange} />
           ) : (
             <span className="maple-rs-meta-count">近 7 日</span>
           )}

@@ -1,3 +1,4 @@
+import MapleTabs from './MapleTabs';
 import React, { useEffect, useMemo, useState } from 'react';
 import SkillPager, { SKILLS_PER_PAGE } from './SkillPager';
 import { Search } from 'lucide-react';
@@ -116,15 +117,13 @@ export default function SkillSearchPanel({ data }: { data: DashboardData }) {
         />
       </label>
 
-      <div className="mt-skill-grades" role="group" aria-label="轉職篩選">
-        {(['all', ...availableGrades] as GradeFilter[]).map(grade => (
-          <button key={grade} type="button" aria-pressed={gradeFilter === grade}
-            onClick={() => { setGradeFilter(grade); setPage(1); }}>
-            {grade === 'all' ? '全部' : grade + ' 轉'}
-            <span>{grade === 'all' ? matches.length : matches.filter(item => item.grade === grade).length}</span>
-          </button>
-        ))}
-      </div>
+      <MapleTabs label="轉職篩選" minSlot={70} value={gradeFilter}
+        tabs={(['all', ...availableGrades] as GradeFilter[]).map(key => ({
+          key, label: <span>{key === 'all' ? '全部' : key + ' 轉'}
+            <small>{key === 'all' ? matches.length : matches.filter(item => item.grade === key).length}</small>
+          </span>,
+        }))}
+        onChange={key => { setGradeFilter(key); setPage(1); }} />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span role="status" className="text-xs text-[var(--dash-muted)]">
           符合 {filtered.length} 筆{filtered.length > SKILLS_PER_PAGE && `，顯示第 ${start + 1}～${start + visible.length} 筆`}

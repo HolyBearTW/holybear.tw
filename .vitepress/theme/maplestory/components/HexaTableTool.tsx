@@ -1,3 +1,4 @@
+import MapleTabs from './MapleTabs';
 import React, { useMemo, useState } from 'react';
 import { HEXA_SETTINGS } from '../services/hexaProgress';
 import './modals.css';
@@ -162,37 +163,11 @@ export default function HexaTableTool() {
         </p>
       </header>
 
-      <div
-        role="tablist"
-        aria-label="核心分類"
-        className="flex flex-wrap gap-1.5"
-      >
-        {CORE_TABS.map((tab) => {
-          const selected = tab.key === coreKey;
-          return (
-            <button
-              key={tab.key}
-              type="button"
-              role="tab"
-              aria-selected={selected}
-              id={`hexa-tab-${tab.key}`}
-              aria-controls="hexa-table-panel"
-              className="min-h-10 rounded-xl px-3 py-2 text-left text-sm font-bold transition"
-              style={{
-                border: `1px solid ${selected ? cyan : line}`,
-                background: selected ? cyanSoft : fill,
-                color: selected ? cyan : ink,
-              }}
-              onClick={() => setCoreKey(tab.key)}
-            >
-              <span className="block leading-tight">{tab.label}</span>
-              <span className="mt-0.5 block text-[11px] font-medium" style={{ color: selected ? cyan : muted }}>
-                {tab.hint}
-              </span>
-            </button>
-          );
-        })}
-      </div>
+      <MapleTabs label="核心分類" controls="hexa-table-panel" minSlot={146}
+        tabs={CORE_TABS.map(({ key, label, hint }) => ({
+          key, id: 'hexa-tab-' + key, label: <span>{label}<small>{hint}</small></span>,
+        }))}
+        value={coreKey} onChange={setCoreKey} />
 
       <div
         id="hexa-table-panel"

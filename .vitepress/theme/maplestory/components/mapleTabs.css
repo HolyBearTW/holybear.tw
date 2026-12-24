@@ -1,0 +1,50 @@
+.maple-tab-scroll {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  padding-block: 7px;
+  container-type: inline-size;
+}
+html body .maple-tab-scroll .pure-liquid-seg {
+  display: flex;
+  width: 100%;
+  box-sizing: border-box;
+  height: 54px;
+  background-color: color-mix(in srgb, var(--vp-c-bg) 35%, transparent);
+}
+html body .maple-tab-scroll .pure-liquid-seg__btn {
+  gap: 6px;
+  font-size: 14px;
+  line-height: 1.25;
+  flex-shrink: 0;
+}
+.maple-tab-scroll .pure-liquid-seg__btn svg { flex: none }
+.maple-tab-scroll .pure-liquid-seg__btn small { display: block; font-size: 11px }
+.maple-tab-short { display: none }
+@container (max-width: 760px) {
+  html body .maple-tab-scroll .pure-liquid-seg__btn { flex-direction: column; gap: 2px; font-size: 12px }
+  .maple-tab-short { display: inline }
+  .maple-tab-full { display: none }
+}
+
+.maple-tab-scroll:is(.maple-number-tabs, .maple-trend-tabs) {
+  width: max-content;
+  container-type: normal;
+  flex: none;
+}
+html body .maple-tab-scroll:is(.maple-number-tabs, .maple-trend-tabs) .pure-liquid-seg {
+  height: 42px;
+  width: max-content;
+}
+.maple-tab-live {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-inline-start: 3px;
+  vertical-align: middle;
+  background: #16b981;
+  border-radius: 50%;
+}

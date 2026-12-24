@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vGlass } from '../theme/fuwari/utils/liquidGlass'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useData, withBase } from 'vitepress'
 import { ArrowUpRight, BookOpen, CodeXml, Gamepad2, Layers, Languages, PenLine, Pause, Play } from 'lucide-vue-next'
@@ -171,15 +172,15 @@ onUnmounted(() => {
         <h1>
           <span>{{ en ? "HolyBear's " : '聖小熊的' }}</span><span>{{ en ? 'Secret Base' : '秘密基地' }}</span>
         </h1>
-        <a class="guide" :href="links[active]" @pointerleave="restartGuide()" @blur="restartGuide()">
+        <a v-glass="'lens'" class="guide" draggable="false" :href="links[active]" @pointerleave="restartGuide()" @blur="restartGuide()">
           <span class="step">0{{ active + 1 }} / 06</span>
           <strong>{{ current[en ? 2 : 1] }}</strong>
           <span class="description">{{ current[en ? 4 : 3] }}</span>
           <ArrowUpRight :size="18" />
         </a>
         <div class="actions">
-          <a :href="withBase(en ? '/en/about' : '/about')"><span>{{ en ? 'About me' : '關於我' }}</span> <ArrowUpRight :size="17" /></a>
-          <button type="button" :aria-label="paused ? (en ? 'Play animation' : '播放動畫') : (en ? 'Pause animation' : '暫停動畫')" @click="paused = !paused; restartGuide(); refreshScene?.()">
+          <a v-glass="'lens'" draggable="false" :href="withBase(en ? '/en/about' : '/about')"><span>{{ en ? 'About me' : '關於我' }}</span> <ArrowUpRight :size="17" /></a>
+          <button v-glass="'lens'" type="button" :aria-label="paused ? (en ? 'Play animation' : '播放動畫') : (en ? 'Pause animation' : '暫停動畫')" @click="paused = !paused; restartGuide(); refreshScene?.()">
             <component :is="paused ? Play : Pause" :size="13" fill="currentColor" />
           </button>
         </div>
@@ -191,7 +192,7 @@ onUnmounted(() => {
         </div>
         <canvas ref="canvas" aria-hidden="true"></canvas>
         <a v-for="([icon, title, name, desc, description, , shortTitle], i) in entries" :key="name"
-           class="portal" :class="['p'+i, { selected: active === i }]" :href="links[i]"
+           v-glass="'lens'" class="portal" draggable="false" :class="['p'+i, { selected: active === i }]" :href="links[i]"
            :aria-description="en ? description : desc"
            @pointerenter="active = i" @focus="active = i" @pointerleave="restartGuide()" @blur="restartGuide()">
           <component :is="icon" :size="19" />{{ en ? name : shortTitle ?? title }}<ArrowUpRight :size="14" />
@@ -210,11 +211,11 @@ onUnmounted(() => {
   --title-start: color-mix(in srgb, var(--a) 66%, #110f36);
   --title-end: color-mix(in srgb, var(--b) 72%, #110f36);
   --ink: #181933;
-  --sub: #515775;
+  --sub: #30354f;
   --line: #6879bb38;
   --glass: #ffffff80;
   --accent: color-mix(in srgb, var(--b) 50%, var(--ink));
-  --base: #f6f8ffda;
+  --base: #f6f8ff80;
   --mono: "Maple Mono", "Cascadia Mono", monospace;
   position: relative;
   isolation: isolate;
@@ -237,7 +238,7 @@ html:not(.dark)[data-background-theme="hyperos"] .astra {
   --line: #b2caff36;
   --glass: #22244288;
   --accent: color-mix(in srgb, var(--a) 42%, var(--ink));
-  --base: #090b20de;
+  --base: #090b209c;
 }
 /* Let VitePress's flex layout reserve the footer's natural height. */
 :global(.VPContent:has(.astra)), :global(.VPContent :has(.astra)), .astra {
@@ -327,6 +328,14 @@ html:not(.dark) .theme-christmas .astra h1 {
   32% { background-position: 0% 50%, 64% 50%; filter: drop-shadow(0 0 0 rgb(from var(--shine) r g b / 0)) }
   52% { background-position: 0% 50%, 100% 50% }
 }
+.guide, .portal, .actions :is(a, button) {
+  -webkit-user-select: none;
+  user-select: none;
+  background: var(--hb-vote-glints), var(--hb-vote-fill), var(--base);
+  box-shadow: var(--hb-card-shadow);
+  -webkit-backdrop-filter: var(--hb-control-optics);
+  backdrop-filter: var(--lg-filter, ) var(--hb-control-optics);
+}
 .guide {
   display: grid;
   grid-template-columns: auto 1fr auto;
@@ -337,10 +346,9 @@ html:not(.dark) .theme-christmas .astra h1 {
   padding: 14px 20px;
   text-align: left;
   color: var(--ink);
-  background: var(--base);
   border: 1px solid var(--line);
   border-radius: 16px;
-  backdrop-filter: blur(12px);
+
 }
 .guide:hover, .guide:focus-visible { border-color: var(--a) }
 .step { font: 600 12px var(--mono); color: var(--accent) }
@@ -355,7 +363,6 @@ html:not(.dark) .theme-christmas .astra h1 {
   border: 1px solid var(--line);
   border-radius: 50px;
   height: 46px;
-  background: var(--base);
   color: var(--ink);
   font-size: 15px;
   font-weight: 700;
@@ -411,11 +418,10 @@ html:not(.dark) .theme-christmas .astra h1 {
   color: var(--ink);
   font-size: 16px;
   font-weight: 750;
-  background: linear-gradient(120deg, var(--glass), transparent), var(--base);
-  backdrop-filter: blur(16px);
+
   border: 1px solid color-mix(in srgb, var(--b) 38%, var(--glass));
   border-radius: 16px;
-  box-shadow: inset 0 1px #ffffff40, 0 8px 32px #20084926;
+
   transition: transform .25s, box-shadow .25s;
 }
 .portal svg:first-child { color: var(--accent) }
@@ -423,8 +429,21 @@ html:not(.dark) .theme-christmas .astra h1 {
 .portal.selected, .portal:is(:hover,:focus-visible) {
   transform: translateY(-4px) scale(1.045);
   border-color: var(--a);
-  box-shadow: 0 0 32px color-mix(in srgb,var(--a) 42%,transparent);
-  background: radial-gradient(125px circle at var(--mx,50%) var(--my,50%), color-mix(in srgb,var(--a) 24%,transparent), transparent), var(--base);
+  box-shadow: var(--hb-card-shadow), 0 0 32px color-mix(in srgb,var(--a) 42%,transparent);
+  background: radial-gradient(125px circle at var(--mx,50%) var(--my,50%), color-mix(in srgb,var(--a) 24%,transparent), transparent), var(--hb-vote-glints), var(--hb-vote-fill), var(--base);
+}
+/* Keep press feedback independent of the portal's positioning and hover lift. */
+.astra :is(.portal, .guide, .actions > a, .actions > button):is(:active, [data-hb-touch]) {
+  border-color: var(--a);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .astra :is(.portal, .guide, .actions > a, .actions > button) {
+    transition: transform .25s, box-shadow .25s, scale var(--hb-press-spring);
+  }
+  .astra :is(.portal, .guide, .actions > a, .actions > button):is(:active, [data-hb-touch]) {
+    scale: var(--hb-press-scale);
+    transition-duration: 110ms;
+  }
 }
 .p0,.p4 { --x: 24% }
 .p1,.p5 { --x: 76% }

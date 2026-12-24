@@ -1,4 +1,5 @@
 <script setup>
+import { vGlass } from './fuwari/utils/liquidGlass'
 import { ListMusic, Music, Pause, Play, Repeat1, SkipBack, SkipForward, Volume1, Volume2, VolumeX } from 'lucide-vue-next'
 import { ref, watch, onMounted, onUnmounted, computed, nextTick } from 'vue'
 import { defaultTheme, THEME_CHANGE_EVENT, getInitialBackgroundTheme } from './background/themes'
@@ -1548,7 +1549,8 @@ function toggleRepeatOne() {
     <aside
       v-if="showThemeMusicPrompt"
       ref="themeMusicPromptRef"
-      class="theme-music-prompt"
+      v-glass
+      class="theme-music-prompt lg-glass"
       :class="{ 'is-positioned': themeMusicPromptPositionReady }"
       :style="themeMusicPromptStyle"
       role="dialog"
@@ -1568,7 +1570,7 @@ function toggleRepeatOne() {
     <div
       v-if="playerOpen && isPageLoaded"
       ref="playerContainer"
-      class="music-container"
+      v-glass class="music-container"
       :class="{
         play: playing,
         minimized: playerMinimized,
@@ -1627,7 +1629,7 @@ function toggleRepeatOne() {
       </div>
 
       <transition name="slide-up">
-        <div v-if="isVolumeVisible" class="volume-panel bg-slate-950/28 backdrop-blur-3xl backdrop-saturate-150 backdrop-contrast-125">
+        <div v-if="isVolumeVisible" v-glass class="volume-panel">
           <div class="volume-percentage-display">{{ Math.round(volume * 100) }}%</div>
           <div class="volume-slider-vertical-container">
             <input
@@ -1645,7 +1647,7 @@ function toggleRepeatOne() {
       </transition>
 
       <transition name="slide-up">
-        <div v-if="isPlaylistVisible" class="playlist-panel bg-slate-950/22 backdrop-blur-3xl backdrop-saturate-150 backdrop-contrast-125">
+        <div v-if="isPlaylistVisible" v-glass class="playlist-panel">
           <h3 class="playlist-title">播放清單</h3>
           <button
             type="button"
@@ -1661,7 +1663,7 @@ function toggleRepeatOne() {
             <div
               v-for="(song, index) in musicList"
               :key="song.src"
-              class="playlist-item bg-slate-950/24 backdrop-blur-2xl backdrop-saturate-150"
+              class="playlist-item"
               :class="{ active: index === currentIndex }"
               @click="selectAndPlaySong(index)"
             >
@@ -1699,7 +1701,19 @@ function toggleRepeatOne() {
 
 <style>
 /* ==================== 主題專屬 BGM 詢問 ==================== */
-.theme-music-prompt {
+@layer hb-cards {
+  aside.theme-music-prompt.lg-glass,
+  .music-container.music-container:not(.minimized, .info-hidden)::before,
+  .music-container.music-container :is(.playlist-panel, .volume-panel) {
+    background-image:
+      var(--hb-card-light),
+      var(--bgm-glass-sheen, linear-gradient(135deg, rgba(142, 236, 255, 0.14), rgba(255, 255, 255, 0.03) 48%, rgba(156, 180, 255, 0.10))) !important;
+  }
+}
+
+.theme-music-prompt,
+.theme-music-prompt.lg-glass {
+  --lg-rim-opacity: 0.52;
     position: fixed;
     /* Keep the fallback beside the fixed music-note toggle (8px from the
        viewport edge, 38px rendered outer width) instead of covering it. */
@@ -1708,13 +1722,23 @@ function toggleRepeatOne() {
     z-index: 10001;
     width: min(360px, calc(100vw - 32px));
     padding: 15px 16px 14px;
-    border: 1px solid rgba(139, 214, 255, 0.3);
+    --bgm-glass-sheen: linear-gradient(135deg, rgba(142, 236, 255, 0.14), rgba(255, 255, 255, 0.03) 48%, rgba(156, 180, 255, 0.10));
+    --prompt-glass-fill: rgba(10, 26, 42, 0.28);
+    --lg-glass-fill: var(--prompt-glass-fill);
+    --lg-glass-blur: var(--hb-result-blur, 3px);
+    --lg-saturate: var(--hb-result-saturate, 175%);
+    --lg-glass-shadow: var(--hb-card-shadow);
+    border: 1px solid rgba(186, 238, 255, 0.38);
     border-radius: 18px;
-    color: #f7fbff;
-    background: rgba(9, 20, 43, 0.9);
-    box-shadow: 0 12px 34px rgba(0, 0, 0, 0.25), 0 0 24px rgba(71, 176, 255, 0.12);
-    backdrop-filter: blur(14px) saturate(125%);
-    -webkit-backdrop-filter: blur(14px) saturate(125%);
+    color: #f7fcff;
+    text-shadow: 0 1px 2px rgb(0 8 20 / 94%), 0 0 8px rgb(0 8 20 / 72%);
+    background-color: var(--prompt-glass-fill);
+    background-image:
+      var(--hb-card-light),
+      var(--bgm-glass-sheen);
+    box-shadow: inset 0 1.5px 1px rgba(255, 255, 255, 0.56), inset 1px 0 1px rgba(255, 255, 255, 0.22), inset 0 -1.5px 2px rgba(155, 232, 255, 0.34), 0 4px 12px -6px rgba(1, 9, 23, 0.28);
+    backdrop-filter: var(--lg-filter, ) blur(2.5px) saturate(190%);
+    -webkit-backdrop-filter: blur(2.5px) saturate(190%);
 }
 
 /* Do not expose the bottom-position fallback while the note button is still
@@ -1734,7 +1758,7 @@ function toggleRepeatOne() {
 .theme-music-prompt small {
     display: block;
     margin-top: 3px;
-    color: rgba(228, 241, 255, 0.72);
+    color: rgba(230, 244, 255, 0.9);
     font-size: 12px;
     line-height: 1.45;
 }
@@ -1749,42 +1773,86 @@ function toggleRepeatOne() {
 .theme-music-prompt-actions button {
     min-height: 34px;
     padding: 6px 13px;
-    border: 1px solid rgba(153, 218, 255, 0.34);
-    border-radius: 10px;
-    color: inherit;
-    background: rgba(255, 255, 255, 0.07);
+    border: 1px solid rgba(190, 238, 255, 0.38);
+    border-radius: 999px;
+    color: #f4fbff;
+    text-shadow: 0 1px 2px rgb(0 8 20 / 88%), 0 0 6px rgb(0 8 20 / 60%);
+    background: var(--hb-card-light), rgba(255, 255, 255, 0.13);
+    box-shadow: var(--hb-button-edge);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
     font: inherit;
     font-size: 13px;
     font-weight: 700;
     cursor: pointer;
+    transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
+}
+
+.theme-music-prompt-actions button:hover {
+    border-color: rgba(190, 244, 255, 0.62);
+    background: var(--hb-card-light), rgba(255, 255, 255, 0.22);
 }
 
 .theme-music-prompt-actions .theme-music-accept {
-    border-color: rgba(0, 238, 255, 0.62);
-    color: #03151f;
-    background: #71e8f5;
+    border-color: rgba(210, 252, 255, 0.82);
+    color: #031a26;
+    text-shadow: none;
+    background: linear-gradient(135deg, #98f6ff, #38d6eb);
+    box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.78), 0 4px 14px rgba(0, 210, 238, 0.28);
 }
 
-html:not(.dark) .theme-music-prompt {
-    color: #16314d;
-    border-color: rgba(38, 119, 180, 0.2);
-    background: rgba(247, 251, 255, 0.93);
-    box-shadow: 0 12px 34px rgba(24, 74, 120, 0.18), 0 0 24px rgba(42, 139, 209, 0.1);
+.theme-music-prompt-actions .theme-music-accept:hover {
+    border-color: #d8fcff;
+    background: linear-gradient(135deg, #b4f9ff, #52e0f2);
+}
+
+html:not(.dark) .theme-music-prompt,
+html:not(.dark) .theme-music-prompt.lg-glass {
+    --bgm-glass-sheen: linear-gradient(135deg, rgba(255, 255, 255, 0.46), rgba(172, 238, 255, 0.16) 52%, rgba(255, 255, 255, 0.24));
+    --prompt-glass-fill: rgba(248, 253, 255, 0.34);
+    --lg-glass-fill: var(--prompt-glass-fill);
+    color: #072232;
+    text-shadow: 0 0 1.5px rgb(255 255 255 / 96%), 0 1px 8px rgb(255 255 255 / 78%);
+    border-color: rgba(255, 255, 255, 0.68);
+    background-color: var(--prompt-glass-fill);
+    background-image:
+      var(--hb-card-light),
+      var(--bgm-glass-sheen);
+    box-shadow: var(--hb-card-shadow);
+}
+
+html:not(.dark) body:is(.theme-christmas, .theme-halloween, .theme-coretower, .theme-gravityfield) .theme-music-prompt,
+html:not(.dark) body:is(.theme-christmas, .theme-halloween, .theme-coretower, .theme-gravityfield) .theme-music-prompt.lg-glass {
+    --prompt-glass-fill: rgba(243, 250, 255, 0.46);
 }
 
 html:not(.dark) .theme-music-prompt small {
-    color: rgba(22, 49, 77, 0.68);
+    color: #163a4d;
 }
 
 html:not(.dark) .theme-music-prompt-actions button {
-    border-color: rgba(38, 119, 180, 0.24);
-    background: rgba(255, 255, 255, 0.74);
+    color: #08283a;
+    text-shadow: 0 0 1px rgb(255 255 255 / 92%), 0 1px 5px rgb(255 255 255 / 68%);
+    border-color: rgba(255, 255, 255, 0.74);
+    background: var(--hb-card-light), rgba(255, 255, 255, 0.42);
+}
+
+html:not(.dark) .theme-music-prompt-actions button:hover {
+    border-color: rgba(8, 124, 154, 0.48);
+    background: var(--hb-card-light), rgba(255, 255, 255, 0.62);
 }
 
 html:not(.dark) .theme-music-prompt-actions .theme-music-accept {
-    border-color: #087c9a;
-    color: #fff;
-    background: #087c9a;
+    border-color: rgba(8, 124, 154, 0.72);
+    color: #ffffff;
+    text-shadow: none;
+    background: linear-gradient(135deg, #0ea5c6, #077692);
+    box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.48), 0 4px 14px rgba(8, 124, 154, 0.24);
+}
+
+html:not(.dark) .theme-music-prompt-actions .theme-music-accept:hover {
+    border-color: #06637c;
+    background: linear-gradient(135deg, #12b4d6, #0886a6);
 }
 
 .theme-music-prompt-enter-active,
@@ -1806,40 +1874,41 @@ html:not(.dark) .theme-music-prompt-actions .theme-music-accept {
     width: 100%;
     margin: 0 0 9px;
     padding: 8px 10px;
-    border: 1px solid rgba(255, 255, 255, 0.13);
+    border: 1px solid rgba(190, 238, 255, 0.24);
     border-radius: 10px;
     color: inherit;
-    background: rgba(255, 255, 255, 0.06);
+    background: var(--hb-card-light), rgba(255, 255, 255, 0.08);
+    box-shadow: var(--hb-button-edge);
     font: inherit;
     font-size: 12px;
     cursor: pointer;
 }
 
 .theme-music-setting strong {
-    color: #aebdca;
+    color: #cbe2ee;
     font-size: 12px;
 }
 
 .theme-music-setting.enabled {
-    border-color: rgba(0, 238, 255, 0.42);
-    background: rgba(0, 207, 232, 0.12);
+    border-color: rgba(126, 240, 255, 0.48);
+    background: var(--hb-card-light), rgba(0, 207, 232, 0.14);
 }
 
 .theme-music-setting.enabled strong {
-    color: #00e6f2;
+    color: #6df2ff;
 }
 
 html:not(.dark) .theme-music-setting {
-    border-color: rgba(18, 88, 135, 0.16);
-    background: rgba(255, 255, 255, 0.28);
+    border-color: rgba(255, 255, 255, 0.68);
+    background: var(--hb-card-light), rgba(255, 255, 255, 0.34);
 }
 
 html:not(.dark) .theme-music-setting strong {
-    color: #567086;
+    color: #264c5e;
 }
 
 html:not(.dark) .theme-music-setting.enabled strong {
-    color: #087c9a;
+    color: #066e88;
 }
 
 @media (max-width: 768px) {
@@ -1886,6 +1955,8 @@ html:not(.dark) .theme-music-setting.enabled strong {
 
 /* ==================== 主播放器容器 ==================== */
 .music-container {
+  --lg-rim-opacity: 0.52;
+    --bgm-glass-sheen: linear-gradient(135deg, rgba(142, 236, 255, 0.14), rgba(255, 255, 255, 0.03) 48%, rgba(156, 180, 255, 0.10));
     position: fixed;
     bottom: 24px;
     right: 24px;
@@ -1894,10 +1965,9 @@ html:not(.dark) .theme-music-setting.enabled strong {
     z-index: 9999;
     min-width: 350px;
     transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.28),
-        0 0 0 1px rgba(0, 255, 238, 0.08) inset;
-  background: transparent;
+    border: 1px solid rgba(186, 238, 255, 0.32);
+    box-shadow: var(--hb-card-shadow);
+    background: transparent;
 }
 
 .music-container::before {
@@ -1906,9 +1976,12 @@ html:not(.dark) .theme-music-setting.enabled strong {
     inset: 0;
     z-index: 0;
     border-radius: inherit;
-    background: rgba(18, 20, 26, 0.54);
-    -webkit-backdrop-filter: blur(28px) saturate(160%);
-    backdrop-filter: blur(28px) saturate(160%);
+    background-color: rgba(10, 26, 42, 0.26);
+    background-image:
+      var(--hb-card-light),
+      var(--bgm-glass-sheen);
+    -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 175%));
+    backdrop-filter: var(--lg-filter, ) blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 175%));
     transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
     pointer-events: none;
 }
@@ -1940,8 +2013,7 @@ html:not(.dark) .theme-music-setting.enabled strong {
   transform: translateY(-50%) !important;
   pointer-events: auto;
   cursor: pointer;
-  box-shadow: 0 8px 28px rgba(0, 204, 238, 0.25),
-        0 0 0 1px rgba(255, 255, 255, 0.25) inset;
+  box-shadow: var(--hb-card-shadow), 0 10px 28px rgba(0, 196, 232, 0.22);
   transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
@@ -1970,8 +2042,7 @@ html:not(.dark) .theme-music-setting.enabled strong {
 
 /* ==================== 歌曲資訊 ==================== */
 .music-info {
-  background: rgba(10, 16, 24, 0.64);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(186, 238, 255, 0.36);
     border-radius: 16px;
     position: absolute;
     width: calc(100% - 80px);
@@ -1983,19 +2054,19 @@ html:not(.dark) .theme-music-setting.enabled strong {
     transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
     z-index: 1;
     pointer-events: none;
-    box-shadow: 0 22px 48px rgba(0, 0, 0, 0.28),
-          0 0 0 1px rgba(255, 255, 255, 0.08) inset,
-          0 0 24px rgba(255, 255, 255, 0.06) inset;
     user-select: none;
     -webkit-user-select: none;
     -webkit-touch-callout: none;
     overflow: hidden;
     isolation: isolate;
-    transform: translate3d(0, 0, 0);
     backface-visibility: hidden;
-    contain: paint;
-    -webkit-backdrop-filter: blur(24px) saturate(125%);
-    backdrop-filter: blur(24px) saturate(125%);
+    background-color: rgba(10, 26, 42, 0.26);
+    background-image:
+      var(--hb-card-light),
+      var(--bgm-glass-sheen);
+    box-shadow: var(--hb-card-shadow);
+    -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 175%));
+    backdrop-filter: var(--lg-filter, ) blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 175%));
   }
 
   .music-info::after {
@@ -2004,7 +2075,7 @@ html:not(.dark) .theme-music-setting.enabled strong {
     inset: 1px;
     z-index: 0;
     border-radius: 15px;
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.02) 34%, rgba(255, 255, 255, 0));
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.03) 38%, rgba(255, 255, 255, 0));
     pointer-events: none;
   }
 
@@ -2048,12 +2119,11 @@ html:not(.dark) .theme-music-setting.enabled strong {
     bottom: var(--hb-floating-music-bottom);
     width: var(--hb-floating-control-width);
     height: var(--hb-floating-music-height);
-    background: rgba(22, 24, 31, 0.84);
-    -webkit-backdrop-filter: blur(16px);
-    backdrop-filter: blur(16px);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.24),
-          inset 0 0 0 1px rgba(0, 255, 238, 0.05);
+    background: var(--hb-card-light), rgba(10, 26, 42, 0.32);
+    -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 175%));
+    backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 175%));
+    border: 1px solid rgba(186, 238, 255, 0.34);
+    box-shadow: var(--hb-card-shadow);
     border-radius: 14px;
     display: flex;
     align-items: center;
@@ -2084,11 +2154,10 @@ html:not(.dark) .theme-music-setting.enabled strong {
 
 .sidebar-toggle:hover,
 :global(.global-scroll-cue:hover) {
-  background: rgba(26, 29, 37, 0.92);
-  border-color: rgba(0, 255, 238, 0.18);
-  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.32),
-        inset 0 0 0 1px rgba(0, 255, 238, 0.08);
-    transform: translateX(-3px);
+  background: var(--hb-card-light), rgba(14, 36, 56, 0.46);
+  border-color: rgba(142, 243, 255, 0.56);
+  box-shadow: var(--hb-card-shadow), 0 10px 26px rgba(0, 196, 232, 0.22);
+  transform: translateX(-3px);
 }
 
 .sidebar-icon,
@@ -2120,7 +2189,8 @@ html:not(.dark) .theme-music-setting.enabled strong {
     font-size: 1rem;
     font-weight: 700;
     margin: 0 0 8px 0;
-    color: rgba(244, 248, 255, 0.96);
+    color: #f6fcff;
+    text-shadow: 0 1px 2px rgba(0, 8, 20, 0.94), 0 0 8px rgba(0, 8, 20, 0.7);
     overflow: hidden;
     position: relative;
     height: 1.5em;
@@ -2146,21 +2216,22 @@ html:not(.dark) .theme-music-setting.enabled strong {
     display: flex;
     justify-content: space-between;
     font-size: 0.75rem;
-    color: rgba(182, 190, 205, 0.88);
+    font-weight: 600;
+    color: rgba(226, 243, 252, 0.92);
+    text-shadow: 0 1px 2px rgba(0, 8, 20, 0.92), 0 0 6px rgba(0, 8, 20, 0.65);
     margin-bottom: 8px;
 }
 
 /* ==================== 進度條 ==================== */
 .progress-container {
-  background-color: rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(10px);
+    background-color: rgba(255, 255, 255, 0.16);
     border-radius: 8px;
     cursor: pointer;
     height: 6px;
     width: 100%;
     overflow: hidden;
     position: relative;
-    box-shadow: 0 0 0 1px var(--vp-c-brand-dimm) inset;
+    box-shadow: inset 0 1px 2px rgba(0, 8, 20, 0.28), 0 0 0 1px rgba(186, 238, 255, 0.16) inset;
 }
 
 .progress {
@@ -2218,12 +2289,10 @@ html:not(.dark) .theme-music-setting.enabled strong {
 
 .action-btn:hover {
   color: var(--vp-c-brand-light);
-  background-color: rgba(255, 255, 255, 0.08);
-  border-color: rgba(0, 255, 238, 0.16);
+  background: var(--hb-card-light), rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(186, 238, 255, 0.34);
   transform: scale(1.1);
-  backdrop-filter: blur(8px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.2);
+  box-shadow: var(--hb-button-edge);
 }
 
 .action-btn:active {
@@ -2234,13 +2303,12 @@ html:not(.dark) .theme-music-setting.enabled strong {
     color: #fff;
     /* 大按鈕漸層：深青色 -> 青色 */
     background: linear-gradient(135deg, var(--vp-c-brand-darker) 0%, var(--vp-c-brand-dark) 100%);
-    backdrop-filter: blur(10px);
-    border: 1px solid var(--vp-c-brand-dimm);
+    border: 1px solid rgba(186, 248, 255, 0.42);
     font-size: 24px;
     width: 55px;
     height: 55px;
     box-shadow: 0 6px 20px rgba(0, 204, 238, 0.3),
-                0 0 0 1px rgba(255, 255, 255, 0.1) inset;
+                0 0 0 1px rgba(255, 255, 255, 0.24) inset;
 }
 
 .action-btn-big:hover {
@@ -2272,9 +2340,9 @@ html:not(.dark) .theme-music-setting.enabled strong {
 
 .volume-percentage-display {
     font-size: 18px;
-    font-weight: 600;
-    color: rgba(244, 248, 255, 0.92);
-    text-shadow: none;
+    font-weight: 700;
+    color: #f6fcff;
+    text-shadow: 0 1px 2px rgba(0, 8, 20, 0.92), 0 0 6px rgba(0, 8, 20, 0.65);
     margin-bottom: 8px;
     user-select: none;
 }
@@ -2293,22 +2361,24 @@ html:not(.dark) .theme-music-setting.enabled strong {
     direction: rtl;
     width: 6px;
     height: 120px;
-    background: rgba(255, 255, 255, 0.08);
-    backdrop-filter: blur(8px);
+    background: rgba(255, 255, 255, 0.16);
     border-radius: 3px;
     outline: none;
-    box-shadow: 0 0 0 1px var(--vp-c-brand-dimm) inset;
+    box-shadow: inset 0 1px 2px rgba(0, 8, 20, 0.28), 0 0 0 1px rgba(186, 238, 255, 0.16) inset;
     cursor: pointer;
 }
 
+.volume-slider-vertical {
+    --thumb-glass: radial-gradient(ellipse 46% 30% at 33% 18%, white, transparent),
+        linear-gradient(145deg, #c2f6ff96, transparent 60%, #99eaffaa), var(--vp-c-brand-dark);
+}
 .volume-slider-vertical::-webkit-slider-thumb {
     -webkit-appearance: none;
     appearance: none;
     width: 16px;
     height: 16px;
-    background: linear-gradient(135deg, var(--vp-c-brand) 0%, var(--vp-c-brand-dark) 100%);
-    backdrop-filter: blur(8px);
-    border: 2px solid rgba(255, 255, 255, 0.6);
+    background: var(--thumb-glass);
+    border: 2px solid rgba(255, 255, 255, 0.72);
     border-radius: 50%;
     cursor: pointer;
     box-shadow: 0 3px 10px rgba(0, 204, 238, 0.4),
@@ -2325,7 +2395,7 @@ html:not(.dark) .theme-music-setting.enabled strong {
 .volume-slider-vertical::-moz-range-thumb {
     width: 16px;
     height: 16px;
-    background: linear-gradient(135deg, var(--vp-c-brand) 0%, var(--vp-c-brand-dark) 100%);
+    background: var(--thumb-glass);
     border: 2px solid rgba(255, 255, 255, 0.6);
     border-radius: 50%;
     cursor: pointer;
@@ -2356,9 +2426,9 @@ html:not(.dark) .theme-music-setting.enabled strong {
     margin: 0 0 18px 0;
     font-size: 1.25rem;
     font-weight: 700;
-    color: rgba(244, 248, 255, 0.94);
+    color: #f6fcff;
     text-align: center;
-    text-shadow: none;
+    text-shadow: 0 1px 2px rgba(0, 8, 20, 0.92), 0 0 8px rgba(0, 8, 20, 0.68);
 }
 
 .playlist-items {
@@ -2379,22 +2449,22 @@ html:not(.dark) .theme-music-setting.enabled strong {
     border-radius: 12px;
     cursor: pointer;
     transition: all 0.3s ease;
-    border: 1px solid rgba(0, 204, 238, 0.1);
-    box-shadow: 0 2px 8px rgba(0, 204, 238, 0.05);
+    background: var(--hb-card-light), rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(186, 238, 255, 0.24);
+    box-shadow: var(--hb-button-edge);
 }
 
 .playlist-item:hover {
-  background: rgba(9, 22, 30, 0.34);
-    border-color: var(--vp-c-brand-light);
-    box-shadow: 0 4px 12px rgba(0, 204, 238, 0.15);
+    background: var(--hb-card-light), rgba(126, 234, 248, 0.14);
+    border-color: rgba(142, 243, 255, 0.56);
+    box-shadow: var(--hb-button-edge), 0 4px 12px rgba(0, 204, 238, 0.16);
 }
 
 .playlist-item.active {
-  background: rgba(7, 20, 28, 0.38);
+    background: var(--hb-card-light), rgba(56, 214, 235, 0.18);
     border-left: 3px solid var(--vp-c-brand-dark);
-    border-color: var(--vp-c-brand-light);
-    box-shadow: 0 4px 16px rgba(0, 204, 238, 0.2),
-                0 0 0 1px rgba(255, 255, 255, 0.2) inset;
+    border-color: rgba(142, 243, 255, 0.68);
+    box-shadow: var(--hb-button-edge), 0 4px 16px rgba(0, 204, 238, 0.2);
 }
 
 .song-info {
@@ -2406,13 +2476,14 @@ html:not(.dark) .theme-music-setting.enabled strong {
 
 .song-number {
     font-weight: 700;
-  color: rgba(117, 239, 234, 0.96);
+    color: #84f4ff;
     min-width: 28px;
-  text-shadow: none;
+    text-shadow: 0 1px 2px rgba(0, 8, 20, 0.9), 0 0 6px rgba(0, 8, 20, 0.6);
 }
 
 .song-title {
-  color: rgba(234, 240, 250, 0.94);
+    color: #f4fbff;
+    text-shadow: 0 1px 2px rgba(0, 8, 20, 0.92), 0 0 6px rgba(0, 8, 20, 0.64);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -2437,13 +2508,11 @@ html:not(.dark) .theme-music-setting.enabled strong {
 
 .playlist-items::-webkit-scrollbar-track {
     background: rgba(255, 255, 255, 0.1);
-    backdrop-filter: blur(8px);
     border-radius: 2px;
 }
 
 .playlist-items::-webkit-scrollbar-thumb {
     background: rgba(255, 255, 255, 0.5);
-    backdrop-filter: blur(8px);
     border-radius: 2px;
 }
 
@@ -2478,10 +2547,14 @@ html:not(.dark) .theme-music-setting.enabled strong {
 }
 
 .volume-panel, .playlist-panel {
-  border-color: rgba(255, 255, 255, 0.08);
-  background: rgba(10, 16, 24, 0.64);
-  -webkit-backdrop-filter: blur(24px) saturate(125%);
-  backdrop-filter: blur(24px) saturate(125%);
+  border-color: rgba(186, 238, 255, 0.34);
+  background-color: rgba(10, 26, 42, 0.34);
+  background-image:
+    var(--hb-card-light),
+    var(--bgm-glass-sheen);
+  box-shadow: var(--hb-card-shadow);
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 175%));
+  backdrop-filter: var(--lg-filter, ) blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 175%));
 }
 
 /* ==================== 響應式設計 ==================== */
@@ -2516,87 +2589,114 @@ html:not(.dark) .theme-music-setting.enabled strong {
 
 /* ==================== 淺色模式 (Light Mode) ==================== */
 :global(html:not(.dark) .music-container) {
-  border-color: rgba(7, 108, 133, 0.22);
-  box-shadow: 0 18px 44px rgba(35, 76, 94, 0.18),
-              0 0 0 1px rgba(0, 184, 212, 0.08) inset;
+  --bgm-glass-sheen: linear-gradient(135deg, rgba(255, 255, 255, 0.46), rgba(172, 238, 255, 0.16) 52%, rgba(255, 255, 255, 0.24));
+  border-color: rgba(255, 255, 255, 0.66);
+  box-shadow: var(--hb-card-shadow);
 }
 
 :global(html:not(.dark) .music-container:not(.panel-open)::before) {
-  background: rgba(246, 252, 255, 0.42);
-  -webkit-backdrop-filter: blur(28px) saturate(145%);
-  backdrop-filter: blur(28px) saturate(145%);
+  background-color: rgba(248, 253, 255, 0.34);
+  background-image:
+    var(--hb-card-light),
+    var(--bgm-glass-sheen);
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 175%));
+  backdrop-filter: var(--lg-filter, ) blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 175%));
 }
 
-/* 展開播放清單時，控制器仍維持淺色主題 */
+/* 展開播放清單時，控制器仍維持淺色通透玻璃 */
 :global(html:not(.dark) .music-container.panel-open::before) {
-  background: rgba(246, 252, 255, 0.72);
-  -webkit-backdrop-filter: blur(28px) saturate(145%);
-  backdrop-filter: blur(28px) saturate(145%);
+  background-color: rgba(248, 253, 255, 0.44);
+  background-image:
+    var(--hb-card-light),
+    var(--bgm-glass-sheen);
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 175%));
+  backdrop-filter: var(--lg-filter, ) blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 175%));
 }
 
 :global(html:not(.dark) .music-info) {
-  background: rgba(249, 253, 255, 0.64);
-  border-color: rgba(7, 108, 133, 0.2);
-  box-shadow: 0 22px 48px rgba(35, 76, 94, 0.18),
-              0 0 0 1px rgba(255, 255, 255, 0.72) inset,
-              0 0 24px rgba(0, 184, 212, 0.06) inset;
+  background-color: rgba(248, 253, 255, 0.34);
+  background-image:
+    var(--hb-card-light),
+    var(--bgm-glass-sheen);
+  border-color: rgba(255, 255, 255, 0.68);
+  box-shadow: var(--hb-card-shadow);
+}
+
+:global(html:not(.dark) body:is(.theme-christmas, .theme-halloween, .theme-coretower, .theme-gravityfield) .music-container:not(.panel-open)::before),
+:global(html:not(.dark) body:is(.theme-christmas, .theme-halloween, .theme-coretower, .theme-gravityfield) .music-info) {
+  background-color: rgba(242, 250, 255, 0.46);
+}
+
+:global(html:not(.dark) .music-container.minimized .music-info) {
+  box-shadow: var(--hb-card-shadow), 0 10px 26px rgba(14, 94, 120, 0.18);
 }
 
 :global(html:not(.dark) .music-info .title),
 :global(html:not(.dark) .playlist-title) {
-  color: #082936;
+  color: #072434;
+  text-shadow: 0 0 1.5px rgba(255, 255, 255, 0.96), 0 1px 6px rgba(255, 255, 255, 0.76);
 }
 
 :global(html:not(.dark) .time-info) {
-  color: rgba(17, 54, 69, 0.72);
+  color: #163b4d;
+  text-shadow: 0 0 1px rgba(255, 255, 255, 0.94), 0 1px 5px rgba(255, 255, 255, 0.7);
 }
 
 :global(html:not(.dark) .progress-container),
 :global(html:not(.dark) .volume-slider-vertical) {
-  background-color: rgba(7, 108, 133, 0.14);
+  background-color: rgba(7, 108, 133, 0.16);
+  box-shadow: inset 0 1px 2px rgba(8, 52, 68, 0.16), 0 0 0 1px rgba(255, 255, 255, 0.48) inset;
 }
 
 :global(html:not(.dark) .action-btn:hover) {
-  background-color: rgba(0, 184, 212, 0.1);
-  border-color: rgba(7, 108, 133, 0.2);
-  box-shadow: 0 8px 20px rgba(35, 76, 94, 0.16);
+  background: var(--hb-card-light), rgba(255, 255, 255, 0.46);
+  border-color: rgba(255, 255, 255, 0.74);
+  box-shadow: var(--hb-button-edge);
 }
 
 :global(html:not(.dark) .volume-panel),
 :global(html:not(.dark) .playlist-panel) {
-  background: rgba(246, 252, 255, 0.64);
-  border-color: rgba(7, 108, 133, 0.22);
-  box-shadow: 0 20px 44px rgba(35, 76, 94, 0.2),
-              0 0 0 1px rgba(255, 255, 255, 0.72) inset;
+  background-color: rgba(246, 252, 255, 0.42);
+  background-image:
+    var(--hb-card-light),
+    var(--bgm-glass-sheen);
+  border-color: rgba(255, 255, 255, 0.68);
+  box-shadow: var(--hb-card-shadow);
+}
+
+:global(html:not(.dark) body:is(.theme-christmas, .theme-halloween, .theme-coretower, .theme-gravityfield) .volume-panel),
+:global(html:not(.dark) body:is(.theme-christmas, .theme-halloween, .theme-coretower, .theme-gravityfield) .playlist-panel) {
+  background-color: rgba(242, 250, 255, 0.5);
 }
 
 :global(html:not(.dark) .volume-percentage-display),
 :global(html:not(.dark) .song-title) {
-  color: #153846;
+  color: #0b2c3d;
+  text-shadow: 0 0 1px rgba(255, 255, 255, 0.94), 0 1px 5px rgba(255, 255, 255, 0.7);
 }
 
 :global(html:not(.dark) .song-number) {
-  color: #007f98;
+  color: #04687d;
+  text-shadow: 0 0 1px rgba(255, 255, 255, 0.92), 0 1px 4px rgba(255, 255, 255, 0.68);
 }
 
 :global(html:not(.dark) .playlist-item) {
-  background: rgba(255, 255, 255, 0.24);
-  border-color: rgba(7, 108, 133, 0.14);
-  box-shadow: 0 2px 8px rgba(35, 76, 94, 0.08);
+  background: var(--hb-card-light), rgba(255, 255, 255, 0.3);
+  border-color: rgba(255, 255, 255, 0.68);
+  box-shadow: var(--hb-button-edge);
 }
 
 :global(html:not(.dark) .playlist-item:hover) {
-  background: rgba(222, 248, 252, 0.48);
-  border-color: rgba(0, 150, 180, 0.42);
-  box-shadow: 0 4px 12px rgba(0, 150, 180, 0.14);
+  background: var(--hb-card-light), rgba(220, 248, 255, 0.48);
+  border-color: rgba(8, 142, 170, 0.44);
+  box-shadow: var(--hb-button-edge), 0 4px 12px rgba(0, 150, 180, 0.12);
 }
 
 :global(html:not(.dark) .playlist-item.active) {
-  background: rgba(213, 245, 250, 0.48);
-  border-color: rgba(0, 150, 180, 0.5);
+  background: var(--hb-card-light), rgba(206, 245, 252, 0.52);
+  border-color: rgba(8, 142, 170, 0.54);
   border-left-color: var(--vp-c-brand-dark);
-  box-shadow: 0 4px 16px rgba(0, 150, 180, 0.16),
-              0 0 0 1px rgba(255, 255, 255, 0.72) inset;
+  box-shadow: var(--hb-button-edge), 0 4px 16px rgba(0, 150, 180, 0.14);
 }
 
 :global(html:not(.dark) .playlist-items::-webkit-scrollbar-track) {
@@ -2613,128 +2713,48 @@ html:not(.dark) .theme-music-setting.enabled strong {
 
 :global(html:not(.dark) .sidebar-toggle),
 :global(html:not(.dark) .global-scroll-cue) {
-  background: rgba(249, 253, 255, 0.86);
-  border-color: rgba(7, 108, 133, 0.22);
-  box-shadow: 0 10px 28px rgba(35, 76, 94, 0.18),
-              inset 0 0 0 1px rgba(0, 184, 212, 0.06);
+  background: var(--hb-card-light), rgba(247, 252, 255, 0.42);
+  border-color: rgba(255, 255, 255, 0.68);
+  box-shadow: var(--hb-card-shadow);
 }
 
 :global(html:not(.dark) .sidebar-toggle:hover),
 :global(html:not(.dark) .global-scroll-cue:hover) {
-  background: rgba(241, 252, 254, 0.96);
-  border-color: rgba(0, 150, 180, 0.38);
-  box-shadow: 0 14px 32px rgba(35, 76, 94, 0.22),
-              inset 0 0 0 1px rgba(0, 184, 212, 0.1);
+  background: var(--hb-card-light), rgba(241, 252, 254, 0.58);
+  border-color: rgba(8, 142, 170, 0.46);
+  box-shadow: var(--hb-card-shadow), 0 10px 26px rgba(35, 76, 94, 0.18);
 }
 
 :global(html:not(.dark) .sidebar-toggle .sidebar-icon),
 :global(html:not(.dark) .global-scroll-cue svg) {
-  color: #087f94;
-  text-shadow: 0 2px 10px rgba(8, 127, 148, 0.2);
+  color: #066f82;
+  text-shadow: 0 0 1px rgba(255, 255, 255, 0.9), 0 2px 10px rgba(8, 127, 148, 0.2);
 }
 
 :global(html:not(.dark) .sidebar-toggle:hover .sidebar-icon),
 :global(html:not(.dark) .global-scroll-cue:hover svg) {
-  color: #076f82;
-  text-shadow: 0 2px 12px rgba(8, 127, 148, 0.28);
+  color: #045b6b;
+  text-shadow: 0 0 1px rgba(255, 255, 255, 0.92), 0 2px 12px rgba(8, 127, 148, 0.28);
 }
 
 :global(html:not(.dark) .title-toast) {
   color: #082936;
-  background: rgba(246, 252, 255, 0.94);
-  border: 1px solid rgba(7, 108, 133, 0.2);
-  box-shadow: 0 8px 24px rgba(35, 76, 94, 0.2);
-  -webkit-backdrop-filter: blur(18px) saturate(145%);
-  backdrop-filter: blur(18px) saturate(145%);
+  background: var(--hb-card-light), rgba(247, 252, 255, 0.48);
+  border: 1px solid rgba(255, 255, 255, 0.68);
+  box-shadow: var(--hb-card-shadow);
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 175%));
+  backdrop-filter: var(--lg-filter, ) blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 175%));
 }
 
 /* ==================== 深色模式 (Dark Mode) ==================== */
-@media (prefers-color-scheme: dark) {
-  .dark .music-container {
-    border: 1px solid rgba(255, 255, 255, 0.08);
-  }
+:global(html.dark) .action-btn {
+    color: var(--vp-c-brand);
+    text-shadow: 0 0 5px var(--vp-c-brand-darker);
+}
 
-  .dark .music-container:not(.panel-open)::before {
-    background: rgba(18, 20, 26, 0.24);
-  }
-    
-    .dark .action-btn {
-        /* 深色模式下使用最亮的品牌色 */
-        color: var(--vp-c-brand);
-        text-shadow: 0 0 5px var(--vp-c-brand-darker);
-    }
-    
-    .dark .music-info {
-      border-color: rgba(255, 255, 255, 0.08);
-    }
-
-    .dark .music-info .title {
-        color: rgba(255, 255, 255, 0.95);
-    }
-
-    .dark .time-info {
-        color: rgba(170, 170, 170, 0.9);
-    }
-
-    .dark .volume-panel,
-    .dark .playlist-panel {
-        border-color: var(--vp-c-brand-dark);
-    }
-
-    .dark .volume-percentage-display {
-        color: var(--vp-c-brand);
-    }
-
-    .dark .playlist-item {
-      border-color: rgba(0, 255, 238, 0.12);
-    }
-    
-    .dark .playlist-item:hover {
-        background: var(--vp-c-brand-dimm);
-        border-color: var(--vp-c-brand);
-        box-shadow: 0 0 10px var(--vp-c-brand-dimm);
-    }
-
-    .dark .playlist-title {
-        margin: 0 0 18px 0;
-        font-size: 1.25rem;
-        font-weight: 700;
-        color: rgb(255, 255, 255);
-        text-align: center;
-        text-shadow: 0 2px 4px rgba(255, 255, 255, 0.1);
-    }
-    
-    .dark .song-title {
-        color: rgba(221, 221, 221, 0.9);
-    }
-
-    .dark .song-number {
-        color: var(--vp-c-brand-light);
-    }
-
-    /* 深色模式下的側邊欄按鈕 */
-    .dark .sidebar-toggle,
-    :global(.dark .global-scroll-cue) {
-        background: rgba(0, 0, 0, 0.35);
-        border-color: var(--vp-c-brand-dark);
-        box-shadow: 0 0 20px rgba(0, 204, 238, 0.2),
-                    0 0 40px rgba(0, 204, 238, 0.1),
-                    inset 0 0 20px rgba(0, 204, 238, 0.05);
-    }
-
-    .dark .sidebar-toggle:hover,
-    :global(.dark .global-scroll-cue:hover) {
-        background: rgba(0, 0, 0, 0.75);
-        border-color: var(--vp-c-brand);
-        box-shadow: 0 0 25px rgba(0, 204, 238, 0.4),
-                    0 0 50px rgba(0, 204, 238, 0.2),
-                    inset 0 0 25px rgba(0, 204, 238, 0.15);
-    }
-
-    .dark .sidebar-icon,
-    :global(.dark .global-scroll-cue svg) {
-        color: var(--vp-c-brand);
-        text-shadow: 0 0 8px var(--vp-c-brand-dark);
-    }
+:global(html.dark) .sidebar-icon,
+:global(html.dark .global-scroll-cue svg) {
+    color: var(--vp-c-brand);
+    text-shadow: 0 0 8px var(--vp-c-brand-dark);
 }
 </style>

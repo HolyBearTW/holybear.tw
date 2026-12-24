@@ -1,5 +1,6 @@
+import { GlassButton, GlassCard, GlassInput } from '@zakisheriff/liquid-glass';
 import React, { useState, useRef, useEffect } from 'react';
-import { Search, Loader2, TrendingUp, Star, History, X, AlertCircle, LayoutGrid, ArrowLeft, Wrench } from 'lucide-react';
+import { Loader2, TrendingUp, Star, History, X, AlertCircle, LayoutGrid, ArrowLeft, Wrench } from 'lucide-react';
 import { SERVER_ICONS } from '../constants';
 import { fetchHolyBearCharacterRank, HolyBearCharacterRank } from '../services/holyBearService';
 import { fetchCharacterBasic } from '../services/nexonService';
@@ -47,6 +48,7 @@ const SearchForm: React.FC<SearchFormProps> = ({
     const [showHistory, setShowHistory] = useState(false);
     const [showUtilityTools, setShowUtilityTools] = useState(false);
     const searchInputRef = useRef<HTMLInputElement>(null);
+    const [draft, setDraft] = useState(characterName);
     const lastLocallyEditedName = useRef(characterName);
     const deferredNameTimer = useRef<number | null>(null);
     const [characterRanks, setCharacterRanks] = useState<Record<string, HolyBearCharacterRank | null>>({});
@@ -56,7 +58,7 @@ const SearchForm: React.FC<SearchFormProps> = ({
     useEffect(() => {
         if (characterName !== lastLocallyEditedName.current) {
             lastLocallyEditedName.current = characterName;
-            if (searchInputRef.current) searchInputRef.current.value = characterName;
+            setDraft(characterName);
         }
     }, [characterName]);
 
@@ -179,6 +181,7 @@ const SearchForm: React.FC<SearchFormProps> = ({
     };
 
     const updateDraftName = (name: string) => {
+        setDraft(name);
         setShowHistory(false);
         lastLocallyEditedName.current = name;
         if (deferredNameTimer.current !== null) window.clearTimeout(deferredNameTimer.current);
@@ -191,7 +194,7 @@ const SearchForm: React.FC<SearchFormProps> = ({
     const selectHistoryName = (name: string) => {
         if (deferredNameTimer.current !== null) window.clearTimeout(deferredNameTimer.current);
         lastLocallyEditedName.current = name;
-        if (searchInputRef.current) searchInputRef.current.value = name;
+        setDraft(name);
         setCharacterName(name);
         setShowHistory(false);
         searchInputRef.current?.blur();
@@ -202,6 +205,7 @@ const SearchForm: React.FC<SearchFormProps> = ({
 
     return (
         <div className="maple-search-form maple-query-card">
+            {!data && <GlassCard aria-hidden="true" className="maple-query-glass" padding="0" radius="inherit" />}
             <form
                 autoComplete="off"
                 onSubmit={submitSearch}
@@ -221,16 +225,15 @@ const SearchForm: React.FC<SearchFormProps> = ({
                 </div>
                 <div className="maple-query-row">
                     <div className="maple-query-field">
-                        <Search className="maple-search-leading-icon" aria-hidden="true" />
-                        <input
+                        <GlassInput
                             id="maple-character-name"
-                            type="text"
+                            type="search"
                             autoComplete="off"
                             autoCorrect="off"
                             autoCapitalize="none"
                             spellCheck={false}
                             ref={searchInputRef}
-                            defaultValue={characterName}
+                            value={draft}
                             onChange={(e) => updateDraftName(e.target.value)}
                             onFocus={() => React.startTransition(() => setShowHistory(true))}
                             onBlur={() => {
@@ -278,10 +281,10 @@ const SearchForm: React.FC<SearchFormProps> = ({
                             </div>
                         )}
                     </div>
-                    <button type="submit" disabled={loading || isScanningBest} className="maple-query-submit">
+                    <GlassButton variant="filled" tint="#08768a" type="submit" disabled={loading || isScanningBest} className="maple-query-submit">
                         {loading && !isScanningBest && <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" />}
                         查詢
-                    </button>
+                    </GlassButton>
                 </div>
             </form>
 
@@ -291,13 +294,13 @@ const SearchForm: React.FC<SearchFormProps> = ({
                     <input type="date" value={selectedDate} onChange={(e) => setSelectedDate(e.target.value)} />
                 </label>
                 <div className="maple-query-actions">
-                <button type="button" disabled={loading || isScanningBest} className="maple-search-best maple-query-tools"
+                <GlassButton type="button" disabled={loading || isScanningBest} className="maple-search-best maple-query-tools"
                     title={toolsOnly ? '返回角色完整分析' : '開啟健檢、符文、核心、比較與功課'}
                     onClick={() => startSearch(onToolsSearch)}>
                     {toolsOnly ? <ArrowLeft size={16} /> : <LayoutGrid size={16} />}
                     {toolsOnly ? '返回完整分析' : '角色工具'}
-                </button>
-                <button
+                </GlassButton>
+                <GlassButton
                     type="button"
                     onClick={() => startSearch(handleBestSearch)}
                     disabled={loading || isScanningBest}
@@ -306,8 +309,8 @@ const SearchForm: React.FC<SearchFormProps> = ({
                 >
                     {isScanningBest ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <TrendingUp className="w-4 h-4" aria-hidden="true" />}
                     近七日最高戰力
-                </button>
-                <button
+                </GlassButton>
+                <GlassButton
                     type="button"
                     onClick={() => setShowUtilityTools(true)}
                     className="maple-search-best"
@@ -316,7 +319,7 @@ const SearchForm: React.FC<SearchFormProps> = ({
                 >
                     <Wrench size={16} aria-hidden="true" />
                     實用工具
-                </button>
+                </GlassButton>
                 </div>
             </div>
             {showUtilityTools && (
@@ -360,24 +363,28 @@ export const SearchStatus: React.FC<SearchStatusProps> = ({
 }) => {
   if (loading) {
     return (
-      <div className="maple-stage" role="status">
-        <span className="maple-stage-spinner" aria-hidden="true" />
-        {isScanningBest ? '正在比對近七日的戰力…' : '正在讀取角色資料…'}
-      </div>
+      <GlassCard className="maple-stage" padding="0" radius="18px" role="status">
+        <div className="maple-stage-inner">
+          <span className="maple-stage-spinner" aria-hidden="true" />
+          <span>{isScanningBest ? '正在比對近七日的戰力…' : '正在讀取角色資料…'}</span>
+        </div>
+      </GlassCard>
     );
   }
 
   if (!error || error.includes('AI') || error.includes('Quota')) return null;
 
   return (
-    <div className="maple-stage is-error">
-      <AlertCircle size={20} aria-hidden="true" />
-      <div role="alert">
-        <strong>無法讀取角色資料</strong>
-        <div>{error}</div>
+    <GlassCard className="maple-stage is-error" padding="0" radius="18px">
+      <div className="maple-stage-inner">
+        <AlertCircle size={20} aria-hidden="true" />
+        <div role="alert">
+          <strong>無法讀取角色資料</strong>
+          <div>{error}</div>
+        </div>
+        <GlassButton type="button" onClick={() => handleSearch()}>重試</GlassButton>
       </div>
-      <button type="button" onClick={() => handleSearch()}>重試</button>
-    </div>
+    </GlassCard>
   );
 };
 

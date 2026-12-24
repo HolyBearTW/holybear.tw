@@ -1,3 +1,4 @@
+import MapleTabs from './MapleTabs';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, Link2, LoaderCircle, RefreshCw, Search } from 'lucide-react';
 import { maintenanceFetch } from '../services/maintenanceAccess';
@@ -362,12 +363,6 @@ export default function LinkSkillPanel({ data }: { data: DashboardData }) {
   const visibleSkills = selectedSkills.filter((skill) => matchesQuery(skill, normalizedQuery));
   const visibleDiffs = diffs.filter((diff) => matchesQuery(diff.skill, normalizedQuery));
 
-  const tabButtonClass = (selected: boolean) =>
-    `min-h-9 shrink-0 rounded-lg border px-3 py-1.5 text-xs font-bold ${
-      selected
-        ? 'border-[var(--dash-cyan)] bg-[var(--dash-glow)] text-[var(--dash-cyan)]'
-        : 'border-[var(--dash-line)] bg-[var(--dash-fill)] text-[var(--dash-muted)]'
-    }`;
 
   return (
     <section
@@ -473,31 +468,10 @@ export default function LinkSkillPanel({ data }: { data: DashboardData }) {
           </section>
 
           <section className="min-w-0" aria-label="傳授技能預設">
-            <div className="mb-2 flex min-w-0 flex-wrap gap-2" role="tablist" aria-label="傳授技能預設切換">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={tab === 'active'}
-                className={tabButtonClass(tab === 'active')}
-                onClick={() => setTab('active')}
-              >
-                使用中預設
-              </button>
-              {PRESET_NOS.map((presetNo) => (
-                <button
-                  key={presetNo}
-                  type="button"
-                  role="tab"
-                  aria-selected={tab === presetNo}
-                  className={tabButtonClass(tab === presetNo)}
-                  onClick={() => setTab(presetNo)}
-                >
-                  預設 {presetNo}
-                  {presetNo === activePresetNo ? ' · 使用中' : ''}
-                  {presetSkills[presetNo].length === 0 ? ' · 空' : ''}
-                </button>
-              ))}
-            </div>
+            <MapleTabs<TabId> label="傳授技能預設切換" minSlot={104} value={tab} onChange={setTab}
+              tabs={[{key: 'active', label: '使用中預設'}, ...PRESET_NOS.map(key => ({
+                key, label: <span>預設 {key}<small>{key === activePresetNo ? '使用中' : ''}{presetSkills[key].length === 0 ? ' 空' : ''}</small></span>,
+              }))]} />
 
             {selectedPresetEmpty ? (
               <p className="m-0 text-xs text-[var(--dash-muted)]">此預設沒有傳授技能。</p>

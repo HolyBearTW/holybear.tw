@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vGlass } from '../theme/fuwari/utils/liquidGlass'
 import { computed } from 'vue'
 import { useData } from 'vitepress'
 
@@ -108,7 +109,7 @@ const copy = computed(() => isEnglish.value ? {
         <aside
           v-for="payment in paymentMethods"
           :key="payment.id"
-          class="payment-card"
+          v-glass class="payment-card"
           :class="`payment-card--${payment.id}`"
           :aria-label="payment.title"
         >
@@ -298,26 +299,31 @@ h1 {
 
 .payment-card {
   --payment-accent: var(--sponsor-accent);
+  --lg-rim-opacity: 0.48;
   position: relative;
   overflow: hidden;
   padding: 22px;
-  border: 1px solid color-mix(in srgb, var(--payment-accent) 30%, var(--vp-c-divider));
+  border: 1px solid rgba(255, 255, 255, 0.66);
   border-radius: 30px;
-  background: color-mix(in srgb, var(--vp-c-bg-soft) 90%, transparent);
-  box-shadow: 0 28px 80px rgba(12, 22, 52, .14);
-  backdrop-filter: blur(16px);
+  background: var(--hb-card-light), color-mix(in srgb, var(--vp-c-bg-soft) 44%, transparent);
+  box-shadow: var(--hb-card-shadow);
+  -webkit-backdrop-filter: blur(2.5px) saturate(185%);
+  backdrop-filter: var(--lg-filter, ) blur(2.5px) saturate(185%);
 }
 
-.payment-card::before {
-  content: '';
-  position: absolute;
-  top: -80px;
-  right: -70px;
-  width: 190px;
-  height: 190px;
-  border-radius: 50%;
-  background: var(--payment-accent);
-  opacity: .09;
+:global(html.dark) .payment-card {
+  border-color: rgba(186, 238, 255, 0.36);
+  background: var(--hb-card-light), rgba(8, 20, 36, 0.42);
+}
+
+:global(html.dark) .payment-card .qr-heading h2 {
+  color: #ffffff;
+  text-shadow: 0 1px 3px rgba(0, 6, 18, 0.9), 0 0 10px rgba(0, 8, 22, 0.65);
+}
+
+:global(html.dark) .payment-card :is(.qr-heading p, .external-note) {
+  color: #dcecf6;
+  text-shadow: 0 1px 2px rgba(0, 6, 18, 0.9), 0 0 8px rgba(0, 8, 22, 0.68);
 }
 
 .qr-heading {
@@ -375,17 +381,19 @@ h1 {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 9px;
+  gap: 8px;
   width: 100%;
   margin-top: 20px;
-  padding: 14px 20px;
+  padding: 14px 14px;
   border-radius: 14px;
   background: linear-gradient(135deg, var(--sponsor-deep), #31458e 58%, #278fc5);
   color: #fff !important;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 760;
+  white-space: nowrap;
   text-decoration: none !important;
-  box-shadow: 0 12px 26px rgba(39, 54, 111, .2);
+  text-shadow: none !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), 0 8px 20px -6px rgba(39, 54, 111, .35);
   transition: transform .2s ease, box-shadow .2s ease;
 }
 
@@ -409,9 +417,10 @@ h1 {
 }
 
 .payment-card--coffee .primary-action {
-  background: #ffdd00;
+  background: linear-gradient(135deg, #ffe84a, #ffdd00);
   color: #16120a !important;
-  box-shadow: 0 12px 26px rgba(152, 126, 0, .2);
+  text-shadow: none !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 8px 20px -6px rgba(152, 126, 0, .28);
 }
 
 .payment-card--coffee .primary-action:hover {
@@ -634,7 +643,7 @@ html:not(.dark) body:is(.theme-coretower, .theme-gaming, .theme-uponthesky, .the
 
 html:not(.dark) body:is(.theme-coretower, .theme-gaming, .theme-uponthesky, .theme-gravityfield, .theme-slow3dfly, .theme-halloween, .theme-christmas, .theme-mapleforest) .sponsor-page .payment-card {
   color: #173746;
-  background: rgba(249, 253, 255, .88);
+  background: rgba(249, 253, 255, .72);
   border-color: rgba(143, 194, 207, .72);
   box-shadow: 0 28px 80px rgba(2, 18, 31, .34);
 }
@@ -678,7 +687,7 @@ html.dark body:is(.theme-coretower, .theme-tech, .theme-uponthesky, .theme-gravi
 }
 
 html.dark body:is(.theme-coretower, .theme-tech, .theme-uponthesky, .theme-gravityfield, .theme-animated, .theme-gaming, .theme-slow3dfly, .theme-halo, .theme-hyperos, .theme-hyperos2, .theme-halloween, .theme-christmas, .theme-mapleforest) .sponsor-page .payment-card {
-  background: rgba(6, 20, 31, .86);
+  background: rgba(6, 20, 31, .64);
   border-color: rgba(82, 211, 222, .34);
   box-shadow: 0 28px 80px rgba(0, 0, 0, .34);
 }
@@ -734,7 +743,7 @@ html:not(.dark) body:is(.theme-tech, .theme-animated, .theme-halo, .theme-hypero
 }
 
 html:not(.dark) body:is(.theme-tech, .theme-animated, .theme-halo, .theme-hyperos, .theme-hyperos2) .sponsor-page .payment-card {
-  background: rgba(249, 253, 255, .88);
+  background: rgba(249, 253, 255, .72);
   border-color: rgba(143, 194, 207, .62);
 }
 

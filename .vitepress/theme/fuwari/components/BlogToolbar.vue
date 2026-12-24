@@ -1,11 +1,16 @@
 <script setup lang="ts">
-import { Archive, House, Search, X } from 'lucide-vue-next'
+import { vGlass } from '../utils/liquidGlass'
+import LiquidSegmented from './LiquidSegmented.vue'
+import { Search, X } from 'lucide-vue-next'
 import { computed } from 'vue'
 import { useData } from 'vitepress'
 import { taxonomyLabel } from '../utils/taxonomy'
 
 const { lang } = useData()
 const en = computed(() => lang.value.toLowerCase().startsWith('en'))
+const viewOptions = computed(() => en.value
+  ? [{ label: 'Posts' }, { label: 'Archive' }]
+  : [{ label: '文章' }, { label: '歸檔' }])
 
 defineProps<{
   categories: { name: string; count: number }[]
@@ -27,10 +32,14 @@ const emit = defineEmits<{
 
 <template>
   <!-- Vue port of Typelin/fuwari Search.svelte + TagNavigation.astro. -->
-  <section class="fuwari-toolbar fuwari-card-base" :aria-label="en ? 'Post filters and navigation' : '文章篩選與導覽'">
+  <section v-glass="'lens'" class="fuwari-toolbar fuwari-card-base lg-glass" :aria-label="en ? 'Post filters and navigation' : '文章篩選與導覽'">
     <div class="fuwari-toolbar__views">
-      <button :class="{ active: view === 'posts' }" @click="emit('update:view', 'posts')"><House :size="17" />{{ en ? 'Posts' : '文章' }}</button>
-      <button :class="{ active: view === 'archive' }" @click="emit('update:view', 'archive')"><Archive :size="17" />{{ en ? 'Archive' : '歸檔' }}</button>
+      <LiquidSegmented
+        :options="viewOptions"
+        :value="view === 'archive' ? 1 : 0"
+        :aria-label="en ? 'Post view' : '文章檢視'"
+        @change="emit('update:view', $event === 1 ? 'archive' : 'posts')"
+      />
     </div>
     <label class="fuwari-search">
       <Search :size="18" aria-hidden="true" />

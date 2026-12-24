@@ -101,7 +101,7 @@ const StatRadarChart: React.FC<StatRadarChartProps> = ({ data }) => {
             return <line key={index} x1={centerX} y1={centerY} x2={point.x} y2={point.y} stroke="var(--rs-radar-grid)" strokeWidth="1" />;
           })}
 
-          <polygon points={polygon(overallPoints)} fill="none" stroke="var(--rs-radar-ref)" strokeWidth="1.5" strokeDasharray="5 4" />
+          <polygon className="maple-rs-radar-reference" points={polygon(overallPoints)} fill="none" stroke="var(--rs-radar-ref)" strokeWidth="1.5" strokeDasharray="5 4" />
           <polygon points={polygon(dataPoints)} fill="var(--rs-radar-fill)" stroke="var(--rs-radar-stroke)" strokeWidth="2" />
           <polygon
             points={polygon(overallPoints)}
@@ -136,6 +136,7 @@ const StatRadarChart: React.FC<StatRadarChartProps> = ({ data }) => {
             >
               <circle cx={point.x} cy={point.y} r="11" fill="transparent" />
               <circle
+                className="maple-rs-radar-point"
                 cx={point.x}
                 cy={point.y}
                 r={hoveredIndex === index ? 4.5 : 3}

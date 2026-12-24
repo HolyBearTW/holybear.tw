@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { GlassCard } from '@zakisheriff/liquid-glass';
 import { Construction } from 'lucide-react';
 import SurveyCard from './components/SurveyCard';
 import SearchForm, { SearchStatus } from './components/SearchForm';
@@ -54,10 +55,12 @@ const ResultLoading = () => {
 
   if (!visible) return null;
   return (
-  <div className="maple-character-result-loading my-4 flex min-h-28 items-center justify-center rounded-xl border border-slate-800 bg-[#161b22]/80 px-4 text-sm font-medium text-slate-400">
-    <span className="mr-3 h-5 w-5 animate-spin rounded-full border-2 border-cyan-400/25 border-t-cyan-400" aria-hidden="true" />
-    正在準備角色分析介面…
-  </div>
+    <GlassCard className="maple-stage maple-character-result-loading my-4" padding="0" radius="18px" role="status">
+      <div className="maple-stage-inner">
+        <span className="maple-stage-spinner" aria-hidden="true" />
+        <span>正在準備角色分析介面…</span>
+      </div>
+    </GlassCard>
   );
 };
 

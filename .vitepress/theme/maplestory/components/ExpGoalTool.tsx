@@ -1,3 +1,5 @@
+import MapleTabs from './MapleTabs';
+import { GlassAlert, GlassButton } from '@zakisheriff/liquid-glass';
 import React, { useEffect, useMemo, useState } from 'react';
 import { CalendarDays, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import './modals.css';
@@ -320,6 +322,7 @@ function calcNumeric(totalRaw: string, currentRaw: string, items: DailyItem[]): 
 }
 
 export default function ExpGoalTool() {
+  const [confirmReset, setConfirmReset] = useState(false);
   const [ready, setReady] = useState(false);
   const [mode, setMode] = useState<Mode>('percent');
   const [currentPercent, setCurrentPercent] = useState('');
@@ -391,7 +394,6 @@ export default function ExpGoalTool() {
   }
 
   function resetAll() {
-    if (typeof window !== 'undefined' && !window.confirm('確定要重置經驗目標與每日紀錄？此動作無法復原。')) return;
     clearSaved();
     setMode('percent');
     setCurrentPercent('');
@@ -424,27 +426,8 @@ export default function ExpGoalTool() {
         </p>
       </header>
 
-      <div className="mb-3 grid grid-cols-2 gap-2" role="tablist" aria-label="計算模式">
-        {([
-          ['percent', '百分比模式'],
-          ['numeric', '數值模式'],
-        ] as const).map(([value, label]) => (
-          <button
-            key={value}
-            type="button"
-            role="tab"
-            aria-selected={mode === value}
-            className={`min-w-0 rounded-[10px] border px-2 py-2 text-sm font-bold ${
-              mode === value
-                ? 'border-[var(--mm-cyan-solid,var(--dash-accent-btn))] bg-[var(--mm-cyan-solid,var(--dash-accent-btn))] text-[var(--mm-cyan-on,#fff)]'
-                : 'border-[var(--mm-line,var(--dash-line))] bg-[var(--mm-btn-bg,var(--dash-fill))] text-[var(--mm-ink,var(--dash-ink))]'
-            }`}
-            onClick={() => setMode(value)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <MapleTabs label="計算模式" value={mode} onChange={setMode}
+        tabs={[{key: 'percent', label: '百分比模式'}, {key: 'numeric', label: '數值模式'}]} />
 
       {mode === 'percent' ? (
         <div className={`${cardClass} space-y-3`}>
@@ -581,13 +564,10 @@ export default function ExpGoalTool() {
           >
             記錄今日進度
           </button>
-          <button
-            type="button"
-            className="inline-flex items-center gap-1 rounded-[10px] border border-[var(--mm-line,var(--dash-line))] bg-[var(--mm-btn-bg,var(--dash-fill))] px-3 py-2 text-sm font-semibold"
-            onClick={resetAll}
-          >
-            <RotateCcw size={14} aria-hidden="true" />重置
-          </button>
+          <GlassButton type="button" destructive icon={<RotateCcw size={14} />} onClick={() => setConfirmReset(true)}>重置</GlassButton>
+          <GlassAlert open={confirmReset} onClose={() => setConfirmReset(false)}
+            title="重置經驗目標與每日紀錄？" message="此動作無法復原。"
+            actions={[{ label: "取消", role: "cancel" }, { label: "重置", role: "destructive", onSelect: resetAll }]} />
         </div>
         {storageHint && <p className="m-0 text-xs text-[var(--mm-muted,var(--dash-muted))]">{storageHint}</p>}
         {logs.length === 0 ? (

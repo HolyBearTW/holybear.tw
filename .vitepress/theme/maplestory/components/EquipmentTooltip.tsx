@@ -875,10 +875,10 @@ const EquipmentTooltip: React.FC<EquipmentTooltipProps> = ({ item, setEffect, ch
 
           {showSetEffect && matchedSet && matchedSet.set_effect_info && (
           <div className="px-3 py-[2px] relative z-10 transition-all duration-300">
-            <div className="flex justify-between items-center mb-[1px]">
+            <div className="flex flex-wrap justify-between items-center gap-1 mb-1">
                 <h4 className="text-sm font-bold text-green-400">{matchedSet.set_name}</h4>
-                <span className="text-[10px] bg-slate-800 text-slate-400 px-1.5 py-0.5 rounded border border-slate-700">
-                   {matchedSet.total_set_count}件效果生效中
+                <span className="maple-set-count ml-auto whitespace-nowrap px-1.5 py-0.5 rounded text-xs font-semibold">
+                   {matchedSet.total_set_count} 件效果生效中
                 </span>
             </div>
             <div className="space-y-1">

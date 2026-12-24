@@ -1,3 +1,5 @@
+import MapleTabs from './MapleTabs';
+import { GlassSwitch } from '@zakisheriff/liquid-glass';
 import { fetchCharacterBasic, fetchCharacterData, fetchComparisonDetail, fetchComparisonSection, getTaiwanDate } from '../services/nexonService';
 import { comparisonTabs, comparisonMetrics, advancedComparisonMetrics, optionSources, optionLabels, type Metric, type ExtraSection } from './mapleComparison';
 import { useFullCharacterImage } from '../hooks/useFullCharacterImage';
@@ -265,8 +267,8 @@ export default function MapleCompare({ data, favorites }: { data: DashboardData;
       </div>}
       {opponent && <>
         {!self && <div className="mt-switch">
-          {(Object.keys(comparisonTabs) as (keyof typeof comparisonTabs)[]).map(key =>
-            <button key={key} type="button" aria-pressed={tab === key} onClick={() => setTab(key)}>{comparisonTabs[key]}</button>)}
+          <MapleTabs label="角色比較項目" minSlot={96} value={tab} onChange={setTab}
+            tabs={(Object.keys(comparisonTabs) as (keyof typeof comparisonTabs)[]).map(key => ({ key, label: comparisonTabs[key] }))} />
           {opponents.length > 1 && <label>對手
             <select value={opponent.id} onChange={e => setOpponentId(e.target.value)}>
               {opponents.map(s => <option key={s.id} value={s.id}>{s.name} · {s.date}</option>)}
@@ -279,7 +281,7 @@ export default function MapleCompare({ data, favorites }: { data: DashboardData;
             ? '每列數值較高的一方獲得皇冠並得 1 分。平手或資料不全時，雙方都不計分。武陵道場以最高層數比較，紀錄時間只作附註；同層時較短較快。'
             : '每列數值較高的一方獲得皇冠並得 1 分。平手或資料不全時，雙方都不計分。'}</p>
         {gear && <div className="mt-gear-options">
-          <label><input type="checkbox" checked={showStats} onChange={e => setShowStats(e.target.checked)} /> 顯示屬性差異</label>
+          <label><GlassSwitch aria-label="顯示屬性差異" checked={showStats} onChange={setShowStats} /> 顯示屬性差異</label>
           {showStats && <label>比較來源 <select value={source} onChange={e => setSource(e.target.value as keyof typeof optionSources)}>
             {Object.entries(optionSources).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
           </select></label>}

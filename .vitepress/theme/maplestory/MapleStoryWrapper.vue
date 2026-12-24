@@ -7,14 +7,45 @@ import { onMounted, onBeforeUnmount } from 'vue'
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App'
+import { attachSurfaceGlass, detachSurfaceGlass } from '../fuwari/utils/liquidGlass'
 
 let root = null
 let readyObserver = null
 let navSearchObserver = null
+let resultGlassObserver = null
+const attachedResultSurfaces = new Set()
 const navSearchOriginals = new Map()
 
+function syncResultCardGlass() {
+  const main = document.querySelector('#maplestory-root main[data-maple-result="true"]')
+  const next = new Set()
+  if (main) {
+    // 只為首屏核心結果卡掛載 SVG 位移折射，其餘長卡片共用同一組玻璃高光與模糊以保持捲動流暢。
+    const candidates = main.querySelectorAll(
+      '.maple-power-board, [data-maple-side-ad-anchor="profile"] > .maple-result-surface, .maple-focus-panel, .maple-radar-panel, .maple-equip-panel, .maple-detail-panel'
+    )
+    candidates.forEach((el) => {
+      if (!(el instanceof HTMLElement)) return
+      if (next.size >= 8 || el.classList.contains('hidden') || el.classList.contains('lg-glass')) return
+      const rect = el.getBoundingClientRect()
+      if (rect.width === 0 || rect.height === 0 || rect.height > 1100) return
+      next.add(el)
+      if (!attachedResultSurfaces.has(el)) {
+        attachedResultSurfaces.add(el)
+        attachSurfaceGlass(el)
+      }
+    })
+  }
+  attachedResultSurfaces.forEach((el) => {
+    if (!next.has(el) || !el.isConnected) {
+      attachedResultSurfaces.delete(el)
+      detachSurfaceGlass(el)
+    }
+  })
+}
+
 function focusCharacterSearch() {
-  const input = document.querySelector('#maplestory-root .maple-character-search-input')
+  const input = document.querySelector('#maplestory-root #maple-character-name')
   if (!input) return
 
   input.focus({ preventScroll: true })
@@ -123,6 +154,18 @@ onMounted(() => {
     })
     readyObserver.observe(container, { childList: true })
 
+    let glassTimer = null
+    const scheduleResultGlass = () => {
+      if (glassTimer !== null) return
+      glassTimer = window.setTimeout(() => {
+        glassTimer = null
+        syncResultCardGlass()
+      }, 120)
+    }
+    resultGlassObserver = new MutationObserver(scheduleResultGlass)
+    resultGlassObserver.observe(container, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-maple-result'] })
+    scheduleResultGlass()
+
     requestAnimationFrame(() => {
       if (announceReady(container)) {
         readyObserver?.disconnect()
@@ -148,6 +191,10 @@ onMounted(() => {
 onBeforeUnmount(() => {
   readyObserver?.disconnect()
   readyObserver = null
+  resultGlassObserver?.disconnect()
+  resultGlassObserver = null
+  attachedResultSurfaces.forEach((el) => detachSurfaceGlass(el))
+  attachedResultSurfaces.clear()
   if (root) {
     root.unmount()
   }
@@ -447,19 +494,19 @@ html.dark body.maple-nav-over-hero:has(#maplestory-root) .VPNavBar .VPSocialLink
 }
 
 html:not(.dark) body:has(#maplestory-root) .VPNavBar:not(.top) {
-  background: rgba(255, 255, 255, 0.68) !important;
+  background: var(--hb-card-light), var(--hb-glass) !important;
   border-bottom-color: rgba(15, 23, 42, 0.1) !important;
   box-shadow: 0 8px 28px rgba(15, 23, 42, 0.12) !important;
-  -webkit-backdrop-filter: blur(20px) saturate(150%) !important;
-  backdrop-filter: blur(20px) saturate(150%) !important;
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
+  backdrop-filter: var(--lg-filter, ) blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
 }
 
 html.dark body:has(#maplestory-root) .VPNavBar:not(.top) {
-  background: rgba(6, 13, 16, 0.76) !important;
+  background: var(--hb-card-light), var(--hb-glass) !important;
   border-bottom-color: rgba(255, 255, 255, 0.1) !important;
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28) !important;
-  -webkit-backdrop-filter: blur(20px) saturate(150%) !important;
-  backdrop-filter: blur(20px) saturate(150%) !important;
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
+  backdrop-filter: var(--lg-filter, ) blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
 }
 
 body:has(#maplestory-root) .VPNavBar:not(.top) > .wrapper,
@@ -487,9 +534,9 @@ html:not(.dark) #maplestory-root {
   --maple-light-surface-soft: rgba(230, 244, 248, 0.78);
   --maple-light-border: rgba(36, 94, 112, 0.2);
   --maple-light-border-strong: rgba(36, 94, 112, 0.3);
-  --maple-light-text: #173746;
-  --maple-light-text-strong: #082936;
-  --maple-light-text-muted: #526b78;
+  --maple-light-text: #0b2635;
+  --maple-light-text-strong: #061f2c;
+  --maple-light-text-muted: #1f3e50;
 }
 
 html:not(.dark) #maplestory-root > div {
@@ -502,7 +549,7 @@ html:not(.dark) #maplestory-root [class~="bg-[#0d1117]"],
 html:not(.dark) #maplestory-root [class~="bg-[#0e141e]"],
 html:not(.dark) #maplestory-root [class~="bg-[#11151b]"],
 html:not(.dark) #maplestory-root [class~="bg-[#15171c]"],
-html:not(.dark) #maplestory-root [class~="bg-[#161b22]"],
+html:not(.dark) #maplestory-root [class~="bg-[#161b22]"]:not(.maple-result-surface),
 html:not(.dark) #maplestory-root [class~="bg-[#1a1d24]"],
 html:not(.dark) #maplestory-root [class~="bg-[#1a1d24]/90"],
 html:not(.dark) #maplestory-root [class~="bg-[#1a1d24]/95"],
@@ -545,11 +592,20 @@ html:not(.dark) #maplestory-root .maple-maintenance-heading {
   color: var(--maple-light-text-strong) !important;
 }
 
+html:not(.dark) #maplestory-root :is(
+  .maple-maintenance-card, .maple-service-notice, .maple-character-card-modal,
+  .maple-puzzle-board, .maple-growth-create-tooltip,
+  .maple-growth-progress-card, .maple-growth-tooltip, .maple-ai-result-panel, .maple-key-settings-modal
+) {
+  background: var(--hb-card-light), var(--hb-glass) !important;
+  box-shadow: var(--hb-card-shadow) !important;
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
+  backdrop-filter: var(--lg-filter, ) blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
+}
+
 html:not(.dark) #maplestory-root .maple-maintenance-card {
   color: var(--maple-light-text);
-  background: rgba(249, 253, 255, 0.9) !important;
   border-color: rgba(36, 94, 112, 0.28) !important;
-  box-shadow: 0 20px 50px rgba(35, 76, 94, 0.18) !important;
 }
 
 html:not(.dark) #maplestory-root .maple-maintenance-icon {
@@ -565,9 +621,7 @@ html:not(.dark) #maplestory-root .maple-maintenance-copy {
 
 html:not(.dark) #maplestory-root .maple-service-notice {
   color: var(--maple-light-text);
-  background: rgba(244, 251, 253, 0.92) !important;
   border-color: rgba(28, 124, 147, 0.25) !important;
-  box-shadow: 0 12px 32px rgba(35, 76, 94, 0.12) !important;
 }
 
 html:not(.dark) #maplestory-root .maple-service-notice h2 {
@@ -589,7 +643,7 @@ html:not(.dark) #maplestory-root [class~="text-[#B8BFC5]"] {
 
 html:not(.dark) #maplestory-root [class~="text-slate-500"],
 html:not(.dark) #maplestory-root [class~="text-slate-600"] {
-  color: #657d89 !important;
+  color: #264556 !important;
 }
 
 html:not(.dark) #maplestory-root [class~="text-indigo-300"],
@@ -659,7 +713,6 @@ html:not(.dark) #maplestory-root .maple-character-share-card [class~="text-amber
 
 html:not(.dark) #maplestory-root .maple-character-card-modal {
   color: #0f172a !important;
-  background: #f8fafc !important;
   border-color: #cbd5e1 !important;
 }
 
@@ -669,11 +722,11 @@ html:not(.dark) #maplestory-root .maple-character-card-modal-footer {
 }
 
 html:not(.dark) #maplestory-root .maple-character-card-modal-body {
-  background: #f1f5f9 !important;
+  background: var(--hb-glass) !important;
 }
 
 html:not(.dark) #maplestory-root .maple-character-card-modal-footer {
-  background: #ffffff !important;
+  background: var(--hb-glass) !important;
 }
 
 html:not(.dark) #maplestory-root .maple-character-card-modal-title {
@@ -793,14 +846,6 @@ html:not(.dark) #maplestory-root [class~="shadow-2xl"] {
   text-shadow: 0 1px 6px rgba(0, 0, 0, 0.34);
 }
 
-#maplestory-root .maple-ranking-panel {
-  background: rgba(6, 18, 26, 0.58) !important;
-  border-color: rgba(255, 255, 255, 0.14) !important;
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.2) !important;
-  -webkit-backdrop-filter: blur(16px) saturate(140%) !important;
-  backdrop-filter: blur(16px) saturate(140%) !important;
-}
-
 #maplestory-root .maple-ranking-panel [class~="text-slate-400"],
 #maplestory-root .maple-ranking-panel [class~="text-slate-500"],
 #maplestory-root .maple-ranking-panel [class~="text-slate-300"] {
@@ -877,29 +922,28 @@ html:not(.dark) #maplestory-root .maple-ranking-panel [class~="text-slate-300"] 
 
 #maplestory-root .maple-union-member-tooltip {
   color: #e2e8f0;
-  background: rgba(8, 18, 28, 0.94);
+  background: rgba(8, 18, 28, 0.72);
   border-color: rgba(148, 163, 184, 0.34);
-  -webkit-backdrop-filter: blur(14px) saturate(135%);
-  backdrop-filter: blur(14px) saturate(135%);
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%));
+  backdrop-filter: var(--lg-filter, ) blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%));
 }
 
-#maplestory-root .maple-character-search-input,
 #maplestory-root .maple-search-history-panel {
-  background: rgba(6, 18, 26, 0.5) !important;
+  background: var(--hb-card-light), var(--hb-glass) !important;
   border-color: rgba(255, 255, 255, 0.16) !important;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.18) !important;
-  -webkit-backdrop-filter: blur(22px) saturate(150%) !important;
-  backdrop-filter: blur(22px) saturate(150%) !important;
+  box-shadow: var(--hb-card-shadow) !important;
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
+  backdrop-filter: var(--lg-filter, ) blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
 }
 
-#maplestory-root .maple-search-leading-icon {
+#maplestory-root .maple-query-field .lg-input__icon {
   z-index: 2;
   color: #7dd3fc !important;
   filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.42));
   pointer-events: none;
 }
 
-#maplestory-root form:focus-within .maple-search-leading-icon {
+#maplestory-root form:focus-within .maple-query-field .lg-input__icon {
   color: #bae6fd !important;
 }
 
@@ -909,8 +953,8 @@ html:not(.dark) #maplestory-root .maple-ranking-panel [class~="text-slate-300"] 
   border-radius: 12px;
   background: rgba(6, 18, 26, 0.46);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
-  -webkit-backdrop-filter: blur(22px) saturate(150%);
-  backdrop-filter: blur(22px) saturate(150%);
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%));
+  backdrop-filter: var(--lg-filter, ) blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%));
 }
 
 #maplestory-root .maple-date-control input {
@@ -921,12 +965,6 @@ html:not(.dark) #maplestory-root .maple-ranking-panel [class~="text-slate-300"] 
 
 html:not(.dark) #maplestory-root .maple-empty-state {
   color: var(--maple-light-text);
-}
-
-html:not(.dark) #maplestory-root .maple-ranking-panel {
-  background: rgba(249, 253, 255, 0.76) !important;
-  border-color: rgba(36, 94, 112, 0.22) !important;
-  box-shadow: 0 14px 36px rgba(35, 76, 94, 0.14) !important;
 }
 
 html:not(.dark) #maplestory-root .maple-character-loading-text {
@@ -960,29 +998,19 @@ html:not(.dark) #maplestory-root .maple-ranking-crown.is-bronze {
   color: #a65313 !important;
 }
 
-html:not(.dark) #maplestory-root .maple-character-search-input,
 html:not(.dark) #maplestory-root .maple-search-history-panel {
   color: #173746 !important;
-  background: rgba(249, 253, 255, 0.68) !important;
+  background: var(--hb-card-light), var(--hb-glass) !important;
   border-color: rgba(36, 94, 112, 0.24) !important;
-  box-shadow: 0 10px 28px rgba(35, 76, 94, 0.13) !important;
+  box-shadow: var(--hb-card-shadow) !important;
 }
 
-html:not(.dark) #maplestory-root .maple-character-search-input::placeholder {
-  color: #365967 !important;
-  opacity: 1;
-}
-
-html:not(.dark) #maplestory-root .maple-character-search-input + div button[type="submit"] {
-  color: #365967 !important;
-}
-
-html:not(.dark) #maplestory-root .maple-search-leading-icon {
+html:not(.dark) #maplestory-root .maple-query-field .lg-input__icon {
   color: #087f94 !important;
   filter: none;
 }
 
-html:not(.dark) #maplestory-root form:focus-within .maple-search-leading-icon {
+html:not(.dark) #maplestory-root form:focus-within .maple-query-field .lg-input__icon {
   color: #05677a !important;
 }
 
@@ -1026,11 +1054,11 @@ html:not(.dark) #maplestory-root .maple-empty-state p {
 
 html:not(.dark) body:has(#maplestory-root) #maplestory-root .custom-vp-tip {
   color: #294b59 !important;
-  background: rgba(249, 253, 255, 0.74) !important;
+  background: var(--hb-card-light), var(--hb-glass) !important;
   border-left-color: #087f94 !important;
-  box-shadow: 0 14px 36px rgba(35, 76, 94, 0.14) !important;
-  -webkit-backdrop-filter: blur(24px) saturate(145%) !important;
-  backdrop-filter: blur(24px) saturate(145%) !important;
+  box-shadow: var(--hb-card-shadow) !important;
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
+  backdrop-filter: var(--lg-filter, ) blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
 }
 
 html:not(.dark) body:has(#maplestory-root) #maplestory-root .custom-vp-tip .font-bold {
@@ -1131,6 +1159,12 @@ html:not(.dark) #maplestory-root .maple-ranking-go-button:hover {
 
 /* 裝備 Tooltip 使用遊戲內的深色視窗素材；淺色網站主題也沿用同一套
    深色模式文字色，避免全站淺色 token 把文字改成低對比的淺色面板配色。 */
+.maple-equipment-tooltip .maple-set-count {
+  background: #c9f6e4;
+  color: #073e33;
+  text-shadow: none;
+}
+
 html:not(.dark) #maplestory-root .maple-equipment-tooltip,
 html:not(.dark) #maplestory-root .maple-equipment-tooltip [class~="text-white"] {
   color: #ffffff !important;
@@ -1207,9 +1241,7 @@ html:not(.dark) #maplestory-root .maple-equipment-tooltip [class~="text-red-400"
 /* 拼圖彈窗依網站實際主題切換，避免作業系統深色偏好覆蓋手動淺色模式。 */
 html:not(.dark) #maplestory-root .maple-puzzle-board {
   color: #172033 !important;
-  background: rgba(255, 255, 255, 0.98) !important;
   border-color: #cbd5e1 !important;
-  box-shadow: 0 18px 45px rgba(15, 23, 42, 0.2) !important;
 }
 
 html:not(.dark) #maplestory-root .maple-puzzle-board-title {
@@ -1228,7 +1260,7 @@ html:not(.dark) #maplestory-root .maple-puzzle-board-close:hover {
 }
 
 html:not(.dark) #maplestory-root .maple-recent-login-tooltip {
-  background: rgba(255, 255, 255, 0.96) !important;
+  background: var(--hb-glass) !important;
   box-shadow: 0 8px 22px rgba(35, 76, 94, 0.16) !important;
 }
 
@@ -1240,21 +1272,6 @@ html:not(.dark) #maplestory-root .maple-recent-login-tooltip[class~="text-emeral
 html:not(.dark) #maplestory-root .maple-recent-login-tooltip[class~="text-red-300"] {
   color: #c22f3f !important;
   border-color: rgba(194, 47, 63, 0.35) !important;
-}
-
-html:not(.dark) #maplestory-root .maple-best-combat-power-tooltip {
-  color: var(--maple-light-text) !important;
-  background: rgba(255, 255, 255, 0.97) !important;
-  border-color: rgba(8, 122, 75, 0.28) !important;
-  box-shadow: 0 10px 26px rgba(35, 76, 94, 0.18) !important;
-}
-
-html:not(.dark) #maplestory-root .maple-best-combat-power-tooltip [class~="text-emerald-300"] {
-  color: #087a4b !important;
-}
-
-html:not(.dark) #maplestory-root .maple-best-combat-power-tooltip [class~="text-slate-400"] {
-  color: var(--maple-light-text-muted) !important;
 }
 
 html:not(.dark) #maplestory-root .maple-champion-shade {
@@ -1382,7 +1399,7 @@ html:not(.dark) #maplestory-root .maple-hexa-stats,
 html:not(.dark) #maplestory-root .maple-core-skills,
 html:not(.dark) #maplestory-root .maple-link-section,
 html:not(.dark) #maplestory-root .maple-symbol-stats {
-  background: rgba(249, 253, 255, 0.9) !important;
+  background: var(--hb-glass) !important;
   border-color: rgba(36, 94, 112, 0.22) !important;
 }
 
@@ -1409,7 +1426,7 @@ html:not(.dark) #maplestory-root .maple-familiar-slot-status.is-active {
 }
 
 html:not(.dark) #maplestory-root .maple-familiar-card {
-  background: rgba(250, 254, 255, 0.94) !important;
+  background: var(--hb-glass) !important;
   border-color: rgba(36, 94, 112, 0.22) !important;
   box-shadow: 0 5px 18px rgba(35, 76, 94, 0.07) !important;
 }
@@ -1450,12 +1467,12 @@ html:not(.dark) #maplestory-root .maple-hexa-summary {
 
 html:not(.dark) #maplestory-root .maple-hexa-summary-item,
 html:not(.dark) #maplestory-root .maple-hexa-stat-row {
-  background: rgba(253, 254, 255, 0.92) !important;
+  background: var(--hb-glass) !important;
   border-color: rgba(81, 69, 205, 0.18) !important;
 }
 
 html:not(.dark) #maplestory-root .maple-hexa-core {
-  background: rgba(250, 252, 255, 0.94) !important;
+  background: var(--hb-glass) !important;
   border-color: rgba(139, 74, 210, 0.34) !important;
   box-shadow: 0 5px 18px rgba(106, 65, 170, 0.07) !important;
 }
@@ -1539,7 +1556,7 @@ html:not(.dark) #maplestory-root .maple-set-effect-toggle svg {
 }
 
 html:not(.dark) #maplestory-root .maple-core-item {
-  background: rgba(249, 253, 255, 0.94) !important;
+  background: var(--hb-glass) !important;
   border-color: rgba(81, 69, 205, 0.2) !important;
 }
 
@@ -1680,9 +1697,7 @@ html:not(.dark) #maplestory-root .maple-growth-note-button-progress[aria-expande
 
 html:not(.dark) #maplestory-root .maple-growth-create-tooltip {
   color: #284b57 !important;
-  background: rgba(255, 255, 255, 0.98) !important;
   border-color: rgba(36, 94, 112, 0.24) !important;
-  box-shadow: 0 10px 26px rgba(35, 76, 94, 0.16) !important;
 }
 
 html:not(.dark) #maplestory-root .maple-growth-create-tooltip-meta {
@@ -1691,9 +1706,7 @@ html:not(.dark) #maplestory-root .maple-growth-create-tooltip-meta {
 
 html:not(.dark) #maplestory-root .maple-growth-progress-card {
   color: #163d33 !important;
-  background: rgba(248, 253, 250, 0.98) !important;
   border-color: rgba(8, 122, 75, 0.42) !important;
-  box-shadow: 0 7px 18px rgba(35, 76, 94, 0.08) !important;
 }
 
 html:not(.dark) #maplestory-root .maple-growth-progress-header {
@@ -2079,7 +2092,7 @@ html:not(.dark) #maplestory-root .maple-link-summary-item {
 }
 
 html:not(.dark) #maplestory-root .maple-link-card {
-  background: rgba(249, 253, 255, 0.94) !important;
+  background: var(--hb-glass) !important;
   border-color: rgba(36, 94, 112, 0.22) !important;
 }
 
@@ -2112,7 +2125,7 @@ html:not(.dark) #maplestory-root .maple-artifact-summary {
 html:not(.dark) #maplestory-root .maple-growth-history,
 html:not(.dark) #maplestory-root .maple-growth-state,
 html:not(.dark) #maplestory-root .maple-union-raider {
-  background: rgba(249, 253, 255, 0.92) !important;
+  background: var(--hb-glass) !important;
   border-color: rgba(36, 94, 112, 0.22) !important;
   box-shadow: 0 10px 28px rgba(35, 76, 94, 0.1) !important;
 }
@@ -2140,9 +2153,7 @@ html:not(.dark) #maplestory-root .maple-union-stat {
 
 html:not(.dark) #maplestory-root .maple-growth-tooltip {
   color: var(--maple-light-text) !important;
-  background: rgba(255, 255, 255, 0.98) !important;
   border-color: rgba(36, 94, 112, 0.28) !important;
-  box-shadow: 0 8px 22px rgba(35, 76, 94, 0.16) !important;
 }
 
 html:not(.dark) #maplestory-root .maple-growth-range-button.is-current {
@@ -2299,7 +2310,7 @@ html:not(.dark) #maplestory-root .maple-calculator-panel,
 html:not(.dark) #maplestory-root .maple-calculator-sticky-head,
 html:not(.dark) #maplestory-root .maple-calculator-titlebar {
   color: var(--maple-light-text) !important;
-  background: rgba(249, 253, 255, 0.98) !important;
+  background: var(--hb-card-light), var(--hb-glass) !important;
   border-color: var(--maple-light-border-strong) !important;
 }
 
@@ -2428,7 +2439,7 @@ html:not(.dark) .maple-calculator-panel,
 html:not(.dark) .maple-calculator-sticky-head,
 html:not(.dark) .maple-calculator-titlebar {
   color: var(--maple-light-text) !important;
-  background: rgba(249, 253, 255, 0.98) !important;
+  background: var(--hb-card-light), var(--hb-glass) !important;
   border-color: var(--maple-light-border-strong) !important;
 }
 
@@ -2464,7 +2475,7 @@ html:not(.dark) .maple-calculator-panel .bg-\[\#0d1117\]\/75 {
 html:not(.dark) .maple-boss-calculator-panel .bg-\[\#0a0e17\]:not(.maple-boss-difficulty-select),
 html:not(.dark) .maple-boss-calculator-panel .bg-\[\#0d1117\]\/80,
 html:not(.dark) .maple-boss-calculator-panel .bg-\[\#161d29\] {
-  background: rgba(242, 249, 251, 0.98) !important;
+  background: var(--hb-glass) !important;
 }
 
 html:not(.dark) .maple-boss-calculator-panel .maple-boss-calculator-field:not(.maple-boss-difficulty-select) {
@@ -2789,8 +2800,8 @@ html:not(.dark) .maple-calculator-data-menu-trigger[aria-expanded="true"] {
 
 html:not(.dark) .maple-calculator-data-menu {
   border-color: var(--maple-light-border-strong) !important;
-  background: rgba(249, 253, 255, 0.99) !important;
-  box-shadow: 0 14px 36px rgba(35, 70, 83, 0.2) !important;
+  background: var(--hb-card-light), var(--hb-glass) !important;
+  box-shadow: var(--hb-card-shadow) !important;
 }
 
 html:not(.dark) .maple-calculator-data-menu button {
@@ -2887,9 +2898,6 @@ html:not(.dark) .maple-calculator-scroll::-webkit-scrollbar-thumb:hover {
   z-index: -1;
   inset: -48px;
   clip-path: inset(47px round 18px);
-  background: linear-gradient(135deg, rgba(20, 27, 53, 0.96), rgba(18, 25, 43, 0.94));
-  -webkit-backdrop-filter: blur(22px) saturate(150%);
-  backdrop-filter: blur(22px) saturate(150%);
   pointer-events: none;
 }
 
@@ -3128,7 +3136,9 @@ html:not(.dark) .maple-calculator-scroll::-webkit-scrollbar-thumb:hover {
   overscroll-behavior: contain;
   border-radius: 18px;
   border: 1px solid #42517c;
-  background: #111b33;
+  background: var(--hb-card-light), rgba(17, 27, 51, 0.74);
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%));
+  backdrop-filter: var(--lg-filter, ) blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%));
   color: #e2e8f0;
   box-shadow: 0 22px 80px #0006;
 }
@@ -3150,7 +3160,7 @@ html:not(.dark) .maple-calculator-scroll::-webkit-scrollbar-thumb:hover {
   color: white;
   min-height: 40px;
 }
-html:not(.dark) #maplestory-root .maple-survey-dialog { background: #f8faff; color: #1e2b4a; }
+html:not(.dark) #maplestory-root .maple-survey-dialog { background: var(--hb-card-light), rgba(248, 250, 255, 0.78); color: #1e2b4a; }
 html:not(.dark) #maplestory-root .maple-survey-stars { color: #b45309; }
 html:not(.dark) #maplestory-root .maple-survey-success { color: #047857; }
 html:not(.dark) #maplestory-root .maple-survey-error { color: #be123c; }
@@ -3290,10 +3300,6 @@ html:not(.dark) #maplestory-root .maple-survey-card {
   color: #25385a;
 }
 
-html:not(.dark) #maplestory-root .maple-survey-card::before {
-  background: linear-gradient(135deg, rgba(248, 250, 255, 0.94), rgba(239, 246, 255, 0.92));
-}
-
 html:not(.dark) #maplestory-root .maple-sync-notice {
   border-color: rgba(8, 127, 148, 0.24);
   background: rgba(225, 246, 250, 0.78);
@@ -3358,11 +3364,6 @@ html:not(.dark) #maplestory-root .maple-survey-textarea-label :is(textarea, inpu
    than recoloring isolated labels one at a time. */
 html:not(.dark) body.theme-uponthesky #maplestory-root .maple-ranking-panel {
   color: #173747 !important;
-  background: linear-gradient(145deg, rgba(249, 254, 255, 0.98), rgba(225, 243, 248, 0.96)) !important;
-  border-color: rgba(36, 94, 112, 0.3) !important;
-  box-shadow: 0 18px 42px rgba(18, 64, 91, 0.2), inset 0 1px rgba(255, 255, 255, 0.7) !important;
-  -webkit-backdrop-filter: blur(18px) saturate(115%) !important;
-  backdrop-filter: blur(18px) saturate(115%) !important;
 }
 
 html:not(.dark) body.theme-uponthesky #maplestory-root .maple-ranking-panel > h3 {
@@ -3387,7 +3388,7 @@ html:not(.dark) body.theme-uponthesky #maplestory-root .maple-ranking-panel > de
 
 html:not(.dark) body.theme-uponthesky #maplestory-root .maple-ranking-panel .maple-ranking-query-card {
   color: #173747 !important;
-  background: rgba(237, 248, 251, 0.96) !important;
+  background: var(--hb-glass) !important;
   border-color: rgba(36, 94, 112, 0.34) !important;
   box-shadow: inset 0 1px rgba(255, 255, 255, 0.58) !important;
 }
@@ -3484,8 +3485,8 @@ html.dark body:has(#maplestory-root) #maplestory-root .custom-vp-tip {
     0 16px 38px rgba(1, 10, 20, 0.34),
     inset 0 1px rgba(235, 253, 255, 0.2),
     inset 0 -1px rgba(0, 13, 26, 0.24) !important;
-  -webkit-backdrop-filter: blur(26px) saturate(145%) brightness(0.82) !important;
-  backdrop-filter: blur(26px) saturate(145%) brightness(0.82) !important;
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) brightness(0.82) !important;
+  backdrop-filter: var(--lg-filter, ) blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) brightness(0.82) !important;
 }
 
 html.dark body:has(#maplestory-root) #maplestory-root .custom-vp-tip > .font-bold,
@@ -3531,63 +3532,24 @@ html.dark body:has(#maplestory-root) #maplestory-root .maple-pagination-controls
   text-shadow: none !important;
 }
 
-/* Keep the ranking and survey surfaces in the same glass family as the
-   update log, while leaving their existing content and interaction styles
-   unchanged. */
+/* 問卷只在底層折射，避免文字與展開內容一同變形。 */
+#maplestory-root .maple-survey-card {
+  background: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+#maplestory-root :is(.maple-ranking-panel, .maple-survey-card, .maple-character-result-loading) {
+  border-color: var(--hb-glass-line) !important;
+  box-shadow: var(--hb-card-shadow) !important;
+}
+
 #maplestory-root .maple-ranking-panel,
-#maplestory-root .maple-survey-card {
-  border-color: rgba(141, 243, 255, 0.24) !important;
-  background:
-    linear-gradient(135deg, rgba(224, 250, 255, 0.14), rgba(224, 250, 255, 0) 46%),
-    linear-gradient(145deg, rgba(12, 35, 55, 0.62), rgba(16, 69, 86, 0.48)) !important;
-  box-shadow:
-    0 16px 38px rgba(1, 10, 20, 0.28),
-    inset 0 1px rgba(235, 253, 255, 0.18),
-    inset 0 -1px rgba(0, 13, 26, 0.2) !important;
-  -webkit-backdrop-filter: blur(24px) saturate(140%) brightness(0.9) !important;
-  backdrop-filter: blur(24px) saturate(140%) brightness(0.9) !important;
-}
-
-#maplestory-root .maple-survey-card {
-  background: none !important;
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
-}
-
-#maplestory-root .maple-survey-card::before {
-  background:
-    linear-gradient(135deg, rgba(224, 250, 255, 0.14), rgba(224, 250, 255, 0) 46%),
-    linear-gradient(145deg, rgba(12, 35, 55, 0.62), rgba(16, 69, 86, 0.48)) !important;
-  -webkit-backdrop-filter: blur(22px) saturate(150%) !important;
-  backdrop-filter: blur(22px) saturate(150%) !important;
-}
-
-html:not(.dark) body:has(#maplestory-root) #maplestory-root .maple-ranking-panel,
-html:not(.dark) body:has(#maplestory-root) #maplestory-root .maple-survey-card {
-  border-color: rgba(36, 94, 112, 0.28) !important;
-  background:
-    linear-gradient(135deg, rgba(255, 255, 255, 0.58), rgba(255, 255, 255, 0) 52%),
-    linear-gradient(145deg, rgba(236, 249, 252, 0.74), rgba(201, 232, 239, 0.58)) !important;
-  box-shadow:
-    0 16px 38px rgba(18, 64, 91, 0.15),
-    inset 0 1px rgba(255, 255, 255, 0.72),
-    inset 0 -1px rgba(36, 94, 112, 0.1) !important;
-  -webkit-backdrop-filter: blur(24px) saturate(135%) !important;
-  backdrop-filter: blur(24px) saturate(135%) !important;
-}
-
-html:not(.dark) body:has(#maplestory-root) #maplestory-root .maple-survey-card {
-  background: none !important;
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
-}
-
-html:not(.dark) body:has(#maplestory-root) #maplestory-root .maple-survey-card::before {
-  background:
-    linear-gradient(135deg, rgba(255, 255, 255, 0.58), rgba(255, 255, 255, 0) 52%),
-    linear-gradient(145deg, rgba(236, 249, 252, 0.74), rgba(201, 232, 239, 0.58)) !important;
-  -webkit-backdrop-filter: blur(22px) saturate(150%) !important;
-  backdrop-filter: blur(22px) saturate(150%) !important;
+#maplestory-root .maple-survey-card::before,
+#maplestory-root .maple-character-result-loading {
+  background: var(--hb-card-light), var(--hb-glass) !important;
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
+  backdrop-filter: var(--lg-filter, ) blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
 }
 
 #maplestory-root .maple-character-loading-state {
@@ -3596,9 +3558,7 @@ html:not(.dark) body:has(#maplestory-root) #maplestory-root .maple-survey-card::
 
 html:not(.dark) #maplestory-root .maple-character-result-loading {
   color: var(--maple-light-text-muted) !important;
-  background: rgba(236, 249, 252, 0.78) !important;
   border-color: rgba(36, 94, 112, 0.24) !important;
-  box-shadow: 0 10px 28px rgba(18, 64, 91, 0.12) !important;
 }
 
 #maplestory-root .maple-character-loading-icon {
@@ -3676,9 +3636,7 @@ html:not(.dark) #maplestory-root .maple-character-card-loading {
    make the result, warning, or action controls unreadable in light mode. */
 html:not(.dark) #maplestory-root .maple-ai-result-panel {
   color: #1e293b !important;
-  background: #f8fafc !important;
   border-color: #c7d2fe !important;
-  box-shadow: 0 12px 30px rgba(51, 65, 85, 0.14) !important;
 }
 
 html:not(.dark) #maplestory-root .maple-ai-result-heading {
@@ -3811,7 +3769,6 @@ html:not(.dark) #maplestory-root .maple-ai-settings-button svg {
    confirmation controls readable in light mode as well. */
 html:not(.dark) #maplestory-root .maple-key-settings-modal {
   color: #1e293b !important;
-  background: #f8fafc !important;
   border-color: #cbd5e1 !important;
 }
 

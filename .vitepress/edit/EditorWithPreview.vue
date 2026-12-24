@@ -1137,8 +1137,14 @@ onBeforeUnmount(() => {
   flex-direction: column;
   background: var(--panel-glass-bg, rgba(255, 255, 255, 0.7));
   color: var(--panel-text-color, var(--vp-c-text-1));
-  backdrop-filter: blur(10px);
   overflow: hidden;
+}
+
+@layer hb-cards {
+  .editor-with-preview {
+    -webkit-backdrop-filter: blur(6px) saturate(145%) !important;
+    backdrop-filter: blur(6px) saturate(145%) !important;
+  }
 }
 
 /* Removed manual overrides as they are now handled by CSS variables in style.css */

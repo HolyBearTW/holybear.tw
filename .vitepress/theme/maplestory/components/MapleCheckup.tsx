@@ -1,3 +1,4 @@
+import MapleTabs from './MapleTabs';
 import { mapleAssetOrNull } from '../assets';
 import {
   Bell,
@@ -925,26 +926,9 @@ export default function MapleCheckup({ data }: { data: DashboardData }) {
         <p className="text-[var(--dash-muted)]">依 {data.lastUpdated} 的角色資料，按台灣時間排列。</p>
 
         {/* 篩選按鈕 */}
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label="篩選到期範圍">
-          {EXPIRY_FILTERS.map(({ value, label }) => {
-            const active = expiryFilter === value;
-            return (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={active}
-                onClick={() => { setExpiryFilter(value); setExportMessage(''); }}
-                className={`rounded-lg border px-2.5 py-1.5 text-xs font-bold transition-colors ${
-                  active
-                    ? 'border-[var(--dash-cyan)] bg-[var(--dash-glow)] text-[var(--dash-cyan)]'
-                    : 'border-[var(--dash-line)] bg-[var(--dash-fill)] text-[var(--dash-muted)] hover:text-[var(--dash-ink)]'
-                }`}
-              >
-                {label} <span className="tabular-nums opacity-80">({filterCounts[value]})</span>
-              </button>
-            );
-          })}
-        </div>
+        <MapleTabs label="篩選到期範圍" minSlot={86} value={expiryFilter}
+          tabs={EXPIRY_FILTERS.map(({value, label}) => ({key: value, label: <>{label} ({filterCounts[value]})</>}))}
+          onChange={key => { setExpiryFilter(key); setExportMessage(''); }} />
 
         {/* 匯出 .ics 工具列 */}
         <div className="flex flex-wrap items-center gap-2 rounded-lg bg-[var(--dash-fill)] p-2.5 text-xs">

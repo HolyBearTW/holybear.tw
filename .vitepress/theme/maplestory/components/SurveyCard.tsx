@@ -1,3 +1,4 @@
+import { useRefraction } from '@zakisheriff/liquid-glass';
 import React from 'react';
 import { Star, X } from 'lucide-react';
 import { rememberSurvey, surveyHidden, trackSurvey } from '../surveyInvitation';
@@ -9,6 +10,9 @@ const SurveyCard = ({ source }: { source: 'home' | 'result' }) => {
   const [score, setScore] = React.useState<string | null>(null);
   const [highlight, setHighlight] = React.useState(0);
   const card = React.useRef<HTMLElement>(null);
+  useRefraction(card, { kind: 'surface', bezel: 14, thickness: 28 });
+  const invitation = React.useRef<HTMLButtonElement>(null);
+  useRefraction(invitation, { kind: 'lens', bezel: 7, stretch: 0.65, dispersion: 0, zoom: 1.04 });
   const dialog = React.useRef<HTMLDialogElement>(null);
   const result = source === 'result';
 
@@ -55,7 +59,7 @@ const SurveyCard = ({ source }: { source: 'home' | 'result' }) => {
                 </button>
               ))}
             </div>
-          ) : <button type="button" className="maple-survey-toggle" aria-haspopup="dialog" onClick={() => open('')}>填寫問卷 →</button>}
+          ) : <button ref={invitation} type="button" className="maple-survey-toggle lg-glass" aria-haspopup="dialog" onClick={() => open('')}>填寫問卷 →</button>}
           <button className="maple-survey-close" type="button" aria-label="7 天內不再提醒" title="7 天內不再提醒"
             onClick={() => { rememberSurvey('later'); setHidden(true); }}><X size={18} /></button>
         </div>

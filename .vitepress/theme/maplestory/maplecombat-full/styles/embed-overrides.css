@@ -1415,7 +1415,8 @@ textarea {
   place-items: center;
   padding: 18px;
   background: rgba(2, 6, 12, 0.72);
-  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 4px)) saturate(var(--hb-result-saturate, 160%));
+  backdrop-filter: blur(var(--hb-result-blur, 4px)) saturate(var(--hb-result-saturate, 160%)) var(--lg-filter, );
 }
 
 :host .ct-dialog,
@@ -4221,4 +4222,65 @@ textarea {
     grid-column: 1;
     grid-row: 2;
   }
+}
+
+/* Inherit the theme's glass edges without framing list rows or covering artwork. */
+:host .maplecombat-shell :is(summary.ct-state-menu-trigger,
+  .equipment-efficiency-custom-panel > summary),
+:host .maplecombat-shell button:enabled:not([aria-disabled='true']):is(
+  .ct-btn, .ct-tab, .ct-state-tab, .ct-state-menu-panel button, .ct-dialog-close, .mode-tab,
+  .buff-overlay-close, .fam-src-gear,
+  .data-copy-btn, .stat-preview-btn, .buff-master-btn, .buff-collapse-toggle,
+  .buff-correction-compact-trigger, .buff-quick-all, .tower-ring-settings-btn,
+  .equipment-efficiency-metric-trigger, .custom-select-trigger, .job-combobox-toggle,
+  .power-coefficient-toggle, .fam-src-add, .fam-src-clear, .fam-src-confirm,
+  .ct-dialog-actions button, .ct-dialog-state-grid button, .stat-preview-toggle button,
+  .weighted-view-tabs button, .buff-overlay-actions button
+) {
+  box-shadow: var(--hb-button-edge), inset 0 5px 9px #ffffff12 !important;
+
+  &:not(:hover, :focus-visible, .active, .is-active, .is-selected, .copied,
+    [aria-pressed=true], [aria-selected=true], [aria-expanded=true], details[open] > summary,
+    .ct-dialog-primary, .fam-src-confirm, .fam-src-clear) {
+    background: var(--mm-button-glass) !important;
+    -webkit-backdrop-filter: blur(1px) saturate(135%);
+    backdrop-filter: var(--lg-filter, ) blur(1px) saturate(135%);
+  }
+
+  &:is(:hover, :focus-visible) {
+    box-shadow: var(--hb-button-edge), inset 0 6px 10px #ffffff29 !important;
+    -webkit-backdrop-filter: blur(var(--hb-result-blur, 4px)) saturate(var(--hb-result-saturate, 160%));
+    backdrop-filter: blur(var(--hb-result-blur, 4px)) saturate(var(--hb-result-saturate, 160%)) var(--lg-filter, );
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    transition: scale 320ms cubic-bezier(.2, 1.65, .4, 1), box-shadow 160ms ease;
+
+    &:active {
+      scale: 1.025 .92;
+      transition: scale 85ms ease-out;
+    }
+  }
+}
+
+/* The calculator uses a shadow root, including its tab viewport. */
+:host .mc-water-tabs, :host .mc-water-tabs .liquid-segmented-host {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+:host .mc-water-tabs .liquid-segmented-host {
+  overflow-x: auto;
+  scrollbar-width: thin;
+  padding-block: 7px;
+}
+:host .mc-water-tabs .pure-liquid-seg { display: flex; width: 100%; height: 46px; box-sizing: border-box }
+:host .mc-water-tabs .pure-liquid-seg__btn {
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.25;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  overflow: hidden;
 }

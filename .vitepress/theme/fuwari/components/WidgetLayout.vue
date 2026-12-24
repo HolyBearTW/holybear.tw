@@ -16,7 +16,7 @@ const open = ref(props.defaultOpen)
 
 <template>
   <!-- Ported component boundary from Fuwari WidgetLayout.astro. -->
-  <section class="fuwari-widget fuwari-card-base">
+  <section class="fuwari-widget fuwari-sidebar-card fuwari-card-base">
     <button
       v-if="collapsible"
       class="fuwari-widget__toggle"

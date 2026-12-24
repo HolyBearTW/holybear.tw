@@ -1,4 +1,5 @@
 <script setup>
+import { vGlass } from '../theme/fuwari/utils/liquidGlass'
 import { ref, computed, onMounted } from 'vue';
 import * as OpenCC from 'opencc-js';
 
@@ -105,7 +106,7 @@ performConversion();
       📝 這是一個基於 OpenCC-JS 建立的線上繁體、簡體中文轉換工具。請在下方的輸入框貼上您想轉換的文字。
     </h3>
 
-    <div class="converter-container">
+    <div v-glass class="converter-container">
       <div class="mode-selector">
         <h2 id="conversion-mode"><span class="icon">🔄</span> 選擇轉換模式</h2>
         
@@ -173,9 +174,10 @@ performConversion();
   border: 1px solid var(--vp-c-divider); 
   padding: 1.5rem; 
   border-radius: 12px; 
-  background-color: var(--panel-glass-bg, rgba(255, 255, 255, 0.7));
+  background-color: var(--panel-glass-bg, color-mix(in srgb, var(--vp-c-bg) 45%, transparent));
   color: var(--panel-text-color, var(--vp-c-text-1));
-  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%));
+  backdrop-filter: var(--lg-filter, ) blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%));
 }
 .io-grid {
   display: grid;

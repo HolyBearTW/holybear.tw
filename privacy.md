@@ -117,12 +117,12 @@ body:has(.privacy-hero) .vp-doc { color: var(--vp-c-text-1); }
 body:has(.privacy-hero) .vp-doc h2 { margin-top: 2.35rem; padding-top: 1.2rem; border-top-color: color-mix(in srgb, var(--vp-c-brand-1) 20%, var(--vp-c-divider)); }
 body:has(.privacy-hero) .vp-doc h3 { margin-top: 1.65rem; }
 body:has(.privacy-hero) .vp-doc p, body:has(.privacy-hero) .vp-doc li { line-height: 1.85; }
-html:not(.dark) .privacy-hero { border-color: rgba(34, 126, 145, .24); background: linear-gradient(140deg, rgba(244, 252, 253, .96), rgba(225, 242, 247, .9)); box-shadow: 0 18px 48px rgba(36, 93, 112, .13); }
+html:not(.dark) .privacy-hero { border-color: rgba(34, 126, 145, .26); background: linear-gradient(140deg, rgba(244, 252, 253, .58), rgba(225, 242, 247, .46)); box-shadow: inset 0 1px 0 rgba(255,255,255,.6), 0 18px 48px rgba(36, 93, 112, .13); }
 html:not(.dark) .privacy-hero h1 { color: #173747; }
 html:not(.dark) .privacy-hero > p:not(.privacy-eyebrow) { color: #3c5968; }
 html:not(.dark) .privacy-eyebrow { color: #007f91; }
 html:not(.dark) .privacy-updated { border-color: rgba(45, 102, 119, .24); color: #47636f; background: rgba(255, 255, 255, .72); }
-html:not(.dark) .privacy-summary > div { border-color: rgba(43, 104, 120, .2); background: rgba(249, 253, 254, .9); box-shadow: 0 10px 24px rgba(42, 91, 107, .08); }
+html:not(.dark) .privacy-summary > div { border-color: rgba(43, 104, 120, .22); background: rgba(249, 253, 254, .5); box-shadow: inset 0 1px 0 rgba(255,255,255,.55), 0 10px 24px rgba(42, 91, 107, .08); }
 html:not(.dark) .privacy-summary strong { color: #007e8f; }
 html:not(.dark) .privacy-summary span { color: #425e6b; }
 html:not(.dark) body:has(.privacy-hero) .vp-doc a { color: #006b7c !important; text-decoration-color: rgba(0, 107, 124, .45); }

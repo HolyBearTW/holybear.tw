@@ -1,0 +1,149 @@
+/* Crisp rim specular only, leaving the centre clean and free of grey haze. */
+:root {
+  --hb-card-light:
+    linear-gradient(165deg, #ffffff59, transparent 29%),
+    linear-gradient(0deg, #277caa12, transparent 14%);
+  --hb-card-shadow: inset 0 1.5px 1px #fffffff5, inset 1px 0 1px #ffffff94,
+    inset 0 -2px 4px #154d702b, inset 0 0 0 1px #254d6c1f, 0 5px 15px -6px #12395838;
+}
+html.dark {
+  --hb-card-light:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0) 20%);
+  --hb-card-shadow: inset 0 1.5px 1px rgba(255, 255, 255, 0.54), inset 1px 0 1px rgba(255, 255, 255, 0.22),
+    inset 0 -1.5px 1.5px rgba(150, 221, 255, 0.34), 0 4px 12px -6px rgba(1, 9, 23, 0.24);
+}
+
+/* Override theme-specific !important fills only on the card itself. */
+@layer hb-cards {
+  .blog-index-page :is(.blog-header-row, .cards .card, .blog-articles-grid.old-version),
+  .VPDocAsideOutline.has-outline:not(.fuwari-article-outline *),
+  .VPDocFooter .pager-link,
+  body:not(.theme-mapleforest, .theme-uponthesky) :is(.opencc-converter-page .converter-container, .sponsor-page .payment-card),
+  #maplestory-root .maple-union-member-tooltip,
+  html:not(.holy-bear-constrained-device) .hb-picker {
+    background: var(--hb-card-light), var(--hb-glass) !important;
+    box-shadow: var(--hb-card-shadow) !important;
+    -webkit-backdrop-filter: blur(var(--hb-result-blur, 4px)) saturate(var(--hb-result-saturate, 165%)) !important;
+    backdrop-filter: var(--lg-filter, ) blur(var(--hb-result-blur, 4px)) saturate(var(--hb-result-saturate, 165%)) !important;
+  }
+
+  /* Keep the refraction map aligned with the visible edge, including the survey's background layer. */
+  #maplestory-root :is(.maple-ranking-panel, .maple-update-log-panel, .maple-survey-card) {
+    --hb-maple-fill: color-mix(in srgb, var(--vp-c-bg) 34%, transparent);
+    box-shadow: var(--hb-card-shadow) !important;
+    border-color: var(--hb-glass-line) !important;
+  }
+  html:not(.dark) #maplestory-root .maple-survey-card .maple-survey-description {
+    color: #233c56 !important;
+  }
+  #maplestory-root .maple-survey-card::before,
+  body:has(.forest-world) #maplestory-root :is(.maple-ranking-panel, .maple-update-log-panel)::before {
+    inset: 0 !important;
+    clip-path: none !important;
+    border-radius: inherit !important;
+  }
+  body:not(:has(.forest-world)) #maplestory-root :is(.maple-ranking-panel, .maple-update-log-panel),
+  body:has(.forest-world) #maplestory-root :is(.maple-ranking-panel, .maple-update-log-panel)::before,
+  #maplestory-root .maple-survey-card::before {
+    background: var(--hb-card-light), linear-gradient(115deg, #9ee5ff17, transparent 50%, #c4aaff1a), var(--hb-maple-fill) !important;
+    -webkit-backdrop-filter: blur(4px) saturate(135%) !important;
+    backdrop-filter: var(--lg-filter, ) blur(4px) saturate(135%) !important;
+  }
+
+  .music-container:not(.minimized, .info-hidden)::before,
+  .music-container :is(.playlist-panel, .volume-panel),
+  .theme-music-prompt, .hb-home-lobby .active-panel,
+  .year-stamp, .forest-chat, .forest-hearts, .forest-scope-hud {
+    background-image: var(--hb-card-light) !important;
+    box-shadow: var(--hb-card-shadow) !important;
+    -webkit-backdrop-filter: blur(var(--hb-result-blur, 4px)) saturate(var(--hb-result-saturate, 165%)) !important;
+    backdrop-filter: var(--lg-filter, ) blur(var(--hb-result-blur, 4px)) saturate(var(--hb-result-saturate, 165%)) !important;
+  }
+
+  html[data-background-theme]:not([data-background-theme="none"]) body:is(.portfolio-page, .about-page, .is-blog-page):not(.theme-mapleforest) .VPDoc > .container > .content {
+    background: var(--hb-card-light), color-mix(in srgb, var(--vp-c-bg) 48%, transparent) !important;
+    box-shadow: var(--hb-card-shadow) !important;
+    -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 175%)) !important;
+    backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 175%)) !important;
+  }
+}
+
+/* Keep one blurred surface per stack. Inner controls carry the rim and tint. */
+@layer hb-cards {
+  .maple-ui-modal, .maple-tools-dialog, .maple-survey-page-card,
+  .editor-with-preview, .VPFeature, .newyear-event-container :is(.stat-card, .zodiac-card),
+  .hb-admin-page :is(.hb-admin-toolbar, .hb-admin-login, .hb-admin-panel) {
+    background: var(--hb-card-light), var(--hb-panel-fill, var(--hb-glass)) !important;
+    box-shadow: var(--hb-card-shadow) !important;
+    -webkit-backdrop-filter: blur(5px) saturate(155%) !important;
+    backdrop-filter: var(--lg-filter, ) blur(5px) saturate(155%) !important;
+  }
+  #maplestory-root .maple-query-card .maple-query-glass {
+    background-color: var(--lg-glass-fill) !important;
+    box-shadow: var(--hb-card-shadow) !important;
+    -webkit-backdrop-filter: blur(var(--hb-result-blur)) saturate(var(--hb-result-saturate)) !important;
+    backdrop-filter: var(--lg-filter, ) blur(var(--hb-result-blur)) saturate(var(--hb-result-saturate)) !important;
+  }
+  #maplestory-root :is(.maple-tools, .maple-ai-result-panel, .maple-familiar-section) {
+    background: var(--hb-card-light), var(--hb-result-glass, var(--hb-glass)) !important;
+    box-shadow: var(--hb-card-shadow) !important;
+    -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
+    backdrop-filter: var(--lg-filter, ) blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
+  }
+  .maple-survey-page-card, .editor-with-preview {
+    --hb-panel-fill: color-mix(in srgb, var(--vp-c-bg) 74%, transparent);
+  }
+  .hb-admin-page, body:is(.theme-coretower, .theme-gravityfield) .maple-survey-page-card {
+    --hb-panel-fill: rgb(12 22 43 / 82%);
+  }
+  .maple-ui-modal {
+    --hb-panel-fill: color-mix(in srgb, var(--mm-surface) 54%, transparent);
+    --hb-tool-fill: color-mix(in srgb, var(--mm-surface-sub) 26%, transparent);
+  }
+  .maple-utility-body {
+    --mm-surface: color-mix(in srgb, var(--vp-c-bg) 16%, transparent);
+    --mm-surface-sub: color-mix(in srgb, var(--vp-c-bg) 22%, transparent);
+    --mm-surface-elevated: color-mix(in srgb, var(--vp-c-bg) 30%, transparent);
+    --mm-btn-bg: color-mix(in srgb, var(--vp-c-bg) 32%, transparent);
+  }
+  .maple-ui-modal :is(.maple-ui-header, .maple-ui-footer, .maple-ui-body-sub, .maple-ui-subcard, nav[aria-label="選擇實用工具"]) {
+    background: var(--hb-card-light), var(--hb-tool-fill) !important;
+  }
+  #maplestory-root .maple-tools-dialog .maple-tools {
+    background: transparent !important;
+    box-shadow: none !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  .maple-ui-modal :is(.maple-calculator-sticky-head, .maple-calculator-titlebar),
+  .maple-tools-dialog > header {
+    background: var(--hb-card-light), color-mix(in srgb, var(--vp-c-bg) 93%, transparent) !important;
+  }
+
+  .about-signals article, .about-work-card, .about-contact, .portfolio-hero,
+  .portfolio-stats > div, .project-group, .collab-grid article, .portfolio-note,
+  .privacy-hero, .privacy-summary > div, .service-notice-hero,
+  .editor-with-preview :is(.top-toolbar, .markdown-editor-header, .markdown-format-toolbar) {
+    background: var(--hb-card-light), color-mix(in srgb, var(--vp-c-bg) 42%, transparent) !important;
+    box-shadow: var(--hb-card-shadow) !important;
+  }
+  .VPDoc:has(.privacy-hero, .service-notice-hero) > .container > .content {
+    background: var(--hb-card-light), color-mix(in srgb, var(--vp-c-bg) 80%, transparent) !important;
+    box-shadow: var(--hb-card-shadow) !important;
+    -webkit-backdrop-filter: blur(5px) saturate(150%) !important;
+    backdrop-filter: blur(5px) saturate(150%) !important;
+  }
+  .hb-home-lobby :is(.scene-node, .hero-action), .wish-button,
+  .about-button, .portfolio-button, .service-notice-back, .NotFound .link,
+  .newyear-event-container button, .hb-admin-button,
+  .opencc-converter-page :is(.buttons-group button, .copy-button),
+  .editor-with-preview :is(.toolbar-btn, .markdown-format-btn, .plugin-tabs--tab),
+  .maple-survey-score-options span, .maple-pagination-go-button, .maple-survey-toggle {
+    box-shadow: var(--hb-button-edge) !important;
+  }
+  .opencc-converter-page :is(.buttons-group button:not(.active), .copy-button):not(:hover),
+  .editor-with-preview :is(.toolbar-btn, .markdown-format-btn):not(.active, :hover, :disabled),
+  .maple-survey-score-options input:not(:checked) + span:not(:hover) {
+    background: var(--hb-card-light), color-mix(in srgb, var(--vp-c-bg) 36%, transparent) !important;
+  }
+}

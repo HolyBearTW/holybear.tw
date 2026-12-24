@@ -1,3 +1,4 @@
+import MapleTabs from './MapleTabs';
 import React, { useMemo, useState } from 'react';
 import { Minus, Plus, Shield, Trash2 } from 'lucide-react';
 import './modals.css';
@@ -236,26 +237,8 @@ export default function IedCalculatorTool() {
         </p>
       </header>
 
-      <div className="grid grid-cols-2 gap-2">
-        {([
-          ['panel', '輸入面板總無視'],
-          ['sources', '多條來源清單'],
-        ] as const).map(([key, label]) => (
-          <button
-            key={key}
-            type="button"
-            aria-pressed={mode === key}
-            onClick={() => setMode(key)}
-            className={`rounded-[var(--mm-radius-sm,10px)] border px-2.5 py-2 text-xs font-bold sm:text-sm ${
-              mode === key
-                ? 'border-[var(--mm-cyan,var(--dash-cyan,#00687c))] bg-[var(--mm-cyan-soft,var(--dash-glow,#dff4f7))] text-[var(--mm-cyan,var(--dash-cyan,#00687c))]'
-                : 'border-[var(--mm-line,var(--dash-line,#08697d33))] bg-[var(--mm-btn-bg,var(--dash-fill,#eef5f7))] text-[var(--mm-muted,var(--dash-muted,#455f6b))]'
-            }`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <MapleTabs label="無視防禦輸入方式" value={mode} onChange={setMode}
+        tabs={[{key: 'panel', label: '輸入面板總無視'}, {key: 'sources', label: '多條來源清單'}]} />
 
       {mode === 'panel' ? (
         <section className={cardClass}>

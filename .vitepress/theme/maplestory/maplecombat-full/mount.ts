@@ -33,6 +33,7 @@ import {
 } from '@maplecombat/services/equipmentCatalog'
 import { exportSaveData, parseImportedData } from '@maplecombat/services/saveData'
 
+import segmentCss from '../../styles/liquid-segmented.css?inline'
 import embedCss from './styles/embed-overrides.css?inline'
 
 export interface MapleCombatMountOptions {
@@ -56,7 +57,7 @@ export interface MapleCombatController {
 const INITIALIZED_KEY = 'holybearAutoFillVersion'
 const AUTO_FILL_VERSION = '2026-08-23-v12'
 const AUTO_FILL_SNAPSHOT_KEY = 'holybearAutoFillSnapshotV2'
-const embeddedCss = embedCss
+const embeddedCss = embedCss + segmentCss
 
 // 上游公式要求照遊戲「來源顯示」填入，Nexon API 並沒有提供這些完整拆分。
 // v11 曾把可歸屬來源小計寫進這些欄位；升級時只清掉仍等於舊自動值的資料，

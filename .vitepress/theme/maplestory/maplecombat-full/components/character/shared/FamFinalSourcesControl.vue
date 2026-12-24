@@ -281,11 +281,12 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocumentPoin
   padding: 9px;
   border: 1px solid rgba(210, 230, 255, 0.24);
   border-radius: 10px;
-  background: linear-gradient(180deg, rgba(67, 75, 116, 0.98), rgba(51, 59, 98, 0.98));
+  background: linear-gradient(180deg, rgba(67, 75, 116, 0.90), rgba(51, 59, 98, 0.92));
   box-shadow:
     0 18px 34px rgba(4, 11, 24, 0.34),
     inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 4px)) saturate(var(--hb-result-saturate, 160%));
+  backdrop-filter: blur(var(--hb-result-blur, 4px)) saturate(var(--hb-result-saturate, 160%)) var(--lg-filter, );
 }
 
 .fam-src-panel.is-up {

@@ -12,7 +12,7 @@
   --equip-amber: var(--dash-amber, #934900);
   --equip-slot-bg: color-mix(in srgb, var(--equip-accent-soft) 16%, #ffffff);
   --equip-slot-border: color-mix(in srgb, var(--equip-ink) 16%, transparent);
-  --equip-slot-label: color-mix(in srgb, var(--equip-muted) 88%, transparent);
+  --equip-slot-label: color-mix(in srgb, var(--equip-ink) 80%, transparent);
   --equip-btn-active-bg: #00687c;
   --equip-btn-active-ink: #ffffff;
   --equip-btn-active-border: #00687c;
@@ -30,7 +30,7 @@
   --equip-amber: var(--dash-amber, #ffcf70);
   --equip-slot-bg: color-mix(in srgb, var(--equip-accent-soft) 28%, #0b1720);
   --equip-slot-border: color-mix(in srgb, var(--equip-ink) 16%, transparent);
-  --equip-slot-label: color-mix(in srgb, var(--equip-muted) 78%, transparent);
+  --equip-slot-label: color-mix(in srgb, var(--equip-ink) 82%, transparent);
   --equip-btn-active-bg: #0b7489;
   --equip-btn-active-ink: #f3feff;
   --equip-btn-active-border: #4ad4e8;
@@ -251,7 +251,7 @@ html:not(.dark) #maplestory-root .maple-dashboard .maple-preset-inline .maple-pr
   min-width: 0;
 }
 
-#maplestory-root .maple-dashboard .maple-preset-inline .maple-preset-buttons {
+#maplestory-root .maple-dashboard .maple-preset-inline .maple-number-tabs {
   order: 2;
   margin-left: auto;
 }

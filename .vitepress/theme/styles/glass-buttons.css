@@ -1,0 +1,250 @@
+@import './liquid-segmented.css';
+
+/* Retain the existing size, artwork, foreground and state colours of native controls. */
+:root {
+  --hb-control-fill: rgb(245 251 255 / 34%);
+  --hb-control-line: rgb(23 74 103 / 22%);
+  --hb-control-optics: blur(2px) saturate(145%) brightness(var(--lg-brightness, 1));
+  --hb-press-scale: 1.05 .92;
+  --hb-press-spring: 360ms cubic-bezier(.22, 1.65, .4, 1);
+  --hb-vote-fill: linear-gradient(165deg, #ffffff91, #ffffff14 48%, #7ccbe230);
+  --hb-vote-shadow: inset 0 1.5px 1px #fffffff2, inset 1px 0 1px #ffffff8c,
+    inset 0 -2px 3px #15557e38, 0 3px 7px -2px #10365736;
+  --hb-button-edge: var(--hb-vote-shadow), inset 0 0 0 1px #164e7026;
+}
+html.dark {
+  --hb-control-fill: rgb(8 20 34 / 34%);
+  --hb-control-line: rgb(192 235 255 / 20%);
+  --hb-vote-fill: linear-gradient(165deg, #bdeeff38, #07132155 65%, #6ddfff1a);
+  --hb-vote-shadow: inset 0 1px 1px #ffffff59, inset 0 -1px 2px #80d9ff28, 0 2px 6px #030d2140;
+  --hb-button-edge: inset 0 1px 1px #ffffff70, inset 0 -1px 1px #a6dcff47,
+    inset 0 0 0 1px #ffffff21, inset 0 4px 8px #ffffff0d, 0 3px 7px #02092244;
+}
+:where(button, [role="button"], a, input, .maple-survey-score-options span) {
+  --hb-vote-glints:
+    radial-gradient(ellipse 60px 36px at var(--lg-mx, 50%) var(--lg-my, 50%), var(--hb-press-light, var(--hb-hover-light, transparent)), transparent),
+    radial-gradient(ellipse 38% 18% at var(--lg-mx, 30%) 0%, #ffffff9c, transparent),
+    radial-gradient(ellipse 50% 20% at calc(100% - var(--lg-mx, 30%)) 100%, #89eaff47, transparent);
+}
+@media (hover: hover) and (pointer: fine) {
+  :where(button, [role="button"], a, input):hover { --hb-hover-light: #ffffff36 }
+}
+:where(button, [role="button"], a, input):is(:active, [data-hb-touch]) {
+  --hb-press-light: var(--lg-glow, #ffffff80);
+}
+/* Give native controls a low-specificity surface without replacing their artwork. */
+:where(button, input:is([type="button"], [type="submit"], [type="reset"]), [role="button"], a.VPButton):where(:not(
+  .VPNav *, .VPLocalNav *, .VPMenu *, .fuwari-sidebar *, .fuwari-post-meta *, .fuwari-search-panel__results *, .emoji-option, .slash-menu *, .menu-btn,
+  .maple-search-history-panel *, .maple-avatar-button, [data-no-glass], .lg-glass, [data-liquid-glass] *, .pure-liquid-seg *, .lg-track *
+)) {
+  box-shadow: var(--hb-vote-shadow);
+  background-image: var(--hb-vote-glints), var(--hb-vote-fill);
+  border-radius: 14px;
+  background-color: color-mix(in srgb, var(--vp-c-bg) 24%, transparent);
+}
+body :is(button, input, [role="button"], a)[data-lg-refract]:not(.lg-glass) {
+  box-shadow: var(--hb-button-edge);
+  -webkit-backdrop-filter: blur(2px) saturate(145%);
+  backdrop-filter: var(--lg-filter, ) blur(2px) saturate(145%);
+}
+:where(button, input, [role="button"], a)[data-lg-refract]:not(.lg-glass) {
+  background-image: var(--lg-rim, none), radial-gradient(ellipse 72px 28px at var(--lg-mx, 50%) var(--lg-my, 0%), #ffffff47, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :where(button, [role="button"], input:is([type="submit"], [type="button"], [type="reset"]), a.VPButton):not(:disabled, [aria-disabled="true"], .maple-avatar-button, [data-no-glass], .lg-glass, [data-liquid-glass] *, .pure-liquid-seg *, .lg-track *):active {
+    scale: .98 .94;
+  }
+  :where(.VPNav, .VPLocalNav, .fuwari-sidebar) button:not(.lg-glass):is(:hover, :focus-visible) {
+    filter: drop-shadow(0 1px 4px color-mix(in srgb, var(--vp-c-brand-1) 35%, transparent));
+  }
+}
+html body :is(#maplestory-root .maple-tools, .maple-ui-modal, .maple-tools-dialog, #maplestory-root .maple-tool-grid) button:not([data-liquid-glass] *, .lg-input__clear, .pure-liquid-seg *) {
+  box-shadow: var(--hb-button-edge) !important;
+}
+html body .maple-ui-modal :is(.maple-ui-btn, .maple-calculator-tab:not(.is-active)):not(:hover) {
+  background: color-mix(in srgb, var(--mm-btn-bg) 52%, transparent) !important;
+}
+html body .maple-ui-modal :is(.maple-ui-tabs, nav[aria-label="選擇實用工具"]) {
+  background-image: linear-gradient(118deg, #13b5ca26, transparent 50%, #8985f62b) !important;
+}
+html body .maple-ui-modal button.lg-button {
+  border-radius: 18px;
+  touch-action: auto;
+}
+html body .maple-ui-modal .lg-button__label { white-space: nowrap }
+
+/* Apple Spring liquid interaction: tactile hover lift + cursor-tracking sheen + jelly press. */
+:is(
+  .lg-button,
+  .maple-query-submit,
+  .maple-search-best,
+  .fuwari-toolbar button:not(.lg-track *, .pure-liquid-seg *),
+  .vote-button,
+  a.VPButton,
+  #maplestory-root .maple-tool-grid > button,
+  .maple-ui-modal .maple-ui-btn,
+  .maple-profile-actions button,
+  .theme-music-prompt button,
+  .share-container .icon-btn
+):not(:disabled) {
+  transform-origin: center;
+  will-change: transform;
+  transition:
+    transform 280ms cubic-bezier(0.22, 1.38, 0.36, 1),
+    box-shadow 220ms ease,
+    border-color 180ms ease,
+    background-color 180ms ease,
+    filter 180ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :is(
+    .lg-button,
+    .maple-query-submit,
+    .maple-search-best,
+    .fuwari-toolbar button:not(.lg-track *, .pure-liquid-seg *),
+    .vote-button,
+    a.VPButton,
+    #maplestory-root .maple-tool-grid > button,
+    .maple-ui-modal .maple-ui-btn,
+    .maple-profile-actions button,
+    .theme-music-prompt button,
+    .share-container .icon-btn
+  ):hover:not(:disabled) {
+    transform: translateY(-1.5px) scale(1.032) !important;
+  }
+
+  :is(
+    .lg-button:not(.lg-button--filled),
+    .maple-search-best,
+    .fuwari-toolbar button:not(.lg-track *, .pure-liquid-seg *):not(.active),
+    .vote-button:not(.active),
+    a.VPButton.alt,
+    #maplestory-root .maple-tool-grid > button,
+    .maple-ui-modal .maple-ui-btn,
+    .maple-profile-actions button,
+    .share-container .icon-btn
+  ):hover:not(:disabled) {
+    background-image:
+      radial-gradient(ellipse 96px 56px at var(--lg-mx, 50%) var(--lg-my, 28%), rgba(255, 255, 255, 0.44), rgba(168, 238, 255, 0.14) 46%, transparent 76%) !important;
+  }
+
+  html.dark :is(
+    .lg-button:not(.lg-button--filled),
+    .maple-search-best,
+    .fuwari-toolbar button:not(.lg-track *, .pure-liquid-seg *):not(.active),
+    .vote-button:not(.active),
+    a.VPButton.alt,
+    #maplestory-root .maple-tool-grid > button,
+    .maple-ui-modal .maple-ui-btn,
+    .maple-profile-actions button,
+    .share-container .icon-btn
+  ):hover:not(:disabled) {
+    background-image:
+      radial-gradient(ellipse 96px 56px at var(--lg-mx, 50%) var(--lg-my, 28%), rgba(255, 255, 255, 0.28), rgba(142, 232, 255, 0.1) 46%, transparent 76%) !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(
+    .lg-button,
+    .maple-query-submit,
+    .maple-search-best,
+    .fuwari-toolbar button:not(.lg-track *, .pure-liquid-seg *),
+    .vote-button,
+    a.VPButton,
+    #maplestory-root .maple-tool-grid > button,
+    .maple-ui-modal .maple-ui-btn,
+    .maple-profile-actions button,
+    .theme-music-prompt button,
+    .share-container .icon-btn
+  ):is(:hover, :active):not(:disabled) {
+    transform: none !important;
+  }
+}
+
+/* Match the vote controls at rest, even when a theme supplies an opaque fill. */
+@layer hb-actions {
+  :is(.astra .portal, .astra .guide, .astra .actions > *, .hero-action, .scene-node,
+      .about-button, .portfolio-button, .primary-action, .wish-button, .celebration-entry,
+      .music-container .action-btn, .sidebar-toggle, .player-toggle, .theme-music-prompt button,
+      .theme-music-setting, .hb-admin-button, .hb-admin-copy, .survey-admin-export-button,
+      .hb-admin-page :is(.secondary, .danger), .nav-btn, .close-btn, .btn-primary, .delete-btn, .newyear-event-container button) {
+    box-shadow: var(--hb-vote-shadow) !important;
+  }
+  :is(.editor-with-preview :is(.toolbar-btn, .tab-button), .fixed-toolbar button, .markdown-format-btn, .tab-add,
+      .plugin-tabs--tab, .opencc-converter-page .buttons-group button, .maple-survey-score-options input:not(:checked) + span,
+      .music-container .action-btn:not(.action-btn-big), .fuwari-post-card__cta, .global-scroll-cue,
+      .maple-query-quick button, .maple-tool-grid > button, .theme-music-decline, .hb-admin-copy, .maple-profile-actions button):not(.active, .is-active, :disabled, :hover, [aria-selected=true], [aria-pressed=true]) {
+    background-image: var(--hb-vote-glints), var(--hb-vote-fill) !important;
+    box-shadow: var(--hb-vote-shadow) !important;
+  }
+  :is(.maple-query-submit, .maple-search-best, .maple-survey-toggle, .maple-landscape button,
+      .maple-survey-submit, .maple-pagination-go-button, .new-post-btn, .pagination-button,
+      .opencc-converter-page .copy-button, .about-button:not(.about-button--primary),
+      .portfolio-button:not(.portfolio-button--primary), .service-notice-back,
+      .fuwari-toolbar__clear, .fuwari-pagination button, .nav-btn, .close-btn, .reload-btn, .info-btn,
+      .modal-btn, .load-btn, .btn-secondary, .VPButton.alt):not(:disabled, .active, [aria-current], [aria-pressed="true"]) {
+    border-radius: 999px !important;
+    border: 1px solid var(--hb-control-line) !important;
+    background: var(--hb-vote-glints), var(--hb-vote-fill),
+      var(--banner-glass, var(--hb-control-fill)) !important;
+    color: var(--banner-ink, var(--hb-glass-ink)) !important;
+    box-shadow: var(--hb-vote-shadow) !important;
+    text-shadow: none !important;
+    &:hover { border-color: var(--vp-c-brand-1) !important }
+  }
+  /* The package already draws a directional rim. Do not add a second bright outline. */
+  .lg-glass[data-lg-refract]:is(.maple-query-submit, .maple-search-best, .maple-survey-toggle, .maple-landscape button, .icon-btn) {
+    --hb-vote-shadow: var(--lg-selection-lens-bevel), inset 0 0 0 1px var(--lg-edge), var(--lg-shadow);
+    border: 0 !important;
+    --hb-vote-glints: radial-gradient(ellipse 72px 40px at var(--lg-mx, 50%) var(--lg-my, 50%),
+      var(--hb-press-light, var(--hb-hover-light, transparent)), transparent);
+  }
+  /* One lens per surface. Input text and vote controls stay outside displacement maps. */
+  :is(.maple-query-card .maple-search-best, .maple-survey-toggle, .maple-landscape button,
+      .share-container .icon-btn, .about-button, .portfolio-button, .opencc-converter-page .buttons-group button,
+      .maple-tool-grid > button, .maple-profile-actions button, .maple-ui-modal .maple-ui-btn,
+      .fuwari-pagination button, .VPButton.alt) {
+    -webkit-backdrop-filter: var(--hb-control-optics) !important;
+    backdrop-filter: var(--lg-filter, ) var(--hb-control-optics) !important;
+  }
+  :is(.vote-panel .vote-button, .share-container .icon-btn, .maple-tool-grid > button,
+      .maple-profile-actions button, .maple-ui-modal .maple-ui-btn, .opencc-converter-page .buttons-group button,
+      .editor-with-preview .toolbar-btn, .editor-with-preview .markdown-format-btn,
+      .fuwari-toolbar button:not(.pure-liquid-seg *, .lg-track *, .lg-input__clear),
+      .music-container .action-btn:not(.action-btn-big), .maple-query-quick button):not(:disabled, .active, .is-active, [aria-selected=true], [aria-pressed=true], [aria-current], :hover) {
+    background: var(--hb-vote-glints), var(--hb-vote-fill), var(--hb-control-fill) !important;
+    box-shadow: var(--hb-vote-shadow) !important;
+    border-color: var(--hb-control-line) !important;
+  }
+  /* Let one spring own scale, even when a library button sets an inline scale. */
+  :is(.lg-button, .vote-button, .share-container .icon-btn, .maple-survey-toggle, .maple-landscape button,
+      .theme-music-prompt button, .fuwari-toolbar__clear, .maple-query-submit, .maple-search-best,
+      .maple-tool-grid > button, .maple-profile-actions button, .maple-ui-modal .maple-ui-btn,
+      .maple-query-quick button, .maple-survey-submit, .maple-pagination-go-button, .new-post-btn,
+      .pagination-button, .opencc-converter-page .buttons-group button, .opencc-converter-page .copy-button,
+      .about-button, .portfolio-button, .service-notice-back, .fuwari-pagination button,
+      .fuwari-toolbar button:not(.pure-liquid-seg *, .lg-track *, .lg-input__clear),
+      .nav-btn, .close-btn, .reload-btn, .info-btn, .modal-btn, .load-btn, .btn-secondary, .VPButton,
+      .editor-with-preview .toolbar-btn, .editor-with-preview .markdown-format-btn,
+      .music-container .action-btn:not(.action-btn-big)):not(:disabled, [aria-disabled=true], [data-no-glass]) {
+    scale: 1 !important;
+    @media (prefers-reduced-motion: no-preference) {
+      transition: transform var(--hb-press-spring), scale var(--hb-press-spring),
+        border-color .18s, background-color .18s, box-shadow .22s !important;
+      &:is(:active, [data-hb-touch]) {
+        transform: none !important;
+        scale: var(--hb-press-scale) !important;
+        transition-duration: 110ms !important;
+      }
+    }
+  }
+  #maplestory-root .maple-query-card .maple-date-control input:not(:focus) {
+    box-shadow: var(--hb-button-edge) !important;
+  }
+  #maplestory-root .maple-query-submit:not(:disabled) {
+    background: var(--hb-vote-glints), linear-gradient(155deg,#138697,#07526a) !important;
+    color: white !important;
+  }
+}

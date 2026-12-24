@@ -1,5 +1,5 @@
 import React from 'react';
-import { createPortal } from 'react-dom';
+import { GlassButton, GlassInput, GlassSheet } from '@zakisheriff/liquid-glass';
 import { ExternalLink, Settings, X } from 'lucide-react';
 import { isCompatibleAiModel } from '../data/aiModels';
 import type { AiModelOption } from '../data/aiModels';
@@ -42,50 +42,24 @@ const KeySettingsModal: React.FC<KeySettingsModalProps> = ({
   modelOptions,
   modelSyncStatus,
 }) => {
-  React.useEffect(() => {
-    if (!show) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [show, onClose]);
-
-  if (!show) return null;
-
-  const modal = (
-    <div
-      className="maple-ui-backdrop fixed inset-0 z-[10020] flex items-center justify-center p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="maple-key-settings-title"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
-    >
-      <div
-        className="maple-ui-modal maple-key-settings-modal max-w-md w-full max-h-[90vh] overflow-y-auto p-6 relative"
-        style={{ '--mm-modal-max': '28rem' } as React.CSSProperties}
-      >
-        <button
+  return (
+    <GlassSheet open={show} onClose={onClose} aria-label="設定 AI Key">
+      <div className="maple-key-settings-modal relative">
+        <GlassButton size="sm" variant="clear" icon={<X size={18} />}
           type="button"
           onClick={onClose}
           aria-label="關閉 AI 設定"
-          className="maple-ui-btn-close maple-key-settings-close absolute right-4 top-4 p-1.5"
-        >
-          <X className="w-5 h-5" />
-        </button>
+          style={{ position: "absolute", right: 0, top: 0 }}
+        />
         <h2 id="maple-key-settings-title" className="maple-ui-title text-xl font-bold mb-4 flex items-center gap-2 pr-8">
           <Settings className="maple-ui-accent w-5 h-5 shrink-0" /> 設定 AI Key
         </h2>
         <div className="space-y-4 mb-6">
           <div>
-            <label className="maple-ui-label block text-xs font-bold mb-1 uppercase">Google Gemini API Key</label>
-            <input
+            <GlassInput label="Google Gemini API Key"
               type="password"
               value={geminiKey || ''}
               placeholder="貼上您的 Gemini API Key..."
-              className="maple-ui-input w-full p-3 text-sm outline-none"
               onChange={(e) => {
                 const val = e.target.value.trim();
                 setGeminiKey(val || null);
@@ -101,12 +75,10 @@ const KeySettingsModal: React.FC<KeySettingsModalProps> = ({
             </p>
           </div>
           <div>
-            <label className="maple-ui-label block text-xs font-bold mb-1 uppercase">OpenAI API Key（GPT 模型）</label>
-            <input
+            <GlassInput label="OpenAI API Key（GPT 模型）"
               type="password"
               value={openAiKey || ''}
               placeholder="貼上您的 OpenAI API Key..."
-              className="maple-ui-input w-full p-3 text-sm outline-none"
               onChange={(e) => {
                 const val = e.target.value.trim();
                 setOpenAiKey(val || null);
@@ -124,7 +96,7 @@ const KeySettingsModal: React.FC<KeySettingsModalProps> = ({
           </div>
           <div>
             <label className="maple-ui-label block text-xs font-bold mb-1 uppercase">AI 模型</label>
-            <select
+            <select aria-label="AI 模型"
               value={geminiModel}
               onChange={(e) => {
                 setGeminiModel(e.target.value);
@@ -165,13 +137,11 @@ const KeySettingsModal: React.FC<KeySettingsModalProps> = ({
                 </p>
               </div>
               <div>
-                <label className="maple-ui-label block text-xs font-bold mb-1 uppercase">Base URL</label>
-                <input
+                <GlassInput label="Base URL"
                   type="url"
                   value={compatibleAiBaseUrl}
                   placeholder="https://example.com/v1"
                   spellCheck={false}
-                  className="maple-ui-input w-full p-3 text-sm outline-none"
                   onChange={(e) => {
                     const val = e.target.value.trim();
                     setCompatibleAiBaseUrl(val);
@@ -184,13 +154,11 @@ const KeySettingsModal: React.FC<KeySettingsModalProps> = ({
                 </p>
               </div>
               <div>
-                <label className="maple-ui-label block text-xs font-bold mb-1 uppercase">模型 ID</label>
-                <input
+                <GlassInput label="模型 ID"
                   type="text"
                   value={compatibleAiModel}
                   placeholder="例如：provider-model-id"
                   spellCheck={false}
-                  className="maple-ui-input w-full p-3 text-sm outline-none"
                   onChange={(e) => {
                     const val = e.target.value.trim();
                     setCompatibleAiModel(val);
@@ -200,13 +168,11 @@ const KeySettingsModal: React.FC<KeySettingsModalProps> = ({
                 />
               </div>
               <div>
-                <label className="maple-ui-label block text-xs font-bold mb-1 uppercase">第三方服務 API Key</label>
-                <input
+                <GlassInput label="第三方服務 API Key"
                   type="password"
                   value={compatibleAiKey || ''}
                   placeholder="貼上第三方服務提供的 API Key..."
                   autoComplete="off"
-                  className="maple-ui-input w-full p-3 text-sm outline-none"
                   onChange={(e) => {
                     const val = e.target.value.trim();
                     setCompatibleAiKey(val || null);
@@ -225,19 +191,11 @@ const KeySettingsModal: React.FC<KeySettingsModalProps> = ({
           API Key 只會儲存在目前瀏覽器的本機儲存空間；請勿在公用裝置輸入或將金鑰分享給他人。
         </p>
         <div className="flex justify-end">
-          <button
-            type="button"
-            onClick={onClose}
-            className="maple-ui-btn-primary maple-key-settings-done px-5 py-2 text-sm font-bold"
-          >
-            完成
-          </button>
+          <GlassButton type="button" variant="filled" onClick={onClose}>完成</GlassButton>
         </div>
       </div>
-    </div>
+    </GlassSheet>
   );
-
-  return typeof document !== 'undefined' ? createPortal(modal, document.body) : modal;
 };
 
 export default KeySettingsModal;

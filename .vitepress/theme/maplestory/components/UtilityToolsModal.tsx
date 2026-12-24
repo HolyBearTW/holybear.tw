@@ -1,3 +1,5 @@
+import MapleTabs from './MapleTabs';
+import { GlassButton } from '@zakisheriff/liquid-glass';
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { BookOpen, Box, Coins, Dices, Gem, Grid3x3, Hexagon, Shield, ShieldOff, Sparkles, Swords, Target, TrendingUp, Wrench, X } from 'lucide-react';
@@ -151,25 +153,13 @@ export default function UtilityToolsModal({
           className="flex shrink-0 flex-wrap items-center gap-1.5 border-b px-4 py-2.5 sm:px-5"
           style={{ borderColor: 'var(--mm-line)', background: 'var(--mm-surface-sub)' }}
         >
-          {TOOL_TABS.map(({ key, label, icon: Icon }) => {
-            const active = tab === key;
-            return (
-              <button
-                key={key}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setTab(key)}
-                className={active
-                  ? 'maple-ui-btn-primary inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold sm:text-sm'
-                  : 'maple-ui-btn inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold sm:text-sm'}
-              >
-                <Icon size={16} aria-hidden="true" />
-                {label}
-              </button>
-            );
-          })}
+          <MapleTabs label="選擇實用工具" minSlot={106}
+            tabs={TOOL_TABS.map(({ key, label, icon: Icon }) => ({
+              key, label: <><Icon size={16} aria-hidden="true" />{label}</>,
+            }))}
+            value={tab} onChange={setTab} />
           <div className="ml-auto flex flex-wrap items-center gap-1.5">
-            <button
+            <GlassButton size="sm"
               type="button"
               onClick={() => setShowGuildLookup(true)}
               className="maple-ui-btn inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold sm:text-sm"
@@ -177,8 +167,8 @@ export default function UtilityToolsModal({
             >
               <Shield size={16} aria-hidden="true" />
               公會查詢
-            </button>
-            <button
+            </GlassButton>
+            <GlassButton size="sm"
               type="button"
               onClick={() => setShowBossDb(true)}
               className="maple-ui-btn inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold sm:text-sm"
@@ -186,11 +176,11 @@ export default function UtilityToolsModal({
             >
               <Swords size={16} aria-hidden="true" />
               BOSS 資料庫
-            </button>
+            </GlassButton>
           </div>
         </nav>
 
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-5">
+        <div className="maple-utility-body min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-5">
           {tab === 'meso' && <MesoSplitTool />}
           {tab === 'meso-goal' && <MesoGoalTool />}
           {tab === 'exp' && <ExpGoalTool />}

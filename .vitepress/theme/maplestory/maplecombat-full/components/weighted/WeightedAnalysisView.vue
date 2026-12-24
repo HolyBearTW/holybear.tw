@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LiquidSegmented from "../../../../fuwari/components/LiquidSegmented.vue"
 import { computed, ref } from 'vue'
 import { useUiStore, type ViewKey } from '@maplecombat/stores/ui'
 import { useStateSlotsStore, STATE_SLOT_IDS, type StateSlotId } from '@maplecombat/stores/stateSlots'
@@ -152,17 +153,9 @@ function powerText(value: number) {
 
 <template>
   <div class="view-panel weighted-analysis-view active">
-    <nav class="weighted-view-tabs" aria-label="加權結果分類">
-      <button
-        v-for="item in weightedViews"
-        :key="item.view"
-        type="button"
-        :class="{ active: view === item.view }"
-        @click="ui.activeView = item.view"
-      >
-        {{ item.label }}
-      </button>
-    </nav>
+    <LiquidSegmented class="mc-water-tabs" aria-label="加權結果分類" :min-slot="96"
+      :options="weightedViews" :value="weightedViews.findIndex(item => item.view === view)"
+      @change="ui.activeView = weightedViews[$event].view" />
     <section class="weighted-card weighted-card--summary weighted-weight-panel">
       <div class="weighted-head">
         <div>

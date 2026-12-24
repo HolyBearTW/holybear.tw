@@ -5,7 +5,8 @@
       @click="closeModal"
     >
       <div
-        class="migration-modal"
+        v-glass
+        class="migration-modal lg-glass"
         @click.stop
       >
         <!-- 關閉按鈕 -->
@@ -79,6 +80,7 @@
 
 <script setup>
 import { ref, onMounted, watch } from 'vue'
+import { vGlass } from '../theme/fuwari/utils/liquidGlass'
 
 // 接收進場動畫完成狀態
 const props = defineProps({
@@ -181,8 +183,11 @@ const checkAndShowModal = () => {
 }
 
 .migration-modal {
-  background: var(--vp-c-bg);
-  border: 2px solid var(--vp-c-brand);
+  background: var(--hb-card-light), var(--hb-result-glass, color-mix(in srgb, var(--vp-c-bg) 78%, transparent));
+  border: 1px solid var(--hb-glass-line, var(--vp-c-brand));
+  box-shadow: var(--hb-card-shadow);
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 4px)) saturate(var(--hb-result-saturate, 160%));
+  backdrop-filter: var(--lg-filter, ) blur(var(--hb-result-blur, 4px)) saturate(var(--hb-result-saturate, 160%));
   border-radius: 16px;
   max-width: 500px;
   width: 90%;

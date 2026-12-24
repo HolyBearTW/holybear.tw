@@ -1,0 +1,30 @@
+/* The article already frames these actions. Keep only the controls raised. */
+.share-container .share-wrapper .icon-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border-color: var(--hb-glass-line);
+  color: var(--hb-glass-ink);
+  background: var(--hb-card-light), color-mix(in srgb, var(--vp-c-bg) 26%, transparent);
+  backdrop-filter: var(--lg-filter, ) blur(1px) saturate(135%);
+  box-shadow: var(--hb-button-edge);
+}
+.share-container .share-wrapper .icon-btn:hover { color: white; background-image: none }
+
+:is(.vote-panel .vote-button, .share-container .icon-btn).lg-glass {
+  overflow: clip;
+  box-shadow: var(--hb-vote-shadow);
+}
+
+:is(.vote-panel .vote-button, .share-container .icon-btn).lg-glass::after {
+  opacity: .8;
+  background: var(--hb-vote-glints);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :is(.vote-panel .vote-button, .share-container .icon-btn).lg-glass {
+    transition: transform 380ms cubic-bezier(.22, 1.65, .4, 1), background-color 180ms ease;
+  }
+  :is(.vote-panel .vote-button, .share-container .icon-btn).lg-glass:active:not(:disabled) {
+    transform: scale(1.08, .9) !important;
+  }
+}

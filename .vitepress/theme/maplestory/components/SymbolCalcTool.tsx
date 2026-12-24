@@ -1,3 +1,4 @@
+import MapleTabs from './MapleTabs';
 import React, { useEffect, useMemo, useState } from 'react';
 import { FolderOpen, Gem, Plus, Save, Trash2 } from 'lucide-react';
 import './modals.css';
@@ -591,22 +592,7 @@ export default function SymbolCalcTool() {
             </label>
             <fieldset className={`${labelClass} min-[376px]:col-span-2 m-0 border-0 p-0`}>
               <legend className="mb-1 text-xs font-bold text-[var(--mm-muted,var(--dash-muted))]">符文類型</legend>
-              <div className="grid min-w-0 grid-cols-1 gap-2 min-[376px]:grid-cols-3">
-                {KIND_OPTIONS.map((option) => {
-                  const active = fields.kind === option.key;
-                  return (
-                    <button
-                      key={option.key}
-                      type="button"
-                      className={`${active ? 'maple-ui-btn-active' : 'maple-ui-btn'} inline-flex min-h-11 min-w-0 items-center justify-center rounded-[10px] px-3 text-sm font-bold`}
-                      aria-pressed={active}
-                      onClick={() => changeKind(option.key)}
-                    >
-                      {option.label}
-                    </button>
-                  );
-                })}
-              </div>
+              <MapleTabs label="符文類型" tabs={KIND_OPTIONS} value={fields.kind} onChange={changeKind} />
             </fieldset>
             <label className={labelClass}>
               起始等級
@@ -840,24 +826,8 @@ export default function SymbolCalcTool() {
 
         <section className={cardClass} aria-labelledby="symbol-calc-table-title">
           <h3 id="symbol-calc-table-title" className="m-0 mb-3 text-sm font-extrabold">4. 逐級顆數對照表</h3>
-          <div className="mb-3 grid min-w-0 grid-cols-1 gap-2 min-[376px]:grid-cols-2">
-            <button
-              type="button"
-              className={`${tableKind === 'arcane' ? 'maple-ui-btn-active' : 'maple-ui-btn'} inline-flex min-h-11 min-w-0 items-center justify-center rounded-[10px] px-3 text-sm font-bold`}
-              aria-pressed={tableKind === 'arcane'}
-              onClick={() => setTableKind('arcane')}
-            >
-              祕法 Lv.1→20
-            </button>
-            <button
-              type="button"
-              className={`${tableKind === 'sacred' ? 'maple-ui-btn-active' : 'maple-ui-btn'} inline-flex min-h-11 min-w-0 items-center justify-center rounded-[10px] px-3 text-sm font-bold`}
-              aria-pressed={tableKind === 'sacred'}
-              onClick={() => setTableKind('sacred')}
-            >
-              真實 Lv.1→11
-            </button>
-          </div>
+          <MapleTabs label="逐級顆數對照表" value={tableKind} onChange={setTableKind}
+            tabs={[{key: 'arcane', label: '祕法 Lv.1→20'}, {key: 'sacred', label: '真實 Lv.1→11'}]} />
           <p className="mt-0 mb-3 text-xs leading-relaxed text-[var(--mm-muted,var(--dash-muted))]">
             {tableKind === 'arcane'
               ? '祕法每級升級顆數 = 等級² + 11。滿級合計 2,679 顆。'

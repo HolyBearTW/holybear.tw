@@ -5,12 +5,14 @@
       <div class="spinner"></div>
     </div>
 
-    <div v-show="giscusLoaded" ref="giscusContainer" class="giscus-actual-comments">
+    <div v-show="giscusLoaded" ref="giscusContainer" v-glass class="giscus-actual-comments lg-glass">
     </div>
   </div>
 </template>
 
 <script setup>
+import './article-interaction.css'
+import { vGlass } from '../theme/fuwari/utils/liquidGlass'
 import { ref, onMounted, onUnmounted, nextTick, watch, computed } from 'vue'
 import { useRoute, useData } from 'vitepress'
 
@@ -62,9 +64,25 @@ function loadGiscus() {
 // 等父層套用佈景。聖誕節會直接設定 html.dark，保留使用者原本的明暗偏好。
 onMounted(async () => {
   await nextTick()
+  // Giscus runs on HTTPS and cannot fetch CSS from the browser's loopback network.
+  const local = import.meta.env.DEV || location.protocol !== 'https:'
+  const themes = {
+    light: new URL('/giscus/light.css', location.origin).href,
+    dark: new URL('/giscus/dark.css', location.origin).href,
+  }
+  if (local) {
+    const [glass, light, dark] = await Promise.all(['glass', 'light', 'dark'].map(async name =>
+      (await fetch('/giscus/' + name + '.css')).text()
+    ))
+    if (!giscusContainer.value) return
+    for (const [mode, css] of Object.entries({ light, dark })) {
+      themes[mode] = 'data:text/css;charset=utf-8,' + encodeURIComponent(css.replace('@import url("./glass.css");', glass))
+    }
+  }
   const root = document.documentElement
   const syncAppearance = () => {
-    giscusTheme.value = root.classList.contains('dark') ? 'dark_dimmed' : 'light'
+    const mode = root.classList.contains('dark') ? 'dark' : 'light'
+    giscusTheme.value = themes[mode]
   }
   syncAppearance()
   appearanceObserver = new MutationObserver(syncAppearance)
@@ -72,7 +90,7 @@ onMounted(async () => {
   loadGiscus()
 })
 
-onUnmounted(() => appearanceObserver.disconnect())
+onUnmounted(() => appearanceObserver?.disconnect())
 
 // 監聽路由變化，切換文章時重新載入 giscus
 watch(() => route.path, () => {
@@ -95,6 +113,7 @@ watch(giscusLang, () => {
 
 <style scoped>
 .giscus-comments-container {
+  margin-top: 1rem;
   min-height: 200px;
   display: flex;
   flex-direction: column;
@@ -105,10 +124,9 @@ watch(giscusLang, () => {
 }
 
 .giscus-comments-placeholder {
-  position: absolute;
   width: 100%;
   height: 100%;
-  background-color: var(--vp-c-bg);
+  min-height: 10rem;
   text-align: center;
   color: var(--vp-c-text-2);
   font-size: 0.9rem;
@@ -121,10 +139,18 @@ watch(giscusLang, () => {
 
 .giscus-actual-comments {
   width: 100%;
+  padding: clamp(10px, 2vw, 18px);
+  border-radius: 24px;
+  overflow: clip;
+  --lg-glass-fill: color-mix(in srgb, var(--vp-c-bg) 28%, transparent);
+  --lg-glass-blur: 4px;
+  box-shadow: var(--hb-button-edge), inset 0 2px 2px #ffffff66;
+  background-image: radial-gradient(ellipse 38% 6px at var(--lg-mx, 20%) 0, #ffffffd0, transparent),
+    radial-gradient(ellipse 46% 10px at calc(100% - var(--lg-mx, 20%)) 100%, #87eaff85, transparent);
 }
 
 .spinner {
-  border: 4px solid rgba(0, 0, 0, 0.1);
+  border: 4px solid var(--vp-c-divider);
   border-left-color: var(--vp-c-brand-1);
   border-radius: 50%;
   width: 40px;

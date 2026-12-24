@@ -153,61 +153,50 @@ const WeeklyGrowthValue = React.memo(({ characterName, apiKey }: { characterName
 
 WeeklyGrowthValue.displayName = 'WeeklyGrowthValue';
 
-const BestCombatPowerInfo = React.memo(({ characterName, apiKey }: { characterName: string; apiKey: string }) => {
-  const [requested, setRequested] = React.useState(false);
+function CombatPowerDisplay({ characterName, apiKey, current }: {
+  characterName: string;
+  apiKey: string;
+  current: string;
+}) {
   const [record, setRecord] = React.useState<{ date: string; combatPower: number } | null>(null);
-  const [show, setShow] = React.useState(false);
+  const [mode, setMode] = React.useState<'current' | 'loading' | 'best' | 'error'>('current');
+  const best = mode === 'best' ? record : null;
 
-  React.useEffect(() => {
-    if (!requested) return;
-    let active = true;
-    findBestDateInPastWeek(characterName, apiKey)
-      .then((result) => {
-        if (active && result) setRecord(result);
-        else if (active) setRequested(false);
-      })
-      .catch(() => {
-        if (active) setRequested(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [characterName, apiKey, requested]);
-
-  if (!record) return <button type="button" className="text-xs underline underline-offset-4"
-    disabled={requested} onClick={() => { setRequested(true); setShow(true); }}>
-    {requested ? '查詢中…' : '查近七日最高'}
-  </button>;
+  async function togglePower() {
+    if (mode === 'loading') return;
+    if (record) {
+      setMode(best ? 'current' : 'best');
+      return;
+    }
+    setMode('loading');
+    try {
+      const result = await findBestDateInPastWeek(characterName, apiKey);
+      setRecord(result);
+      setMode(result ? 'best' : 'error');
+    } catch {
+      setMode('error');
+    }
+  }
 
   return (
-    <>
-      <button
-        type="button"
-        className="relative inline-flex h-8 w-8 items-center justify-center rounded-full text-slate-500 transition-colors hover:text-emerald-400 focus-visible:text-emerald-400 focus-visible:outline-none"
-        aria-label="顯示近7日最高戰鬥力"
-        onMouseEnter={() => setShow(true)}
-        onMouseLeave={() => setShow(false)}
-        onFocus={() => setShow(true)}
-        onBlur={() => setShow(false)}
-        onKeyDown={(event) => { if (event.key === "Escape") setShow(false); }}
-        onClick={() => setShow(true)}
-      >
-        <Info className="h-3.5 w-3.5" />
-      </button>
-      {show && (
-        <div
-          role="status"
-          className="maple-best-combat-power-tooltip absolute left-3 right-3 top-11 z-40 rounded-lg border border-emerald-400/30 bg-black/95 px-3 py-2 text-xs text-slate-200 shadow-xl shadow-black/50 backdrop-blur-sm"
-        >
-          <div className="font-bold text-emerald-300">近7日最高戰鬥力：{formatMapleBigNumber(record.combatPower)}</div>
-          <div className="mt-1 text-slate-400">紀錄時間：{record.date.replace(/-/g, '/')}</div>
-        </div>
-      )}
-    </>
+    <button type="button" data-no-glass="" className="maple-power-toggle"
+      aria-busy={mode === 'loading'} aria-disabled={mode === 'loading'} onClick={togglePower}>
+      <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-bold">
+        <span className="inline-flex items-center gap-1">
+          <Flame size={17} aria-hidden="true" />
+          {characterName} 的{best ? '近七日最高戰力' : '戰鬥力'}
+        </span>
+        {best && <time className="text-xs" dateTime={best.date}>{best.date.replace(/-/g, '/')}</time>}
+        <span className="text-xs underline underline-offset-4">
+          {best ? '切回原戰力' : mode === 'loading' ? '查詢中…' : mode === 'error' ? '查詢失敗，重試' : '查近七日最高'}
+        </span>
+      </span>
+      <span className="maple-power-value block" aria-live="polite">
+        {best ? formatMapleBigNumber(best.combatPower) : current}
+      </span>
+    </button>
   );
-});
-
-BestCombatPowerInfo.displayName = 'BestCombatPowerInfo';
+}
 
 const MainDashboard: React.FC<MainDashboardProps> = ({
     data,
@@ -305,11 +294,8 @@ const MainDashboard: React.FC<MainDashboardProps> = ({
         <div className="maple-dashboard grid grid-cols-1 lg:grid-cols-12 gap-6">
             <section className="maple-power-board maple-result-surface lg:col-span-12" aria-label="戰力總覽">
               <div className="maple-power-summary relative">
-                 <div className="flex items-center gap-1 text-sm font-bold">
-                    <Flame size={17} aria-hidden="true" /><span>{data.basic.character_name} 的戰鬥力</span>
-                    <BestCombatPowerInfo key={data.basic.character_name} characterName={data.basic.character_name} apiKey={apiKey} />
-                 </div>
-                 <div className="maple-power-value">{formatMapleBigNumber(getStatVal('Combat Power'))}</div>
+                 <CombatPowerDisplay key={data.basic.character_name} characterName={data.basic.character_name}
+                   apiKey={apiKey} current={formatMapleBigNumber(getStatVal('Combat Power'))} />
                  <div className="mt-2 text-xs" role="status">
                    <RecentPowerRankStatus
                      ref={recentPowerRankRef}
@@ -326,7 +312,7 @@ const MainDashboard: React.FC<MainDashboardProps> = ({
               </div>
             </section>
             <div className="h-full space-y-4 lg:col-span-3" data-maple-side-ad-anchor="profile">
-               <div className="maple-result-surface relative h-full overflow-hidden rounded-xl border border-t-0 border-slate-800 bg-[#161b22] shadow-xl group">
+               <div className={`maple-result-surface relative h-full ${hasJobArtwork ? 'overflow-visible' : 'overflow-hidden'} rounded-xl border border-t-0 border-slate-800 bg-[#161b22] shadow-xl group`}>
                   <div className={`maple-profile-banner relative -mt-px h-[calc(8rem+1px)] overflow-hidden bg-transparent ${hasJobArtwork ? 'maple-profile-banner--artwork' : ''}`}>
                       <div className="maple-profile-scene absolute -inset-px overflow-hidden">
                         <img
@@ -350,7 +336,7 @@ const MainDashboard: React.FC<MainDashboardProps> = ({
                   <div className="px-5 relative z-10 -mt-16 flex flex-col items-center pb-5">
                       <button
                         type="button"
-                        className="relative z-10 mb-3 group-hover:scale-105 transition-transform duration-500"
+                        className="maple-avatar-button relative z-10 mb-3 group-hover:scale-105 transition-transform duration-500"
                         aria-label={`近7日登入狀態：${hasRecentLogin ? '有登入' : '未登入'}`}
                         onMouseEnter={() => setShowRecentLoginStatus(true)}
                         onMouseLeave={() => setShowRecentLoginStatus(false)}
@@ -423,7 +409,7 @@ const MainDashboard: React.FC<MainDashboardProps> = ({
                          </div>
                       </div>
                       
-                      <div className="w-full mb-4 p-3 bg-[#0d1117]/80 backdrop-blur-sm rounded-lg border border-slate-800">
+                      <div className="maple-profile-level w-full mb-4 p-3 bg-[#0d1117]/80 rounded-xl border border-slate-800">
                          <div className="flex justify-between items-baseline mb-1">
                             <span className="text-sm font-bold text-white">{data.basic.character_class}</span>
                             <span className="text-xs text-slate-500">{data.basic.character_exp_rate}%</span>

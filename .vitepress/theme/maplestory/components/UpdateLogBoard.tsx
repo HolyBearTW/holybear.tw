@@ -1,10 +1,13 @@
-import { useState } from 'react';
+import { useRefraction } from '@zakisheriff/liquid-glass';
+import { useRef, useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { updateLogs } from '../data/changelog';
 
 const UPDATE_LOGS_PER_PAGE = 5;
 
 export default function UpdateLogBoard() {
+  const panel = useRef<HTMLDivElement>(null);
+  useRefraction(panel, { kind: 'surface', bezel: 14, thickness: 28 });
   const [page, setPage] = useState(1);
   const [pageInput, setPageInput] = useState('1');
   const showImportantNotice = new Date() < new Date('2026-04-01T00:00:00');
@@ -47,7 +50,7 @@ export default function UpdateLogBoard() {
       )}
 
       {/* 🔹 更新日誌區塊 */}
-      <div className="maple-update-log-panel vp-tip custom-vp-tip p-4 sm:p-6 rounded-lg border-l-4 border-indigo-400 bg-indigo-50/90 text-indigo-900 dark:bg-[#23263a] dark:text-indigo-200 dark:border-indigo-500 shadow-sm transition-all duration-300 w-full max-w-2xl">
+      <div ref={panel} className="maple-update-log-panel vp-tip custom-vp-tip p-4 sm:p-6 rounded-lg border-l-4 border-indigo-400 bg-indigo-50/90 text-indigo-900 dark:bg-[#23263a] dark:text-indigo-200 dark:border-indigo-500 shadow-sm transition-all duration-300 w-full max-w-2xl">
         <div className="maple-update-log-heading font-bold mb-1 text-indigo-700 dark:text-indigo-300 flex justify-between items-center">
           <span className="font-bold">更新日誌</span>
         </div>

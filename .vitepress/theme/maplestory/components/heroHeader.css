@@ -56,15 +56,15 @@
   padding: 0 12px;
   border: 1px solid #ffffff4a;
   border-radius: 14px;
-  background: #121b36de;
+  background: #121b3666;
   color: #fff;
   font-size: 14px;
 }
-#maplestory-root .maple-landscape button:hover { background: #233553 }
+#maplestory-root .maple-landscape button:hover { background: #23355399 }
 .maple-landscape :focus-visible { outline: 2px solid var(--vp-c-brand); outline-offset: 3px }
 @media (max-width: 520px) {
   #maplestory-root .maple-landscape { min-height: 104px; border-radius: 18px }
-  .maple-landscape button span { display: none }
+  .maple-landscape button .lg-button__label { display: none }
   .maple-home-link img { width: 30px; height: 30px }
 }
 @media (prefers-reduced-motion: no-preference) and (hover: hover) {

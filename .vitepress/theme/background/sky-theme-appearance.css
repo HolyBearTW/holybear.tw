@@ -94,8 +94,8 @@ html body.theme-uponthesky .hb-home-lobby .hero-copy h1 {
   filter: drop-shadow(0 2px 2px rgba(0, 20, 50, 0.82)) drop-shadow(0 4px 10px rgba(0, 24, 58, 0.46));
 }
 html body.theme-uponthesky .hb-home-lobby .hero-action,html body.theme-uponthesky .hb-home-lobby .scene-node,html body.theme-uponthesky .hb-home-lobby .active-panel,html body.theme-uponthesky .hb-home-lobby .floating-chip,html body.theme-uponthesky .hb-home-lobby .story-item {
-  -webkit-backdrop-filter: blur(4px) saturate(112%);
-  backdrop-filter: blur(4px) saturate(112%);
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%));
+  backdrop-filter: var(--lg-filter, ) blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%));
 }
 html body.theme-uponthesky .hb-home-lobby .active-panel strong,html body.theme-uponthesky .hb-home-lobby .active-panel a,html body.theme-uponthesky .hb-home-lobby .story-item h3 {
   color: #092f49 !important;
@@ -112,14 +112,10 @@ html.dark body.theme-uponthesky .hb-home-lobby .active-panel p,html.dark body.th
   color: rgba(218, 238, 250, 0.82) !important;
   text-shadow: 0 1px 3px rgba(0, 10, 35, 0.64) !important;
 }
-html.dark body.theme-uponthesky .hb-home-lobby .hero-action,html.dark body.theme-uponthesky .hb-home-lobby .scene-node,html.dark body.theme-uponthesky .hb-home-lobby .active-panel,html.dark body.theme-uponthesky .hb-home-lobby .floating-chip,html.dark body.theme-uponthesky .hb-home-lobby .story-item {
-  -webkit-backdrop-filter: blur(12px) saturate(118%);
-  backdrop-filter: blur(12px) saturate(118%);
-}
 html body.theme-uponthesky .VPNavBar.top {
-  background: linear-gradient(180deg, rgba(3, 38, 84, 0.38) 0%, rgba(3, 38, 84, 0.18) 68%, transparent 100%) !important;
-  -webkit-backdrop-filter: blur(4px) saturate(110%) !important;
-  backdrop-filter: blur(4px) saturate(110%) !important;
+  background: linear-gradient(180deg, rgba(3, 38, 84, 0.24) 0%, rgba(3, 38, 84, 0.08) 68%, transparent 100%) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }
 html body.theme-uponthesky #app .VPNav {
   --hb-nav-hover-color: #42dff2;
@@ -223,12 +219,12 @@ html:not(.dark) body.theme-uponthesky #maplestory-root .maple-survey-card {
   color: var(--hb-upon-light-text) !important;
   background: none !important;
   border-color: var(--hb-upon-light-border) !important;
-  box-shadow: 0 16px 36px rgba(18, 64, 91, 0.18) !important;
+  box-shadow: var(--hb-card-shadow) !important;
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
 html:not(.dark) body.theme-uponthesky #maplestory-root .maple-survey-card::before {
-  background: linear-gradient(135deg, rgba(248, 252, 255, 0.96), rgba(232, 246, 250, 0.94)) !important;
+  background: var(--hb-card-light), var(--hb-glass) !important;
 }
 html:not(.dark) body.theme-uponthesky #maplestory-root .maple-survey-card h2 {
   color: var(--hb-upon-light-text-strong) !important;
@@ -244,6 +240,6 @@ html:not(.dark) body.theme-uponthesky #maplestory-root .maple-survey-eyebrow {
 }
 html:not(.dark) body.theme-uponthesky #maplestory-root .maple-survey-toggle {
   color: #075a70 !important;
-  background: #e8f6fa !important;
+  background: rgba(232, 246, 250, 0.62) !important;
   border-color: rgba(8, 127, 148, 0.32) !important;
 }

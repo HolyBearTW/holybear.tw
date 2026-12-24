@@ -389,15 +389,15 @@ onUnmounted(() => {
 
     <!-- Header Stats -->
     <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
-      <div class="stat-card bg-soft border border-divider rounded-xl p-4 flex flex-col items-center justify-center text-center backdrop-blur-sm">
+      <div class="stat-card bg-soft border border-divider rounded-xl p-4 flex flex-col items-center justify-center text-center">
         <div class="label text-xs uppercase tracking-wider mb-1 text-muted">總花費</div>
         <div class="value text-xl font-bold text-brand">{{ formatCurrency(totalCost) }}</div>
       </div>
-      <div class="stat-card bg-soft border border-divider rounded-xl p-4 flex flex-col items-center justify-center text-center backdrop-blur-sm">
+      <div class="stat-card bg-soft border border-divider rounded-xl p-4 flex flex-col items-center justify-center text-center">
         <div class="label text-xs uppercase tracking-wider mb-1 text-muted">收集進度</div>
         <div class="value text-xl font-bold text-main">{{ distinctOwnedCount }} / 12 <span class="text-sm text-muted">種</span></div>
       </div>
-      <div class="stat-card bg-soft border border-divider rounded-xl p-4 flex flex-col items-center justify-center text-center backdrop-blur-sm md:col-span-2">
+      <div class="stat-card bg-soft border border-divider rounded-xl p-4 flex flex-col items-center justify-center text-center md:col-span-2">
         <div class="label text-xs uppercase tracking-wider mb-1 text-muted">最新動態</div>
         <div class="value font-bold text-main text-sm w-full break-words" :title="lastDrawMessage">{{ lastDrawMessage || '尚未開始' }}</div>
       </div>
@@ -431,7 +431,7 @@ onUnmounted(() => {
         <button 
           @click="toggleAutoDraw" 
           class="action-btn px-6 py-3 rounded-full font-bold text-white transition-all transform hover:-translate-y-1 hover:shadow-lg active:scale-95 flex flex-col items-center min-w-[120px]"
-          :style="autoDrawInterval ? 'background: linear-gradient(135deg, #ef4444, #dc2626);' : 'background: linear-gradient(135deg, #f59e0b, #d97706);'"
+          :style="autoDrawInterval ? 'background: var(--hb-card-light), linear-gradient(135deg, #ef4444, #dc2626);' : 'background: var(--hb-card-light), linear-gradient(135deg, #f59e0b, #d97706);'"
         >
           {{ autoDrawInterval ? '停止水溝' : '一鍵水溝' }}
           <span class="text-xs opacity-70">{{ autoDrawInterval ? '(點擊停止)' : '(自動連抽)' }}</span>
@@ -443,7 +443,7 @@ onUnmounted(() => {
           <div 
             v-for="zodiac in group.items" 
             :key="zodiac"
-            class="zodiac-card relative group transition-all duration-300 rounded-xl p-3 flex flex-col items-center justify-center border backdrop-blur-sm"
+            class="zodiac-card relative group transition-all duration-300 rounded-xl p-3 flex flex-col items-center justify-center border"
             :class="[
               counts[zodiac] > 0 ? 'border-brand/40 bg-brand-soft' : 'border-divider bg-soft opacity-60'
             ]"
@@ -504,7 +504,7 @@ onUnmounted(() => {
             <div class="text-xs text-muted text-center mb-4">分解任意生肖可獲得 1 點精華<br>(馬、羊、猴 不會被一鍵分解)</div>
             
             <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              <div v-for="(count, name) in counts" :key="name" class="border border-divider rounded p-2 flex flex-col items-center bg-white dark:bg-gray-800">
+              <div v-for="(count, name) in counts" :key="name" class="border border-divider rounded p-2 flex flex-col items-center event-row">
                 <div class="text-2xl mb-1">{{ ZODIAC_ICONS[name] }}</div>
                 <div class="font-bold text-sm">{{ name }}</div>
                 <div class="text-xs text-muted mb-2">持有: {{ count }}</div>
@@ -526,7 +526,7 @@ onUnmounted(() => {
           <div class="bg-soft border border-divider rounded-xl p-4">
             <h3 class="text-lg font-bold mb-4">🛒 精華商店</h3>
             <div class="space-y-3">
-              <div v-for="(price, name) in EXCHANGE_PRICES" :key="name" class="flex items-center justify-between p-3 border border-divider rounded-lg bg-white dark:bg-gray-800">
+              <div v-for="(price, name) in EXCHANGE_PRICES" :key="name" class="flex items-center justify-between p-3 border border-divider rounded-lg event-row">
                 <div class="flex items-center gap-3">
                   <span class="text-2xl">{{ ZODIAC_ICONS[name] }}</span>
                   <div>
@@ -594,7 +594,7 @@ onUnmounted(() => {
         <button 
           @click="toggleSimulateFrenzy" 
           class="action-btn px-8 py-4 rounded-full font-bold text-white text-lg shadow-xl hover:scale-105 transition-transform mb-8"
-          :style="simInterval ? 'background: linear-gradient(135deg, #ef4444, #dc2626);' : ''"
+          :style="simInterval ? 'background: var(--hb-card-light), linear-gradient(135deg, #ef4444, #dc2626);' : ''"
         >
           <span v-if="simInterval">停止水溝 (運算中...)</span>
           <span v-else>開始一鍵水溝模式！</span>
@@ -656,9 +656,24 @@ onUnmounted(() => {
 .bg-soft { background-color: var(--vp-c-bg-soft); }
 .border-divider { border-color: var(--vp-c-divider); }
 
+.zodiac-card.bg-brand-soft {
+  --hb-panel-fill: var(--vp-c-brand-soft);
+}
+
+.box-card,
+.bg-soft.rounded-xl {
+  background-image: var(--hb-card-light);
+  box-shadow: var(--hb-card-shadow);
+}
+
+.bg-soft.rounded-xl,
+.event-row {
+  background-color: color-mix(in srgb, var(--vp-c-bg-soft) 76%, transparent);
+}
+
 /* Action Button Gradient */
 .action-btn {
-  background: linear-gradient(135deg, var(--vp-c-brand-dark), var(--vp-c-brand));
+  background: var(--hb-card-light), linear-gradient(135deg, var(--vp-c-brand-dark), var(--vp-c-brand));
   color: var(--vp-button-brand-text);
 }
 

@@ -1,3 +1,4 @@
+import { useRefraction } from '@zakisheriff/liquid-glass';
 import React from 'react';
 import { CHARACTER_SAMPLE_NOTICE } from '../data/sampleNotice';
 import { Crown, Loader2 } from 'lucide-react';
@@ -16,6 +17,8 @@ interface RecentPowerRankingProps {
 }
 
 const RecentPowerRanking: React.FC<RecentPowerRankingProps> = ({ onSelectCharacter, queryName = '' }) => {
+  const panel = React.useRef<HTMLDivElement>(null);
+  useRefraction(panel, { kind: 'surface', bezel: 14, thickness: 28 });
   const [items, setItems] = React.useState<HolyBearPowerRankingEntry[]>([]);
   const [page, setPage] = React.useState(1);
   const [pageInput, setPageInput] = React.useState('1');
@@ -102,7 +105,7 @@ const RecentPowerRanking: React.FC<RecentPowerRankingProps> = ({ onSelectCharact
   if (loading) {
     return (
       <div
-        className="maple-result-surface maple-ranking-panel mx-auto mt-6 flex min-h-44 w-full max-w-2xl flex-col items-center justify-center rounded-xl border border-slate-800 bg-[#161b22] p-4 text-sm text-slate-400 shadow-lg sm:p-6"
+        ref={panel} className="maple-result-surface maple-ranking-panel mx-auto mt-6 flex min-h-44 w-full max-w-2xl flex-col items-center justify-center rounded-xl border border-slate-800 bg-[#161b22] p-4 text-sm text-slate-400 shadow-lg sm:p-6"
         role="status"
         aria-live="polite"
       >
@@ -121,7 +124,7 @@ const RecentPowerRanking: React.FC<RecentPowerRankingProps> = ({ onSelectCharact
   }
 
   return (
-    <div className="maple-result-surface maple-ranking-panel mx-auto mt-6 w-full max-w-2xl rounded-xl border border-slate-800 bg-[#161b22] p-4 shadow-lg sm:p-6">
+    <div ref={panel} className="maple-result-surface maple-ranking-panel mx-auto mt-6 w-full max-w-2xl rounded-xl border border-slate-800 bg-[#161b22] p-4 shadow-lg sm:p-6">
       <h3 className="mb-4 flex items-center gap-2 text-base font-semibold text-slate-200">
         <Crown className="w-4 h-4 text-yellow-400" />
         近期戰力排名
@@ -136,13 +139,15 @@ const RecentPowerRanking: React.FC<RecentPowerRankingProps> = ({ onSelectCharact
         </div>
       )}
       {queryRankStatus !== 'idle' && (
-        <div className="maple-ranking-query-card mb-4 rounded-lg border border-slate-500/60 bg-white/35 px-3 py-2 text-sm text-slate-700 dark:border-slate-700/70 dark:bg-slate-900/35 dark:text-slate-300">
+        <div className={queryRankStatus === 'found' && queryRank
+          ? 'maple-ranking-match text-sm'
+          : 'maple-ranking-query-card mb-4 rounded-lg border border-slate-500/60 bg-white/35 px-3 py-2 text-sm text-slate-700 dark:border-slate-700/70 dark:bg-slate-900/35 dark:text-slate-300'}>
           {queryRankStatus === 'loading' && '正在查詢目前輸入角色的排名...'}
           {queryRankStatus === 'found' && queryRank && (
             <button
               type="button"
               onClick={() => onSelectCharacter(queryRank.entry.characterName)}
-              className="flex w-full items-center gap-3 text-left transition hover:brightness-110"
+              className="flex w-full items-center gap-3 px-4 py-3 text-left transition hover:brightness-110"
             >
                 <span className="relative h-12 w-12 shrink-0 overflow-hidden rounded-full bg-slate-200 ring-1 ring-cyan-600/50 dark:bg-slate-800 dark:ring-cyan-300/50">
                 <CharacterAvatar
@@ -241,7 +246,7 @@ const RecentPowerRanking: React.FC<RecentPowerRankingProps> = ({ onSelectCharact
                 </span>
                 <span className="maple-ranking-name">
                   {SERVER_ICONS[item.worldName] ? <img alt="" width={14} height={14} className="shrink-0" src={SERVER_ICONS[item.worldName]} aria-hidden="true" /> : null}
-                  {item.characterName}
+                  <span className="truncate">{item.characterName}</span>
                 </span>
                 <span className="maple-ranking-power">{item.combatPower.toLocaleString()}</span>
                 </button>

@@ -540,8 +540,8 @@ input[type="range"]::-moz-range-thumb {
   overflow: hidden;
   transition: background 0.3s;
   box-shadow: none !important;
-  -webkit-backdrop-filter: blur(10px) !important;
-  backdrop-filter: blur(10px) !important;
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
+  backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) var(--lg-filter, ) !important;
 }
 html.dark .VPDocAsideOutline {
   background: rgba(12, 18, 26, 0.2) !important;
@@ -626,8 +626,8 @@ html.dark body:not(:has(.VPHome)):not(.is-home-page) .VPNavScreen {
     border: none !important;
     border-bottom-color: transparent !important;
     box-shadow: none !important;
-    backdrop-filter: blur(20px) saturate(140%) !important;
-    -webkit-backdrop-filter: blur(20px) saturate(140%) !important;
+    -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
+    backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
   }
 
   html.dark body:not(:has(.VPHome)):not(.is-home-page) .VPNavBar:not(.top) {
@@ -681,8 +681,8 @@ html.dark body:not(:has(.VPHome)):not(.is-home-page) .VPNavScreen {
     background-color: rgba(255, 255, 255, 0.34) !important;
     border: none !important;
     box-shadow: none !important;
-    backdrop-filter: blur(20px) saturate(140%) !important;
-    -webkit-backdrop-filter: blur(20px) saturate(140%) !important;
+    -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
+    backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
     pointer-events: none;
     z-index: 0;
   }
@@ -899,8 +899,8 @@ html.dark body:not(:has(.VPHome)):not(.is-home-page) .VPSidebar.open {
     background-color: rgba(255, 255, 255, 0.26) !important;
     border-right: 1px solid rgba(15, 23, 42, 0.08) !important;
     box-shadow: none !important;
-    backdrop-filter: blur(16px) saturate(136%) !important;
-    -webkit-backdrop-filter: blur(16px) saturate(136%) !important;
+    -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
+    backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
   }
 
   html.dark body:not(:has(.VPHome)):not(.is-home-page) .VPSidebar,
@@ -1017,8 +1017,8 @@ html.dark body:not(:has(.VPHome)):not(.is-home-page) .VPSidebar.open {
 .VPNavScreenMenuGroup > .button,
 .VPNavScreenMenuGroup .VPNavScreenMenuGroupLink,
 .VPNavScreenMenuGroup .VPMenuLink > .VPLink.link {
-  backdrop-filter: blur(16px) saturate(140%) !important;
-  -webkit-backdrop-filter: blur(16px) saturate(140%) !important;
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
+  backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
 }
 
 .VPNavScreen .VPNavScreenMenu .VPNavScreenMenuLink {
@@ -1421,8 +1421,8 @@ html.dark .VPNavScreen {
 .VPNavScreenTranslations.translations .title,
 .VPNavScreenTranslations.translations .VPLink.link,
 .VPNavScreen .VPNavScreenMenu .VPNavScreenMenuLink {
-  backdrop-filter: blur(16px) saturate(140%) !important;
-  -webkit-backdrop-filter: blur(16px) saturate(140%) !important;
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
+  backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
 }
 
 
@@ -1508,8 +1508,8 @@ body:not(:has(.VPHome)):not(.is-home-page) .VPLocalNav {
   border: none !important;
   border-bottom: none !important;
   box-shadow: none !important;
-  backdrop-filter: blur(18px) saturate(138%) !important;
-  -webkit-backdrop-filter: blur(18px) saturate(138%) !important;
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
+  backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
 }
 
 html.dark body:not(:has(.VPHome)):not(.is-home-page) .VPLocalNav {
@@ -1575,8 +1575,8 @@ body:not(:has(.VPHome)):not(.is-home-page) .VPLocalNav .divider-line {
     background-image: none !important;
     border: none !important;
     box-shadow: none !important;
-    backdrop-filter: blur(16px) saturate(136%) !important;
-    -webkit-backdrop-filter: blur(16px) saturate(136%) !important;
+    -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
+    backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
     pointer-events: none !important;
     z-index: 0 !important;
   }
@@ -1595,8 +1595,8 @@ body:not(:has(.VPHome)):not(.is-home-page) .VPLocalNav .divider-line {
     background-image: none !important;
     border: none !important;
     box-shadow: none !important;
-    backdrop-filter: blur(20px) saturate(140%) !important;
-    -webkit-backdrop-filter: blur(20px) saturate(140%) !important;
+    -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
+    backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
     pointer-events: none !important;
     z-index: 0 !important;
   }
@@ -1657,8 +1657,8 @@ body:not(:has(.VPHome)):not(.is-home-page) .VPLocalNav .divider-line {
     background-color: rgba(255, 255, 255, 0.34) !important;
     border: none !important;
     box-shadow: none !important;
-    backdrop-filter: blur(18px) saturate(138%) !important;
-    -webkit-backdrop-filter: blur(18px) saturate(138%) !important;
+    -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
+    backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
     pointer-events: none !important;
     z-index: 0 !important;
   }
@@ -2095,8 +2095,8 @@ html body #app .VPNav .VPNavBar .VPSocialLink:hover * {
   border-radius: var(--hb-card-radius) !important;
   background: rgba(255, 255, 255, 0.68) !important;
   box-shadow: 0 16px 40px rgba(15, 23, 42, 0.16) !important;
-  backdrop-filter: blur(16px) saturate(140%) !important;
-  -webkit-backdrop-filter: blur(16px) saturate(140%) !important;
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
+  backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) var(--lg-filter, ) !important;
 }
 
 html.dark .VPFlyout .menu,
@@ -2554,12 +2554,12 @@ body.holy-bear-loading-active .title-toast {
     right: var(--hb-floating-control-right) !important;
     width: var(--hb-floating-control-width) !important;
     border-radius: 16px !important;
-    background: rgba(249, 253, 255, 0.9) !important;
+    background: rgba(249, 253, 255, 0.78) !important;
     border: 1px solid rgba(7, 108, 133, 0.22) !important;
     box-shadow: 0 14px 32px rgba(35, 76, 94, 0.2),
       0 0 0 1px rgba(0, 184, 212, 0.08) inset !important;
-    backdrop-filter: blur(16px) !important;
-    -webkit-backdrop-filter: blur(16px) !important;
+    -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
+    backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) var(--lg-filter, ) !important;
   }
 
   body .sidebar-toggle {
@@ -3095,8 +3095,8 @@ body.is-home-page .VPNavBar .divider-line {
     background: linear-gradient(180deg, rgba(255, 255, 255, 0.03) 0%, rgba(255, 255, 255, 0.015) 100%) !important;
     background-color: rgba(255, 255, 255, 0.03) !important;
     box-shadow: 0 24px 54px rgba(0, 0, 0, 0.3);
-    backdrop-filter: blur(10px) saturate(120%) !important;
-    -webkit-backdrop-filter: blur(10px) saturate(120%) !important;
+    -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
+    backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
     max-height: calc(100dvh - var(--vp-nav-height, 56px) - 20px);
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -3173,8 +3173,8 @@ body.is-home-page .VPNavBar .divider-line {
   }
 
   html body .VPNavScreen .container {
-    --tw-backdrop-blur: blur(10px) !important;
-    --tw-backdrop-saturate: saturate(120%) !important;
+    --tw-backdrop-blur: blur(var(--hb-result-blur, 3px)) !important;
+    --tw-backdrop-saturate: saturate(var(--hb-result-saturate, 170%)) !important;
     -webkit-backdrop-filter: var(--tw-backdrop-blur,) var(--tw-backdrop-brightness,) var(--tw-backdrop-contrast,) var(--tw-backdrop-grayscale,) var(--tw-backdrop-hue-rotate,) var(--tw-backdrop-invert,) var(--tw-backdrop-opacity,) var(--tw-backdrop-saturate,) var(--tw-backdrop-sepia,) !important;
     backdrop-filter: var(--tw-backdrop-blur,) var(--tw-backdrop-brightness,) var(--tw-backdrop-contrast,) var(--tw-backdrop-grayscale,) var(--tw-backdrop-hue-rotate,) var(--tw-backdrop-invert,) var(--tw-backdrop-opacity,) var(--tw-backdrop-saturate,) var(--tw-backdrop-sepia,) !important;
   }
@@ -3186,8 +3186,8 @@ body.is-home-page .VPNavBar .divider-line {
   html body .VPNavScreenTranslations.translations .VPLink.link,
   html body .VPNavScreenMenuGroup .VPNavScreenMenuGroupLink,
   html body .VPNavScreenMenuGroup .VPMenuLink > .VPLink.link {
-    --tw-backdrop-blur: blur(16px) !important;
-    --tw-backdrop-saturate: saturate(140%) !important;
+    --tw-backdrop-blur: blur(var(--hb-result-blur, 3px)) !important;
+    --tw-backdrop-saturate: saturate(var(--hb-result-saturate, 170%)) !important;
     -webkit-backdrop-filter: var(--tw-backdrop-blur,) var(--tw-backdrop-brightness,) var(--tw-backdrop-contrast,) var(--tw-backdrop-grayscale,) var(--tw-backdrop-hue-rotate,) var(--tw-backdrop-invert,) var(--tw-backdrop-opacity,) var(--tw-backdrop-saturate,) var(--tw-backdrop-sepia,) !important;
     backdrop-filter: var(--tw-backdrop-blur,) var(--tw-backdrop-brightness,) var(--tw-backdrop-contrast,) var(--tw-backdrop-grayscale,) var(--tw-backdrop-hue-rotate,) var(--tw-backdrop-invert,) var(--tw-backdrop-opacity,) var(--tw-backdrop-saturate,) var(--tw-backdrop-sepia,) !important;
   }
@@ -3328,8 +3328,8 @@ body.is-home-page .VPNavBar .divider-line {
 @media (min-width: 960px) {
   .VPFlyout .menu,
   .VPFlyout .menu .VPMenu {
-    backdrop-filter: blur(16px) saturate(135%) !important;
-    -webkit-backdrop-filter: blur(16px) saturate(135%) !important;
+    -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
+    backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
   }
 
   html:not(.dark) .VPFlyout .menu,
@@ -3469,8 +3469,8 @@ body.is-home-page .VPNavBar .divider-line {
     overflow: hidden !important;
     padding: 0 !important;
     border-radius: var(--hb-card-radius) !important;
-    backdrop-filter: blur(56px) saturate(240%) !important;
-    -webkit-backdrop-filter: blur(56px) saturate(240%) !important;
+    -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
+    backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) var(--lg-filter, ) !important;
     box-shadow: 0 28px 64px rgba(0, 0, 0, 0.34) !important;
   }
 
@@ -3599,8 +3599,8 @@ body.is-home-page .VPNavBar .divider-line {
     opacity: 0 !important;
     pointer-events: none !important;
     border-radius: var(--hb-card-radius) !important;
-    backdrop-filter: blur(26px) saturate(180%) !important;
-    -webkit-backdrop-filter: blur(26px) saturate(180%) !important;
+    -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
+    backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) var(--lg-filter, ) !important;
   }
 
   html:not(.dark) .VPFlyout .menu .VPMenu,
@@ -3627,8 +3627,8 @@ body.is-home-page .VPNavBar .divider-line {
     padding: 0 !important;
     overflow: hidden !important;
     border-radius: var(--hb-card-radius) !important;
-    backdrop-filter: blur(56px) saturate(240%) !important;
-    -webkit-backdrop-filter: blur(56px) saturate(240%) !important;
+    -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
+    backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) var(--lg-filter, ) !important;
   }
 
   html:not(.dark) .VPNavBarTranslations.translations .menu .VPMenu,
@@ -3756,14 +3756,14 @@ body.is-home-page .VPNavBar .divider-line {
 
   .VPNavBarMenuGroup .menu .VPMenu,
   .VPNavBarMenuGroup .VPMenu {
-    backdrop-filter: blur(30px) saturate(190%) !important;
-    -webkit-backdrop-filter: blur(30px) saturate(190%) !important;
+    -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
+    backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) var(--lg-filter, ) !important;
   }
 
   .VPNavBar:not(.top) .VPNavBarMenuGroup .menu .VPMenu,
   .VPNavBar:not(.top) .VPNavBarMenuGroup .VPMenu {
-    backdrop-filter: blur(42px) saturate(220%) !important;
-    -webkit-backdrop-filter: blur(42px) saturate(220%) !important;
+    -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
+    backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) var(--lg-filter, ) !important;
   }
 
   .VPNavBarMenuGroup:has(a[href^='#theme-']) {
@@ -4176,8 +4176,8 @@ body:has(.VPHero) .VPNavBar:not(.top) {
   background-image: none !important;
   border-bottom: 1px solid rgba(15, 23, 42, 0.1) !important;
   box-shadow: 0 8px 28px rgba(15, 23, 42, 0.12) !important;
-  backdrop-filter: blur(20px) saturate(150%) !important;
-  -webkit-backdrop-filter: blur(20px) saturate(150%) !important;
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
+  backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
 }
 
 html.dark body:has(.hb-home-lobby) .VPNavBar:not(.top),
@@ -4222,19 +4222,19 @@ body:has(.VPHero) .VPHero {
     min-height: 34px !important;
     padding-inline: 10px !important;
     color: #294b59 !important;
-    background: rgba(247, 252, 253, 0.88) !important;
+    background: rgba(247, 252, 253, 0.78) !important;
     border: 1px solid rgba(36, 94, 112, 0.24) !important;
     border-radius: 10px !important;
     box-shadow: 0 7px 20px rgba(35, 76, 94, 0.13) !important;
-    backdrop-filter: blur(14px) saturate(135%) !important;
-    -webkit-backdrop-filter: blur(14px) saturate(135%) !important;
+    -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
+    backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) var(--lg-filter, ) !important;
     transition: color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease !important;
   }
 
   .VPNavBarSearchButton:hover,
   .VPNavBarSearchButton:focus-visible {
     color: #087f94 !important;
-    background: rgba(255, 255, 255, 0.96) !important;
+    background: rgba(255, 255, 255, 0.86) !important;
     border-color: rgba(8, 127, 148, 0.5) !important;
     box-shadow: 0 8px 24px rgba(35, 76, 94, 0.17) !important;
     outline: none !important;
@@ -4387,8 +4387,8 @@ html:not(.dark) body.is-blog-page .VPNav {
   background: rgba(237, 246, 249, 0.72) !important;
   border-bottom: 1px solid rgba(36, 94, 112, 0.14) !important;
   box-shadow: 0 8px 26px rgba(35, 76, 94, 0.1) !important;
-  backdrop-filter: blur(22px) saturate(148%) !important;
-  -webkit-backdrop-filter: blur(22px) saturate(148%) !important;
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
+  backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
 }
 
 html:not(.dark) body.is-blog-page .VPNavBar {
@@ -4547,8 +4547,8 @@ html:not(.dark) body.is-blog-page .VPDocAsideOutline {
   background: rgba(247, 252, 253, 0.76) !important;
   border-color: rgba(36, 94, 112, 0.2) !important;
   box-shadow: 0 10px 28px rgba(35, 76, 94, 0.12) !important;
-  -webkit-backdrop-filter: blur(18px) saturate(142%) !important;
-  backdrop-filter: blur(18px) saturate(142%) !important;
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
+  backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) var(--lg-filter, ) !important;
 }
 
 html:not(.dark) body.is-blog-page .VPDocAsideOutline .outline-title,
@@ -4709,16 +4709,16 @@ html:not(.dark) body.is-blog-page .VPDocAsideOutline .outline-marker {
     background: rgba(247, 252, 253, 0.76) !important;
     border: 1px solid rgba(36, 94, 112, 0.2) !important;
     box-shadow: 0 10px 28px rgba(35, 76, 94, 0.12) !important;
-    -webkit-backdrop-filter: blur(18px) saturate(142%) !important;
-    backdrop-filter: blur(18px) saturate(142%) !important;
+    -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
+    backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) var(--lg-filter, ) !important;
   }
 
 html.dark body.is-blog-page .VPSidebar #VPSidebarNav {
     background: rgba(12, 18, 26, 0.2) !important;
     border: 1px solid var(--hb-border-dark) !important;
     box-shadow: 0 14px 38px rgba(0, 0, 0, 0.22) !important;
-    -webkit-backdrop-filter: blur(10px) !important;
-    backdrop-filter: blur(10px) !important;
+    -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
+    backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) var(--lg-filter, ) !important;
   }
 }
 
@@ -4727,8 +4727,8 @@ html:not(.dark) body.blog-index-page .VPNav {
   background: rgba(237, 246, 249, 0.76) !important;
   border-bottom: 1px solid rgba(36, 94, 112, 0.14) !important;
   box-shadow: 0 8px 26px rgba(35, 76, 94, 0.1) !important;
-  backdrop-filter: blur(22px) saturate(148%) !important;
-  -webkit-backdrop-filter: blur(22px) saturate(148%) !important;
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
+  backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
 }
 
 html:not(.dark) body.blog-index-page .VPNavBar,
@@ -4784,8 +4784,8 @@ html:not(.dark) body:not(.is-blog-page) .Layout:has(.VPDoc) .VPNav {
   background: rgba(237, 246, 249, 0.76) !important;
   border-bottom: 1px solid rgba(36, 94, 112, 0.14) !important;
   box-shadow: 0 8px 26px rgba(35, 76, 94, 0.1) !important;
-  backdrop-filter: blur(22px) saturate(148%) !important;
-  -webkit-backdrop-filter: blur(22px) saturate(148%) !important;
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
+  backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
 }
 
 html:not(.dark) body:not(.is-blog-page) .Layout:has(.VPDoc) .VPNavBar,
@@ -4915,8 +4915,8 @@ html:not(.dark) body:not(.is-blog-page) .Layout:has(.VPDoc) .VPLocalNav {
   color: #294b59 !important;
   background: rgba(237, 246, 249, 0.82) !important;
   border-bottom-color: rgba(36, 94, 112, 0.14) !important;
-  backdrop-filter: blur(18px) saturate(145%) !important;
-  -webkit-backdrop-filter: blur(18px) saturate(145%) !important;
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
+  backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
 }
 
 html:not(.dark) body:not(.is-blog-page) .Layout:has(.VPDoc) .VPDocAsideOutline {
@@ -4924,8 +4924,8 @@ html:not(.dark) body:not(.is-blog-page) .Layout:has(.VPDoc) .VPDocAsideOutline {
   background: rgba(247, 252, 253, 0.76) !important;
   border-color: rgba(36, 94, 112, 0.2) !important;
   box-shadow: 0 10px 28px rgba(35, 76, 94, 0.12) !important;
-  backdrop-filter: blur(18px) saturate(142%) !important;
-  -webkit-backdrop-filter: blur(18px) saturate(142%) !important;
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
+  backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) var(--lg-filter, ) !important;
 }
 
 html:not(.dark) body:not(.is-blog-page) .Layout:has(.VPDoc) .VPDocAsideOutline .outline-title {
@@ -5033,8 +5033,8 @@ body.is-blog-page .VPNav:has(.VPNavBar:not(.top)) {
   background-image: none !important;
   border: 0 !important;
   box-shadow: 0 8px 26px rgba(35, 76, 94, 0.1) !important;
-  backdrop-filter: blur(22px) saturate(148%) !important;
-  -webkit-backdrop-filter: blur(22px) saturate(148%) !important;
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
+  backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
 }
 
 html.dark body.is-blog-page .VPNav:has(.VPNavBar:not(.top)) {
@@ -5174,8 +5174,8 @@ html:not(.dark) body.is-blog-page .VPDocFooter .VPLink.link.pager-link {
   background: rgba(249, 253, 255, 0.84) !important;
   border-color: rgba(36, 94, 112, 0.2) !important;
   box-shadow: 0 8px 22px rgba(35, 76, 94, 0.1) !important;
-  backdrop-filter: blur(14px) saturate(138%) !important;
-  -webkit-backdrop-filter: blur(14px) saturate(138%) !important;
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
+  backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) var(--lg-filter, ) !important;
 }
 
 html:not(.dark) body.is-blog-page .VPDocFooter .pager-link:hover,
@@ -5191,12 +5191,6 @@ html:not(.dark) body.is-blog-page .share-container .share-label {
   text-shadow: none !important;
 }
 
-html:not(.dark) body.is-blog-page .share-container .icon-btn {
-  color: #294b59 !important;
-  background: rgba(249, 253, 255, 0.88) !important;
-  border-color: rgba(36, 94, 112, 0.2) !important;
-  box-shadow: 0 4px 12px rgba(35, 76, 94, 0.08) !important;
-}
 
 html:not(.dark) body.is-blog-page .share-container .icon-btn:hover {
   color: #ffffff !important;
@@ -5464,27 +5458,6 @@ html:not(.dark) body:is(.theme-coretower, .theme-gravityfield) .BlogVPFooter .fo
   color: rgba(226, 242, 248, 0.86) !important;
 }
 
-html.dark body.is-blog-page .vote-panel .vote-button {
-  color: var(--vp-c-text-2);
-  background: rgba(7, 19, 33, 0.82);
-  box-shadow: 0 5px 15px color-mix(in srgb, var(--vote-accent) 8%, transparent);
-}
-
-html.dark body.is-blog-page .vote-panel .vote-button--down {
-  --vote-accent: #f18496;
-}
-
-html.dark body.is-blog-page .vote-panel .vote-button:hover:not(:disabled) {
-  color: var(--vote-accent);
-  background: color-mix(in srgb, var(--vote-accent) 11%, rgba(7, 19, 33, 0.88));
-  box-shadow: 0 9px 22px color-mix(in srgb, var(--vote-accent) 16%, transparent);
-}
-
-html.dark body.is-blog-page .vote-panel .vote-button.active {
-  color: #fff;
-  background: color-mix(in srgb, var(--vote-accent) 86%, #12313b);
-}
-
 html:not(.dark) body .BlogVPFooter a {
   text-shadow: inherit !important;
 }
@@ -5524,8 +5497,8 @@ html.dark body .BlogVPFooter .footer-commit {
     background: rgba(247, 252, 253, 0.76) !important;
     border: 1px solid rgba(36, 94, 112, 0.2) !important;
     box-shadow: 0 18px 46px rgba(35, 76, 94, 0.18) !important;
-    -webkit-backdrop-filter: blur(28px) saturate(160%) !important;
-    backdrop-filter: blur(28px) saturate(160%) !important;
+    -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
+    backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) var(--lg-filter, ) !important;
   }
 
   html:not(.dark) body .VPMenu .title,
@@ -5761,8 +5734,8 @@ html:not(.dark) body:not(.theme-halloween):not(.theme-christmas):not(.is-days500
   background-image: none !important;
   border-bottom: 1px solid rgba(36, 94, 112, 0.14) !important;
   box-shadow: 0 8px 26px rgba(35, 76, 94, 0.1) !important;
-  -webkit-backdrop-filter: blur(22px) saturate(148%) !important;
-  backdrop-filter: blur(22px) saturate(148%) !important;
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
+  backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
 }
 
 html.dark body:not(.theme-halloween):not(.theme-christmas):not(.is-days500-page) #app .VPNav:has(.VPNavBar:not(.top)) {
@@ -5788,8 +5761,8 @@ html.dark body:not(.theme-halloween):not(.theme-christmas):not(.is-days500-page)
   background-image: none !important;
   border-bottom-color: transparent !important;
   box-shadow: none !important;
-  -webkit-backdrop-filter: blur(20px) saturate(140%) !important;
-  backdrop-filter: blur(20px) saturate(140%) !important;
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
+  backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
 }
 
 html body:not(.theme-halloween):not(.theme-christmas):not(.is-days500-page) #app .VPNav .VPNavBar:not(.top) > .wrapper,
@@ -5819,8 +5792,8 @@ html body:not(.theme-halloween):not(.theme-christmas):not(.is-days500-page) #app
     box-shadow: 18px 0 44px rgba(0, 0, 0, 0.3) !important;
     overflow-x: hidden !important;
     overflow-y: auto !important;
-    backdrop-filter: blur(30px) saturate(160%) !important;
-    -webkit-backdrop-filter: blur(30px) saturate(160%) !important;
+    -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
+    backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
     transition: transform 0.32s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.32s ease !important;
   }
 
@@ -5903,8 +5876,8 @@ html:not(.dark) body:is(.theme-coretower, .theme-gravityfield) #app .VPNav:has(.
   background-image: none !important;
   border-bottom: 1px solid rgba(148, 163, 184, 0.18) !important;
   box-shadow: 0 8px 26px rgba(0, 0, 0, 0.28) !important;
-  -webkit-backdrop-filter: blur(22px) saturate(140%) !important;
-  backdrop-filter: blur(22px) saturate(140%) !important;
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
+  backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
 }
 
 html:not(.dark) body:is(.theme-coretower, .theme-gravityfield) #app .VPNav .VPNavBar:not(.top),
@@ -5937,12 +5910,12 @@ html:not(.dark) body:is(.theme-coretower, .theme-gravityfield) #app .VPNav .VPNa
 html:not(.dark) body:is(.theme-coretower, .theme-gravityfield) #app .VPSidebar,
 html:not(.dark) body:is(.theme-coretower, .theme-gravityfield) #app .VPSidebar.open {
   color: #e6f1ff !important;
-  background: rgba(7, 17, 25, 0.88) !important;
-  background-color: rgba(7, 17, 25, 0.88) !important;
+  background: rgba(7, 17, 25, 0.78) !important;
+  background-color: rgba(7, 17, 25, 0.78) !important;
   border-right-color: rgba(255, 255, 255, 0.08) !important;
   box-shadow: 18px 0 44px rgba(0, 0, 0, 0.28) !important;
-  -webkit-backdrop-filter: blur(22px) saturate(140%) !important;
-  backdrop-filter: blur(22px) saturate(140%) !important;
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
+  backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
 }
 
 html:not(.dark) body:is(.theme-coretower, .theme-gravityfield) #app .VPSidebar .VPSidebarItem .text,
@@ -5955,8 +5928,8 @@ html:not(.dark) body:is(.theme-coretower, .theme-gravityfield) #app .VPLocalNav 
   color: rgba(239, 249, 252, 0.94) !important;
   background: rgba(7, 17, 25, 0.82) !important;
   border-bottom-color: rgba(148, 163, 184, 0.18) !important;
-  -webkit-backdrop-filter: blur(18px) saturate(140%) !important;
-  backdrop-filter: blur(18px) saturate(140%) !important;
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
+  backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
 }
 
 html:not(.dark) body:is(.theme-coretower, .theme-gravityfield) #app .VPDocAsideOutline {
@@ -5964,8 +5937,8 @@ html:not(.dark) body:is(.theme-coretower, .theme-gravityfield) #app .VPDocAsideO
   background: rgba(12, 18, 26, 0.2) !important;
   border-color: rgba(255, 255, 255, 0.08) !important;
   box-shadow: none !important;
-  -webkit-backdrop-filter: blur(10px) !important;
-  backdrop-filter: blur(10px) !important;
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
+  backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) var(--lg-filter, ) !important;
 }
 
 html:not(.dark) body:is(.theme-coretower, .theme-gravityfield) #app .VPNavScreen {
@@ -6131,7 +6104,6 @@ html:not(.dark) body.has-days500-campaign:not(.theme-halloween):not(.theme-chris
 @media (min-width: 768px) {
   /* 兩款天空之城的搜尋按鈕跟隨明暗模式，避免沿用透明導覽列的白字。 */
   html:not(.dark) body.theme-uponthesky #app .VPNav .VPNavBar.top .VPNavBarSearchButton {
-    background: rgba(247, 252, 253, 0.94) !important;
     border-color: rgba(36, 94, 112, 0.24) !important;
     color: #294b59 !important;
     text-shadow: none !important;
@@ -6145,7 +6117,6 @@ html:not(.dark) body.has-days500-campaign:not(.theme-halloween):not(.theme-chris
   }
 
   html:not(.dark) body.theme-uponthesky #app .VPNav .VPNavBar.top .VPNavBarSearchButton:is(:hover, :focus-visible) {
-    background: #fff !important;
     color: #087f94 !important;
     border-color: rgba(8, 127, 148, 0.5) !important;
   }
@@ -6346,8 +6317,8 @@ html:not(.dark) body.theme-coretower.is-blog-page #app .fuwari-article-outline.f
   }
 
   html body.theme-halloween #app .VPNavScreen > .container {
-    -webkit-backdrop-filter: blur(10px) saturate(120%) !important;
-    backdrop-filter: blur(10px) saturate(120%) !important;
+    -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
+    backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
   }
 
   html:not(.dark) body.theme-halloween #app .VPNavScreen {
@@ -6391,8 +6362,8 @@ html:not(.dark) body.theme-coretower.is-blog-page #app .fuwari-article-outline.f
   html body.theme-halloween #app .VPNavScreenTranslations.translations .title,
   html body.theme-halloween #app .VPNavScreenTranslations.translations .VPLink.link,
   html body.theme-halloween #app .VPNavScreenAppearance.appearance {
-    -webkit-backdrop-filter: blur(16px) saturate(140%) !important;
-    backdrop-filter: blur(16px) saturate(140%) !important;
+    -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
+    backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
   }
 
   html body.theme-halloween #app .VPNavScreen .VPNavScreenMenuLink,
@@ -6456,34 +6427,34 @@ html:not(.dark) body.theme-coretower.is-blog-page #app .fuwari-article-outline.f
   }
 
   html:not(.dark) body:not(.hb-local-nav-at-top) #app .VPLocalNav {
-    background: rgba(237, 246, 249, 0.88) !important;
-    background-color: rgba(237, 246, 249, 0.88) !important;
+    background: rgba(237, 246, 249, 0.78) !important;
+    background-color: rgba(237, 246, 249, 0.78) !important;
     background-image: none !important;
     border-bottom-color: rgba(36, 94, 112, 0.14) !important;
     box-shadow: 0 8px 24px rgba(35, 76, 94, 0.1) !important;
-    -webkit-backdrop-filter: blur(18px) saturate(145%) !important;
-    backdrop-filter: blur(18px) saturate(145%) !important;
+    -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
+    backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
   }
 
   html.dark body:not(.hb-local-nav-at-top) #app .VPLocalNav,
   html body:is(.theme-coretower, .theme-gravityfield):not(.hb-local-nav-at-top) #app .VPLocalNav {
-    background: rgba(7, 17, 25, 0.86) !important;
-    background-color: rgba(7, 17, 25, 0.86) !important;
+    background: rgba(7, 17, 25, 0.78) !important;
+    background-color: rgba(7, 17, 25, 0.78) !important;
     background-image: none !important;
     border-bottom-color: rgba(148, 163, 184, 0.18) !important;
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.24) !important;
-    -webkit-backdrop-filter: blur(18px) saturate(140%) !important;
-    backdrop-filter: blur(18px) saturate(140%) !important;
+    -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
+    backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
   }
 
   html body.theme-halloween:not(.hb-local-nav-at-top) #app .VPLocalNav {
-    background: rgba(18, 20, 26, 0.88) !important;
-    background-color: rgba(18, 20, 26, 0.88) !important;
+    background: rgba(18, 20, 26, 0.78) !important;
+    background-color: rgba(18, 20, 26, 0.78) !important;
     background-image: none !important;
     border-bottom-color: rgba(255, 152, 0, 0.22) !important;
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.26) !important;
-    -webkit-backdrop-filter: blur(18px) saturate(140%) !important;
-    backdrop-filter: blur(18px) saturate(140%) !important;
+    -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
+    backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
   }
 
   html:not(.dark) body:not(.hb-local-nav-at-top) #app .VPLocalNav,
@@ -6947,8 +6918,8 @@ html:not(.dark) body:is(.theme-coretower, .theme-gravityfield) #app .VPNav:has(.
     background-image: none !important;
     border-bottom-color: rgba(148, 163, 184, 0.18) !important;
     box-shadow: 0 8px 26px rgba(0, 0, 0, 0.28) !important;
-    -webkit-backdrop-filter: blur(22px) saturate(140%) !important;
-    backdrop-filter: blur(22px) saturate(140%) !important;
+    -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
+    backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
   }
 
   html body:is(.theme-coretower, .theme-gravityfield) #app .VPNav .VPNavBar .VPNavBarSearchButton.fuwari-nav-search {
@@ -7442,14 +7413,53 @@ html:not(.dark) body.theme-uponthesky .editor-with-preview :is(
 html:not(.dark) body.theme-uponthesky .editor-with-preview .resize-handle:hover {
   background: var(--hb-editor-accent) !important;
 }
-/* Match the dark Blog cards across the MapleStory result sections. */
-html.dark #maplestory-root .maple-result-surface {
-  background-color: color-mix(in srgb, var(--vp-c-bg) 76%, transparent);
-  -webkit-backdrop-filter: blur(14px) saturate(118%);
-  backdrop-filter: blur(14px) saturate(118%);
+/* 結果卡淺色、深色都套同一層液態玻璃，並兼顧透光折射與文字可讀性。 */
+:root {
+  --hb-result-glass: rgb(247 252 255 / 44%);
+  --hb-result-blur: 2.5px;
+  --hb-result-saturate: 175%;
+}
+html:not(.dark) body:is(.theme-christmas, .theme-halloween, .theme-coretower, .theme-gravityfield) {
+  --hb-result-glass: rgb(240 249 255 / 56%);
+  --hb-result-blur: 3px;
+  --hb-result-saturate: 170%;
+}
+html.dark {
+  --hb-result-glass: rgb(8 20 34 / 52%);
+  --hb-result-blur: 2.5px;
+  --hb-result-saturate: 175%;
+}
+html.dark body:is(.theme-sunsetskycity, .theme-uponthesky, .theme-mapleforest) {
+  --hb-result-glass: rgb(8 18 32 / 60%);
+}
+html:is(.dark, :not(.dark)) #maplestory-root .maple-result-surface:not(.maple-ranking-panel, .maple-survey-card, .maple-update-log-panel) {
+  border-color: rgb(255 255 255 / 44%) !important;
+  background: var(--hb-card-light), var(--hb-result-glass) !important;
+  box-shadow: var(--hb-card-shadow) !important;
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 4px)) saturate(var(--hb-result-saturate, 160%)) !important;
+  backdrop-filter: var(--lg-filter, ) blur(var(--hb-result-blur, 4px)) saturate(var(--hb-result-saturate, 160%)) !important;
+}
+html.dark #maplestory-root .maple-result-surface:not(.maple-ranking-panel, .maple-survey-card, .maple-update-log-panel) {
+  border-color: rgb(186 238 255 / 26%) !important;
+  background: var(--hb-card-light), color-mix(in srgb, var(--hb-result-glass) 100%, rgb(6 18 32 / 14%)) !important;
+}
+
+/* 雙層自適應微襯影（類 Apple Vibrancy）：不加厚玻璃本身，讓細字在白雪、夜空與亮暗交界上皆維持高可讀性。 */
+html:not(.dark) #maplestory-root .maple-result-surface :is(h3, h4, dt, label, .maple-equip-subtitle, .maple-rs-muted, .maple-rs-note, .maple-force-card > :not(strong), .maple-power-summary > :not(.maple-power-value), .maple-combat-stats > div > span:first-child, .maple-preset-label, .maple-preset-active-badge, .maple-focus-panel h3) {
+  text-shadow: 0 0 1px rgb(255 255 255 / 90%), 0 0 6px rgb(255 255 255 / 62%);
+}
+html:not(.dark) #maplestory-root .maple-focus-panel h3 {
+  color: var(--dash-ink, #0b2635) !important;
+}
+html.dark #maplestory-root .maple-result-surface :is(h3, h4, dt, dd, label, .maple-equip-subtitle, .maple-rs-muted, .maple-rs-note, .maple-force-card > :not(strong), .maple-power-summary > :not(.maple-power-value), .maple-combat-stats > div > span:first-child, .maple-preset-label, .maple-preset-active-badge) {
+  text-shadow: 0 1px 1px rgb(0 8 20 / 92%), 0 0 6px rgb(0 8 20 / 70%);
+}
+html.dark #maplestory-root .maple-combat-stats > div > span:first-child,
+html.dark #maplestory-root .maple-preset-label {
+  color: #e4f3f8 !important;
 }
 
 /* A blurred card creates a stacking context; raise the card while its tooltip is open. */
-html.dark #maplestory-root .maple-result-surface:has([data-maple-tooltip-open="true"]) {
+html:is(.dark, :not(.dark)) #maplestory-root .maple-result-surface:has([data-maple-tooltip-open="true"]) {
   z-index: 1;
 }

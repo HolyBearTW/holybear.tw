@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import PureLiquidSegmented from '../../fuwari/components/PureLiquidSegmented';
 import { Copy, Plus, Trash2, Users } from 'lucide-react';
 import './modals.css';
 
@@ -423,21 +424,14 @@ export default function MesoSplitTool() {
       <div className="grid min-w-0 gap-3">
         <section className={cardClass} aria-labelledby="meso-split-loot-title">
           <h3 id="meso-split-loot-title" className="m-0 mb-3 text-sm font-extrabold text-[var(--mm-ink)]">1. 戰利品總金額</h3>
-          <div className="mb-3 flex flex-wrap gap-2" role="group" aria-label="戰利品輸入方式">
-            {([
-              ['direct', '直接輸入總額'],
-              ['items', '累加多筆戰利品'],
-            ] as const).map(([mode, label]) => (
-              <button
-                key={mode}
-                type="button"
-                aria-pressed={lootMode === mode}
-                className={lootMode === mode ? btnPrimaryClass : btnClass}
-                onClick={() => setLootMode(mode)}
-              >
-                {label}
-              </button>
-            ))}
+          <div className="mb-3" role="group" aria-label="戰利品輸入方式">
+            <PureLiquidSegmented
+              options={['直接輸入總額', '累加多筆戰利品']}
+              value={lootMode === 'direct' ? 0 : 1}
+              aria-label="戰利品輸入方式"
+              onChange={(index) => setLootMode(index === 0 ? 'direct' : 'items')}
+              style={{ width: '100%', maxWidth: '320px' }}
+            />
           </div>
 
           {lootMode === 'direct' ? (
@@ -509,23 +503,13 @@ export default function MesoSplitTool() {
           </h3>
           <div className="mb-3">
             <span className={labelClass} id="meso-split-count-label">分帳人數（1～6 人）</span>
-            <div className="grid grid-cols-6 gap-1.5" role="group" aria-labelledby="meso-split-count-label">
-              {PLAYER_COUNTS.map((count) => (
-                <button
-                  key={count}
-                  type="button"
-                  aria-pressed={playerCount === count}
-                  className={`min-h-11 rounded-[10px] text-sm font-extrabold ${
-                    playerCount === count
-                      ? 'bg-[var(--mm-cyan-solid)] text-[var(--mm-cyan-on)]'
-                      : 'border border-[var(--mm-line-strong)] bg-[var(--mm-btn-bg)] text-[var(--mm-ink)]'
-                  }`}
-                  onClick={() => setPlayerCount(count)}
-                >
-                  {count}
-                </button>
-              ))}
-            </div>
+            <PureLiquidSegmented
+              options={PLAYER_COUNTS.map((count) => String(count))}
+              value={Math.max(0, PLAYER_COUNTS.indexOf(playerCount as (typeof PLAYER_COUNTS)[number]))}
+              aria-label="分帳人數（1～6 人）"
+              onChange={(index) => setPlayerCount(PLAYER_COUNTS[index] ?? 6)}
+              style={{ width: '100%' }}
+            />
           </div>
 
           <p className="mt-0 mb-2 text-xs leading-relaxed text-[var(--mm-muted)]">

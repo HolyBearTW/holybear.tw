@@ -4,6 +4,7 @@ import { withBase, useData } from 'vitepress'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import halloweenTechIslandAvatarUrl from '../../background/assets/halloween/halloween-tech-island-character.png?url'
 import { THEME_CHANGE_EVENT, THEME_STORAGE_KEY } from '../../background/themes'
+import { vGlass } from '../utils/liquidGlass'
 import type { FuwariProfile } from '../types'
 
 const { lang } = useData()
@@ -48,7 +49,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="fuwari-profile fuwari-card-base">
+  <section v-glass class="fuwari-profile fuwari-sidebar-card fuwari-card-base lg-glass">
     <a
       class="fuwari-profile__image-link"
       :class="{ 'is-halloween-avatar': isHalloweenTheme }"

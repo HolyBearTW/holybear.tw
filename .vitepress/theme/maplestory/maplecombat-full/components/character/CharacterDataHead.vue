@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LiquidSegmented from "../../../../fuwari/components/LiquidSegmented.vue"
 // 戰鬥力/實戰資料分頁列 + 職業選擇 + 資料複製，併入主要能力值卡片頂部。
 import { computed, ref } from 'vue'
 import { useUiStore, type CalculatorMode } from '@maplecombat/stores/ui'
@@ -54,26 +55,10 @@ function switchMode(mode: CalculatorMode) {
 <template>
   <div class="stat-card-head">
     <div class="stat-card-head-mode-row">
-      <div class="mode-tabs">
-        <button
-          class="mode-tab"
-          :class="{ active: ui.calculatorMode === 'calculator' }"
-          data-mode="calculator"
-          @click="switchMode('calculator')"
-        >
-          <span class="mode-tab-main">戰鬥力資料</span>
-          <span class="mode-tab-badge">共用</span>
-        </button>
-        <button
-          class="mode-tab"
-          :class="{ active: ui.calculatorMode === 'effStats' }"
-          data-mode="effStats"
-          @click="switchMode('effStats')"
-        >
-          <span class="mode-tab-main">實戰資料</span>
-          <span class="mode-tab-badge" :title="slots.activeLabel">{{ slots.activeLabel }}</span>
-        </button>
-      </div>
+      <LiquidSegmented class="mc-water-tabs" aria-label="角色資料模式" :min-slot="128"
+        :options="[{label: '戰鬥力資料 · 共用'}, {label: '實戰資料 · ' + slots.activeLabel}]"
+        :value="ui.calculatorMode === 'calculator' ? 0 : 1"
+        @change="switchMode($event ? 'effStats' : 'calculator')" />
       <div v-if="ui.calculatorMode === 'effStats'" class="scenario-quick-select">
         <span>目前情境</span>
         <CustomSelect

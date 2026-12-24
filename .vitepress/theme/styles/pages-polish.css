@@ -149,14 +149,14 @@ html.dark .fuwari-blog .fuwari-toolbar .fuwari-search {
   border-color: rgba(82, 211, 226, 0.24);
 }
 
-html.dark .fuwari-blog .fuwari-toolbar__views button:not(.active),
+html.dark .fuwari-blog .fuwari-toolbar__views button:not(.active):not(.lg-track *, .pure-liquid-seg *),
 html.dark .fuwari-blog .fuwari-toolbar__clear {
   background-color: rgba(10, 32, 44, 0.78);
   border: 1px solid rgba(82, 211, 226, 0.2);
   color: #cde7ee !important;
 }
 
-html.dark .fuwari-blog .fuwari-toolbar__views button:not(.active):hover,
+html.dark .fuwari-blog .fuwari-toolbar__views button:not(.active):not(.lg-track *, .pure-liquid-seg *):hover,
 html.dark .fuwari-blog .fuwari-toolbar__clear:hover {
   background-color: rgba(16, 54, 70, 0.9);
   border-color: rgba(82, 211, 226, 0.45);
@@ -192,9 +192,9 @@ html.dark .fuwari-blog .fuwari-pagination button.active {
   box-shadow: 0 4px 14px rgba(14, 165, 183, 0.32);
 }
 
-/* 全站搜尋彈窗：確保在繁複背景與深淺色下皆有穩定不透明玻璃底 */
+/* 全站搜尋保留邊緣折射與漸層，結果文字另加底色。 */
 html:not(.dark) .fuwari-search-panel {
-  background: rgba(248, 252, 254, 0.96);
+  --lg-glass-fill: rgb(233 246 255 / 38%);
   border-color: rgba(8, 127, 148, 0.28);
   color: #173747;
 }
@@ -210,13 +210,15 @@ html:not(.dark) .fuwari-search-panel__input button:hover {
 }
 
 html.dark .fuwari-search-panel {
-  background: rgba(9, 24, 34, 0.95);
+  --lg-glass-fill: rgb(9 24 34 / 49%);
   border-color: rgba(82, 211, 226, 0.32);
   color: #eaf8fc;
 }
 
-html.dark .fuwari-search-panel__input {
-  border-bottom-color: rgba(82, 211, 226, 0.18);
+.fuwari-search-panel__results:has(> button) {
+  margin: 8px;
+  border-radius: 19px;
+  background: color-mix(in srgb, var(--vp-c-bg) 78%, transparent);
 }
 
 html.dark .fuwari-search-panel__input button {
@@ -233,38 +235,22 @@ html.dark .fuwari-search-panel__results > button:hover {
   background: rgba(82, 211, 226, 0.14);
 }
 
-/* 分享按鈕在深色與淺色下的視覺統一（青藍邊框與對比度） */
-html:not(.dark) .share-container .icon-btn {
-  background: rgba(244, 251, 253, 0.92);
-  border-color: rgba(8, 127, 148, 0.22);
-  color: #234959;
-  border-radius: 8px;
-  width: 34px;
-  height: 34px;
-}
-
-html.dark .share-container .icon-btn {
-  background: rgba(11, 31, 44, 0.86);
-  border-color: rgba(82, 211, 226, 0.24);
-  color: #d6eef5;
-  border-radius: 8px;
-  width: 34px;
-  height: 34px;
-}
-
-html.dark .share-container .icon-btn:hover {
-  color: #ffffff;
-}
-
 /* 文章頁上一篇/下一篇卡片（Fuwari 內頁）深淺色對比 */
 html.dark .fuwari-post-navigation a {
-  background: rgba(12, 36, 50, 0.78);
-  border: 1px solid rgba(82, 211, 226, 0.2);
+  background: var(--hb-card-light), rgba(10, 26, 40, 0.34);
+  border: 1px solid rgba(173, 224, 245, 0.24);
+  box-shadow: var(--hb-button-edge);
+  color: #f4fbff;
+  text-shadow: 0 1px 3px rgba(0, 6, 16, 0.85), 0 0 8px rgba(0, 8, 20, 0.55);
+}
+
+html.dark .fuwari-post-navigation a small {
+  color: rgba(212, 234, 246, 0.9);
 }
 
 html.dark .fuwari-post-navigation a:hover {
-  background: rgba(16, 52, 70, 0.9);
-  border-color: rgba(82, 211, 226, 0.45);
+  background: var(--hb-card-light), rgba(16, 46, 66, 0.48);
+  border-color: rgba(82, 211, 226, 0.48);
 }
 
 /* --------------------------------------------------------------------------
@@ -274,9 +260,9 @@ html.dark .fuwari-post-navigation a:hover {
 /* 3A. /docs/ 列表頁：Header 區塊、按鈕與卡片全面青藍與深淺色適配 */
 body.blog-index-page .VPHome .VPButton.alt {
   border: 1px solid rgba(8, 127, 148, 0.28) !important;
-  background: rgba(246, 252, 254, 0.9) !important;
+  background: var(--hb-result-glass, rgb(247 252 255 / 58%)) !important;
   color: #144454 !important;
-  backdrop-filter: blur(12px);
+  backdrop-filter: var(--lg-filter, ) blur(var(--hb-result-blur, 4px)) saturate(var(--hb-result-saturate, 165%));
 }
 
 body.blog-index-page .VPHome .VPButton.alt:hover {
@@ -286,15 +272,44 @@ body.blog-index-page .VPHome .VPButton.alt:hover {
 }
 
 html.dark body.blog-index-page .VPHome .VPButton.alt {
-  border: 1px solid rgba(82, 211, 226, 0.34) !important;
-  background: rgba(10, 29, 41, 0.86) !important;
-  color: #e6f8fc !important;
+  border: 1px solid rgba(154, 232, 248, 0.34) !important;
+  background: var(--hb-card-light), rgba(10, 26, 42, 0.42) !important;
+  color: #f0fbff !important;
+  box-shadow: var(--hb-button-edge) !important;
+  text-shadow: 0 1px 2px rgba(0, 6, 18, 0.85);
 }
 
 html.dark body.blog-index-page .VPHome .VPButton.alt:hover {
   border-color: #5eead4 !important;
-  background: rgba(15, 48, 66, 0.94) !important;
+  background: var(--hb-card-light), rgba(15, 48, 66, 0.58) !important;
   color: #ffffff !important;
+}
+
+/* 深色模式 Hero 主標題保留原本動態漸層效果，避免 text-shadow 覆蓋透明字變黑 */
+html.dark body.blog-index-page .VPHero .name {
+  background-image: var(--vp-home-hero-name-background, linear-gradient(120deg, #7ceef8, #ffffff, #b0a4ff, #5eead4)) !important;
+  background-size: 400% 400% !important;
+  background-clip: text !important;
+  -webkit-background-clip: text !important;
+  color: transparent !important;
+  -webkit-text-fill-color: transparent !important;
+  text-shadow: none !important;
+  filter: drop-shadow(0 2px 6px rgba(0, 10, 24, 0.85)) drop-shadow(0 0 14px rgba(0, 16, 36, 0.5)) !important;
+  animation: holyBearHeroGradient 10s ease-in-out infinite alternate !important;
+}
+
+html.dark body.blog-index-page .VPHero .name .clip {
+  background: inherit !important;
+  background-clip: text !important;
+  -webkit-background-clip: text !important;
+  color: transparent !important;
+  -webkit-text-fill-color: transparent !important;
+  text-shadow: none !important;
+}
+
+html.dark body.blog-index-page .VPHero .text {
+  color: #ffffff !important;
+  text-shadow: 0 2px 12px rgba(2, 16, 30, 0.94), 0 0 18px rgba(0, 12, 26, 0.62) !important;
 }
 
 /* 在繁複動態背景（魔法森林、夕陽天空之城、科技感等）上，給 docs Hero 副標與列表工具列穩定對比 */
@@ -320,19 +335,19 @@ body.blog-index-page .blog-header-row {
   padding: 0.9rem 1.25rem !important;
   margin-bottom: 1rem !important;
   border-radius: 16px;
-  border: 1px solid rgba(8, 127, 148, 0.18);
-  background: rgba(247, 252, 254, 0.88);
-  backdrop-filter: blur(16px) saturate(125%);
-  -webkit-backdrop-filter: blur(16px) saturate(125%);
-  box-shadow: 0 10px 28px rgba(14, 48, 62, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.62);
+  background: var(--hb-card-light), rgba(247, 252, 254, 0.52);
+  backdrop-filter: var(--lg-filter, ) blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 175%));
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 175%));
+  box-shadow: var(--hb-card-shadow);
   align-items: center !important;
   gap: 1.25rem !important;
 }
 
 html.dark body.blog-index-page .blog-header-row {
-  border-color: rgba(82, 211, 226, 0.22);
-  background: rgba(9, 25, 36, 0.86);
-  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.28);
+  border-color: rgba(154, 232, 248, 0.28);
+  background: var(--hb-card-light), rgba(8, 20, 34, 0.5);
+  box-shadow: var(--hb-card-shadow);
 }
 
 html:not(.dark) body.blog-index-page #app .blog-header-row .blog-title,
@@ -447,15 +462,16 @@ html.dark body.blog-index-page .blog-header-actions .new-post-btn:hover {
 }
 
 html.dark body.blog-index-page .blog-header-actions .switch-version-btn {
-  border-color: rgba(82, 211, 226, 0.34) !important;
-  background: rgba(16, 48, 64, 0.78) !important;
-  color: #c5eef5 !important;
-  box-shadow: none !important;
+  border-color: rgba(154, 232, 248, 0.34) !important;
+  background: var(--hb-card-light), rgba(14, 38, 56, 0.42) !important;
+  color: #e6f8fc !important;
+  box-shadow: var(--hb-button-edge) !important;
+  text-shadow: 0 1px 2px rgba(0, 6, 18, 0.85);
 }
 
 html.dark body.blog-index-page .blog-header-actions .switch-version-btn:hover {
   border-color: #5eead4 !important;
-  background: rgba(20, 66, 86, 0.92) !important;
+  background: var(--hb-card-light), rgba(20, 66, 86, 0.58) !important;
   color: #ffffff !important;
 }
 
@@ -501,31 +517,41 @@ html.dark body.blog-index-page .blog-header-actions .switch-version-btn:hover {
   }
 }
 
-/* 技術文件新版卡片：替換米白色，改為全站一致的青藍系半透明玻璃卡片 */
+/* 技術文件新版卡片：替換米白色，改為全站一致的青藍系高通透液態玻璃卡片 */
 body.blog-index-page .cards .card {
-  background: rgba(248, 252, 254, 0.9) !important;
-  border: 1px solid rgba(8, 127, 148, 0.16) !important;
+  background: var(--hb-card-light), rgba(248, 252, 254, 0.54) !important;
+  border: 1px solid rgba(255, 255, 255, 0.64) !important;
   color: #173747 !important;
-  box-shadow: 0 12px 30px rgba(14, 48, 62, 0.08);
-  backdrop-filter: blur(14px) saturate(120%);
-  -webkit-backdrop-filter: blur(14px) saturate(120%);
+  box-shadow: var(--hb-card-shadow) !important;
+  backdrop-filter: var(--lg-filter, ) blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 175%));
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 175%));
 }
 
 body.blog-index-page .cards .card .thumb {
-  background: rgba(226, 244, 248, 0.72) !important;
-  border: 1px solid rgba(8, 127, 148, 0.12);
+  background: rgba(226, 244, 248, 0.42) !important;
+  border: 1px solid rgba(255, 255, 255, 0.48);
 }
 
 html.dark body.blog-index-page .cards .card {
-  background: rgba(10, 26, 37, 0.88) !important;
-  border: 1px solid rgba(82, 211, 226, 0.2) !important;
-  color: #edf8fc !important;
-  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.3);
+  background: var(--hb-card-light), rgba(8, 20, 34, 0.56) !important;
+  border: 1px solid rgba(154, 232, 248, 0.28) !important;
+  color: #eef8fc !important;
+  box-shadow: var(--hb-card-shadow) !important;
+}
+
+html.dark body.blog-index-page .cards .card :is(h2, h3, .title) {
+  color: #ffffff !important;
+  text-shadow: 0 1px 3px rgba(0, 6, 18, 0.94), 0 0 10px rgba(0, 8, 22, 0.72);
+}
+
+html.dark body.blog-index-page .cards .card :is(p, .desc, .summary, .excerpt, .meta, time, span:not(.badge)) {
+  color: #e4f2f8 !important;
+  text-shadow: 0 1px 2px rgba(0, 6, 18, 0.94), 0 0 8px rgba(0, 8, 22, 0.74);
 }
 
 html.dark body.blog-index-page .cards .card .thumb {
-  background: rgba(18, 44, 60, 0.72) !important;
-  border: 1px solid rgba(82, 211, 226, 0.16);
+  background: rgba(12, 32, 48, 0.48) !important;
+  border: 1px solid rgba(154, 232, 248, 0.2);
 }
 
 body.blog-index-page .cards .card.animation-complete:hover {
@@ -571,38 +597,39 @@ body.blog-index-page .cards .badges .badge.tag {
 }
 
 html.dark body.blog-index-page .cards .badges .badge.tag {
-  background: rgba(20, 48, 66, 0.85) !important;
-  color: #b7dce8 !important;
-  border: 1px solid rgba(82, 211, 226, 0.24) !important;
+  background: rgba(14, 38, 56, 0.46) !important;
+  color: #e4f4fa !important;
+  border: 1px solid rgba(154, 232, 248, 0.28) !important;
+  text-shadow: 0 1px 2px rgba(0, 6, 18, 0.82);
 }
 
 /* 技術文件舊版列表容器加上玻璃底板，避免直接浮於背景 */
 body.blog-index-page .blog-articles-grid.old-version {
   padding: 0.75rem 1rem;
   border-radius: 16px;
-  border: 1px solid rgba(8, 127, 148, 0.16);
-  background: rgba(248, 252, 254, 0.9);
-  backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.62);
+  background: var(--hb-card-light), rgba(248, 252, 254, 0.54);
+  backdrop-filter: var(--lg-filter, ) blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 175%));
 }
 
 html.dark body.blog-index-page .blog-articles-grid.old-version {
-  border-color: rgba(82, 211, 226, 0.2);
-  background: rgba(10, 26, 37, 0.88);
+  border-color: rgba(154, 232, 248, 0.26);
+  background: var(--hb-card-light), rgba(8, 20, 34, 0.54);
 }
 
 /* 技術文件分頁按鈕深淺色適配 */
 body.blog-index-page .pagination-button {
   border-radius: 10px !important;
   font-weight: 650;
-  background: rgba(248, 252, 254, 0.92);
-  border-color: rgba(8, 127, 148, 0.24);
+  background: var(--hb-card-light), rgba(248, 252, 254, 0.52);
+  border-color: rgba(255, 255, 255, 0.62);
   color: #1a4354;
 }
 
 html.dark body.blog-index-page .pagination-button {
-  background: rgba(10, 28, 40, 0.88);
-  border-color: rgba(82, 211, 226, 0.26);
-  color: #d6eef5;
+  background: var(--hb-card-light), rgba(8, 22, 36, 0.48);
+  border-color: rgba(154, 232, 248, 0.28);
+  color: #e6f6fc;
 }
 
 body.blog-index-page .pagination-button:hover:not(:disabled),
@@ -631,52 +658,87 @@ html.dark .blog-post-meta-row .category {
 }
 
 html.dark .blog-post-meta-row .tags {
-  background: rgba(20, 48, 66, 0.86) !important;
-  color: #b7dce8 !important;
-  border: 1px solid rgba(82, 211, 226, 0.26) !important;
+  background: rgba(14, 38, 56, 0.56) !important;
+  color: #e6f6fc !important;
+  border: 1px solid rgba(154, 232, 248, 0.3) !important;
 }
 
-/* 提升技術文件內頁正文與左右側欄在有背景佈景上的不透明度與清晰度 */
+/* 提升技術文件內頁正文與左右側欄在有背景佈景上的液態玻璃質感與文字清晰度 */
 html:not(.dark) body:is(.is-blog-page, .theme-christmas):not(.about-page):not(.portfolio-page) .VPDoc .content:not(.VPDocAsideOutline):not(.VPDocAsideOutline *) {
-  background-color: rgba(248, 252, 254, 0.9) !important;
-  border: 1px solid rgba(8, 127, 148, 0.14);
-  backdrop-filter: blur(16px) saturate(120%);
-  -webkit-backdrop-filter: blur(16px) saturate(120%);
+  background-color: var(--hb-result-glass, rgb(247 252 255 / 54%)) !important;
+  border: 1px solid rgba(255, 255, 255, 0.62);
+  backdrop-filter: var(--lg-filter, ) blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 175%));
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 175%));
 }
 
 html.dark body.is-blog-page:not(.about-page):not(.portfolio-page) .VPDoc .content:not(.VPDocAsideOutline):not(.VPDocAsideOutline *) {
-  background-color: rgba(9, 23, 34, 0.88) !important;
-  border: 1px solid rgba(82, 211, 226, 0.18);
-  backdrop-filter: blur(16px) saturate(120%);
-  -webkit-backdrop-filter: blur(16px) saturate(120%);
+  background-color: var(--hb-result-glass, rgb(8 20 34 / 58%)) !important;
+  border: 1px solid rgba(154, 232, 248, 0.24);
+  color: #eef6fc;
+  text-shadow: 0 1px 2px rgba(0, 6, 18, 0.86), 0 0 8px rgba(0, 8, 22, 0.56);
+  backdrop-filter: var(--lg-filter, ) blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 175%));
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 175%));
 }
 
-html:not(.dark) body.is-blog-page .VPSidebar,
-html:not(.dark) body.is-blog-page .VPDocAsideOutline.has-outline {
-  background: rgba(248, 252, 254, 0.88) !important;
-  border-color: rgba(8, 127, 148, 0.18) !important;
+html:not(.dark) body.is-blog-page .VPSidebar:not(.open),
+html.dark body.is-blog-page .VPSidebar:not(.open),
+html:not(.dark) #app .VPSidebar:not(.open),
+html.dark #app .VPSidebar:not(.open) {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
 }
 
-html.dark body.is-blog-page .VPSidebar,
-html.dark body.is-blog-page .VPDocAsideOutline.has-outline {
-  background: rgba(9, 23, 34, 0.86) !important;
-  border-color: rgba(82, 211, 226, 0.2) !important;
+html:not(.dark) body.is-blog-page .VPDocAsideOutline.has-outline,
+html:not(.dark) #app .VPSidebar #VPSidebarNav {
+  background: var(--hb-card-light), rgba(244, 251, 255, 0.56) !important;
+  border-color: rgba(255, 255, 255, 0.64) !important;
+  box-shadow: var(--hb-card-shadow) !important;
+}
+
+html.dark body.is-blog-page .VPDocAsideOutline.has-outline,
+html.dark #app .VPDocAsideOutline.has-outline:not(.fuwari-article-outline *),
+html.dark #app .VPSidebar #VPSidebarNav {
+  background: var(--hb-card-light), rgba(8, 20, 34, 0.56) !important;
+  border: 1px solid rgba(154, 232, 248, 0.24) !important;
+  box-shadow: var(--hb-card-shadow) !important;
+}
+
+/* 技術文件深色模式左右側欄／目錄文字高對比與雙層微襯影 */
+html.dark #app .VPSidebar :is(h2, .VPSidebarItem.level-0 > .item > .text),
+html.dark #app .VPDocAsideOutline .outline-title {
+  color: #ffffff !important;
+  text-shadow: 0 1px 3px rgba(0, 6, 18, 0.92), 0 0 8px rgba(0, 8, 22, 0.68);
+}
+
+html.dark #app .VPSidebar :is(.VPSidebarItem .link, .VPSidebarItem .link .text, .VPLink.link),
+html.dark #app .VPDocAsideOutline :is(.outline-link, .outline-link .text) {
+  color: #e6f4fb !important;
+  text-shadow: 0 1px 2px rgba(0, 6, 18, 0.92), 0 0 8px rgba(0, 8, 22, 0.68);
+  opacity: 1 !important;
+}
+
+html.dark #app .VPSidebar :is(.VPSidebarItem.is-active > .item > .link, .VPSidebarItem.is-active > .item > .link .text, .VPSidebarItem .link:hover, .VPSidebarItem .link:hover .text),
+html.dark #app .VPDocAsideOutline .outline-link:is(:hover, :focus-visible, .active) {
+  color: #5eead4 !important;
 }
 
 /* 避免 Fuwari 文章頁右側目錄卡片內多出一層底色（維持 fuwari.css 的透明內層） */
 html body .fuwari-article-outline.fuwari-card-base .VPDocAsideOutline.has-outline {
   background: transparent !important;
   border: 0 !important;
+  box-shadow: none !important;
 }
 
 /* 技術文件頁尾上一篇/下一篇卡片深淺色適配 */
 html:not(.dark) .VPDocFooter .pager-link {
-  background: rgba(242, 250, 252, 0.92) !important;
-  border-color: rgba(8, 127, 148, 0.22) !important;
+  background: var(--hb-card-light), rgba(242, 250, 252, 0.5) !important;
+  border-color: rgba(255, 255, 255, 0.64) !important;
+  box-shadow: var(--hb-button-edge) !important;
 }
 
 html:not(.dark) .VPDocFooter .pager-link:hover {
-  background: rgba(226, 246, 250, 0.98) !important;
+  background: var(--hb-card-light), rgba(226, 246, 250, 0.66) !important;
   border-color: #087f94 !important;
 }
 
@@ -813,17 +875,17 @@ html[data-background-theme="none"] body.portfolio-page .VPDoc .content:not(.VPDo
 
 /* 有背景佈景時讓外層 .VPDoc .content 更乾淨通透、與內卡片層次分明 */
 html:not([data-background-theme="none"]):not(.dark) body.portfolio-page .VPDoc .content:not(.VPDocAsideOutline):not(.VPDocAsideOutline *) {
-  background-color: rgba(246, 251, 253, 0.84) !important;
+  background-color: var(--hb-result-glass, rgb(247 252 255 / 56%)) !important;
   border: 1px solid rgba(8, 127, 148, 0.16);
-  backdrop-filter: blur(16px) saturate(120%);
-  -webkit-backdrop-filter: blur(16px) saturate(120%);
+  backdrop-filter: var(--lg-filter, ) blur(var(--hb-result-blur, 4px)) saturate(var(--hb-result-saturate, 165%));
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 4px)) saturate(var(--hb-result-saturate, 165%));
 }
 
 html:not([data-background-theme="none"]).dark body.portfolio-page .VPDoc .content:not(.VPDocAsideOutline):not(.VPDocAsideOutline *) {
-  background-color: rgba(8, 22, 32, 0.84) !important;
+  background-color: var(--hb-result-glass, rgb(8 22 36 / 44%)) !important;
   border: 1px solid rgba(82, 211, 226, 0.18);
-  backdrop-filter: blur(16px) saturate(120%);
-  -webkit-backdrop-filter: blur(16px) saturate(120%);
+  backdrop-filter: var(--lg-filter, ) blur(var(--hb-result-blur, 4px)) saturate(var(--hb-result-saturate, 165%));
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 4px)) saturate(var(--hb-result-saturate, 165%));
 }
 
 /* 消除 01（9 項）vs 02（5 項）並排造成的大片空白：
@@ -877,17 +939,17 @@ html[data-background-theme="none"] body.about-page .VPDoc .content:not(.VPDocAsi
 }
 
 html:not([data-background-theme="none"]):not(.dark) body.about-page .VPDoc .content:not(.VPDocAsideOutline):not(.VPDocAsideOutline *) {
-  background-color: rgba(246, 251, 253, 0.86) !important;
+  background-color: var(--hb-result-glass, rgb(247 252 255 / 56%)) !important;
   border: 1px solid rgba(8, 127, 148, 0.16);
-  backdrop-filter: blur(16px) saturate(120%);
-  -webkit-backdrop-filter: blur(16px) saturate(120%);
+  backdrop-filter: var(--lg-filter, ) blur(var(--hb-result-blur, 4px)) saturate(var(--hb-result-saturate, 165%));
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 4px)) saturate(var(--hb-result-saturate, 165%));
 }
 
 html:not([data-background-theme="none"]).dark body.about-page .VPDoc .content:not(.VPDocAsideOutline):not(.VPDocAsideOutline *) {
-  background-color: rgba(8, 22, 32, 0.85) !important;
+  background-color: var(--hb-result-glass, rgb(8 22 36 / 44%)) !important;
   border: 1px solid rgba(82, 211, 226, 0.18);
-  backdrop-filter: blur(16px) saturate(120%);
-  -webkit-backdrop-filter: blur(16px) saturate(120%);
+  backdrop-filter: var(--lg-filter, ) blur(var(--hb-result-blur, 4px)) saturate(var(--hb-result-saturate, 165%));
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 4px)) saturate(var(--hb-result-saturate, 165%));
 }
 
 /* 桌機控制角色圖高度，避免單圖塞滿整個首屏看不到標題與自我介紹 */
@@ -895,7 +957,7 @@ html:not([data-background-theme="none"]).dark body.about-page .VPDoc .content:no
   body.about-page .about-visual__image {
     max-height: min(500px, 54vh);
     margin-inline: auto !important;
-    background: #070511;
+    background: transparent !important;
   }
 
   body.about-page .about-lead {
@@ -914,14 +976,46 @@ html.dark body.about-page {
   --hb-about-accent-soft: #22b8cf;
 }
 
+/* 深色模式（含黃昏亮橘主題）統一強化文字對比與雙層暗微襯影，中英文版皆適用 */
+html.dark body.about-page .vp-doc :is(h1, h2, h3, strong) {
+  color: #ffffff;
+  text-shadow: 0 2px 6px rgba(0, 6, 18, 0.88), 0 0 14px rgba(0, 8, 22, 0.56);
+}
+
+html.dark body.about-page .vp-doc :is(.about-lead__copy > p, .about-section__heading > p, .about-signals p, .about-work-card > p, .about-work-card li, .about-process__statement > p:last-child, .about-process__list p) {
+  color: #eef6fc !important;
+  text-shadow: 0 1px 3px rgba(0, 6, 18, 0.94), 0 0 10px rgba(0, 8, 22, 0.76);
+}
+
+html.dark body.about-page .about-kicker,
+html.dark body.about-page .about-signals article > span,
+html.dark body.about-page .about-process__list li > span {
+  text-shadow: 0 1px 3px rgba(0, 6, 18, 0.92), 0 0 8px rgba(0, 8, 22, 0.64);
+}
+
+html.dark body.about-page .about-signals article {
+  border-color: rgba(154, 232, 248, 0.28) !important;
+  background: var(--hb-card-light), rgba(6, 16, 30, 0.44) !important;
+  box-shadow: var(--hb-card-shadow) !important;
+}
+
+html.dark body.about-page .about-work-card {
+  border-color: color-mix(in srgb, var(--about-accent) 36%, rgba(255, 255, 255, 0.22)) !important;
+  background: var(--hb-card-light), linear-gradient(145deg, color-mix(in srgb, var(--about-accent) 14%, rgba(6, 16, 30, 0.34)), rgba(6, 16, 30, 0.48)) !important;
+  box-shadow: var(--hb-card-shadow) !important;
+}
+
 body.about-page .about-visual {
   border-color: color-mix(in srgb, var(--hb-about-accent) 34%, transparent) !important;
 }
 
 body.about-page .about-visual__meta {
-  border-top-color: rgba(82, 211, 226, 0.22) !important;
-  color: rgba(214, 244, 250, 0.82) !important;
-  background: linear-gradient(90deg, #06131c, #0a1f2c) !important;
+  border-top-color: rgba(82, 211, 226, 0.28) !important;
+  color: rgba(232, 249, 255, 0.92) !important;
+  background: rgba(6, 18, 28, 0.38) !important;
+  -webkit-backdrop-filter: blur(8px) saturate(145%) !important;
+  backdrop-filter: blur(8px) saturate(145%) !important;
+  text-shadow: 0 1px 2px rgba(0, 6, 16, 0.82);
 }
 
 body.about-page .about-kicker,
@@ -964,11 +1058,11 @@ html.dark body.about-page .vp-doc a.about-button--primary:hover {
   background: linear-gradient(135deg, #0d97b2, #18bad1) !important;
 }
 
-/* 淺色模式下關於我卡片改用乾淨青藍微光，避免偏紫灰 */
+/* 淺色模式下關於我卡片改用乾淨青藍微光玻璃 */
 html:not(.dark) body.about-page .about-signals article {
-  border-color: rgba(8, 127, 148, 0.16) !important;
-  background: rgba(250, 253, 254, 0.94) !important;
-  box-shadow: 0 8px 24px rgba(14, 58, 74, 0.06) !important;
+  border-color: rgba(255, 255, 255, 0.62) !important;
+  background: var(--hb-card-light), rgba(246, 252, 255, 0.42) !important;
+  box-shadow: var(--hb-button-edge) !important;
 }
 
 html:not(.dark) body.about-page .about-work-card--violet { --about-accent: #7353c8; }
@@ -977,21 +1071,22 @@ html:not(.dark) body.about-page .about-work-card--rose { --about-accent: #c23c67
 html:not(.dark) body.about-page .about-work-card--amber { --about-accent: #b36b00; }
 
 html:not(.dark) body.about-page .about-process {
-  border-color: rgba(8, 127, 148, 0.2) !important;
-  background: linear-gradient(135deg, rgba(244, 251, 253, 0.96), #ffffff) !important;
-  box-shadow: 0 12px 32px rgba(14, 58, 74, 0.06) !important;
+  border-color: rgba(255, 255, 255, 0.64) !important;
+  background: var(--hb-card-light), linear-gradient(135deg, rgba(244, 251, 255, 0.48), rgba(226, 244, 252, 0.34)) !important;
+  box-shadow: var(--hb-card-shadow) !important;
 }
 
 html.dark body.about-page .about-process {
-  border-color: rgba(82, 211, 226, 0.24) !important;
-  background: linear-gradient(135deg, rgba(10, 34, 48, 0.84), rgba(8, 22, 32, 0.92)) !important;
+  border-color: rgba(154, 232, 248, 0.28) !important;
+  background: var(--hb-card-light), linear-gradient(135deg, rgba(10, 32, 46, 0.36), rgba(8, 20, 32, 0.42)) !important;
+  box-shadow: var(--hb-card-shadow) !important;
 }
 
 html:not(.dark) body.about-page .about-contact {
-  border-color: rgba(8, 127, 148, 0.22) !important;
+  border-color: rgba(255, 255, 255, 0.64) !important;
   color: #173747 !important;
-  background: radial-gradient(circle at 88% 8%, rgba(14, 165, 183, 0.16), transparent 40%), linear-gradient(135deg, rgba(244, 252, 253, 0.98), rgba(226, 244, 248, 0.95)) !important;
-  box-shadow: 0 18px 46px rgba(14, 58, 74, 0.1) !important;
+  background: var(--hb-card-light), radial-gradient(circle at 88% 8%, rgba(14, 165, 183, 0.16), transparent 42%), linear-gradient(135deg, rgba(244, 252, 255, 0.5), rgba(226, 244, 248, 0.36)) !important;
+  box-shadow: var(--hb-card-shadow) !important;
 }
 
 html:not(.dark) body.about-page .about-contact .about-kicker {
@@ -1003,18 +1098,19 @@ html:not(.dark) body.about-page .vp-doc .about-contact h2 {
 }
 
 html:not(.dark) body.about-page .about-contact__copy > p:not(.about-kicker) {
-  color: #365967 !important;
+  color: #214554 !important;
 }
 
 html:not(.dark) body.about-page .about-contact .about-button:not(.about-button--primary) {
-  border-color: rgba(8, 127, 148, 0.28) !important;
-  color: #134a5b !important;
-  background: rgba(255, 255, 255, 0.84) !important;
+  border-color: rgba(255, 255, 255, 0.62) !important;
+  color: #0f4454 !important;
+  background: rgba(255, 255, 255, 0.38) !important;
+  box-shadow: var(--hb-button-edge) !important;
 }
 
 html:not(.dark) body.about-page .about-contact__qr {
-  border-color: rgba(8, 127, 148, 0.2) !important;
-  background: rgba(255, 255, 255, 0.72) !important;
+  border-color: rgba(255, 255, 255, 0.58) !important;
+  background: rgba(255, 255, 255, 0.36) !important;
 }
 
 html:not(.dark) body.about-page .about-contact__qr strong {
@@ -1022,12 +1118,13 @@ html:not(.dark) body.about-page .about-contact__qr strong {
 }
 
 html:not(.dark) body.about-page .about-contact__qr span {
-  color: #466573 !important;
+  color: #2d5160 !important;
 }
 
 html.dark body.about-page .about-contact {
-  border: 1px solid rgba(82, 211, 226, 0.26);
-  background: radial-gradient(circle at 85% 10%, rgba(56, 217, 232, 0.2), transparent 38%), linear-gradient(135deg, #061822, #0b2a38) !important;
+  border: 1px solid rgba(154, 232, 248, 0.3) !important;
+  background: var(--hb-card-light), radial-gradient(circle at 85% 10%, rgba(56, 217, 232, 0.16), transparent 40%), linear-gradient(135deg, rgba(8, 26, 38, 0.38), rgba(10, 36, 52, 0.42)) !important;
+  box-shadow: var(--hb-card-shadow) !important;
 }
 
 html.dark body.about-page .about-contact .about-kicker {
@@ -1035,22 +1132,23 @@ html.dark body.about-page .about-contact .about-kicker {
 }
 
 html.dark body.about-page .about-contact__copy > p:not(.about-kicker) {
-  color: #c2dce5 !important;
+  color: #d8ecf4 !important;
 }
 
 html.dark body.about-page .about-contact .about-button:not(.about-button--primary) {
-  border-color: rgba(94, 234, 212, 0.3) !important;
-  color: #e6fbff !important;
-  background: rgba(14, 48, 64, 0.65) !important;
+  border-color: rgba(164, 238, 248, 0.34) !important;
+  color: #ecfcff !important;
+  background: rgba(14, 48, 64, 0.34) !important;
+  box-shadow: var(--hb-button-edge) !important;
 }
 
 html.dark body.about-page .about-contact__qr {
-  border-color: rgba(82, 211, 226, 0.24) !important;
-  background: rgba(14, 48, 64, 0.5) !important;
+  border-color: rgba(154, 232, 248, 0.26) !important;
+  background: rgba(12, 36, 50, 0.32) !important;
 }
 
 html.dark body.about-page .about-contact__qr span {
-  color: #b7d3de !important;
+  color: #cde3ec !important;
 }
 
 /* 確保所有目標頁面在手機 390px 絕不出現水平捲動 */
@@ -1059,4 +1157,45 @@ html.dark body.about-page .about-contact__qr span {
   body:has(.sponsor-page) .VPContent {
     overflow-x: clip;
   }
+}
+
+
+/* 延用首頁各佈景的底色，僅補上邊緣反光。 */
+.hb-home-lobby .story-grid .story-item,
+.hb-home-lobby .scene .floating-chip {
+  background-image: var(--hb-card-light);
+  box-shadow: var(--hb-card-shadow);
+}
+
+/* 工具內層共用外框的模糊效果，文字區只加半透明底色與內緣。 */
+.opencc-converter-page .converter-container :is(textarea, .result-box),
+.editor-with-preview .front-matter-inputs .doc-title-input,
+.editor-with-preview .export-modal .export-preview-content {
+  background: var(--hb-card-light), color-mix(in srgb, var(--vp-c-bg) 58%, transparent) !important;
+  border-color: color-mix(in srgb, var(--hb-glass-ink) 24%, transparent);
+  box-shadow: inset 0 1px 3px rgb(4 32 56 / 10%), inset 0 -1px var(--hb-glass-line);
+  color: var(--hb-glass-ink);
+}
+
+.editor-with-preview .markdown-editor .emoji-picker {
+  background: color-mix(in srgb, var(--vp-c-bg-soft) 55%, transparent);
+  border-color: var(--hb-glass-line);
+}
+
+.editor-with-preview .export-modal-overlay .export-modal {
+  background: var(--hb-card-light), color-mix(in srgb, var(--vp-c-bg) 94%, transparent);
+  box-shadow: var(--hb-card-shadow), 0 16px 48px rgb(0 12 32 / 24%);
+}
+
+/* 文件舊版列表只在互動時標示當前列。 */
+body.blog-index-page .blog-articles-grid.old-version .post-item-link:is(:hover, :focus-visible) {
+  background: var(--hb-card-light), color-mix(in srgb, var(--vp-c-brand-1) 12%, transparent);
+  box-shadow: inset 0 1px var(--hb-glass-line);
+}
+
+body.blog-index-page :is(.cards .card, .old-version .post-item-link):focus-visible,
+.opencc-converter-page .converter-container textarea:focus,
+.editor-with-preview .front-matter-inputs .doc-title-input:focus {
+  outline: 2px solid var(--vp-c-brand-1);
+  outline-offset: 2px;
 }

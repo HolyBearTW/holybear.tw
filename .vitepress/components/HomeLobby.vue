@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vGlass } from '../theme/fuwari/utils/liquidGlass'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { withBase } from 'vitepress'
 import {
@@ -419,7 +420,7 @@ onBeforeUnmount(() => {
           </div>
 
           <div
-            class="active-panel"
+            v-glass class="active-panel"
             :style="activePanelStyle"
             @pointerenter="pauseAutoRotation"
             @pointerleave="resumeAutoRotation"
@@ -535,7 +536,7 @@ onBeforeUnmount(() => {
   --lobby-grid-line: rgba(246, 251, 255, 0.18);
   --lobby-surface: rgba(7, 16, 19, 0.74);
   --lobby-surface-soft: rgba(246, 251, 255, 0.07);
-  --lobby-panel: rgba(6, 13, 16, 0.72);
+  --lobby-panel: rgba(6, 13, 16, 0.58);
   --lobby-chip: rgba(7, 16, 19, 0.56);
   --lobby-primary-bg: #ffffff;
   --lobby-primary-text: #071013;
@@ -588,7 +589,7 @@ onBeforeUnmount(() => {
   --lobby-grid-line: rgba(7, 108, 133, 0.2);
   --lobby-surface: rgba(249, 253, 255, 0.82);
   --lobby-surface-soft: rgba(255, 255, 255, 0.68);
-  --lobby-panel: rgba(249, 253, 255, 0.88);
+  --lobby-panel: rgba(249, 253, 255, 0.66);
   --lobby-chip: rgba(249, 253, 255, 0.78);
   --lobby-primary-bg: #087f94;
   --lobby-primary-text: #ffffff;
@@ -1045,7 +1046,8 @@ onBeforeUnmount(() => {
   padding: 12px 14px;
   background: var(--lobby-panel);
   box-shadow: 0 16px 38px var(--lobby-panel-shadow);
-  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%));
+  backdrop-filter: var(--lg-filter, ) blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%));
   pointer-events: auto;
   transform:
     translate(var(--panel-shift-x), var(--panel-shift-y))

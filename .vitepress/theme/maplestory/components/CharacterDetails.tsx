@@ -1,3 +1,4 @@
+import MapleTabs from './MapleTabs';
 import { isPermanentExpiry, formatCrystalExpiry } from '../services/mapleExpiry';
 import React, { useState, useEffect, useRef, useLayoutEffect } from 'react';
 import { DashboardData } from '../types';
@@ -110,21 +111,11 @@ const SectionHeader: React.FC<{
       <div className="maple-rs-head-actions">
         {meta}
         {presetState && (
-          <div className="maple-section-presets" role="group" aria-label={`${title} 預設切換`}>
-            {[1, 2, 3].map((num) => (
-              <button
-                key={num}
-                type="button"
-                aria-pressed={presetState.current === num}
-                onClick={() => presetState.setCurrent(num)}
-                className={`maple-preset-button ${presetState.current === num ? 'is-current' : ''}`}
-                title={`預設 ${num}`}
-              >
-                {num}
-                {presetState.active === num && (<span className="maple-preset-live-dot" aria-label="目前套用中" />)}
-              </button>
-            ))}
-          </div>
+          <MapleTabs label={title + ' 預設切換'} className="maple-number-tabs" minSlot={40}
+            value={presetState.current} onChange={presetState.setCurrent}
+            tabs={[1, 2, 3].map(key => ({key, label: <span>{key}
+              {presetState.active === key && <span className="maple-tab-live" aria-label="目前套用中" />}
+            </span>}))} />
         )}
       </div>
     )}

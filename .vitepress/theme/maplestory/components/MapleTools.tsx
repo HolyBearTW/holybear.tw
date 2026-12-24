@@ -1,3 +1,4 @@
+import MapleTabs from './MapleTabs';
 import React, { useEffect, useState } from 'react';
 import { fetchHexaSkills } from '../services/nexonService';
 import { calculateHexaProgress, getHexaSetting } from '../services/hexaProgress';
@@ -23,6 +24,7 @@ const tools = [
   ['角色健檢', Activity], ['符文進度', Gem], ['HEXA 資源', Hexagon],
   ['角色比較', GitCompareArrows], ['我的功課', CalendarCheck], ['技能傳授', BookOpen],
 ] as const;
+const shortTools = ['健檢', '符文', 'HEXA', '比較', '功課', '傳授'];
 const ACTIVE_TAB_KEY = 'maple:tools-active-tab';
 
 function readSavedActiveTab(): string {
@@ -175,10 +177,13 @@ export default function MapleTools({ data, favorites, toggleFavorite, toolsOnly,
         <time>{data.lastUpdated}</time>
       </div>
     </header>}
-    <div className="maple-tools-nav" role="group" aria-label="選擇角色工具">
-      {tools.map(([tool, Icon]) => <button key={tool} type="button" aria-expanded={active === tool}
-        onClick={() => selectTab(tool)}><Icon aria-hidden="true" size={19} />{tool}</button>)}
-    </div>
+    <MapleTabs label="選擇角色工具" className="maple-tools-nav" minSlot={44}
+      tabs={tools.map(([key, Icon], i) => ({ key, label: <>
+        <Icon aria-hidden="true" size={18} />
+        <span className="maple-tab-full">{key}</span>
+        <span className="maple-tab-short" aria-label={key}>{shortTools[i]}</span>
+      </> }))}
+      value={active} onChange={selectTab} />
     {active && <div className="mt-content">
       {active === '角色健檢' && <div className="space-y-5">
         <MapleCheckup key={data.ocid} data={data} />
@@ -192,10 +197,8 @@ export default function MapleTools({ data, favorites, toggleFavorite, toolsOnly,
       {active === '角色比較' && <MapleCompare key={data.ocid} data={data} favorites={favorites} />}
       {active === '我的功課' && <MapleTasks key={data.ocid} data={data} favorites={favorites} />}
       {active === '技能傳授' && <div className="mt-skills space-y-3">
-        <div className="mt-skill-views" role="group" aria-label="技能分類">
-          {['傳授配置', '職業技能'].map(view => <button type="button" key={view}
-            aria-pressed={skillView === view} onClick={() => setSkillView(view)}>{view}</button>)}
-        </div>
+        <MapleTabs label="技能分類" tabs={['傳授配置', '職業技能'].map(key => ({ key, label: key }))}
+          value={skillView} onChange={setSkillView} />
         <div hidden={skillView !== '傳授配置'}>
           <LinkSkillPanel key={data.ocid + ':' + data.lastUpdated + ':link-skill'} data={data} />
         </div>

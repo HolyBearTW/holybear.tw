@@ -37,14 +37,14 @@ const html = new JSDOM(`<!DOCTYPE html>
     <style>
       :root { color-scheme: light dark; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", sans-serif; }
       * { box-sizing: border-box; }
-      body { margin: 0; background: #f6f8fa; color: #24292f; }
+      body { margin: 0; background: radial-gradient(ellipse at top left, #bce8ff, transparent 52%), #f6f8fa fixed; color: #24292f; }
       main { width: min(1080px, calc(100% - 32px)); margin: 48px auto; }
       header { margin-bottom: 24px; }
       h1 { margin: 0 0 8px; font-size: clamp(28px, 5vw, 40px); }
       p { margin: 0; color: #57606a; }
       .back { display: inline-block; margin-bottom: 20px; color: #0969da; text-decoration: none; }
       .back:hover { text-decoration: underline; }
-      .table-wrap { overflow-x: auto; border: 1px solid #d0d7de; border-radius: 12px; background: #fff; }
+      .table-wrap { overflow-x: auto; border: 1px solid #d0d7de; border-radius: 18px; background: #ffffffa8; box-shadow: inset 0 1px 1px #ffffffb0, 0 10px 30px #14375016; backdrop-filter: blur(10px) saturate(140%); }
       table { width: 100%; border-collapse: collapse; }
       th, td { padding: 13px 16px; text-align: left; border-bottom: 1px solid #d8dee4; }
       th { background: #f6f8fa; color: #57606a; font-size: 13px; }
@@ -54,9 +54,9 @@ const html = new JSDOM(`<!DOCTYPE html>
       td a { color: #0969da; text-decoration: none; }
       td a:hover { text-decoration: underline; }
       @media (prefers-color-scheme: dark) {
-        body { background: #0d1117; color: #f0f6fc; }
+        body { background: radial-gradient(ellipse at top left, #183956, transparent 52%), #0d1117 fixed; color: #f0f6fc; }
         p, td:last-child, th { color: #8b949e; }
-        .table-wrap { border-color: #30363d; background: #161b22; }
+        .table-wrap { border-color: #30363d; background: #161b22bc; }
         th { background: #21262d; }
         th, td { border-color: #30363d; }
         .back, td a { color: #58a6ff; }

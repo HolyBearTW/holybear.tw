@@ -1,8 +1,20 @@
-.maple-stage {
-  --stage-text: #c7ceef;
-  --stage-accent: #7de3f4;
-  --stage-gold: #fbbf24;
-  --stage-bg: rgb(19 21 50 / 82%);
+.maple-stage,
+.maple-stage.lg-glass,
+.maple-stage.lg-card.lg-glass {
+  --stage-text: #f4fbff;
+  --stage-accent: #84ebfa;
+  --stage-gold: #ffd166;
+  --stage-btn-bg: linear-gradient(135deg, #ffe08a, #f59e0b);
+  --stage-btn-bg-hover: linear-gradient(135deg, #ffeaad, #fbbf24);
+  --stage-btn-ink: #1c1002;
+  --stage-bg: rgb(10 26 42 / 28%);
+  --stage-sheen: linear-gradient(135deg, rgb(142 236 255 / 14%), rgb(255 255 255 / 3%) 48%, rgb(156 180 255 / 10%));
+  --stage-border: rgb(186 238 255 / 38%);
+  --lg-glass-fill: var(--stage-bg);
+  --lg-glass-blur: var(--hb-result-blur, 3px);
+  --lg-saturate: var(--hb-result-saturate, 175%);
+  --lg-brightness: 1.03;
+  --lg-glass-shadow: var(--hb-card-shadow);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -10,20 +22,74 @@
   width: min(100%, 640px);
   margin: 24px auto;
   padding: 20px;
-  border: 1px solid color-mix(in srgb, var(--stage-accent) 24%, transparent);
-  border-radius: 16px;
-  background: var(--stage-bg);
-  color: var(--stage-text);
+  border: 1px solid var(--stage-border);
+  border-radius: 18px;
+  background:
+    var(--hb-card-light),
+    var(--stage-sheen),
+    var(--stage-bg);
+  box-shadow: var(--hb-card-shadow);
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 175%));
+  backdrop-filter: var(--lg-filter, ) blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 175%));
+  color: var(--stage-text) !important;
+  text-shadow: 0 1px 2px rgb(0 8 20 / 94%), 0 0 8px rgb(0 8 20 / 72%);
   font-size: 0.9rem;
+  font-weight: 600;
   line-height: 1.7;
   overflow-wrap: anywhere;
 }
 
-html:not(.dark) .maple-stage {
-  --stage-text: #424b75;
-  --stage-accent: #08697d;
-  --stage-gold: #975900;
-  --stage-bg: rgb(250 252 255 / 92%);
+.maple-stage.lg-glass {
+  display: block;
+  padding: 0;
+}
+
+/* GlassCard (lg-glass--host) 統一由 ::before 繪製單層折射玻璃，避免與外層規則雙層疊加。 */
+.maple-stage.lg-glass.lg-glass--host,
+#maplestory-root#maplestory-root .maple-stage.lg-glass.lg-glass--host {
+  border: 1px solid var(--stage-border) !important;
+  background: transparent !important;
+  box-shadow: var(--hb-card-shadow) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+.maple-stage.lg-glass.lg-glass--host::before,
+#maplestory-root#maplestory-root .maple-stage.lg-glass.lg-glass--host::before {
+  background-image:
+    var(--hb-card-light),
+    var(--stage-sheen),
+    linear-gradient(var(--stage-bg), var(--stage-bg)) !important;
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 175%)) !important;
+  backdrop-filter: var(--lg-filter, ) blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 175%)) !important;
+}
+
+.maple-stage-inner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 20px;
+}
+
+html:not(.dark) :is(.maple-stage, .maple-stage.lg-glass, .maple-stage.lg-card.lg-glass),
+html:not(.dark) #maplestory-root#maplestory-root .maple-stage.maple-character-result-loading {
+  --stage-text: #072232;
+  --stage-accent: #045466;
+  --stage-gold: #9a5200;
+  --stage-btn-bg: linear-gradient(135deg, #d97706, #b45309);
+  --stage-btn-bg-hover: linear-gradient(135deg, #ea860c, #c25e0a);
+  --stage-btn-ink: #ffffff;
+  --stage-bg: rgb(248 253 255 / 34%);
+  --stage-sheen: linear-gradient(135deg, rgb(255 255 255 / 46%), rgb(172 238 255 / 16%) 52%, rgb(255 255 255 / 24%));
+  --stage-border: rgb(255 255 255 / 68%);
+  color: var(--stage-text) !important;
+  text-shadow: 0 0 1.5px rgb(255 255 255 / 96%), 0 1px 8px rgb(255 255 255 / 78%);
+}
+
+html:not(.dark) body:is(.theme-christmas, .theme-halloween, .theme-coretower, .theme-gravityfield) :is(.maple-stage, .maple-stage.lg-glass, .maple-stage.lg-card.lg-glass),
+html:not(.dark) body:is(.theme-christmas, .theme-halloween, .theme-coretower, .theme-gravityfield) #maplestory-root#maplestory-root .maple-stage.maple-character-result-loading {
+  --stage-bg: rgb(243 250 255 / 46%);
 }
 
 .maple-stage.is-boot {
@@ -36,6 +102,9 @@ html:not(.dark) .maple-stage {
   padding: 0;
   border: 0;
   background: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
   text-align: center;
   text-wrap: balance;
 }
@@ -72,21 +141,41 @@ html:not(.dark) .maple-stage {
 .maple-stage.is-error :is(svg, strong) { color: var(--stage-gold); }
 .maple-stage.is-error svg { flex: none; }
 
-#maplestory-root .maple-stage button {
+/* 內層「重試」按鈕不疊加第二層模糊，並確保深淺色皆為高對比清晰實色高光。 */
+#maplestory-root .maple-stage button,
+#maplestory-root .maple-stage button.lg-button {
   flex: none;
-  padding: 10px 18px;
-  border-radius: 10px;
-  background: var(--stage-gold);
-  color: var(--stage-bg);
+  height: auto;
+  min-height: 38px;
+  padding: 9px 18px;
+  border: 1px solid color-mix(in srgb, #ffffff 48%, var(--stage-gold)) !important;
+  border-radius: 12px;
+  background: var(--hb-card-light), var(--stage-btn-bg) !important;
+  box-shadow: var(--hb-button-edge), 0 4px 14px -4px rgb(0 0 0 / 26%) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  color: var(--stage-btn-ink) !important;
+  -webkit-text-fill-color: var(--stage-btn-ink) !important;
+  font-size: 0.875rem;
   font-weight: 700;
+  text-shadow: none !important;
 }
 
-#maplestory-root .maple-stage button:is(:hover, :focus-visible) {
+#maplestory-root .maple-stage button.lg-glass::before {
+  background: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+#maplestory-root .maple-stage button:is(:hover, :focus-visible),
+#maplestory-root .maple-stage button.lg-button:is(:hover, :focus-visible) {
+  background: var(--hb-card-light), var(--stage-btn-bg-hover) !important;
   outline: 2px solid var(--stage-gold);
   outline-offset: 3px;
 }
 
 @media (max-width: 480px) {
-  .maple-stage.is-error { flex-direction: column; text-align: center; }
+  .maple-stage.is-error,
+  .maple-stage.is-error .maple-stage-inner { flex-direction: column; text-align: center; }
   .maple-stage.is-prompt { font-size: 0.85rem; }
 }

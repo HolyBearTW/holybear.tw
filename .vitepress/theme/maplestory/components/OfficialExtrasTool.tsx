@@ -1,3 +1,4 @@
+import MapleTabs from './MapleTabs';
 import React, { useMemo, useState } from 'react';
 import { ExternalLink, Sparkles } from 'lucide-react';
 import officialAuraAndExtras from '../data/officialAuraAndExtras.json';
@@ -690,27 +691,9 @@ export default function OfficialExtrasTool() {
         </p>
       </header>
 
-      <div className="flex min-w-0 flex-wrap items-center gap-1.5" role="tablist" aria-label="官方機率百科分頁">
-        {TABS.map((item) => {
-          const active = item.id === tab;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              className="min-h-10 max-w-full rounded-xl px-3 py-1.5 text-xs font-bold sm:text-sm"
-              style={{
-                border: `1px solid ${active ? cyan : line}`,
-                background: active ? cyanSoft : fill,
-                color: active ? cyan : ink,
-              }}
-              onClick={() => setTab(item.id)}
-            >
-              {item.label}
-            </button>
-          );
-        })}
+      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+        <MapleTabs label="官方機率百科分頁" minSlot={136}
+          tabs={TABS.map(({id, label}) => ({key: id, label}))} value={tab} onChange={setTab} />
         <div className="ml-auto">
           <SourceLink href={activeTab.sourceUrl} />
         </div>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vGlass } from '../utils/liquidGlass'
 import { ArrowRight, Clock3, Text } from 'lucide-vue-next'
 import { withBase } from 'vitepress'
 import { computed, useId } from 'vue'
@@ -29,7 +30,7 @@ function useFallbackImage(event: Event) {
 </script>
 
 <template>
-  <article class="fuwari-post-card fuwari-card-base fuwari-onload" :aria-labelledby="titleId" :style="{ '--fuwari-animation-delay': `${animationDelay || 0}ms` }">
+  <article v-glass class="fuwari-post-card fuwari-card-base lg-glass fuwari-onload" :aria-labelledby="titleId" :style="{ '--fuwari-animation-delay': `${animationDelay || 0}ms` }">
     <div class="fuwari-post-card__body">
       <h2 :id="titleId" class="fuwari-post-card__heading"><a class="fuwari-post-card__title" :href="withBase(entry.url)">
         <span>{{ entry.title }}</span>

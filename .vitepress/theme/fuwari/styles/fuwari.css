@@ -11,9 +11,13 @@
   --fuwari-card-bg: rgba(255, 255, 255, 0.76);
   --fuwari-card-border: rgba(30, 24, 56, 0.07);
   --fuwari-text: var(--vp-c-text-1);
-  --fuwari-muted: var(--vp-c-text-2);
+  --fuwari-muted: #1b3d4f;
   --fuwari-soft: rgba(226, 247, 250, 0.92);
   --fuwari-shadow: 0 14px 38px rgba(29, 25, 55, 0.09);
+  /* 深色染色襯底預設為透明；只在 html.dark 下啟用，淺色模式不受影響。 */
+  --fuwari-scrim: linear-gradient(transparent, transparent);
+  /* 側欄卡片只保留內緣高光，不帶外擴投影，避免 sticky 捲動容器裁切造成左右視覺寬度不一。 */
+  --fuwari-sidebar-card-shadow: inset 0 1.5px 1px #ffffffe6, inset 1.5px 0 1px #ffffff80, inset 0 -1.5px 1px #9ae5ffa3;
   position: relative;
   isolation: isolate;
   min-height: 100vh;
@@ -29,7 +33,7 @@
   --fuwari-card-bg: color-mix(in srgb, var(--vp-c-bg) 76%, transparent);
   --fuwari-card-border: rgba(255, 255, 255, 0.065);
   --fuwari-text: var(--vp-c-text-1);
-  --fuwari-muted: var(--vp-c-text-2);
+  --fuwari-muted: #dcecf6;
   --fuwari-soft: color-mix(in srgb, var(--vp-c-brand-1) 15%, var(--vp-c-bg-soft));
   --fuwari-shadow: 0 18px 48px rgba(0, 0, 0, 0.24);
 }
@@ -46,7 +50,7 @@ html:not(.dark) body:is(.theme-coretower, .theme-gravityfield) .fuwari-blog {
   --fuwari-accent-surface: #087f94;
   --fuwari-on-accent: #fff;
   --fuwari-text: #173747;
-  --fuwari-muted: #526b78;
+  --fuwari-muted: #1f3e50;
   --fuwari-soft: rgba(226, 247, 250, 0.92);
   --fuwari-card-border: rgba(30, 65, 78, 0.12);
 }
@@ -73,12 +77,63 @@ html:not(.dark) body:is(.theme-coretower, .theme-gravityfield) .fuwari-blog {
 .fuwari-card-base {
   overflow: hidden;
   border: 1px solid var(--fuwari-card-border);
-  border-radius: 1rem;
-  background: var(--fuwari-card-bg);
-  box-shadow: var(--fuwari-shadow);
-  -webkit-backdrop-filter: blur(14px) saturate(118%);
-  backdrop-filter: blur(14px) saturate(118%);
+  border-radius: 24px;
+  --lg-glass-fill: var(--hb-result-glass, var(--hb-glass));
+  background: var(--hb-card-light), var(--fuwari-scrim), var(--lg-glass-fill);
+  box-shadow: var(--hb-card-shadow);
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%));
+  backdrop-filter: var(--lg-filter, ) blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%));
   transition: transform 180ms ease, border-color 180ms ease, background-color 180ms ease;
+}
+
+/* 雙層自適應微襯影，讓高通透玻璃上的日誌文字與標題保持銳利。 */
+html:not(.dark) .fuwari-card-base :is(h2, h3, p, span, a, button, strong, time) {
+  text-shadow: 0 0 1px rgb(255 255 255 / 72%), 0 0 5px rgb(255 255 255 / 45%);
+}
+html.dark .fuwari-card-base :is(h2, h3, p, span, a, button, strong, time, small, li, label) {
+  text-shadow: 0 1px 2px rgb(2 8 20 / 96%), 0 0 10px rgb(2 8 20 / 78%);
+}
+html.dark .fuwari-blog {
+  --fuwari-text: #ffffff;
+  --fuwari-body-text: #eef6fc;
+  --fuwari-muted: #dcecf6;
+  --fuwari-faint: #c4d8e6;
+  --fuwari-soft: color-mix(in srgb, var(--vp-c-brand-1) 18%, rgb(6 14 28 / 72%));
+  --fuwari-card-border: rgba(255, 255, 255, 0.14);
+  --fuwari-sidebar-card-shadow: inset 0 1.5px 1px #ffffff85, inset 1px 0 1px #ffffff40, inset 0 -1.5px 1px #96ddff66;
+  /* 一般深色：深藍染色玻璃，保留透光但不讓背景亮區吃掉文字。 */
+  --hb-result-glass: rgb(6 14 28 / 62%);
+  --lg-host-tint: rgb(4 10 22 / 16%);
+  --fuwari-scrim: linear-gradient(180deg, rgb(4 10 22 / 14%), rgb(4 10 22 / 24%));
+}
+/* 亮橘／鮮豔背景（黃昏天空之城、Upon the Sky、楓之谷森林）：加深襯底與內層柔暗漸層。 */
+html.dark body:is(.theme-sunsetskycity, .theme-uponthesky, .theme-mapleforest) .fuwari-blog {
+  --hb-result-glass: rgb(6 14 28 / 68%);
+  --lg-host-tint: rgb(4 10 22 / 24%);
+  --fuwari-scrim: linear-gradient(180deg, rgb(4 10 22 / 24%), rgb(4 10 22 / 36%));
+}
+/* 深色模式文字階層：主標 #fff、摘要/內文 #eef6fc、meta #dcecf6、弱化 #c4d8e6。 */
+html.dark .fuwari-blog .fuwari-card-base :is(h1, h2, h3, .fuwari-post-card__title, .fuwari-widget__toggle, .fuwari-profile__content h2) { color: #ffffff; }
+html.dark .fuwari-blog .fuwari-post-card__description,
+html.dark .fuwari-blog .fuwari-profile__content p { color: #eef6fc; }
+html.dark .fuwari-blog :is(.fuwari-post-meta, .fuwari-post-card__reading, .fuwari-category-list button, .fuwari-author-filter button, .fuwari-weather, .fuwari-clock span, .fuwari-calendar__posts a) { color: #dcecf6; }
+html.dark .fuwari-blog .fuwari-calendar__weekdays,
+html.dark .fuwari-blog .fuwari-calendar__grid > button { color: #dcecf6; }
+html.dark .fuwari-blog .fuwari-calendar__weekdays { opacity: 1; }
+html.dark .fuwari-blog .fuwari-calendar__grid > button.is-muted { color: #c4d8e6; opacity: 0.62; }
+html.dark .fuwari-blog .fuwari-toolbar .fuwari-search input::placeholder { color: #c4d8e6; opacity: 1; }
+html.dark .fuwari-card-base:not(.fuwari-toolbar) {
+  background-image: var(--hb-card-light), var(--fuwari-scrim);
+  background-size: auto, auto;
+}
+/* 可變高度卡片停用 --lg-rim 圖片邊框，改用純 CSS 穩定高光，避免展開收合時拉伸白邊。 */
+:is(.fuwari-widget, .fuwari-archive).fuwari-card-base {
+  background-image: var(--hb-card-light);
+  background-size: auto;
+}
+html.dark :is(.fuwari-widget, .fuwari-archive).fuwari-card-base {
+  background-image: var(--hb-card-light), var(--fuwari-scrim);
+  background-size: auto, auto;
 }
 
 /* Typelin/Fuwari onload-animation: a soft 2rem rise with staggered delays. */
@@ -163,6 +218,7 @@ html:not(.dark) body:is(.theme-coretower, .theme-gravityfield) .fuwari-blog {
 .fuwari-article-right-panel::-webkit-scrollbar-thumb { border-radius: 999px; background: color-mix(in srgb, var(--fuwari-primary) 58%, transparent); }
 .fuwari-article-right-panel::-webkit-scrollbar-thumb:hover { background: var(--fuwari-primary); }
 .fuwari-article-right-panel > * { flex: none; }
+.fuwari-article-outline:not(:has(.outline-link)) { display: none; }
 .fuwari-article-outline {
   padding: 1rem;
   color: var(--fuwari-muted);
@@ -191,12 +247,6 @@ html body .fuwari-article-outline.fuwari-card-base .VPDocAsideOutline .outline-l
 .fuwari-post-list > .fuwari-carousel .carousel-container { height: clamp(18rem, 36.5cqi, 26.25rem); }
 .fuwari-right-panel { display: none; flex-direction: column; gap: 1rem; }
 .fuwari-side-card { padding: 1rem; }
-.dark .fuwari-sidebar__sticky .fuwari-widget.fuwari-card-base,
-.dark .fuwari-right-panel .fuwari-side-card.fuwari-card-base,
-.dark .fuwari-article-right-panel .fuwari-side-card.fuwari-card-base,
-.dark .fuwari-article-outline.fuwari-card-base {
-  box-shadow: none;
-}
 .fuwari-side-card:hover { transform: translateY(-1px); }
 .fuwari-side-card h2 { display: flex; align-items: center; gap: 0.5rem; margin: 0 0 0.8rem; padding: 0; border: 0; color: var(--fuwari-text); font-size: 0.88rem; }
 .fuwari-side-card h2 > svg { color: var(--fuwari-primary); }
@@ -254,7 +304,18 @@ html body .fuwari-article-outline.fuwari-card-base .VPDocAsideOutline .outline-l
 .fuwari-calendar__posts a:hover { color: var(--fuwari-primary); background: var(--fuwari-soft); }
 .fuwari-calendar__posts svg { flex: none; margin-top: 0.08rem; }
 .fuwari-calendar__posts span { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.fuwari-sidebar__sticky { position: sticky; top: calc(var(--vp-nav-height, 64px) + 1rem); }
+.fuwari-sidebar__sticky { position: sticky; top: calc(var(--vp-nav-height, 64px) + 1rem); width: 100%; margin: 0; padding: 0; border: 0; scrollbar-gutter: auto; }
+/* Profile 在 sticky 捲動容器外、widget 在容器內；統一寬度、邊框與陰影，左右邊緣才會 100% 對齊。 */
+.fuwari-sidebar > .fuwari-sidebar-card,
+.fuwari-sidebar__sticky > .fuwari-sidebar-card {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  border-width: 1px;
+  box-shadow: var(--fuwari-sidebar-card-shadow);
+}
 .fuwari-profile { padding: 0.75rem; }
 .fuwari-profile__image-link { position: relative; display: block; aspect-ratio: 1.35 / 1; overflow: hidden; border-radius: 0.75rem; }
 .fuwari-profile__image-link img { width: 100%; height: 100%; object-fit: cover; object-position: 90% center; transition: transform 240ms ease, filter 240ms ease; }
@@ -327,7 +388,7 @@ html body .fuwari-article-outline.fuwari-card-base .VPDocAsideOutline .outline-l
 .fuwari-post-meta__tag-links { overflow: hidden; min-width: 0; white-space: nowrap; text-overflow: ellipsis; }
 .fuwari-meta-icon { display: grid; width: 1.8rem; height: 1.8rem; flex: none; place-items: center; border-radius: 0.5rem; color: var(--fuwari-primary); background: var(--fuwari-soft); }
 .fuwari-post-card__description { display: -webkit-box; overflow: hidden; margin-bottom: 0 !important; color: var(--fuwari-muted); line-height: 1.65; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.fuwari-post-card__reading { display: flex; gap: 0.8rem; margin-top: 0.8rem !important; color: color-mix(in srgb, var(--fuwari-muted) 72%, transparent); font-size: 0.78rem; }
+.fuwari-post-card__reading { display: flex; gap: 0.8rem; margin-top: 0.8rem !important; color: var(--fuwari-muted); font-size: 0.78rem; }
 .fuwari-post-card__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.7rem; margin-bottom: 0.65rem; }
 .fuwari-post-card__meta > .fuwari-author-list,
 .fuwari-post-card__meta > .fuwari-post-meta { display: contents; }
@@ -346,12 +407,12 @@ html body .fuwari-article-outline.fuwari-card-base .VPDocAsideOutline .outline-l
 .fuwari-post-card__cover:hover .fuwari-post-card__cover-action { transform: scale(1); }
 
 .fuwari-toolbar { display: grid; grid-template-columns: auto minmax(12rem, 1fr) auto auto auto; align-items: center; gap: 0.55rem; padding: 0.7rem; }
-.fuwari-toolbar button,
+.fuwari-toolbar button:not(.pure-liquid-seg *),
 .fuwari-toolbar select,
 .fuwari-search { min-height: 2.4rem; border: 0; border-radius: 0.65rem; color: var(--fuwari-text); background: var(--fuwari-soft); font: inherit; }
 .fuwari-toolbar__views { display: flex; gap: 0.3rem; }
-.fuwari-toolbar__views button { display: flex; align-items: center; gap: 0.35rem; padding: 0 0.72rem; cursor: pointer; }
-.fuwari-toolbar__views button.active { color: var(--fuwari-on-accent); background: var(--fuwari-accent-surface); }
+.fuwari-toolbar__views button:not(.lg-track *, .pure-liquid-seg *) { display: flex; align-items: center; gap: 0.35rem; padding: 0 0.72rem; cursor: pointer; }
+.fuwari-toolbar__views button.active:not(.lg-track *, .pure-liquid-seg *) { color: var(--fuwari-on-accent); background: var(--fuwari-accent-surface); }
 .fuwari-search { display: flex; align-items: center; gap: 0.45rem; padding: 0 0.7rem; }
 .fuwari-search input { min-width: 0; width: 100%; border: 0; outline: 0; color: inherit; background: transparent; }
 .fuwari-search input::placeholder { color: var(--fuwari-muted); }
@@ -441,12 +502,11 @@ html body .fuwari-article-outline.fuwari-card-base .VPDocAsideOutline .outline-l
     top: calc(var(--vp-nav-height, 64px) + 1rem);
     max-height: calc(100vh - var(--vp-nav-height, 64px) - 2rem);
     overflow-y: auto;
-    padding-right: 0.3rem;
-    scrollbar-color: color-mix(in srgb, var(--fuwari-primary) 58%, transparent) transparent;
-    scrollbar-width: thin;
+    padding-right: 0;
+    scrollbar-width: none;
   }
   .fuwari-index-grid > .fuwari-sidebar .fuwari-sidebar__sticky::-webkit-scrollbar,
-  .fuwari-article-grid > .fuwari-sidebar .fuwari-sidebar__sticky::-webkit-scrollbar { width: 0.38rem; }
+  .fuwari-article-grid > .fuwari-sidebar .fuwari-sidebar__sticky::-webkit-scrollbar { display: none; width: 0; height: 0; }
   .fuwari-index-grid > .fuwari-sidebar .fuwari-sidebar__sticky::-webkit-scrollbar-track,
   .fuwari-article-grid > .fuwari-sidebar .fuwari-sidebar__sticky::-webkit-scrollbar-track { background: transparent; }
   .fuwari-index-grid > .fuwari-sidebar .fuwari-sidebar__sticky::-webkit-scrollbar-thumb,
@@ -588,3 +648,32 @@ html body .fuwari-article-outline.fuwari-card-base .VPDocAsideOutline .outline-l
   .fuwari-blog *::before,
   .fuwari-blog *::after { scroll-behavior: auto !important; transition-duration: 0.01ms !important; }
 }
+
+.fuwari-index-grid .fuwari-toolbar.lg-glass {
+  overflow: visible;
+  --lg-glass-fill: var(--hb-control-fill);
+  background-image: var(--hb-lens-light);
+  box-shadow: var(--hb-lens-shadow);
+  -webkit-backdrop-filter: blur(2px) saturate(155%);
+  backdrop-filter: var(--lg-filter, ) blur(2px) saturate(155%);
+}
+.fuwari-index-grid .fuwari-toolbar :is(button:not(.lg-track *, .pure-liquid-seg *), select, .fuwari-search) {
+  border-radius: 999px;
+  border: 1px solid #ffffff50;
+  box-shadow: var(--hb-vote-shadow);
+}
+html body .fuwari-blog .fuwari-index-grid .fuwari-toolbar :is(button:not(.active):not(.lg-track *, .pure-liquid-seg *), select, .fuwari-search) {
+  background: var(--hb-vote-fill),
+    color-mix(in srgb, var(--vp-c-bg) 22%, transparent);
+}
+html body .fuwari-blog .fuwari-index-grid .fuwari-toolbar :is(button:not(.active):not(.lg-track *, .pure-liquid-seg *), select, .fuwari-search):is(:hover, :focus-within) {
+  background-color: color-mix(in srgb, var(--vp-c-bg) 42%, transparent);
+}
+.fuwari-toolbar select option { background: var(--vp-c-bg); color: var(--vp-c-text-1) }
+html:not(.dark) .fuwari-toolbar :is(select, .fuwari-search, button:not(.active, .pure-liquid-seg *)) {
+  color: #09263e;
+  text-shadow: 0 1px 3px #fff9;
+}
+.fuwari-toolbar .fuwari-search input { background: transparent !important; outline: none !important; text-shadow: inherit }
+.fuwari-toolbar .fuwari-search input::placeholder { color: inherit; opacity: .9 }
+.fuwari-toolbar .fuwari-search:focus-within { outline: 2px solid var(--fuwari-primary) }

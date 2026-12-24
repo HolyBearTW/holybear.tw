@@ -64,8 +64,8 @@ html.dark body.theme-sunsetskycity .hb-home-lobby {
 }
 
 html body.theme-sunsetskycity .hb-home-lobby :is(.hero-action, .scene-node, .active-panel, .floating-chip, .story-item) {
-  -webkit-backdrop-filter: blur(24px) saturate(125%) !important;
-  backdrop-filter: blur(24px) saturate(125%) !important;
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
+  backdrop-filter: var(--lg-filter, ) blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
 }
 
 html body.theme-sunsetskycity .hb-home-lobby .story-item {
@@ -77,10 +77,10 @@ html body.theme-sunsetskycity .hb-home-lobby .scene-node:is(.is-active, :hover, 
 }
 
 /* Use the Blog's light glass only after a character query has succeeded. */
-html:not(.dark) body.theme-sunsetskycity #maplestory-root main[data-maple-result="true"] .maple-result-surface {
-  background-color: rgba(255, 255, 255, .76) !important;
-  -webkit-backdrop-filter: blur(14px) saturate(118%) !important;
-  backdrop-filter: blur(14px) saturate(118%) !important;
+html:not(.dark) body.theme-sunsetskycity #maplestory-root main[data-maple-result="true"] .maple-result-surface:not(.maple-ranking-panel, .maple-survey-card, .maple-update-log-panel) {
+  background: var(--hb-card-light), var(--hb-result-glass, var(--hb-glass)) !important;
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 4px)) saturate(var(--hb-result-saturate, 160%)) !important;
+  backdrop-filter: var(--lg-filter, ) blur(var(--hb-result-blur, 4px)) saturate(var(--hb-result-saturate, 160%)) !important;
 }
 
 /* The card itself must rise above its siblings while an equipment tooltip is open. */

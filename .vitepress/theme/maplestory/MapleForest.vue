@@ -2274,7 +2274,9 @@ onUnmounted(() => {
   position: fixed; top: max(12px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
   z-index: 38; display: flex; flex-direction: column; align-items: center; gap: 6px;
   padding: 8px 12px; border-radius: 18px; max-width: min(94vw, 660px);
-  background: #0d1324e0; border: 1px solid #ecc67670; backdrop-filter: blur(10px);
+  background: #0d1324d4; border: 1px solid #ecc67670;
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 4px)) saturate(var(--hb-result-saturate, 160%));
+  backdrop-filter: blur(var(--hb-result-blur, 4px)) saturate(var(--hb-result-saturate, 160%)) var(--lg-filter, );
   box-shadow: 0 10px 28px #03071288; color: #fff0c8;
 }
 .forest-scope-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px }
@@ -2307,7 +2309,9 @@ onUnmounted(() => {
   position: fixed; inset: auto 0 max(22px, env(safe-area-inset-bottom)); margin: auto;
   width: min(690px, 94vw); display: grid; grid-template-columns: 28% 1fr; align-items: end;
   border: 2px solid #f8d799; border-radius: 24px; color: #fff;
-  background: linear-gradient(120deg, #153444ea, #152039df); backdrop-filter: blur(16px);
+  background: linear-gradient(120deg, #153444da, #152039d4);
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 4px)) saturate(var(--hb-result-saturate, 160%));
+  backdrop-filter: blur(var(--hb-result-blur, 4px)) saturate(var(--hb-result-saturate, 160%)) var(--lg-filter, );
   box-shadow: 0 12px 40px #08152266; text-align: left; pointer-events: auto;
 }
 .forest-chat figure { margin: 0; text-align: center; align-self: end }
@@ -2400,7 +2404,9 @@ onUnmounted(() => {
   max-width: min(360px, 84vw);
   z-index: 32; display: flex; flex-wrap: wrap; gap: 5px; align-items: center; padding: 6px 11px;
   color: #ff6b6b; background: #1d1a2bd9; border: 1px solid #ffffff26; border-radius: 18px;
-  backdrop-filter: blur(10px); box-shadow: 0 6px 18px #08152248; pointer-events: auto;
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 4px)) saturate(var(--hb-result-saturate, 160%));
+  backdrop-filter: blur(var(--hb-result-blur, 4px)) saturate(var(--hb-result-saturate, 160%)) var(--lg-filter, );
+  box-shadow: 0 6px 18px #08152248; pointer-events: auto;
 }
 .forest-hearts span { color: #fff4d5; font-size: 13px }
 .forest-heart { position: relative; display: inline-flex; width: 17px; height: 17px; flex: none; font-style: normal }

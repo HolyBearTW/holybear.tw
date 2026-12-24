@@ -1,7 +1,7 @@
 <template>
   <div class="vote-panel" v-if="hydrated">
-    <button
-      class="vote-button vote-button--up"
+    <button v-glass
+      class="vote-button vote-button--up lg-glass"
       @click="handleVote('up')"
       :disabled="loading"
       :class="{ active: userVote === 'up' }"
@@ -11,8 +11,8 @@
       <span class="vote-button__label">{{ upLabel }}</span>
       <span class="vote-button__count">{{ up }}</span>
     </button>
-    <button
-      class="vote-button vote-button--down"
+    <button v-glass
+      class="vote-button vote-button--down lg-glass"
       @click="handleVote('down')"
       :disabled="loading"
       :class="{ active: userVote === 'down' }"
@@ -26,6 +26,8 @@
 </template>
 
 <script setup>
+import './article-interaction.css'
+import { vGlass } from '../theme/fuwari/utils/liquidGlass'
 import { ref, watch, onMounted, computed } from 'vue'
 import { useVote } from './useVote'
 import { useData } from 'vitepress'
@@ -89,11 +91,13 @@ async function handleVote(type) {
   flex-wrap: wrap;
   justify-content: center;
   gap: 0.65rem;
-  margin: 2rem 0 1.5rem;
+  width: fit-content;
+  max-width: 100%;
+  margin: 2rem auto 1.5rem;
 }
 
 .vote-button {
-  --vote-accent: var(--vp-c-brand-1);
+  --vote-accent: #086a7b;
   display: inline-flex;
   min-width: 7rem;
   min-height: 2.55rem;
@@ -102,12 +106,12 @@ async function handleVote(type) {
   gap: 0.5rem;
   padding: 0.42rem 0.55rem 0.42rem 0.75rem;
   border: 1px solid color-mix(in srgb, var(--vote-accent) 28%, var(--vp-c-divider));
-  border-radius: 0.8rem;
+  border-radius: 999px;
   color: #365967;
-  background: rgba(247, 252, 253, 0.78);
-  box-shadow: 0 6px 18px rgba(35, 76, 94, 0.1);
-  -webkit-backdrop-filter: blur(12px) saturate(120%);
-  backdrop-filter: blur(12px) saturate(120%);
+  background: var(--hb-vote-fill);
+  box-shadow: var(--hb-button-edge);
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 165%));
+  backdrop-filter: var(--lg-filter, ) blur(1px) saturate(135%);
   font: inherit;
   font-size: 0.92rem;
   font-weight: 700;
@@ -115,7 +119,8 @@ async function handleVote(type) {
   transition: transform 160ms ease, color 160ms ease, background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
 }
 
-.vote-button--down { --vote-accent: #d65f73; }
+
+.vote-button--down { --vote-accent: #aa344e; }
 
 .vote-button > svg {
   flex: none;
@@ -135,15 +140,15 @@ async function handleVote(type) {
   font-variant-numeric: tabular-nums;
 }
 
-.vote-button:hover:not(:disabled) {
+.vote-button:hover:not(:disabled, .active) {
   transform: translateY(-1px);
   color: var(--vote-accent);
   border-color: color-mix(in srgb, var(--vote-accent) 58%, var(--vp-c-divider));
-  background: color-mix(in srgb, var(--vote-accent) 9%, rgba(247, 252, 253, 0.92));
+  background: color-mix(in srgb, var(--vote-accent) 12%, rgba(247, 252, 255, 0.42));
   box-shadow: 0 9px 22px color-mix(in srgb, var(--vote-accent) 13%, rgba(35, 76, 94, 0.08));
 }
 
-.vote-button.active {
+.vote-panel .vote-button.active {
   color: #fff;
   border-color: color-mix(in srgb, var(--vote-accent) 82%, #fff);
   background: color-mix(in srgb, var(--vote-accent) 86%, #12313b);
@@ -164,23 +169,22 @@ async function handleVote(type) {
   cursor: not-allowed;
 }
 
-:global(.dark) .vote-button {
-  color: var(--vp-c-text-2);
-  background: rgba(7, 19, 33, 0.82);
-  box-shadow: 0 5px 15px color-mix(in srgb, var(--vote-accent) 8%, transparent);
+:global(html.dark .vote-panel .vote-button) {
+  --vote-accent: #76e5ef;
+  color: #eef7fc;
+  border-color: color-mix(in srgb, var(--vote-accent) 36%, #ffffff3d);
+  background: var(--hb-vote-fill);
+  text-shadow: 0 1px 3px #000610cc;
 }
-
-:global(.dark) .vote-button--down { --vote-accent: #f18496; }
-
-:global(.dark) .vote-button:hover:not(:disabled) {
+:global(html.dark .vote-panel .vote-button--down) { --vote-accent: #ff9dae; }
+:global(html.dark .vote-panel .vote-button:hover:not(:disabled, .active)) {
   color: var(--vote-accent);
-  background: color-mix(in srgb, var(--vote-accent) 11%, rgba(7, 19, 33, 0.88));
-  box-shadow: 0 9px 22px color-mix(in srgb, var(--vote-accent) 16%, transparent);
+  background: color-mix(in srgb, var(--vote-accent) 11%, #071321);
 }
 
-:global(.dark) .vote-button.active {
+:global(html.dark .vote-panel .vote-button.active) {
   color: #fff;
-  background: color-mix(in srgb, var(--vote-accent) 86%, #12313b);
+  background: color-mix(in srgb, var(--vote-accent) 40%, #071321);
 }
 
 @media (max-width: 420px) {

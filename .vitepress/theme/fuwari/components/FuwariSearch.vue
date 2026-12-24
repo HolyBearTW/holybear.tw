@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vGlass } from '../utils/liquidGlass'
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { Search, X } from 'lucide-vue-next'
 import { useData, useRouter } from 'vitepress'
@@ -64,7 +65,8 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 <template>
   <!-- Vue port of Typelin/fuwari Search.svelte, backed by a VitePress content index. -->
   <div class="fuwari-nav-search-wrap">
-    <button type="button" class="VPNavBarSearchButton fuwari-nav-search" :aria-label="en ? 'Search site' : '搜尋全站'" @click="show">
+    <button v-glass="'lens'" type="button" class="VPNavBarSearchButton fuwari-nav-search lg-glass"
+      :aria-label="en ? 'Search site' : '搜尋全站'" @click="show">
       <span class="vpi-search" aria-hidden="true"></span>
       <span class="text">{{ en ? 'Search' : '搜尋' }}</span>
       <span class="keys" aria-hidden="true">
@@ -78,7 +80,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
   <Teleport v-if="open" to="body">
     <div class="fuwari-search-overlay" role="presentation" @mousedown.self="close">
       <section class="fuwari-search-panel" role="dialog" aria-modal="true" :aria-label="en ? 'Search site' : '搜尋全站'">
-        <label class="fuwari-search-panel__input">
+        <label v-glass="'lens'" class="fuwari-search-panel__input lg-glass">
           <Search :size="20" aria-hidden="true" />
           <input ref="input" v-model="query" type="search" :placeholder="en ? 'Search the Blog, docs, and other pages…' : '搜尋 Blog、文件與其他頁面…'">
           <button type="button" :aria-label="en ? 'Close search' : '關閉搜尋'" @click="close"><X :size="19" /></button>
@@ -103,7 +105,13 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 
 <style scoped>
 .fuwari-nav-search-wrap { display: flex; align-items: center; justify-content: flex-end; }
-.fuwari-nav-search { display: flex; align-items: center; gap: 8px; height: var(--vp-nav-height); padding: 8px 14px; border: 1px solid color-mix(in srgb, var(--vp-c-brand-1) 35%, var(--vp-c-divider)); color: var(--vp-c-text-2); background: color-mix(in srgb, var(--vp-c-bg) 56%, transparent); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08); font-size: 20px; -webkit-backdrop-filter: blur(14px) saturate(118%); backdrop-filter: blur(14px) saturate(118%); }
+.fuwari-nav-search { display: flex; align-items: center; gap: 8px; height: var(--vp-nav-height); padding: 8px 14px; border: 1px solid color-mix(in srgb, var(--vp-c-brand-1) 35%, var(--vp-c-divider)); color: var(--vp-c-text-2); background: color-mix(in srgb, var(--vp-c-bg) 56%, transparent); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08); font-size: 20px; }
+.fuwari-nav-search,
+.fuwari-search-panel {
+  --lg-glass-blur: var(--hb-result-blur, 3px);
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%));
+  backdrop-filter: var(--lg-filter, ) blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%));
+}
 .fuwari-nav-search .text,
 .fuwari-nav-search .keys,
 .fuwari-nav-search .key-cmd { display: none; }
@@ -111,13 +119,43 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 :global(:root.mac .fuwari-nav-search .key-ctrl) { display: none; }
 .fuwari-nav-search kbd { font-family: inherit; font-weight: 500; }
 .fuwari-nav-search:hover { color: var(--vp-c-brand-1); border-color: color-mix(in srgb, var(--vp-c-brand-1) 38%, transparent); }
-.fuwari-search-overlay { position: fixed; z-index: 1000; inset: 0; display: flex; align-items: flex-start; justify-content: center; padding: calc(var(--vp-nav-height, 64px) + 2rem) 1rem 1rem; background: rgba(9, 8, 16, 0.28); -webkit-backdrop-filter: blur(6px) saturate(108%); backdrop-filter: blur(6px) saturate(108%); }
-.fuwari-search-panel { width: min(42rem, 100%); max-height: min(42rem, calc(100vh - var(--vp-nav-height, 64px) - 4rem)); overflow: hidden; border: 1px solid color-mix(in srgb, var(--vp-c-brand-1) 36%, var(--vp-c-divider)); border-radius: 1rem; color: var(--vp-c-text-1); background: color-mix(in srgb, var(--vp-c-bg) 68%, transparent); box-shadow: 0 24px 80px rgba(0, 0, 0, 0.28); -webkit-backdrop-filter: blur(18px) saturate(125%); backdrop-filter: blur(18px) saturate(125%); }
-.fuwari-search-panel__input { display: flex; align-items: center; gap: 0.65rem; padding: 0.75rem 0.85rem; border-bottom: 1px solid var(--vp-c-divider); color: var(--vp-c-brand-1); }
-.fuwari-search-panel__input input { min-width: 0; flex: 1; border: 0; outline: 0; color: var(--vp-c-text-1); background: transparent; font: inherit; font-size: 1rem; }
+.fuwari-search-overlay {
+  position: fixed;
+  z-index: 10020;
+  inset: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: calc(var(--vp-nav-height, 64px) + 2rem) 1rem 1rem;
+  background: rgb(6 14 35 / 36%);
+}
+.fuwari-search-panel {
+  display: flex;
+  flex-direction: column;
+  width: min(42rem, 100%);
+  max-height: min(42rem, calc(100dvh - var(--vp-nav-height, 64px) - 4rem));
+  overflow: hidden;
+  border-radius: 30px;
+  color: var(--vp-c-text-1);
+}
+.fuwari-search-panel__input {
+  --lg-glass-fill: color-mix(in srgb, var(--vp-c-bg) 33%, transparent);
+  --lg-glass-blur: 1px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  margin: 10px 10px 0;
+  padding: 8px 10px 8px 16px;
+  border-radius: 999px;
+  color: var(--vp-c-brand-1);
+}
+.fuwari-search-panel__input:focus-within { outline: 1px solid color-mix(in srgb, var(--vp-c-brand-1) 42%, transparent) }
+.fuwari-search-panel__input input::placeholder { color: inherit; opacity: .85 }
+.fuwari-search-panel__input input { min-width: 0; flex: 1; border: 0; color: var(--vp-c-text-1); background: transparent !important; outline: none !important; font: inherit; font-size: 1rem; }
 .fuwari-search-panel__input input::-webkit-search-cancel-button { display: none; }
-.fuwari-search-panel__input button { display: grid; width: 2rem; height: 2rem; place-items: center; border: 0; border-radius: 0.45rem; color: var(--vp-c-text-2); background: var(--vp-c-bg-soft); cursor: pointer; }
-.fuwari-search-panel__results { max-height: calc(min(42rem, 100vh - var(--vp-nav-height, 64px) - 4rem) - 3.6rem); overflow-y: auto; padding: 0.5rem; }
+.fuwari-search-panel__input button { display: grid; width: 2rem; height: 2rem; place-items: center; border: 0; border-radius: 50%; color: var(--vp-c-text-2); background: var(--vp-c-bg-soft); cursor: pointer; }
+.fuwari-search-panel__results { max-height: calc(min(42rem, 100vh - var(--vp-nav-height, 64px) - 4rem) - 3.6rem); overflow-y: auto; overscroll-behavior: contain; padding: 0.5rem; }
 .fuwari-search-panel__results > button { display: grid; min-width: 0; width: 100%; overflow: hidden; padding: 0.7rem 0.8rem; border: 0; border-radius: 0.7rem; color: inherit; background: transparent; text-align: left; white-space: normal; cursor: pointer; }
 .fuwari-search-panel__results > button:hover { background: var(--vp-c-bg-soft); }
 .fuwari-search-panel__results strong { min-width: 0; color: var(--vp-c-text-1); overflow-wrap: anywhere; }
@@ -128,7 +166,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 .fuwari-search-panel__meta em,
 .fuwari-search-panel__meta i { padding: 0.12rem 0.42rem; border-radius: 999px; color: var(--vp-c-brand-1); background: color-mix(in srgb, var(--vp-c-brand-1) 13%, transparent); font-size: 0.72rem; font-style: normal; line-height: 1.4; }
 .fuwari-search-panel__meta i { color: var(--vp-c-text-2); background: color-mix(in srgb, var(--vp-c-text-2) 12%, transparent); }
-.fuwari-search-panel__results p { padding: 1rem; text-align: center; }
+.fuwari-search-panel__results p { padding: 1rem; color: var(--vp-c-text-1); font-weight: 600; text-shadow: 0 0 5px var(--vp-c-bg); text-align: center; }
 @media (min-width: 768px) {
   .fuwari-nav-search-wrap { flex-grow: 1; padding-left: 24px; }
   .fuwari-nav-search { height: auto; padding: 8px 12px; border-radius: 8px; font-size: 14px; line-height: 1; }

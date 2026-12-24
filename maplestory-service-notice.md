@@ -99,7 +99,7 @@ body:has(.service-notice-hero) .vp-doc > p strong { color: var(--vp-c-text-1); f
 .service-notice-signature { margin-top: 2.5rem !important; color: var(--vp-c-text-1) !important; font-weight: 700; text-align: right; }
 .service-notice-back { display: inline-flex; align-items: center; margin-top: 1.5rem; padding: .55rem .9rem; border: 1px solid color-mix(in srgb, var(--vp-c-brand-1) 32%, var(--vp-c-divider)); border-radius: 999px; color: var(--vp-c-brand-1) !important; background: color-mix(in srgb, var(--vp-c-brand-soft) 58%, transparent); font-weight: 750; text-decoration: none !important; }
 .service-notice-back:hover { border-color: var(--vp-c-brand-1); background: var(--vp-c-brand-soft); }
-html:not(.dark) .service-notice-hero { border-color: rgba(34, 126, 145, .24); background: linear-gradient(140deg, rgba(244, 252, 253, .96), rgba(225, 242, 247, .9)); box-shadow: 0 18px 48px rgba(36, 93, 112, .13); }
+html:not(.dark) .service-notice-hero { border-color: rgba(34, 126, 145, .26); background: linear-gradient(140deg, rgba(244, 252, 253, .58), rgba(225, 242, 247, .46)); box-shadow: inset 0 1px 0 rgba(255,255,255,.6), 0 18px 48px rgba(36, 93, 112, .13); }
 html:not(.dark) .service-notice-hero h1 { color: #173747; }
 html:not(.dark) .service-notice-eyebrow { color: #007f91; }
 html:not(.dark) .service-notice-date { border-color: rgba(45, 102, 119, .24); color: #47636f; background: rgba(255, 255, 255, .72); }

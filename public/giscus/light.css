@@ -1,0 +1,3 @@
+@import url("https://giscus.app/themes/light.css");
+@import url("./glass.css");
+main { --pane: #ffffff47; --line: #28768c38; --shine: #ffffffbf; --action: #06687b; }

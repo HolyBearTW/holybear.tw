@@ -327,8 +327,8 @@ const modules = [Autoplay, Navigation, Pagination, EffectFade]
     opacity: 0.9;
     transform: none;
     box-shadow: 0 0 12px rgba(0, 255, 238, 0.24);
-    backdrop-filter: blur(14px) saturate(140%);
-    -webkit-backdrop-filter: blur(14px) saturate(140%);
+    backdrop-filter: var(--lg-filter, ) blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%));
+    -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%));
   }
   .nav-btn :deep(svg) { width: 18px; height: 18px; }
 }

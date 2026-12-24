@@ -17,9 +17,18 @@ html:not(.dark) body.theme-mapleforest #app .VPNav { --hb-nav-hover-color:#a5f5e
 
 /* Menus */
 html body :is(.hb-nav-menu-portal,.VPFlyout>.menu)>.VPMenu,.VPLocalNavOutlineDropdown .items,html body .VPNav .VPNavScreen>.container {
-  background:var(--nav-glass)!important; border:1px solid var(--hb-edge)!important; border-radius:14px!important;
-  box-shadow:0 18px 40px -12px #0006,0 0 20px -8px var(--hb-halo)!important;
-  backdrop-filter:blur(20px) saturate(155%)!important; scrollbar-width:none;
+  background:var(--hb-card-light), var(--hb-result-glass, var(--nav-glass))!important;
+  border:1px solid color-mix(in srgb, var(--hb-glass-line, var(--hb-edge)) 85%, transparent)!important;
+  border-radius:16px!important;
+  box-shadow:var(--hb-card-shadow)!important;
+  -webkit-backdrop-filter:blur(var(--hb-result-blur, 4px)) saturate(var(--hb-result-saturate, 170%))!important;
+  backdrop-filter:var(--lg-filter, ) blur(var(--hb-result-blur, 4px)) saturate(var(--hb-result-saturate, 170%))!important;
+  scrollbar-width:none;
+}
+html.dark body :is(.hb-nav-menu-portal,.VPFlyout>.menu)>.VPMenu,
+html.dark .VPLocalNavOutlineDropdown .items,
+html.dark body .VPNav .VPNavScreen>.container {
+  background:var(--hb-card-light), color-mix(in srgb, var(--hb-result-glass, rgb(8 20 34 / 58%)) 100%, rgb(6 18 32 / 14%))!important;
 }
 :is(.VPMenu,.VPLocalNavOutlineDropdown) .items { max-height:calc(100dvh - var(--vp-nav-height) - 12px); overflow-y:auto; overscroll-behavior:contain; scrollbar-width:none; & .outline-link { border-radius:10px } }
 :is(.VPMenu .VPLink,.VPLocalNavOutlineDropdown .outline-link,.VPNavScreen :is(a:not([href^="/500days"]),.button,.title,.appearance)):is(:hover,:focus-visible) { background:var(--nav-hover); box-shadow:var(--nav-edge); color:var(--hb-a) }
@@ -60,7 +69,7 @@ html[data-background-theme] body #app .VPNav .VPNavBar:not(.top) .VPFlyout:is(:h
 
 /* Focus */
 :is(.VPNav,.VPLocalNav,.hb-nav-menu-portal) :focus-visible,.VPNavBar .VPFlyout>.button:focus-visible::before { outline:2px solid var(--hb-a)!important; outline-offset:2px; box-shadow:0 0 0 4px var(--hb-halo)!important }
-.holy-bear-constrained-device :is(.VPMenu,.VPNavScreen>.container,.VPLocalNavOutlineDropdown .items) { backdrop-filter:blur(10px)!important }
+.holy-bear-constrained-device :is(.VPMenu,.VPNavScreen>.container,.VPLocalNavOutlineDropdown .items) { backdrop-filter:blur(6px) saturate(140%)!important }
 @media (prefers-reduced-motion:reduce) { :is(.VPNav,.VPLocalNav,.hb-nav-menu-portal) * { transition:none!important } }
 
 /* 版心加上左右留白不得超出視窗。 */
@@ -197,3 +206,75 @@ body:not(.is-blog-page) #app .VPNavBar > .wrapper > .container { max-width: 100%
   }
 }
 @keyframes nav-glass-in { from { opacity: 0 } to { opacity: 1 } }
+
+/* The same Vue trigger also focuses the character field on the MapleStory page. */
+html body #app .VPNav .VPNavBar .VPNavBarSearchButton.fuwari-nav-search.lg-glass {
+  border-radius: 999px !important;
+  background-color: color-mix(in srgb, var(--vp-c-bg) 46%, transparent) !important;
+  border: 1px solid #ffffff52 !important;
+  box-shadow: var(--hb-vote-shadow) !important;
+  background-image: var(--hb-vote-glints), var(--hb-vote-fill) !important;
+  -webkit-backdrop-filter: blur(1.5px) saturate(165%) !important;
+  backdrop-filter: var(--lg-filter, ) blur(1.5px) saturate(165%) !important;
+  &:is(:hover, :focus-visible) { background-color: color-mix(in srgb, var(--vp-c-bg) 56%, transparent) !important }
+  &:focus-visible { outline: 2px solid var(--vp-c-brand-1) !important }
+  & :is(.keys, kbd) { background: transparent !important; border: 0 !important; box-shadow: none !important }
+  & .keys { padding: 0 2px; opacity: .78 }
+  @media (max-width: 767px) {
+    /* Keep the phone touch target without the desktop capsule. */
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    justify-content: center;
+  }
+}
+
+:is(.fuwari-nav-search, .fuwari-search-panel, .fuwari-search-panel__input, .fuwari-toolbar).lg-glass {
+  --hb-lens-light:
+    radial-gradient(ellipse 29% 29% at var(--shine, 24%) 0%, #fffd, transparent),
+    radial-gradient(ellipse 36% 22% at 78% 100%, #99eaff94, transparent),
+    linear-gradient(115deg, #ffffff40, transparent 30%, #8ccaff24 68%, #fff3),
+    linear-gradient(180deg, #ffffff38, transparent 38%, #37589714 78%, #ffffff38);
+  --hb-lens-shadow: var(--lg-selection-lens-bevel), inset 0 0 0 1px var(--lg-edge), var(--lg-shadow);
+  background-image: var(--hb-lens-light);
+  box-shadow: var(--hb-lens-shadow);
+}
+html:not(.dark) body:not(.theme-coretower, .theme-gravityfield) #app .VPNav .VPNavBar .fuwari-nav-search.lg-glass :is(.text, .keys, kbd, .vpi-search) {
+  color: #071f34 !important;
+  text-shadow: 0 1px 3px #fff9;
+}
+
+/* Mobile menu shares one backdrop. Keep the accordion rows free of nested blur. */
+@layer hb-mobile-nav {
+  @media (max-width: 767px) {
+    .VPNavBar .fuwari-nav-search {
+      background: transparent !important;
+      border: 0 !important;
+      box-shadow: none !important;
+      -webkit-backdrop-filter: none !important;
+      backdrop-filter: none !important;
+      &::before, &::after { content: none !important }
+    }
+    .VPNavScreen > .container {
+      background: var(--hb-card-light), color-mix(in srgb, var(--hb-menu-surface) 64%, transparent) !important;
+      border-color: var(--hb-glass-line) !important;
+      box-shadow: var(--hb-card-shadow), 0 12px 30px #07162926 !important;
+      -webkit-backdrop-filter: blur(9px) saturate(145%) !important;
+      backdrop-filter: blur(9px) saturate(145%) !important;
+    }
+    .VPNavScreen :is(.VPNavScreenMenuLink, .VPNavScreenMenuGroup > .button, .translations > .title, .appearance, .items .VPLink, .list .VPLink) {
+      -webkit-backdrop-filter: none !important;
+      backdrop-filter: none !important;
+      border: 1px solid var(--hb-glass-line) !important;
+      background: linear-gradient(125deg, #ffffff14, transparent 50%, #8ee6ff12),
+        color-mix(in srgb, var(--hb-menu-surface) 24%, transparent) !important;
+      box-shadow: inset 0 1px 1px #ffffff38, 0 2px 6px #0a254414 !important;
+      color: var(--hb-menu-text) !important;
+      &:is(.active, .current, :focus-visible, :active, .open > .button, .open > .title) {
+        background: var(--hb-card-light), color-mix(in srgb, var(--hb-menu-tint) 84%, transparent) !important;
+        color: var(--hb-menu-active) !important;
+        border-color: color-mix(in srgb, var(--hb-menu-active) 32%, transparent) !important;
+      }
+    }
+  }
+}

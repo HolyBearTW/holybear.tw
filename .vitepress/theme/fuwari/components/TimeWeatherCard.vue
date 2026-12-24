@@ -2,6 +2,7 @@
 import { Clock3, Droplets, Gauge, MapPin } from 'lucide-vue-next'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useData } from 'vitepress'
+import { vGlass } from '../utils/liquidGlass'
 
 const { lang } = useData()
 const en = computed(() => lang.value.toLowerCase().startsWith('en'))
@@ -154,7 +155,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="fuwari-side-card fuwari-card-base" :aria-label="en ? 'Time and weather' : '時間與天氣'">
+  <section v-glass class="fuwari-side-card fuwari-card-base lg-glass" :aria-label="en ? 'Time and weather' : '時間與天氣'">
     <h2><Clock3 :size="17" /><span>{{ en ? 'Time & Weather' : '時間與天氣' }}</span></h2>
     <div class="fuwari-clock">
       <strong>{{ time }}</strong>

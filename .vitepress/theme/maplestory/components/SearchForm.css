@@ -1,8 +1,9 @@
 /* 共用規則在 MapleStoryWrapper.vue 使用 !important，覆寫時以雙 class 提高權重；節慶主題權重更高，仍會生效。 */
 .maple-query-card {
+  --query-glass-fill: rgb(9 20 46 / 63%);
   --query-surface: rgba(19, 21, 50, 0.78);
   --query-field: rgba(8, 10, 29, 0.66);
-  --query-popover: rgba(10, 22, 34, 0.64);
+  --query-popover: rgba(10, 22, 36, 0.46);
   --query-border: rgba(165, 180, 252, 0.24);
   --query-text: #f5f6ff;
   --query-muted: #b4bbdc;
@@ -15,18 +16,30 @@
 }
 
 html:not(.dark) .maple-query-card {
-  --query-surface: rgba(250, 252, 255, 0.86);
-  --query-field: #ffffff;
-  --query-popover: rgba(248, 253, 255, 0.7);
-  --query-border: rgba(55, 65, 130, 0.24);
-  --query-text: #223e4b;
-  --query-muted: #526d7a;
-  --query-cyan: #09768a;
-  --query-cyan-soft: rgba(8, 127, 148, 0.09);
-  --query-focus: rgba(8, 127, 148, 0.22);
+  --query-surface: rgba(246, 252, 255, 0.92);
+  --query-field: rgba(255, 255, 255, 0.92);
+  --query-popover: rgba(248, 253, 255, 0.36);
+  --query-border: rgba(34, 72, 98, 0.24);
+  --query-text: #0a2433;
+  --query-muted: #173a4d;
+  --query-cyan: #045061;
+  --query-cyan-soft: rgba(8, 127, 148, 0.12);
+  --query-focus: rgba(8, 127, 148, 0.26);
   --query-danger: #b4233c;
   --query-star: #a86500;
-  --query-shadow: 0 16px 38px rgba(38, 44, 96, 0.16);
+  --query-glass-fill: rgba(246, 252, 255, 0.48);
+  --query-control-fill: rgba(250, 253, 255, 0.34);
+  --query-shadow: 0 12px 28px -8px rgba(38, 44, 96, 0.18);
+}
+
+/* 深底夜空主題在淺色模式下兼顧透光折射與高對比深墨水字色。 */
+html:not(.dark) body:is(.theme-christmas, .theme-halloween, .theme-coretower, .theme-gravityfield) .maple-query-card {
+  --query-surface: rgba(244, 250, 255, 0.96);
+  --query-text: #07202e;
+  --query-muted: #133447;
+  --query-cyan: #044c5e;
+  --query-glass-fill: rgba(240, 249, 255, 0.58);
+  --query-control-fill: rgba(248, 252, 255, 0.18);
 }
 
 html.dark body.theme-halloween .maple-query-card {
@@ -50,24 +63,23 @@ html.dark body.theme-halloween .maple-query-card {
   padding: 20px;
   color: var(--query-text);
   background: none;
-  border: 1px solid var(--query-border);
+  border: 0;
   border-radius: 20px;
-  box-shadow: var(--query-shadow);
+  box-shadow: none;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
 
-/* 將查詢卡毛玻璃放在偽元素，避免在父層形成 Backdrop Root 而擋住下拉選單的高斯模糊。 */
-#maplestory-root .maple-search-form.maple-query-card::before {
-  content: '';
+/* 獨立玻璃層讓搜尋紀錄可以伸出卡片，並由這一層統一繪製外框與液態高光。 */
+#maplestory-root .maple-query-card .maple-query-glass {
   position: absolute;
   inset: 0;
   z-index: -1;
-  border-radius: inherit;
-  background: var(--query-surface);
-  -webkit-backdrop-filter: blur(22px) saturate(140%);
-  backdrop-filter: blur(22px) saturate(140%);
   pointer-events: none;
+  --lg-glass-fill: var(--query-glass-fill, color-mix(in srgb, var(--query-surface) 48%, transparent));
+  --lg-glass-shadow: var(--hb-card-shadow);
+  background-image: var(--hb-card-light), radial-gradient(ellipse at top left, #56dff324, transparent 62%),
+    radial-gradient(ellipse at bottom right, #937bff28, transparent 58%);
 }
 
 .maple-query-heading {
@@ -106,45 +118,43 @@ html.dark body.theme-halloween .maple-query-card {
   min-width: 0;
 }
 
-.maple-query-field .maple-search-leading-icon {
-  position: absolute;
-  top: 50%;
-  left: 16px;
-  width: 20px;
-  height: 20px;
-  transform: translateY(-50%);
-}
-
-#maplestory-root .maple-search-form.maple-query-card .maple-character-search-input {
-  box-sizing: border-box;
-  width: 100%;
+.maple-query-field .maple-character-search-input {
   height: 54px;
-  padding: 0 16px 0 46px;
-  color: var(--query-text) !important;
   font-size: 1.0625rem;
-  font-weight: 600;
-  background: var(--query-field) !important;
-  border: 1px solid var(--query-border) !important;
-  border-radius: 13px;
-  outline: none;
+  border-radius: 27px;
+}
+.maple-character-search-input .lg-input__field {
+  height: 100%;
+  border-radius: inherit;
+  color: var(--query-text);
+  --lg-glass-fill: var(--query-control-fill, color-mix(in srgb, var(--query-field) 36%, transparent));
+}
+#maplestory-root #maple-character-name {
+  background: transparent !important;
+  color: inherit !important;
+  border: 0 !important;
   box-shadow: none !important;
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
-  transition: border-color 160ms ease, box-shadow 160ms ease;
 }
+#maplestory-root .maple-character-search-input .lg-input__clear { color: var(--query-muted); opacity: .85 }
+#maplestory-root #maple-character-name::placeholder { color: var(--query-muted); opacity: 1 }
 
-#maplestory-root .maple-search-form.maple-query-card .maple-character-search-input::placeholder {
-  color: var(--query-muted) !important;
-  font-weight: 400;
-  opacity: 1;
-}
-
-#maplestory-root .maple-search-form.maple-query-card .maple-character-search-input:focus,
 #maplestory-root .maple-search-form.maple-query-card .maple-date-control input:focus {
   border-color: var(--query-cyan) !important;
   box-shadow: 0 0 0 3px var(--query-focus) !important;
 }
 
+.maple-query-card .lg-input__field {
+  /* The outer panel already filters the backdrop. A second lens cuts the capsule rim. */
+  --lg-rim-opacity: 0;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.maple-query-card .lg-input__field.lg-glass {
+  border-radius: inherit;
+  background-image: var(--hb-card-light);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--query-text) 15%, transparent);
+  overflow: clip;
+}
 .maple-query-submit,
 .maple-query-card .maple-search-best {
   display: inline-flex;
@@ -162,10 +172,10 @@ html.dark body.theme-halloween .maple-query-card {
   min-width: 116px;
   height: 54px;
   padding: 0 22px;
-  color: #052938;
+  color: #fff;
   font-size: 1rem;
-  background: linear-gradient(125deg, var(--vp-c-brand), var(--vp-c-brand-dark));
-  border: 1px solid var(--vp-c-brand-darker);
+  background: linear-gradient(125deg, #08768a, #4753aa);
+  border: 0;
   border-radius: 13px;
 }
 
@@ -181,6 +191,23 @@ html.dark body.theme-halloween .maple-query-card {
 .maple-query-card button:disabled {
   opacity: 0.55;
   cursor: not-allowed;
+}
+
+/* 查詢中按鈕保留品牌漸層與純白文字／spinner，避免被 .lg-button:disabled 洗淡蒸發 */
+#maplestory-root .maple-query-card .maple-query-submit:disabled,
+#maplestory-root .maple-query-card .maple-query-submit.lg-button--filled:disabled {
+  --lg-fg: #ffffff;
+  --lg-fg-faint: #ffffff;
+  color: #ffffff !important;
+  opacity: 0.86 !important;
+  cursor: wait !important;
+  background: linear-gradient(125deg, #08768a, #4753aa) !important;
+  text-shadow: 0 1px 2px rgba(0, 12, 24, 0.45);
+}
+
+#maplestory-root .maple-query-card .maple-query-submit:disabled svg {
+  color: #ffffff !important;
+  opacity: 1 !important;
 }
 
 .maple-query-card button:focus-visible {
@@ -216,9 +243,10 @@ html.dark body.theme-halloween .maple-query-card {
   height: 44px;
   padding: 0 12px;
   color: var(--query-text) !important;
-  background: var(--query-field) !important;
-  border: 1px solid var(--query-border) !important;
-  border-radius: 11px;
+  background: var(--hb-card-light), var(--query-control-fill, color-mix(in srgb, var(--query-field) 34%, transparent)) !important;
+  box-shadow: var(--hb-button-edge);
+  border: 0 !important;
+  border-radius: 16px;
   outline: none;
   color-scheme: dark;
 }
@@ -232,9 +260,14 @@ html:not(.dark) #maplestory-root .maple-search-form.maple-query-card .maple-date
   padding: 0 16px;
   color: var(--query-cyan);
   font-size: 0.875rem;
-  background: var(--query-cyan-soft);
-  border: 1px solid var(--query-border);
-  border-radius: 11px;
+  font-weight: 700;
+  border: 0;
+  border-radius: 16px;
+  --lg-glass-fill: var(--query-control-fill, color-mix(in srgb, var(--query-field) 30%, transparent));
+}
+
+#maplestory-root .maple-query-card .maple-search-best:not(:hover, :disabled) {
+  background: var(--hb-card-light), var(--query-control-fill, color-mix(in srgb, var(--query-field) 30%, transparent));
 }
 
 .maple-query-actions { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:10px; margin-left:auto }
@@ -258,12 +291,18 @@ html:not(.dark) #maplestory-root .maple-search-form.maple-query-card .maple-date
   overflow-y: auto;
   overscroll-behavior: contain;
   color: var(--query-text) !important;
-  background: var(--query-popover) !important;
-  border: 1px solid var(--query-border) !important;
+  background: var(--hb-card-light), var(--query-popover) !important;
+  border: 1px solid rgba(255, 255, 255, 0.72) !important;
   border-radius: 16px;
-  box-shadow: var(--query-shadow) !important;
-  -webkit-backdrop-filter: blur(22px) saturate(155%) !important;
-  backdrop-filter: blur(22px) saturate(155%) !important;
+  box-shadow: var(--hb-card-shadow) !important;
+  text-shadow: 0 0 1px rgba(255, 255, 255, 0.88), 0 1px 6px rgba(255, 255, 255, 0.56);
+  -webkit-backdrop-filter: blur(5px) saturate(190%) !important;
+  backdrop-filter: var(--lg-filter, ) blur(5px) saturate(190%) !important;
+}
+
+html.dark #maplestory-root .maple-search-history-panel {
+  border-color: rgba(186, 238, 255, 0.36) !important;
+  text-shadow: 0 1px 2px rgba(0, 6, 18, 0.9), 0 0 8px rgba(0, 8, 22, 0.64);
 }
 
 @media (max-width: 640px) {
@@ -332,6 +371,10 @@ html:not(.dark) #maplestory-root .maple-search-form.maple-query-card .maple-date
   font-weight: 600;
   text-align: left;
   border-radius: 11px;
+  background: transparent !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
   cursor: pointer;
 }
 
@@ -347,6 +390,10 @@ html:not(.dark) #maplestory-root .maple-search-form.maple-query-card .maple-date
   width: 44px;
   height: 44px;
   color: var(--query-muted);
+  background: transparent !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
   border-radius: 10px;
 }
 

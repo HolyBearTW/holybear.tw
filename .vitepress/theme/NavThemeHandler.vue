@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vGlass } from './fuwari/utils/liquidGlass'
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { ChevronDown, Search, X } from 'lucide-vue-next'
 import { useData, withBase } from 'vitepress'
@@ -97,7 +98,7 @@ onUnmounted(() => {
 <template>
   <ClientOnly>
     <Teleport to="body">
-      <dialog ref="picker" class="hb-picker" aria-labelledby="hb-picker-title" @click.self="picker?.close()" @close="opened = false">
+      <dialog ref="picker" v-glass class="hb-picker" aria-labelledby="hb-picker-title" @click.self="picker?.close()" @close="opened = false">
         <div class="panel">
           <header>
             <div>
@@ -163,14 +164,12 @@ onUnmounted(() => {
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
   .hb-picker {
     background: color-mix(in srgb, var(--hb-menu-surface) 66%, transparent);
-    -webkit-backdrop-filter: blur(26px) saturate(160%);
-    backdrop-filter: blur(26px) saturate(160%);
+    -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%));
+    backdrop-filter: var(--lg-filter, ) blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%));
     box-shadow: inset 0 0 0 1px #ffffff42, 0 20px 90px #040b2745;
   }
   html.holy-bear-constrained-device .hb-picker {
-    background: color-mix(in srgb, var(--hb-menu-surface) 85%, transparent);
-    -webkit-backdrop-filter: blur(10px);
-    backdrop-filter: blur(10px);
+    background: color-mix(in srgb, var(--hb-menu-surface) 74%, transparent);
   }
 }
 .hb-picker::backdrop { background: transparent }

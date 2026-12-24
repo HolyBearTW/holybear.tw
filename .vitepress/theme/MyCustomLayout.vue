@@ -17,6 +17,7 @@ import BitsBackground from './background/BitsBackground.vue'
 import { bitThemes } from './background/bitThemes'
 import NavThemeHandler from './NavThemeHandler.vue'
 import HolyBearLoadingFrame from './HolyBearLoadingFrame.vue'
+import { useButtonGlass } from './fuwari/utils/liquidGlass'
 import FuwariSearch from './fuwari/components/FuwariSearch.vue'
 import MobileNavScreenTranslations from './MobileNavScreenTranslations.vue'
 import { 
@@ -44,6 +45,7 @@ const Halloween = defineAsyncComponent(() => import('./background/HalloweenBackg
 const GravityFieldSimulation = defineAsyncComponent(() => import('./background/GravityFieldSimulation.vue'))
 
 const { isDark } = useData()
+useButtonGlass()
 const APPEARANCE_STORAGE_KEY = 'vitepress-theme-appearance'
 const HALLOWEEN_APPEARANCE_RESTORE_KEY = 'holybear-halloween-appearance-restore'
 let halloweenAppearanceFallback: { hasValue: boolean; value: string | null; wasDark: boolean } | null = null
@@ -419,6 +421,7 @@ function settleStartupThemeColors() {
 }
 
 onMounted(() => {
+  watch(isDark, dark => { document.documentElement.dataset.theme = dark ? "dark" : "light" }, { immediate: true })
   // 只在客戶端執行 localStorage 和 DOM 操作
   if (typeof window !== 'undefined') {
     // 從 localStorage 載入主題

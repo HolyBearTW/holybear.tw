@@ -1,4 +1,5 @@
 import React from 'react';
+import { GlassButton, GlassCard, GlassInput } from '@zakisheriff/liquid-glass';
 import { rememberSurvey, trackSurvey, type SurveySource } from '../surveyInvitation';
 
 const STORAGE_KEY = 'holybear.survey.anonymous-id';
@@ -200,11 +201,16 @@ const SurveyForm = ({ source = 'direct', initialScore = '', onCompleted }: Surve
   };
 
   if (status?.type === 'success') {
-    return <div className="maple-survey-form"><p className="maple-survey-success" role="status">{status.message}</p></div>;
+    return (
+      <div className="maple-survey-form">
+        <GlassCard role="status" tint="rgba(16, 185, 129, 0.14)" radius="18px">{status.message}</GlassCard>
+      </div>
+    );
   }
 
   return (
-    <form className="maple-survey-form" onSubmit={submit} onChange={markStarted}>
+    <form className="maple-survey-form" onSubmit={submit} onChange={markStarted}
+      style={{ backgroundImage: 'radial-gradient(ellipse 90% 300px at 0% 95%, rgba(129, 140, 248, 0.18), transparent)' }}>
       <fieldset>
         <legend>1. 你目前是否仍會使用 HolyBearTW 戰力分析？<span aria-hidden="true"> *</span></legend>
         {[
@@ -238,16 +244,17 @@ const SurveyForm = ({ source = 'direct', initialScore = '', onCompleted }: Surve
         ))}
       </fieldset>
       {form.contactChoice === 'yes' && (
-        <label className="maple-survey-textarea-label">
-          <span>電子信箱<span aria-hidden="true"> *</span></span>
-          <input required type="email" name="contactEmail" autoComplete="email" maxLength={254} pattern=".+@.+[.].+" placeholder="name@example.com" />
-        </label>
+        <GlassInput label="電子信箱 *" required type="email" name="contactEmail" autoComplete="email"
+          maxLength={254} pattern=".+@.+[.].+" placeholder="name@example.com" />
       )}
       <div ref={captchaRef} className="maple-survey-captcha" aria-live="polite" />
       {captchaState === 'loading' && <p className="maple-survey-help">正在準備問卷驗證…</p>}
       {captchaState === 'unavailable' && <p className="maple-survey-error">{SURVEY_SUBMIT_ERROR_MESSAGE}</p>}
       {status && <p className="maple-survey-error" role="status">{status.message}</p>}
-      <button type="submit" className="maple-survey-submit" disabled={submitting || !turnstileToken || captchaState !== 'ready'}>{submitting ? '送出中…' : '送出問卷'}</button>
+      <GlassButton type="submit" variant="filled" tint="#4f46e5" style={{ justifySelf: 'start' }}
+        disabled={submitting || !turnstileToken || captchaState !== 'ready'}>
+        {submitting ? '送出中…' : '送出問卷'}
+      </GlassButton>
       <p className="maple-survey-privacy">只有選擇「是」才會收集信箱，僅用於回覆您的意見。匿名識別碼只用於避免同一瀏覽器重複提交。</p>
     </form>
   );

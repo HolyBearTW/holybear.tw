@@ -24,6 +24,7 @@
     "@esotericsoftware/spine-core": "4.1.24",
     "@esotericsoftware/spine-webgl": "4.1.24",
     "@google/generative-ai": "^0.24.1",
+    "@zakisheriff/liquid-glass": "^4.2.0",
     "animejs": "^5.1.0",
     "autoprefixer": "^10.7.1",
     "border-beam": "^1.4.1",

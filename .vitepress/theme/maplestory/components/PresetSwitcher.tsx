@@ -1,3 +1,4 @@
+import MapleTabs from './MapleTabs';
 import React from 'react';
 import { Info } from 'lucide-react';
 import './equipment.css';
@@ -47,32 +48,15 @@ const PresetSwitcher: React.FC<PresetSwitcherProps> = ({
         </div>
 
         {/* Right Side: Buttons */}
-        <div className="maple-preset-buttons" role="group" aria-label={`${label}切換`}>
-            {buttons.map((num) => {
-              const isLive = (activeNum === num) || (num === 0 && !activeNum && showBase);
-              const isCurrent = currentPreset === num;
-              const baseTitle = num === 0 ? "當前實際穿戴 (Base)" : `預設 ${num}`;
-              return (
-                <button
-                  key={num}
-                  type="button"
-                  onClick={() => onPresetChange(num)}
-                  aria-pressed={isCurrent}
-                  className={`maple-preset-button ${isCurrent ? 'is-current' : ''}`}
-                  title={isLive ? `${baseTitle}（目前生效）` : baseTitle}
-                >
-                  {num === 0 ? "0" : num}
-                  {/* 綠點邏輯：
-                      1. 如果 activeNum 存在且等於 num -> 亮燈
-                      2. 如果是時裝(0)且沒有 activeNum -> 視為 0 生效 -> 亮燈
-                  */}
-                  {isLive && (
-                    <span className="maple-preset-live-dot" aria-hidden="true"></span>
-                  )}
-                </button>
-              );
-            })}
-        </div>
+        <MapleTabs label={label + '切換'} className="maple-number-tabs" minSlot={40}
+          value={currentPreset} onChange={onPresetChange}
+          tabs={buttons.map(key => {
+            const live = key === activeNum;
+            const title = (key === 0 ? '當前實際穿戴 (Base)' : '預設 ' + key) + (live ? '（目前生效）' : '');
+            return { key, label: <span title={title} aria-label={title}>{key}
+              {live && <span className="maple-tab-live" aria-hidden="true" />}
+            </span> };
+          })} />
       </div>
       
       {/* 提示警語 */}

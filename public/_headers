@@ -28,3 +28,6 @@
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   X-Frame-Options: DENY
+
+/giscus/*.css
+  Access-Control-Allow-Origin: *

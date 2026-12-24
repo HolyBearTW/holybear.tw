@@ -187,7 +187,7 @@ html.dark body, body:is(.theme-coretower, .theme-gravityfield, .theme-halloween)
   --hb-menu-tint: #133e49;
 }
 html[data-background-theme] body :is(.hb-nav-menu-portal, .VPFlyout > .menu) .VPMenu {
-  background: color-mix(in srgb, var(--hb-menu-surface) 66%, transparent) !important;
+  background: var(--hb-card-light), color-mix(in srgb, var(--hb-menu-surface) 66%, transparent) !important;
   & :is(.title, .label, .VPLink.link) {
     color: var(--hb-menu-text) !important;
     text-shadow: none !important;
@@ -201,8 +201,8 @@ html[data-background-theme] body :is(.hb-nav-menu-portal, .VPFlyout > .menu) .VP
 }
 
 html[data-background-theme] body :is(.hb-nav-menu-portal, .VPFlyout:not(.hb-nav-portal-source):is(:hover, :focus-within) > .menu) > .VPMenu {
-  backdrop-filter: blur(26px) saturate(160%) !important;
-  -webkit-backdrop-filter: blur(26px) saturate(160%) !important;
+  backdrop-filter: blur(9px) saturate(140%) !important;
+  -webkit-backdrop-filter: blur(9px) saturate(140%) !important;
 }
 html[data-background-theme] body .VPFlyout:not(:hover, :focus-within) > .menu > .VPMenu { backdrop-filter: none !important; -webkit-backdrop-filter: none !important }
 
@@ -229,9 +229,9 @@ html[data-background-theme="mapleforest"] .astra h1 {
 /* 手機按鈕沿用 style.css 的玻璃外框與陰影。 */
 @media (max-width: 767px) {
   html[data-background-theme] body #app .VPNav .VPNavScreen > .container {
-    background: color-mix(in srgb, var(--hb-menu-surface) 58%, transparent) !important;
-    backdrop-filter: blur(26px) saturate(150%) !important;
-    -webkit-backdrop-filter: blur(26px) saturate(150%) !important;
+    background: var(--hb-card-light), color-mix(in srgb, var(--hb-menu-surface) 58%, transparent) !important;
+    backdrop-filter: blur(9px) saturate(140%) !important;
+    -webkit-backdrop-filter: blur(9px) saturate(140%) !important;
   }
   html[data-background-theme] body #app .VPNavScreen :is(.VPNavScreenMenuLink:not([href^="/500days"]), .VPNavScreenMenuGroup > .button, .hb-mobile-language-picker > .title, .VPNavScreenAppearance.appearance) {
     justify-content: center !important;
@@ -352,7 +352,6 @@ html:not(.dark):is([data-background-theme="none"], [data-background-theme="tech"
 /* The search box is a light surface by day: deepen its ink on hover instead of lightening it. */
 @media (min-width: 768px) {
   html:not(.dark)[data-background-theme] body[class]:not(.theme-coretower, .theme-gravityfield, .theme-halloween, .theme-christmas) #app .VPNav .VPNavBar .VPNavBarSearchButton.VPNavBarSearchButton.VPNavBarSearchButton:is(:hover, :focus-visible) {
-    background: #fff !important;
     border-color: rgb(0 113 138 / 45%) !important;
     &, & *, & .vpi-search::before { color: #005e70 !important; text-shadow: none !important }
   }
@@ -378,13 +377,13 @@ html.dark body:has(.forest-world) #maplestory-root {
   --forest-ink: #f0fafc;
   --forest-sub: #b5ccd4;
 }
-html[data-background-theme] body:has(.forest-world) #maplestory-root :is(.maple-search-form.maple-query-card, .maple-sync-notice, .maple-ranking-panel) {
+html[data-background-theme] body:has(.forest-world) #maplestory-root :is(.maple-sync-notice, .maple-ranking-panel) {
   border: 1px solid var(--forest-line) !important;
   border-radius: 18px !important;
   background: var(--forest-card) !important;
   box-shadow: 0 10px 28px rgb(4 30 36 / 16%) !important;
-  backdrop-filter: blur(18px) saturate(130%) !important;
-  -webkit-backdrop-filter: blur(18px) saturate(130%) !important;
+  backdrop-filter: var(--lg-filter, ) blur(var(--hb-result-blur, 4px)) saturate(var(--hb-result-saturate, 160%)) !important;
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 4px)) saturate(var(--hb-result-saturate, 160%)) !important;
 }
 html[data-background-theme] body:has(.forest-world) #maplestory-root .maple-sync-notice { padding: 10px 16px; color: var(--forest-sub) }
 body:has(.forest-world) #maplestory-root .maple-search-secondary { margin-top: 0 }
@@ -424,17 +423,19 @@ html.dark .forest-controls button:is(:active, :focus-visible, [aria-pressed="tru
   html.dark .forest-controls button:hover { background: #133e49; color: #76fff4 }
 }
 /* The result page uses the same glass as the search page. */
-html[data-background-theme] body:has(.forest-world) #maplestory-root .maple-result-surface {
+html[data-background-theme] body:has(.forest-world) #maplestory-root .maple-result-surface:not(.maple-ranking-panel, .maple-survey-card, .maple-update-log-panel) {
   border: 1px solid var(--forest-line) !important;
   border-radius: 18px;
-  background: var(--forest-card) !important;
-  box-shadow: 0 10px 28px rgb(4 30 36 / 16%) !important;
+  background: var(--hb-card-light), var(--hb-result-glass, var(--hb-glass)) !important;
+  box-shadow: var(--hb-card-shadow) !important;
+  -webkit-backdrop-filter: blur(var(--hb-result-blur, 4px)) saturate(var(--hb-result-saturate, 160%)) !important;
+  backdrop-filter: var(--lg-filter, ) blur(var(--hb-result-blur, 4px)) saturate(var(--hb-result-saturate, 160%)) !important;
 }
-/* Frosted glass: the artwork stays visible as soft colour, never as detail behind the text. */
-:root { --hb-glass: rgb(247 252 252 / 90%); --hb-glass-line: rgb(255 255 255 / 62%); --hb-glass-ink: #173746; --hb-glass-sub: #2f4c58 }
-html.dark { --hb-glass: rgb(8 24 34 / 86%); --hb-glass-line: rgb(160 232 244 / 22%); --hb-glass-ink: #f0fafc; --hb-glass-sub: #c3d8df }
+/* Keep a single glass layer over moving artwork. */
+:root { --hb-glass: rgb(247 252 252 / 62%); --hb-glass-line: rgb(255 255 255 / 62%); --hb-glass-ink: #173746; --hb-glass-sub: #2f4c58 }
+html.dark { --hb-glass: rgb(8 24 34 / 66%); --hb-glass-line: rgb(160 232 244 / 22%); --hb-glass-ink: #f0fafc; --hb-glass-sub: #c3d8df }
 html[data-background-theme] body:is(.theme-mapleforest, .theme-uponthesky) :is(.opencc-converter-page .converter-container, .sponsor-page .payment-card),
-html[data-background-theme] body:has(.forest-world) #maplestory-root#maplestory-root :is(.maple-search-form.maple-query-card, .maple-sync-notice, .maple-ranking-panel, .maple-survey-card, .maple-update-log-panel.custom-vp-tip),
+html[data-background-theme] body:has(.forest-world) #maplestory-root#maplestory-root :is(.maple-sync-notice, .maple-ranking-panel, .maple-survey-card, .maple-update-log-panel.custom-vp-tip),
 html[data-background-theme] body.theme-mapleforest .VPDoc .content:not(.VPDocAsideOutline, .VPDocAsideOutline *) {
   border: 1px solid var(--hb-glass-line) !important;
   position: relative;
@@ -442,7 +443,7 @@ html[data-background-theme] body.theme-mapleforest .VPDoc .content:not(.VPDocAsi
   border-radius: var(--hb-glass-radius, 18px) !important;
   overflow: visible !important;
   background: none !important;
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 28%), 0 16px 40px -12px rgb(4 30 36 / 32%) !important;
+  box-shadow: var(--hb-card-shadow) !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
   /* Browsers mirror pixels at the filter's own edge, so drifting light made the rounded rows flicker.
@@ -459,14 +460,13 @@ html[data-background-theme] body.theme-mapleforest .VPDoc .content:not(.VPDocAsi
     border-radius: 0 !important;
     opacity: 1 !important;
     transform: none !important;
-    background: var(--hb-glass) !important;
+    background: var(--hb-card-light), var(--hb-glass) !important;
     clip-path: inset(47px round var(--hb-glass-radius, 18px));
-    backdrop-filter: blur(22px) saturate(160%);
-    -webkit-backdrop-filter: blur(22px) saturate(160%);
+    -webkit-backdrop-filter: blur(7px) saturate(140%);
+    backdrop-filter: var(--lg-filter, ) blur(7px) saturate(140%);
     pointer-events: none;
   }
 }
-html[data-background-theme] body:has(.forest-world) #maplestory-root#maplestory-root .maple-query-card { --hb-glass-radius: 24px }
 html[data-background-theme] body:has(.forest-world) #maplestory-root#maplestory-root :is(.maple-ranking-panel, .maple-update-log-panel) { --hb-glass-radius: 22px }
 html[data-background-theme] body:has(.forest-world) #maplestory-root#maplestory-root .maple-survey-card { --hb-glass-radius: 18px }
 html[data-background-theme] body .sponsor-page .payment-card { --hb-glass-radius: 30px }
@@ -493,3 +493,7 @@ html[data-background-theme] body:is(.theme-mapleforest, .theme-uponthesky) .Layo
 
 /* The player is a light surface by day, so its cyan icons need a deeper ink. */
 html:not(.dark) body:not(.theme-halloween, .theme-christmas, .theme-gravityfield) .music-container .action-btn:not(.action-btn-big) { color: #005e70 !important }
+
+/* Keep the keyboard ring around the complete glass field, including its icons. */
+.lg-input .lg-input__field:focus-within { outline: 2px solid var(--vp-c-brand-1); outline-offset: 2px }
+.lg-input .lg-input__field input:focus { outline: none !important }

@@ -2,6 +2,7 @@
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, FileText } from 'lucide-vue-next'
 import { computed, ref } from 'vue'
 import { useData, withBase } from 'vitepress'
+import { vGlass } from '../utils/liquidGlass'
 import type { FuwariPost } from '../types'
 
 interface CalendarDay {
@@ -109,7 +110,7 @@ function selectDay(item: CalendarDay) {
 </script>
 
 <template>
-  <section class="fuwari-side-card fuwari-calendar fuwari-card-base" :aria-label="en ? 'Post calendar' : '文章發佈日曆'">
+  <section v-glass class="fuwari-side-card fuwari-calendar fuwari-card-base lg-glass" :aria-label="en ? 'Post calendar' : '文章發佈日曆'">
     <h2><CalendarDays :size="17" /><span>{{ en ? 'Post Calendar' : '文章日曆' }}</span></h2>
     <div class="fuwari-calendar__navigation">
       <button type="button" :aria-label="en ? 'Previous month' : '上個月'" @click="changeMonth(-1)"><ChevronLeft :size="16" /></button>

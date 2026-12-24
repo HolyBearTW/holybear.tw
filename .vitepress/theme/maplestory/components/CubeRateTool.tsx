@@ -1,3 +1,4 @@
+import MapleTabs from './MapleTabs';
 import React, { useMemo, useState } from 'react';
 import { Box, ExternalLink } from 'lucide-react';
 import {
@@ -230,35 +231,17 @@ export default function CubeRateTool() {
         </p>
       </header>
 
-      <div className="flex min-w-0 flex-wrap items-center gap-1.5" role="tablist" aria-label="方塊分類">
-        {CATEGORY_TABS.map((tab) => {
-          const active = tab.id === category;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              className="min-h-10 rounded-xl px-3 py-1.5 text-xs font-bold sm:text-sm"
-              style={{
-                border: `1px solid ${active ? cyan : line}`,
-                background: active ? cyanSoft : fill,
-                color: active ? cyan : ink,
-              }}
-              onClick={() => {
-                setCategory(tab.id);
-                const first = OFFICIAL_CUBES.find((c) => c.category === tab.id);
-                if (first) setSelectedCubeId(first.id);
-                setLineTier('all');
-                setLineCat('all');
-                setLineQuery('');
-                setLineVisibleCount(LINE_PAGE_SIZE);
-              }}
-            >
-              {tab.label}
-            </button>
-          );
-        })}
+      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+        <MapleTabs label="方塊分類" tabs={CATEGORY_TABS.map(({id, label}) => ({key: id, label}))}
+          value={category} onChange={id => {
+            setCategory(id);
+            const first = OFFICIAL_CUBES.find(c => c.category === id);
+            if (first) setSelectedCubeId(first.id);
+            setLineTier('all');
+            setLineCat('all');
+            setLineQuery('');
+            setLineVisibleCount(LINE_PAGE_SIZE);
+          }} />
         <a
           href={activeCategoryMeta.url}
           target="_blank"

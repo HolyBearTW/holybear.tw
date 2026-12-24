@@ -1,12 +1,49 @@
 body:has(.maple-tools-dialog[open]) { overflow:hidden }
 html[data-background-theme] body #maplestory-root .maple-tool-grid > .maple-open-tools[class] { flex-direction:row; font-size:14px }
+#maplestory-root :is(.maple-tools-dialog, .maple-tools) {
+  --mt-chip-fill: rgb(255 255 255 / 34%);
+}
+.dark #maplestory-root :is(.maple-tools-dialog, .maple-tools) {
+  --mt-chip-fill: rgb(8 24 38 / 28%);
+}
+
+#maplestory-root .maple-tools-dialog > header button,
+#maplestory-root .maple-tools .mt-content :is(
+  [class~="bg-[var(--dash-fill)]"], [class~="bg-[var(--vp-c-bg)]"],
+  .mt-inventory > div, .mt-task-list, .mt-task-actions button, .mt-suggestions button,
+  .mt-cores > span, .mt-hexa-summary, .mt-action, .mt-plan, .mt-plan-row,
+  .mt-base, .mt-pair:not(.has-rival) form, .mt-switch button[aria-pressed=true],
+  .mt-duel thead th, .mt-skill-grades button, .mt-skill-pager button,
+  select, input:not([type=checkbox], [type=radio], [type=range])
+) {
+  background: var(--hb-card-light), var(--mt-chip-fill);
+  border: 1px solid color-mix(in srgb, var(--dash-line) 70%, transparent);
+  box-shadow: var(--hb-button-edge);
+}
+#maplestory-root .maple-tools .mt-content button:not(.mt-compare-add):is(:hover:not(:disabled), [aria-pressed=true]) {
+  border-color: var(--dash-cyan);
+  background-color: var(--dash-glow);
+}
+#maplestory-root :is(.maple-tools-dialog > header, .maple-tools .mt-profile, .maple-tools .mt-content) button:enabled:not(
+  :hover, :focus-visible, [aria-pressed=true], [aria-expanded=true], [aria-selected=true], .pure-liquid-seg *,
+  .mt-item, .mt-compare-add, .mt-source button
+) {
+  background: var(--hb-vote-glints), var(--hb-vote-fill);
+  -webkit-backdrop-filter: blur(1px) saturate(135%);
+  backdrop-filter: var(--lg-filter, ) blur(1px) saturate(135%);
+}
+#maplestory-root .maple-tools select option {
+  color: var(--dash-ink);
+  background: var(--vp-c-bg);
+}
+
 #maplestory-root .maple-tools-dialog {
   width:min(1120px,96vw); max-width:none; max-height:90dvh; padding:0; margin:auto; border:1px solid var(--dash-line);
   border-radius:18px; overflow:auto; overscroll-behavior:contain; background:var(--vp-c-bg); color:var(--dash-ink);
   &::backdrop { background:#031321ae; backdrop-filter:blur(5px) }
   & > header { position:sticky; top:0; z-index:3; display:flex; align-items:center; justify-content:space-between; padding:10px 16px; background:var(--vp-c-bg) }
   & > header h2 { display:flex; align-items:center; gap:8px; margin:0; font-size:16px; font-weight:700 }
-  & > header button { padding:8px; border-radius:50%; background:var(--dash-fill) }
+  & > header button { padding:8px; border-radius:50% }
   & .maple-tools { border:0; border-radius:0; box-shadow:none }
 }
 #maplestory-root .maple-tools {
@@ -69,18 +106,11 @@ html[data-background-theme] body #maplestory-root .maple-tool-grid > .maple-open
   & .mt-detail { justify-items: center; font-size: .8rem; color: #4a6b7d }
   & .mt-detail button { border: 1px solid var(--dash-line); background: #ffffffd6; color: var(--dash-cyan); border-radius: 10px; padding: 9px 14px; font-weight: bold; text-shadow: none }
   & .mt-detail button:hover { background: var(--dash-glow); border-color: var(--dash-cyan) }
-  & .maple-tools-nav { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); background: var(--dash-fill); }
-  & .maple-tools-nav button {
-    display:flex; justify-content:center; align-items:center; gap:8px; min-height:54px;
-    font-weight:700; font-size:.95rem; color:var(--dash-muted); border-bottom:3px solid transparent;
-  }
-  & .maple-tools-nav button:hover, & .maple-tools-nav button[aria-expanded=true] {
-    color:var(--dash-cyan); border-color:currentColor; background:var(--dash-glow);
-  }
+  & .maple-tools-nav { padding: 9px 10px; background: linear-gradient(120deg, var(--dash-glow), var(--mt-chip-fill)) }
   & .mt-content { padding: 24px; min-width: 0 }
   & .mt-content section > p { line-height: 1.6 }
   & .mt-inventory { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,144px),1fr)); gap:8px }
-  & .mt-inventory > div { display:flex; align-items:center; gap:9px; padding:10px 12px; background:var(--dash-fill); border-radius:10px; font-weight:600 }
+  & .mt-inventory > div { display:flex; align-items:center; gap:9px; padding:10px 12px; border-radius:10px; font-weight:600 }
   & .mt-inventory img { width:36px; height:36px; object-fit:contain }
   & .mt-inventory small { display:block; font-weight:400; font-size:13px; color:var(--dash-muted); margin-top:3px }
   & .mt-symbols + section .mt-inventory { grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr)) }
@@ -95,7 +125,7 @@ html[data-background-theme] body #maplestory-root .maple-tool-grid > .maple-open
   & .mt-task-actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:14px }
   & .mt-task-actions h3 { margin:0 auto 0 0; font-weight:700 }
   & .mt-task-actions p { width:100% }
-  & .mt-task-actions :is(button,select) { display:inline-flex; align-items:center; gap:6px; padding:8px 10px; border-radius:8px; background:var(--dash-fill); color:var(--dash-cyan); font-weight:600; max-width:100% }
+  & .mt-task-actions :is(button,select) { display:inline-flex; align-items:center; gap:6px; padding:8px 10px; border-radius:8px; color:var(--dash-cyan); font-weight:600; max-width:100% }
   & .mt-task-actions select { appearance:auto }
   & .mt-task-list {
     min-width:0; display:flex; flex-direction:column; padding:16px; border:1px solid var(--dash-line); border-radius:14px; font-size:14px;
@@ -111,25 +141,25 @@ html[data-background-theme] body #maplestory-root .maple-tool-grid > .maple-open
     & .mt-boss-list { display:grid; width:100%; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:6px; max-height:144px; overflow:auto; overscroll-behavior:contain }
     & .mt-boss-list:empty::before { content:'沒有符合的 BOSS，可在下方自訂。'; grid-column:1/-1 }
     & .mt-boss-list button svg { order:1; margin-left:auto }
-    & .mt-suggestions button { padding:5px 9px; border-radius:8px; background:var(--dash-fill); font-size:13px; font-weight:600 }
+    & .mt-suggestions button { padding:5px 9px; border-radius:8px; font-size:13px; font-weight:600 }
   }
-  & .mt-content input:not([type=checkbox]) { border:1px solid var(--dash-line); border-radius:9px; padding:10px; color:var(--dash-ink); background:var(--dash-fill); }
+  & .mt-content input:not([type=checkbox]) { border:1px solid var(--dash-line); border-radius:9px; padding:10px; color:var(--dash-ink); }
   & .mt-content input[type=number] { height:32px; min-height:0; padding:3px 8px; line-height:24px; vertical-align:middle }
   & button:focus-visible, & input:focus-visible { outline:2px solid var(--dash-cyan); outline-offset:-2px }
   & .mt-content .mt-cores { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,265px),1fr)); gap:8px; margin-top:12px }
-  & .mt-cores > span { background:var(--dash-fill); padding:8px 12px; border-radius:8px }
+  & .mt-cores > span { padding:8px 12px; border-radius:8px }
   & .mt-cores b { color:var(--dash-cyan); white-space:nowrap }
   & .mt-budget { min-width:0; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; padding:16px; border:1px solid var(--dash-line); border-radius:14px }
   & .mt-budget input { width:100%; min-width:0 }
-  & .mt-hexa-summary { display:grid; gap:12px; padding:16px; border-radius:14px; background:var(--dash-fill); accent-color:var(--dash-cyan) }
+  & .mt-hexa-summary { display:grid; gap:12px; padding:16px; border-radius:14px; accent-color:var(--dash-cyan) }
   & .mt-hexa-summary progress { width:100%; height:10px; border-radius:8px; overflow:hidden; appearance:none }
   & .mt-hexa-summary progress::-webkit-progress-bar { background:var(--dash-line) }
   & .mt-hexa-summary progress::-webkit-progress-value { background:var(--dash-bar, var(--dash-cyan)) }
-  & .mt-action { padding:6px 12px; border:1px solid var(--dash-line); border-radius:9px; background:var(--vp-c-bg); color:var(--dash-cyan); font-weight:700; font-size:13px }
+  & .mt-action { padding:6px 12px; border:1px solid var(--dash-line); border-radius:9px; color:var(--dash-cyan); font-weight:700; font-size:13px }
   & .mt-action:hover { background:var(--dash-glow); border-color:var(--dash-cyan) }
-  & .mt-plan { display:grid; gap:10px; padding:16px; border:1px solid var(--dash-line); border-radius:14px; background:var(--vp-c-bg) }
-  & .mt-plan-row { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(155px,auto); align-items:center; gap:12px; padding:10px 12px; border-radius:10px; background:var(--dash-fill) }
-  & .mt-plan-row select { appearance:auto; padding:6px 8px; border:1px solid var(--dash-line); border-radius:8px; background:var(--vp-c-bg); color:var(--dash-ink); font-size:13px; min-width:86px }
+  & .mt-plan { display:grid; gap:10px; padding:16px; border:1px solid var(--dash-line); border-radius:14px }
+  & .mt-plan-row { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(155px,auto); align-items:center; gap:12px; padding:10px 12px; border-radius:10px }
+  & .mt-plan-row select { appearance:auto; padding:6px 8px; border:1px solid var(--dash-line); border-radius:8px; color:var(--dash-ink); font-size:13px; min-width:86px }
   & .mt-plan-cost { text-align:right; font-size:13px; font-weight:600; white-space:nowrap }
   @media (max-width:760px) {
     & .mt-plan-row { grid-template-columns:minmax(0,1fr) auto; gap:8px }
@@ -137,8 +167,8 @@ html[data-background-theme] body #maplestory-root .maple-tool-grid > .maple-open
   }
   & .mt-budget output { grid-column:1 / -1 }
   & .mt-symbols { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr)); gap:12px }
-  & progress { appearance:none; border:none; background:var(--dash-fill); border-radius:12px; height:10px; overflow:hidden; color:var(--dash-cyan) }
-  & progress::-webkit-progress-bar { background:var(--dash-fill) }
+  & progress { appearance:none; border:none; background:var(--mt-chip-fill); border-radius:12px; height:10px; overflow:hidden; color:var(--dash-cyan) }
+  & progress::-webkit-progress-bar { background:var(--mt-chip-fill) }
   & progress::-webkit-progress-value { background:var(--dash-bar, var(--dash-cyan)); border-radius:12px }
   & progress::-moz-progress-bar { background:var(--dash-bar, var(--dash-cyan)) }
 }
@@ -156,8 +186,6 @@ html[data-background-theme] body #maplestory-root .maple-tool-grid > .maple-open
     & .mt-name { grid-column:2 / -1 }
     & .mt-power { grid-column:1 / 3; padding:0; margin:0 }
     & .mt-detail button { padding:7px 9px }
-    & .maple-tools-nav { grid-template-columns: repeat(3,minmax(0,1fr)); }
-    & .maple-tools-nav button { flex-direction:column; gap:5px; min-height:60px; font-size:clamp(11px,3vw,13px) }
     & .mt-content { padding:14px }
     & .mt-budget { padding:10px; gap:6px; font-size:.8rem }
   }
@@ -176,7 +204,7 @@ body:has(.maple-tools .mt-content) .sidebar-toggle { opacity: .9 }
   margin-inline:auto;
   & .mt-pair { display:grid; grid-template-columns:minmax(240px, 1fr) minmax(470px, 2fr); gap:16px }
   & .mt-base, & form { border:1px solid var(--dash-line); border-radius:14px; padding:16px; }
-  & .mt-base { display:flex; align-items:center; gap:10px; background:var(--dash-fill); overflow-wrap:anywhere }
+  & .mt-base { display:flex; align-items:center; gap:10px; overflow-wrap:anywhere }
   & .mt-base img { width:78px; height:78px; object-fit:contain }
   & .mt-base strong { display:block; margin:4px 0; font-size:1.15rem }
   & small, & form p { color:var(--dash-muted); font-size:.8rem; font-weight:400 }
@@ -192,17 +220,16 @@ body:has(.maple-tools .mt-content) .sidebar-toggle { opacity: .9 }
   & form button { display:flex; justify-content:center; align-items:center; gap:4px; height:44px }
   & .mt-switch { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-block:18px 12px }
   & .mt-switch button { padding:8px 14px; border-radius:10px; font-weight:700 }
-  & .mt-switch button[aria-pressed=true] { background:var(--dash-fill); color:var(--dash-cyan) }
+  & .mt-switch button[aria-pressed=true] { color:var(--dash-cyan) }
   & .mt-pair.has-rival { grid-template-columns:minmax(0,1fr) }
   & .mt-pair.has-rival form { border:0; padding:0 }
   & .mt-switch label { margin-left:auto; display:flex; align-items:center; gap:8px }
-  & select { background:var(--dash-fill); color:var(--dash-ink); padding:8px; border-radius:8px; max-width:100% }
+  & select { color:var(--dash-ink); padding:8px; border-radius:8px; max-width:100% }
 }
 .mt-duel {
   --left:#169fb5; --right:#9161c7;
   width:100%; table-layout:fixed; border-collapse:separate; border-spacing:0;
   & th, & td { padding:12px 14px; border-bottom:1px solid var(--dash-line); vertical-align:middle; overflow-wrap:anywhere }
-  & thead th { background:var(--dash-fill) }
   & thead th:first-child { border-radius:14px 0 0 0; border-top:3px solid var(--left) }
   & thead th:last-child { border-radius:0 14px 0 0; border-top:3px solid var(--right) }
   & tr > :nth-child(2) { text-align:center; width:clamp(145px,18vw,205px); padding-inline:4px }
@@ -223,7 +250,7 @@ body:has(.maple-tools .mt-content) .sidebar-toggle { opacity: .9 }
   & .mt-fighter img { width:78px; height:78px; object-fit:contain }
   & .mt-fighter strong { display:block; color:var(--side); font-size:1.2rem }
   & .mt-fighter button { margin-left:auto; padding:8px; border-radius:50%; background:var(--dash-glow) }
-  & tbody tr:hover { background:var(--dash-fill) }
+  & tbody tr:hover { background:var(--mt-chip-fill) }
   & tbody b { font-size:1rem }
   & tbody small { display:block; margin-top:3px }
   & .mt-track { margin-top:6px; height:8px; background:var(--dash-line); overflow:hidden; border-radius:8px }
@@ -274,20 +301,25 @@ body:has(.maple-tools .mt-content) .sidebar-toggle { opacity: .9 }
   }
 }
 
+.maple-tools :is(.mt-switch, .mt-skill-pager) {
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--hb-card-light), var(--mt-chip-fill);
+  box-shadow: inset 0 0 0 1px var(--dash-line);
+}
+
 .maple-tools .mt-skills {
-  & .mt-skill-views, & .mt-skill-grades, & .mt-skill-pager {
+  & .mt-skill-grades, & .mt-skill-pager {
     display:flex; flex-wrap:wrap; align-items:center; gap:6px;
   }
-  & :is(.mt-skill-views, .mt-skill-grades, .mt-skill-pager) button,
+  & :is(.mt-skill-grades, .mt-skill-pager) button,
   & .mt-skill-pager select {
     display:inline-flex; align-items:center; justify-content:center; gap:4px;
     min-height:38px; padding:6px 10px; font-size:13px; font-weight:600;
     border:1px solid var(--dash-line); border-radius:9px; color:var(--dash-ink);
-    background:var(--dash-fill);
   }
-  & .mt-skill-views button { flex:1; font-size:15px; min-height:42px }
   & .mt-skill-grades span { font-size:12px; font-variant-numeric:tabular-nums }
-  & :is(.mt-skill-views,.mt-skill-grades) button[aria-pressed=true] {
+  & :is(.mt-skill-grades) button[aria-pressed=true] {
     color:var(--dash-cyan); background:var(--dash-glow); border-color:currentColor;
   }
   & .mt-skill-pager { justify-content:center; margin-block:8px }

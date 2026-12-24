@@ -1,0 +1,47 @@
+html, body {
+  background: transparent !important;
+}
+main {
+  --color-canvas-default: transparent;
+  --color-canvas-inset: var(--pane);
+  --color-canvas-subtle: var(--pane);
+}
+main .gsc-comments .gsc-comment-box {
+  background:
+    radial-gradient(ellipse 22% 5px at 50% 0, var(--shine), transparent) 0% 0 / 150% 100% no-repeat,
+    linear-gradient(125deg, var(--pane), transparent 65%, #68dcff12);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background-clip: padding-box;
+  box-shadow: inset 0 2px 2px var(--shine), inset 0 -3px 6px #25678926;
+  transition: box-shadow .35s ease, background-position .55s ease;
+}
+main .gsc-comments .gsc-comment-box:is(:hover, :focus-within) {
+  background-position: 100% 0, 0 0;
+  box-shadow: inset 0 2px 3px var(--shine), inset 0 -3px 7px #74dfff5c;
+}
+main .gsc-comment-box-tabs {
+  border-radius: 18px 18px 0 0;
+  border-color: var(--line);
+  background: transparent;
+}
+main .gsc-comment-box-tabs button { background: transparent; border-color: transparent }
+main .gsc-comment-box-tabs button[aria-selected="true"] { background: var(--pane); border-radius: 12px }
+main .gsc-comment-box :is(.gsc-comment-box-textarea, .gsc-comment-box-textarea-extras, .gsc-comment-box-preview) {
+  background: linear-gradient(165deg, var(--pane), transparent), var(--pane);
+  border-radius: 14px;
+  border-color: var(--line);
+}
+main .gsc-comment-box .gsc-comment-box-textarea:focus { outline: 2px solid var(--color-accent-fg) }
+main .gsc-comment-box .btn-primary {
+  color: white;
+  background: linear-gradient(120deg, #ffffff12, transparent), var(--action);
+  border-radius: 99px !important;
+  box-shadow: inset 0 1px 1px var(--shine);
+}
+main .gsc-comment-box .gsc-comment-box-textarea { border-radius: 14px 14px 0 0 }
+main .gsc-comment-box .gsc-comment-box-textarea-extras { border-radius: 0 0 14px 14px }
+@media (prefers-reduced-motion: reduce) {
+  main .gsc-comment-box { transition: none }
+}
+main .gsc-comment-box .gsc-comment-box-textarea::placeholder { color: var(--color-fg-muted); opacity: 1 }

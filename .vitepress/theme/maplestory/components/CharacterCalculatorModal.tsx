@@ -1,3 +1,4 @@
+import MapleTabs from './MapleTabs';
 import React from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -779,8 +780,8 @@ const CharacterCalculatorModal: React.FC<CharacterCalculatorModalProps> = ({ dat
                 showProjection={tab !== 'character'}
               />
             )}
-            <div className="maple-ui-tabs mt-2 flex gap-1 overflow-x-auto">
-              {([
+            <MapleTabs label="角色戰力計算機" minSlot={110}
+              tabs={([
                 ['character', PanelsTopLeft, '角色資料'],
                 ['buffs', Sparkles, 'Buff 與情境'],
                 ['weighted', Layers3, '加權比較'],
@@ -788,17 +789,10 @@ const CharacterCalculatorModal: React.FC<CharacterCalculatorModalProps> = ({ dat
                 ['equipment', Sword, '裝備替換'],
                 ['efficiency', Gauge, '效率與戒指'],
                 ['guide', BookOpen, '使用教學'],
-              ] as const).map(([key, Icon, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => setTab(key)}
-                  className={`maple-calculator-tab flex min-w-max flex-1 items-center justify-center gap-2 px-4 py-2.5 text-sm font-bold transition ${tab === key ? 'is-active' : ''}`}
-                >
-                  <Icon className="h-4 w-4" /> {label}
-                </button>
-              ))}
-            </div>
+              ] as const).map(([key, Icon, label]) => ({
+                key, label: <><Icon size={16} aria-hidden="true" />{label}</>,
+              }))}
+              value={tab} onChange={setTab} />
           </div>
         </div>
 
@@ -1049,22 +1043,8 @@ const CharacterCalculatorModal: React.FC<CharacterCalculatorModalProps> = ({ dat
                         {savedScenarios.length} / {MAX_SAVED_SCENARIOS}
                       </span>
                     </div>
-                    <div role="group" aria-label="方案排序方式" className="flex flex-wrap gap-1.5">
-                      {SCENARIO_SORT_OPTIONS.map((option) => {
-                        const active = scenarioSort === option.key;
-                        return (
-                          <button
-                            key={option.key}
-                            type="button"
-                            aria-pressed={active}
-                            onClick={() => setScenarioSort(option.key)}
-                            className={`${active ? 'maple-ui-btn-active' : 'maple-ui-btn'} px-2.5 py-1.5 text-[11px] font-bold`}
-                          >
-                            {option.label}
-                          </button>
-                        );
-                      })}
-                    </div>
+                    <MapleTabs label="方案排序方式" minSlot={140} tabs={SCENARIO_SORT_OPTIONS}
+                      value={scenarioSort} onChange={setScenarioSort} />
                   </div>
 
                   {!scenarioAnalysis.hasValidBaseline && (

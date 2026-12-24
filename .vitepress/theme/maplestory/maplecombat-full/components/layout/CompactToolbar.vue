@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LiquidSegmented from "../../../../fuwari/components/LiquidSegmented.vue"
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useUiStore, type ViewKey } from '@maplecombat/stores/ui'
 import { useImportExport } from '@maplecombat/composables/useImportExport'
@@ -213,19 +214,9 @@ function canConfirmStateDialog(): boolean {
         <strong>完整公式計算</strong>
         <small>角色資料、換裝與實戰效率</small>
       </div>
-      <nav class="ct-tabs" aria-label="計算機功能分類">
-        <button
-          v-for="tab in tabs"
-          :key="tab.view"
-          type="button"
-          class="ct-tab"
-          :class="{ active: ui.activeView === tab.view }"
-          @click="ui.activeView = tab.view"
-        >
-          <small>{{ tab.hint }}</small>
-          <span>{{ tab.label }}</span>
-        </button>
-      </nav>
+      <LiquidSegmented class="mc-water-tabs" aria-label="計算機功能分類" :min-slot="100"
+        :options="tabs" :value="tabs.findIndex(item => item.view === ui.activeView)"
+        @change="ui.activeView = tabs[$event].view" />
       <div class="ct-actions">
         <span class="ct-group-label">資料管理</span>
         <button type="button" class="ct-btn" title="匯入資料" @click="fileInput?.click()">
@@ -247,27 +238,10 @@ function canConfirmStateDialog(): boolean {
         <strong>實戰情境</strong>
         <small>每個情境可分別設定 Buff</small>
       </div>
-      <div class="ct-state-tabs" aria-label="狀態切換">
-        <button
-          v-for="state in slots.workspace.states"
-          :key="state.id"
-          type="button"
-          class="ct-state-tab"
-          :class="{ active: slots.workspace.activeSlot === state.id }"
-          :title="state.name"
-          @click="activateState(state.id)"
-        >
-          {{ state.name }}
-        </button>
-        <button
-          type="button"
-          class="ct-state-tab ct-state-tab--weighted"
-          :class="{ active: slots.isWeightedActive }"
-          @click="activateState('weighted')"
-        >
-          加權
-        </button>
-      </div>
+      <LiquidSegmented class="mc-water-tabs" aria-label="狀態切換" :min-slot="78"
+        :options="[...slots.workspace.states.map(state => ({ label: state.name })), { label: '加權' }]"
+        :value="slots.isWeightedActive ? slots.workspace.states.length : slots.workspace.states.findIndex(state => state.id === slots.workspace.activeSlot)"
+        @change="activateState(slots.workspace.states[$event]?.id ?? 'weighted')" />
       <details
         ref="stateMenuRef"
         class="ct-state-menu"

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vGlass } from '../theme/fuwari/utils/liquidGlass'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import bearPortrait from '../theme/assets/images/holybear-800.webp?url'
 
@@ -104,7 +105,7 @@ onBeforeUnmount(() => {
             <img :src="bearPortrait" alt="聖小熊" width="220" height="220">
             <span class="seal-glint" />
           </div>
-          <div class="year-stamp">
+          <div v-glass class="year-stamp">
             <small>ALSO CELEBRATING</small>
             <strong>1 YEAR</strong>
             <span>2025.05.16 — 2026.05.16</span>
@@ -262,7 +263,7 @@ h1 { display: flex; align-items: flex-end; margin: 10px 0 26px; font-family: Geo
 .orbit-outer circle { fill: none; stroke: rgba(242,201,109,.22); stroke-width: 1; }
 .orbit-outer text { fill: var(--gold); font-family: "LINE Seed TW", sans-serif; font-size: 10px; font-weight: 800; letter-spacing: .19em; }
 .orbit-inner { width: 356px; height: 356px; border: 1px dashed rgba(255,255,255,.15); animation: spin-reverse 38s linear infinite; }
-.year-stamp { position: absolute; right: 0; bottom: 36px; z-index: 3; display: flex; flex-direction: column; min-width: 220px; padding: 17px 21px; border: 1px solid rgba(255,255,255,.18); background: rgba(21,26,40,.82); backdrop-filter: blur(14px); transform: rotate(-3deg); box-shadow: 0 18px 50px rgba(0,0,0,.3); }
+.year-stamp { position: absolute; right: 0; bottom: 36px; z-index: 3; display: flex; flex-direction: column; min-width: 220px; padding: 17px 21px; border: 1px solid rgba(255,255,255,.18); background: rgba(12,17,31,.56); -webkit-backdrop-filter: blur(var(--hb-result-blur, 4px)) saturate(var(--hb-result-saturate, 165%)); backdrop-filter: var(--lg-filter, ) blur(var(--hb-result-blur, 4px)) saturate(var(--hb-result-saturate, 165%)); transform: rotate(-3deg); box-shadow: 0 18px 50px rgba(0,0,0,.3); }
 .year-stamp small { color: var(--orange); font-size: 9px; letter-spacing: .2em; }
 .year-stamp strong { margin: 2px 0 4px; font-family: Georgia, serif; font-size: 34px; color: var(--gold); }
 .year-stamp span { color: var(--muted); font-size: 10px; letter-spacing: .08em; }
@@ -394,8 +395,8 @@ h1 { display: flex; align-items: flex-end; margin: 10px 0 26px; font-family: Geo
 :global(html body.is-days500-page .VPNav:has(.VPNavBar) .VPNavBar .content),
 :global(html body.is-days500-page .VPNav:has(.VPNavBar) .VPNavBar .content-body) {
   background: rgba(13, 16, 26, .9) !important;
-  -webkit-backdrop-filter: blur(20px) saturate(125%) !important;
-  backdrop-filter: blur(20px) saturate(125%) !important;
+  -webkit-backdrop-filter: blur(6px) saturate(155%) !important;
+  backdrop-filter: blur(6px) saturate(155%) !important;
 }
 
 /* The site's light-mode scroll-top rules are intentionally very specific. */

@@ -12,6 +12,7 @@
 #maplestory-root .maple-profile-banner--artwork .maple-profile-scene {
   z-index: 0;
   overflow: hidden;
+  border-radius: inherit;
 }
 
 #maplestory-root .maple-job-artwork-layer {
@@ -34,7 +35,7 @@
   filter: contrast(1.06) saturate(1.04) drop-shadow(0 12px 18px rgba(0, 0, 0, 0.48));
   -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 68%, transparent 100%);
   mask-image: linear-gradient(to bottom, #000 0%, #000 68%, transparent 100%);
-  transform: translateX(3%);
+  transform: translate(1.25rem, -1.25rem);
 }
 
 #maplestory-root .maple-profile-banner--artwork .maple-profile-shade {
@@ -63,17 +64,70 @@ html:not(.dark) #maplestory-root .maple-job-artwork-image {
   filter: contrast(1.08) saturate(1.04) drop-shadow(0 10px 16px rgba(24, 65, 84, 0.38));
 }
 
-@media (min-width: 1024px) {
-  #maplestory-root .maple-job-artwork-image {
-    transform: translateX(7%);
-  }
-}
-
 @media (max-width: 480px) {
   #maplestory-root .maple-job-artwork-image {
     opacity: 0.98;
-    transform: translateX(2%);
   }
+}
+
+/* Fit edge fades to the actual PNG bounds, excluding any object-fit padding. */
+#maplestory-root .maple-job-artwork-image:is(
+  [src$="ClassArtwork_Phantom_(Nova).png"],
+  [src$="ClassArtwork_Shade_(Milestone).png"],
+  [src$="ClassArtwork_Wild_Hunter_(2025).png"],
+  [src$="ClassArtwork_Kain.png"],
+  [src$="ClassArtwork_Illium.png"],
+  [src$="ClassArtwork_Khali.png"],
+  [src$="ClassArtwork_Ren.png"],
+  [src$="ClassArtwork_Zero.png"],
+  [src$="ClassArtwork_Yeti.png"],
+  [src$="ClassArtwork_Kanna_(2026).png"]
+) {
+  width: auto;
+  height: auto;
+  max-width: min(62%, 14rem);
+  max-height: 155%;
+  --art-edges:
+    linear-gradient(to right, transparent, #000 var(--art-left, 0%) var(--art-right, 100%), transparent),
+    linear-gradient(to bottom, transparent, #000 var(--art-top, 0%) var(--art-bottom, 100%), transparent);
+  -webkit-mask-image: var(--art-edges);
+  -webkit-mask-composite: source-in;
+  mask-image: var(--art-edges);
+  mask-composite: intersect;
+}
+
+.maple-job-artwork-image:is([src$="Phantom_(Nova).png"], [src$="Yeti.png"]) {
+  --art-right: 94%;
+}
+
+.maple-job-artwork-image:is([src$="Wild_Hunter_(2025).png"], [src$="Kain.png"], [src$="Ren.png"]) {
+  --art-top: 4%;
+  --art-bottom: 86%;
+}
+
+.maple-job-artwork-image[src$="Illium.png"] {
+  --art-bottom: 90%;
+}
+
+.maple-job-artwork-image:is([src$="Shade_(Milestone).png"], [src$="Khali.png"]) {
+  --art-top: 4%;
+  --art-right: 94%;
+  --art-bottom: 90%;
+}
+
+.maple-job-artwork-image[src$="Zero.png"] {
+  --art-left: 6%;
+  --art-right: 94%;
+  --art-bottom: 86%;
+}
+
+#maplestory-root .maple-job-artwork-image[src$="Kanna_(2026).png"] {
+  --art-left: 10%;
+  --art-right: 93%;
+  --art-top: 5%;
+  --art-bottom: 90%;
+  -webkit-mask-image: radial-gradient(ellipse closest-side, #000 84%, transparent 124%), var(--art-edges);
+  mask-image: radial-gradient(ellipse closest-side, #000 84%, transparent 124%), var(--art-edges);
 }
 
 @media (prefers-reduced-motion: reduce) {

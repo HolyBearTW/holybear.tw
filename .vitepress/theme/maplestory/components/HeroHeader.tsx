@@ -1,3 +1,4 @@
+import { GlassButton } from '@zakisheriff/liquid-glass';
 import { Settings } from 'lucide-react';
 import { mapleAsset } from '../assets';
 import './heroHeader.css';
@@ -19,9 +20,9 @@ export default function HeroHeader({ compact, onShowKeySettings }: HeroHeaderPro
           {!compact && <p>輸入角色名稱，即可查看戰力、能力值與裝備</p>}
         </div>
       </a>
-      <button type="button" onClick={onShowKeySettings} aria-label="AI 與 API 設定" title="AI 與 API 設定">
-        <Settings size={18} aria-hidden="true" /><span>設定</span>
-      </button>
+      <GlassButton icon={<Settings size={18} aria-hidden="true" />} type="button" onClick={onShowKeySettings} aria-label="AI 與 API 設定" title="AI 與 API 設定">
+        設定
+      </GlassButton>
     </header>
   );
 }
