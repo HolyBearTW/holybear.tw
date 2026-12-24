@@ -5,6 +5,22 @@ import sharp from 'sharp'
 import { backgroundThemes, themeCategories } from '../.vitepress/theme/background/themes.ts'
 import { bitThemes } from '../.vitepress/theme/background/bitThemes.ts'
 
+test('the 69 original Bits scenes remain registered with their demo interactions', () => {
+  assert.ok(Object.keys(bitThemes).length >= 69)
+  for (const [id, scene] of Object.entries(bitThemes)) {
+    const options = scene.options(false)
+    for (const key of ['interactive', 'mouseInteraction', 'intro']) {
+      assert.notEqual(options[key], false, id + ' disables ' + key)
+    }
+    assert.equal(options.dpr, undefined, id)
+    assert.equal(options.opacity, undefined, id)
+  }
+  assert.equal(bitThemes.gridscan.options(false).enableWebcam, false)
+  assert.equal(bitThemes.hyperspeed.options(false).theme, 'dark')
+  assert.equal(bitThemes.hyperspeed.options(true).theme, 'light')
+  assert.match(bitThemes.griddistortion.options(false).imageSrc, /night-landscape\.webp$/)
+})
+
 test('every selectable scene has a unique ID and a real 16:9 preview', async () => {
   const ids = backgroundThemes.map(([, , id]) => id)
   assert.equal(new Set(ids).size, ids.length)

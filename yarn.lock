@@ -976,6 +976,21 @@
   resolved "https://registry.npmjs.org/@mixmark-io/domino/-/domino-2.2.0.tgz"
   integrity sha512-Y28PR25bHXUg88kCV7nivXrP2Nj2RueZ3/l/jdx6J9f8J4nsEGcgX0Qe6lt7Pa+J79+kPiJU3LguR6O/6zrLOw==
 
+"@modelcontextprotocol/core@2.0.0":
+  version "2.0.0"
+  resolved "https://registry.npmjs.org/@modelcontextprotocol/core/-/core-2.0.0.tgz#c918a4c6aef22a7c59dfb0aabc2a82c187cce157"
+  integrity sha512-pJCEwGG7Lfr/+PQp9ZTwKXNeO5wzbfKL7H3MYpCorM4oFBoQrdjnBgEoqG+RjhsvS1FKrDbKux+M1HhlnGWqcA==
+  dependencies:
+    zod "^4.2.0"
+
+"@modelcontextprotocol/server@2.0.0":
+  version "2.0.0"
+  resolved "https://registry.npmjs.org/@modelcontextprotocol/server/-/server-2.0.0.tgz#4fae5ccb8f7925ed9a6bf6595bb3b58617063ffd"
+  integrity sha512-YhHWdHfpFMQfd0prsEnxKeS3Qz3ytIGmsS0sth4KDjnacIT7hxk6hXHkJ9KysxlkvTM+WZAtQbbcUhdoP4Hvtw==
+  dependencies:
+    "@modelcontextprotocol/core" "2.0.0"
+    zod "^4.2.0"
+
 "@napi-rs/wasm-runtime@^1.2.2":
   version "1.2.7"
   resolved "https://registry.yarnpkg.com/@napi-rs/wasm-runtime/-/wasm-runtime-1.2.7.tgz#8af2f08d9c9ef4fbbee90060dc6b5c1ca19e4739"
@@ -1841,6 +1856,40 @@
   resolved "https://registry.npmjs.org/@ungap/structured-clone/-/structured-clone-1.3.0.tgz"
   integrity sha512-WmoN8qaIAo7WTYWbAZuG8PYEhn5fkz7dZrqTBZ7dtt//lL2Gwms1IcnQ5yHqjDfX8Ft5j4YzDM23f87zBfDe9g==
 
+"@vgpu/adapter-mock@0.5.0":
+  version "0.5.0"
+  resolved "https://registry.npmjs.org/@vgpu/adapter-mock/-/adapter-mock-0.5.0.tgz#c248cba234ce38d025ed9350d35088fbea69941d"
+  integrity sha512-YtgXOFn1qI+8oTJenG2wWbQPA28V0CfE5UJs5Xqbt6qyR/xaZ5LHH2XWTwFcjnqn2b1xQCyTatJCMyyOdweUnw==
+  dependencies:
+    "@vgpu/core" "0.5.0"
+
+"@vgpu/adapter-node@0.5.0":
+  version "0.5.0"
+  resolved "https://registry.npmjs.org/@vgpu/adapter-node/-/adapter-node-0.5.0.tgz#818eb790a09f0716b59cf16c2db63dd359a3b0f6"
+  integrity sha512-lgzqFcLDejwRgwlaNStzkwLNU9b4aN2OoPpWqT1UyPmK521BSw2OIQKzAuDIkzNlREla6KNC12G6bthhOzZKzw==
+  dependencies:
+    "@vgpu/core" "0.5.0"
+    webgpu "0.4.0"
+
+"@vgpu/core@0.5.0":
+  version "0.5.0"
+  resolved "https://registry.npmjs.org/@vgpu/core/-/core-0.5.0.tgz#51093a6199a03d0d492cf2f5403007e60c6d8a58"
+  integrity sha512-z80DHRHViv6+FKKkPzggEtT1ZZs/WCKRQbzJuwYdA135DZaSbCMoRK4anhM+I/nOHuDpf7H3xjkwE6rfolWZUw==
+  dependencies:
+    "@vgpu/wgsl" "0.5.0"
+
+"@vgpu/wgsl-std@0.5.0":
+  version "0.5.0"
+  resolved "https://registry.npmjs.org/@vgpu/wgsl-std/-/wgsl-std-0.5.0.tgz#34933de8a1b36bfdbcaba55c4cac93f83766d2f1"
+  integrity sha512-NjMyJxwy4evFNCSqFQy4EqAbZ7iU+NUyJYyG9tLUhbdDLzBmfZlk1S3PyRZ9olBFFfEiVW2JNVw10maPKLEs1A==
+
+"@vgpu/wgsl@0.5.0":
+  version "0.5.0"
+  resolved "https://registry.npmjs.org/@vgpu/wgsl/-/wgsl-0.5.0.tgz#62ce4fa04019508e1de3f7173a7579bc98d7be9b"
+  integrity sha512-PDlDJem7J28C9bk+vPy2kYZEoW8+nYIx2oN4nu7/WF2V7ETx32BtmWcawwMbhiu/CVsobFafML0h0eqLRBNa3Q==
+  dependencies:
+    "@vgpu/wgsl-std" "0.5.0"
+
 "@vitejs/plugin-react@6.0.5":
   version "6.0.5"
   resolved "https://registry.npmjs.org/@vitejs/plugin-react/-/plugin-react-6.0.5.tgz"
@@ -2026,6 +2075,11 @@
   version "15.0.0"
   resolved "https://registry.yarnpkg.com/@vueuse/shared/-/shared-15.0.0.tgz#9e9332e1345c08601f67f1657e0e82597b42cdef"
   integrity sha512-vbNXhGrbV53xPOMSyOzMHQRvhMgZf7oNDw2RChUetVxwTIEkInQ1joZ9JbT0G3z2n2AJNjvmCWeM9ySYrnvogA==
+
+"@webgpu/types@^0.1.69":
+  version "0.1.74"
+  resolved "https://registry.npmjs.org/@webgpu/types/-/types-0.1.74.tgz#e0e0417074a90da1929c7bf710d6bb970aa91b13"
+  integrity sha512-lgiI4hbuLcI9unnm2cL/tvCaQU45dp0xcLWJh5uB/9MBGvIA4F8XIk7nSiBeg+K4xWGYwgZKn80LmERI5CxoTA==
 
 agent-base@6:
   version "6.0.2"
@@ -2464,7 +2518,7 @@ date-fns@^4.4.0:
   resolved "https://registry.npmjs.org/date-fns/-/date-fns-4.4.0.tgz"
   integrity sha512-+1UMbeh68lH1SegH83CGWwpb6OHHbpSgr3+s5Eww5M4CAgswBpoWS0AjTOfEJ33HiYKz1hdj/KTFprzXHmq/6w==
 
-debug@4, debug@^4.3.2, debug@^4.3.5:
+debug@4, debug@^4.3.2, debug@^4.3.5, debug@^4.4.0:
   version "4.4.3"
   resolved "https://registry.npmjs.org/debug/-/debug-4.4.3.tgz"
   integrity sha512-RGwwWnwQvkVfavKVt22FGLw+xYSdzARwm0ru6DhTVA3umU5hZc28V3kO4stgYryrTlLpuvgI9GiijltAjNbcqA==
@@ -3617,6 +3671,11 @@ obug@^3.0.0:
   resolved "https://registry.yarnpkg.com/obug/-/obug-3.0.0.tgz#2ddfc17d1c1dd8c825eebd127099da307c919299"
   integrity sha512-5vvB5+W7ePv+p3uqxi+RcW1XAzLW0/hxt3/4X4Lc4qHudzOhmBiBwOY6DRob4WnanAEGvNcLjF+KNOufrUoEQw==
 
+ogl@^1.0.11:
+  version "1.0.11"
+  resolved "https://registry.npmjs.org/ogl/-/ogl-1.0.11.tgz#369d6b8681035500fbb14d461f4d74f014527b88"
+  integrity sha512-kUpC154AFfxi16pmZUK4jk3J+8zxwTWGPo03EoYA8QPbzikHoaC82n6pNTbd+oEaJonaE8aPWBlX7ad9zrqLsA==
+
 oniguruma-parser@^0.12.2:
   version "0.12.2"
   resolved "https://registry.npmjs.org/oniguruma-parser/-/oniguruma-parser-0.12.2.tgz"
@@ -3732,6 +3791,18 @@ pinia@^3.0.4:
   integrity sha512-l7pqLUFTI/+ESXn6k3nu30ZIzW5E2WZF/LaHJEpoq6ElcLD+wduZoB2kBN19du6K/4FDpPMazY2wJr+IndBtQw==
   dependencies:
     "@vue/devtools-api" "^7.7.7"
+
+pixelmatch@^7.2.0:
+  version "7.2.0"
+  resolved "https://registry.npmjs.org/pixelmatch/-/pixelmatch-7.2.0.tgz#59f4e6faca733f763756d175e2579ed71369fd72"
+  integrity sha512-xhcb4yHu9sM/G7foGzoLtXYcC0zHEaOXXjRKhGup0fw78Nf2Tkiapv4EQyMzrbcmQPsllAI7DbFY2UT7PlI9Pg==
+  dependencies:
+    pngjs "^7.0.0"
+
+pngjs@^7.0.0:
+  version "7.0.0"
+  resolved "https://registry.npmjs.org/pngjs/-/pngjs-7.0.0.tgz#a8b7446020ebbc6ac739db6c5415a65d17090e26"
+  integrity sha512-LKWqWJRhstyYo9pGvgor/ivk2w94eSjE3RGVuzLGlr3NmD8bf7RcYGze1mNdEHRP6TRP6rMuDHk5t44hnTRyow==
 
 postcss-value-parser@^4.2.0:
   version "4.2.0"
@@ -4647,6 +4718,23 @@ vfile@^6.0.0:
     "@types/unist" "^3.0.0"
     vfile-message "^4.0.0"
 
+vgpu@^0.5.0:
+  version "0.5.0"
+  resolved "https://registry.npmjs.org/vgpu/-/vgpu-0.5.0.tgz#2d46fdf0d824d1040de5c967a993726b71c8d442"
+  integrity sha512-isQfMHRTysYFfT8UWTzqQI/ROw2L7lVkj7xoUJlvIF6FjYxBNS/YNG7qp3tZ7ZvZZ3uwYjso+geQv/bEq5Hl3w==
+  dependencies:
+    "@modelcontextprotocol/server" "2.0.0"
+    "@vgpu/adapter-mock" "0.5.0"
+    "@vgpu/adapter-node" "0.5.0"
+    "@vgpu/core" "0.5.0"
+    "@vgpu/wgsl" "0.5.0"
+    "@vgpu/wgsl-std" "0.5.0"
+    "@webgpu/types" "^0.1.69"
+    pixelmatch "^7.2.0"
+    pngjs "^7.0.0"
+    wgpu-matrix "^3.4.2"
+    zod "^4.4.3"
+
 victory-vendor@^38.1.1:
   version "38.1.1"
   resolved "https://registry.yarnpkg.com/victory-vendor/-/victory-vendor-38.1.1.tgz#aefbcefb44febb8b2cebe833958c58eb5aff34e7"
@@ -4761,6 +4849,14 @@ web-vitals@^6.2.3:
   resolved "https://registry.yarnpkg.com/web-vitals/-/web-vitals-6.2.3.tgz#8581188b2a46875d04b9536ab06b352e3a0468b8"
   integrity sha512-Dmy+vdO1UPMqXiAtZSNayhl4f794Bxfd94W4HIj2HlYtczEQfEOon969memlcpcHrTuOKLa5baFjX7WbgmOq+A==
 
+webgpu@0.4.0:
+  version "0.4.0"
+  resolved "https://registry.npmjs.org/webgpu/-/webgpu-0.4.0.tgz#4bdbb9b38f898e468c9bb5b744b03b2f5b0b654f"
+  integrity sha512-F5pimn3Aoi0zWjuRdiVs5TnrUwSzD2lESBohsIUsqyitWkGRQlXU2fhV6ycXlQTa1bvAf3sjqiUpBEpmSQ5ptA==
+  dependencies:
+    "@webgpu/types" "^0.1.69"
+    debug "^4.4.0"
+
 webidl-conversions@^8.0.1:
   version "8.0.1"
   resolved "https://registry.yarnpkg.com/webidl-conversions/-/webidl-conversions-8.0.1.tgz#0657e571fe6f06fcb15ca50ed1fdbcb495cd1686"
@@ -4779,6 +4875,11 @@ websocket-extensions@>=0.1.1:
   version "0.1.4"
   resolved "https://registry.npmjs.org/websocket-extensions/-/websocket-extensions-0.1.4.tgz"
   integrity sha512-OqedPIGOfsDlo31UNwYbCFMSaO9m9G/0faIHj5/dZFDMFqPTcx6UwqyOy3COEaEOg/9VsGIpdqn62W5KhoKSpg==
+
+wgpu-matrix@^3.4.2:
+  version "3.4.3"
+  resolved "https://registry.npmjs.org/wgpu-matrix/-/wgpu-matrix-3.4.3.tgz#5101d4bb13b90f2e2bf013e10b4db7ffac404e53"
+  integrity sha512-h45OtvMV/vE7FpOP/CixGmQewstuhS+DIdOswVUaal7wHHF3jUQ+vh6x+owSkSW14RLpKbwJh52gcMSEY7AYUQ==
 
 whatwg-mimetype@^5.0.0:
   version "5.0.0"
@@ -4886,6 +4987,11 @@ yargs@^17.7.2:
     string-width "^4.2.3"
     y18n "^5.0.5"
     yargs-parser "^21.1.1"
+
+zod@^4.2.0, zod@^4.4.3:
+  version "4.6.7"
+  resolved "https://registry.npmjs.org/zod/-/zod-4.6.7.tgz#e806cf64a7f4e37635ce9f2f52c04c3766f75e5b"
+  integrity sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==
 
 zwitch@^2.0.4:
   version "2.0.4"

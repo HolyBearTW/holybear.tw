@@ -1,0 +1,15 @@
+/* https://github.com/DavidHDev/react-bits/tree/cce4edecaebd447b2c44f79d9678b1b0967fd6b3/src/content/Backgrounds/NeonGlyphs | David Haz, see LICENSE.txt */
+.hb-react-scene .neon-glyphs-container {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.hb-react-scene .neon-glyphs-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}

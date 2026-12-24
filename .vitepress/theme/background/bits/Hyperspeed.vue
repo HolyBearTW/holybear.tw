@@ -591,13 +591,13 @@ onMounted(() => {
   const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
   let renderer: THREE.WebGLRenderer;
   try {
-    renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
   } catch {
     return; // Keep the static fallback when WebGL is disabled.
   }
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
   renderer.autoClear = false;
-  renderer.setPixelRatio(Math.min(1, Math.sqrt(1250000 / (window.innerWidth * window.innerHeight))));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   container.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
@@ -1083,6 +1083,7 @@ onMounted(() => {
   };
 
   const onDown = (event: PointerEvent) => {
+    if (event.target instanceof Element && event.target.closest('a,button,input,textarea,select,label,dialog,[role=button],[contenteditable]')) return;
     if (event.button !== 0 && event.pointerType === 'mouse') return;
     setHeld(true);
   };
@@ -1096,9 +1097,7 @@ onMounted(() => {
     state.pointerX = 0;
     state.pointerY = 0;
   };
-  const onMenu = (event: MouseEvent) => {
-    if (settings.value.interactive) event.preventDefault();
-  };
+
 
   const resizeObserver = new ResizeObserver(resize);
   resizeObserver.observe(container);
@@ -1107,10 +1106,9 @@ onMounted(() => {
     if (state.visible) wake();
   });
   visibility.observe(container);
-  container.addEventListener('pointerdown', onDown);
-  container.addEventListener('pointermove', onMove);
-  container.addEventListener('pointerleave', onLeave);
-  container.addEventListener('contextmenu', onMenu);
+  window.addEventListener('pointerdown', onDown);
+  window.addEventListener('pointermove', onMove);
+  document.documentElement.addEventListener('pointerleave', onLeave);
   window.addEventListener('pointerup', onUp);
   window.addEventListener('pointercancel', onUp);
   window.addEventListener('blur', onUp);
@@ -1121,10 +1119,9 @@ onMounted(() => {
     cancelAnimationFrame(raf);
     resizeObserver.disconnect();
     visibility.disconnect();
-    container.removeEventListener('pointerdown', onDown);
-    container.removeEventListener('pointermove', onMove);
-    container.removeEventListener('pointerleave', onLeave);
-    container.removeEventListener('contextmenu', onMenu);
+    window.removeEventListener('pointerdown', onDown);
+    window.removeEventListener('pointermove', onMove);
+    document.documentElement.removeEventListener('pointerleave', onLeave);
     window.removeEventListener('pointerup', onUp);
     window.removeEventListener('pointercancel', onUp);
     window.removeEventListener('blur', onUp);

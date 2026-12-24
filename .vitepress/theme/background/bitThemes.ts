@@ -1,122 +1,80 @@
-import { defineAsyncComponent } from 'vue'
+import { defineAsyncComponent, type Component } from 'vue'
 
-// Keep the backdrop visible while the selected shader loads or if WebGL is unavailable.
+// Use component defaults unless the React Bits demo selects a different preset.
+// https://github.com/DavidHDev/react-bits/tree/cce4edecaebd447b2c44f79d9678b1b0967fd6b3/src/demo/Backgrounds
+function scene(load: () => Promise<{ default: Component }>, options: (lightMode: boolean) => Record<string, unknown> = () => ({})) {
+  return { component: defineAsyncComponent(load), options }
+}
+
 export const bitThemes = {
-  letterglitch: {
-    scene: defineAsyncComponent(() => import('./bits/LetterGlitch.vue')),
-    sky: 'linear-gradient(145deg, #116151, #152442, #285483)'
-  },
-  orb: {
-    scene: defineAsyncComponent(() => import('./bits/Orb.vue')),
-    sky: 'linear-gradient(145deg, #4b4895, #152442, #7e3980)'
-  },
-  griddistortion: {
-    scene: defineAsyncComponent(() => import('./bits/GridDistortion.vue')),
-    sky: 'linear-gradient(145deg, #224f85, #152442, #573b91)'
-  },
-  dotfield: {
-    scene: defineAsyncComponent(() => import('./bits/DotField.vue')),
-    sky: 'linear-gradient(145deg, #6d3787, #152442, #3b4a93)'
-  },
-  liquidchrome: {
-    scene: defineAsyncComponent(() => import('./bits/LiquidChrome.vue')),
-    sky: 'linear-gradient(145deg, #245675, #152442, #494b85)'
-  },
-  grainient: {
-    scene: defineAsyncComponent(() => import('./bits/Grainient.vue')),
-    sky: 'linear-gradient(145deg, #85445d, #152442, #553b88)'
-  },
-  floatinglines: {
-    scene: defineAsyncComponent(() => import('./bits/FloatingLines.vue')),
-    sky: 'linear-gradient(145deg, #265399, #152442, #6a4092)'
-  },
-  topography: {
-    scene: defineAsyncComponent(() => import('./bits/Topography.vue')),
-    sky: 'linear-gradient(145deg, #146960, #152442, #23558a)'
-  },
-  lightpillar: {
-    scene: defineAsyncComponent(() => import('./bits/LightPillar.vue')),
-    sky: 'linear-gradient(145deg, #59398b, #152442, #8b4260)'
-  },
-  magicrings: {
-    scene: defineAsyncComponent(() => import('./bits/MagicRings.vue')),
-    sky: 'linear-gradient(145deg, #6f3a94, #152442, #32528a)'
-  },
-  beams: {
-    scene: defineAsyncComponent(() => import('./bits/Beams.vue')),
-    sky: 'linear-gradient(145deg, #284e85, #152442, #6b417a)'
-  },
-  softaurora: {
-    scene: defineAsyncComponent(() => import('./bits/SoftAurora.vue')),
-    sky: 'linear-gradient(145deg, #006368, #152442, #5c4587)'
-  },
-  colorbends: {
-    scene: defineAsyncComponent(() => import('./bits/ColorBends.vue')),
-    sky: 'linear-gradient(145deg, #6a4387, #152442, #96405f)'
-  },
-  ripplegrid: {
-    scene: defineAsyncComponent(() => import('./bits/RippleGrid.vue')),
-    sky: 'linear-gradient(145deg, #135f81, #152442, #38518a)'
-  },
-  prism: {
-    scene: defineAsyncComponent(() => import('./bits/Prism.vue')),
-    sky: 'linear-gradient(145deg, #4a459e, #152442, #86396a)'
-  },
-  gradientblinds: {
-    scene: defineAsyncComponent(() => import('./bits/GradientBlinds.vue')),
-    sky: 'linear-gradient(145deg, #903a58, #152442, #604585)'
-  },
-  waves: {
-    scene: defineAsyncComponent(() => import('./bits/Waves.vue')),
-    sky: 'linear-gradient(145deg, #155e78, #152442, #2b548e)'
-  },
-  aurora: {
-    scene: defineAsyncComponent(() => import('./bits/Aurora.vue')),
-    sky: 'linear-gradient(155deg, #19255a, #24cbb4 29%, #7961d5 44%, #111632 72%)'
-  },
-  galaxy: {
-    scene: defineAsyncComponent(() => import('./bits/Galaxy.vue')),
-    sky: 'radial-gradient(ellipse at 68% 38%, #b18dec, #464797 20%, #0c1130 70%)'
-  },
-  silk: {
-    scene: defineAsyncComponent(() => import('./bits/Silk.vue')),
-    sky: 'linear-gradient(125deg, #4f3c73, #c9a2d7 28%, #4a426b 48%, #aa93c9 82%, #56406b)'
-  },
-  darkveil: {
-    scene: defineAsyncComponent(() => import('./bits/DarkVeil.vue')),
-    sky: 'linear-gradient(45deg, #070a21, #382488 48%, #7661eb 55%, #100732 80%)'
-  },
-  lightrays: {
-    scene: defineAsyncComponent(() => import('./bits/LightRays.vue')),
-    sky: 'conic-gradient(from 135deg at 48% -12%, #13213f, #86b2c6, #294369, #bceff5, #13213f 90deg)'
-  },
-  pixelsnow: {
-    scene: defineAsyncComponent(() => import('./bits/PixelSnow.vue')),
-    sky: 'linear-gradient(160deg, #15285b, #4785bd 66%, #c6e9fa)'
-  },
-  hyperspeed: {
-    scene: defineAsyncComponent(() => import('./bits/Hyperspeed.vue')),
-    sky: 'linear-gradient(140deg, #120c2b, #cb467a, #273778)'
-  },
-  particles: {
-    scene: defineAsyncComponent(() => import('./bits/Particles.vue')),
-    sky: 'linear-gradient(140deg, #193966, #698eba)'
-  },
-  liquidether: {
-    scene: defineAsyncComponent(() => import('./bits/LiquidEther.vue')),
-    sky: 'linear-gradient(140deg, #4143a1, #b36ad4, #17446c)'
-  },
-  dotgrid: {
-    scene: defineAsyncComponent(() => import('./bits/DotGrid.vue')),
-    sky: 'linear-gradient(140deg, #145767, #61949c)'
-  },
-  iridescence: {
-    scene: defineAsyncComponent(() => import('./bits/Iridescence.vue')),
-    sky: 'linear-gradient(140deg, #56d8af, #9c83d4, #eba8b8)'
-  },
-  threads: {
-    scene: defineAsyncComponent(() => import('./bits/Threads.vue')),
-    sky: 'linear-gradient(140deg, #132e4b, #458488, #192445)'
-  }
+  letterglitch: scene(() => import('./bits/LetterGlitch.vue'), lightMode => ({ lightMode })),
+  orb: scene(() => import('./bits/Orb.vue'), lightMode => ({ colors: ['#9c43fe', '#4cc2e9', '#101499'], ...(lightMode ? {backgroundColor: '#ffffff'} : {}) })),
+  griddistortion: scene(() => import('./bits/GridDistortion.vue'), () => ({ imageSrc: new URL('./bits/night-landscape.webp', import.meta.url).href })),
+  dotfield: scene(() => import('./bits/DotField.vue'), lightMode => ({ gradientFrom: '#5227FF', gradientTo: '#FF9FFC', lightMode })),
+  liquidchrome: scene(() => import('./bits/LiquidChrome.vue'), lightMode => ({ lightMode })),
+  grainient: scene(() => import('./bits/Grainient.vue'), lightMode => ({ colors: ['#120f17', '#2a0f0a', '#9a3412', '#f97316', '#fed7aa'], lightMode })),
+  floatinglines: scene(() => import('./bits/FloatingLines.vue'), lightMode => ({ linesGradient: ['#e945f5', '#ffffff'], lightMode })),
+  topography: scene(() => import('./bits/Topography.vue'), lightMode => ({ lightMode })),
+  lightpillar: scene(() => import('./bits/LightPillar.vue'), lightMode => ({ topColor: '#5227FF', bottomColor: '#FF9FFC', lightMode })),
+  magicrings: scene(() => import('./bits/MagicRings.vue'), lightMode => ({ color: '#A855F7', colorTwo: '#6366F1', theme: lightMode ? 'light' : 'dark', ...(lightMode ? {color: '#7c3aed', colorTwo: '#4f46e5'} : {}) })),
+  beams: scene(() => import('./bits/Beams.vue'), lightMode => ({ lightMode })),
+  softaurora: scene(() => import('./bits/SoftAurora.vue'), lightMode => ({ color2: '#e100ff', lightMode })),
+  colorbends: scene(() => import('./bits/ColorBends.vue'), () => ({ colors: ['#A855F7'], rotation: 90 })),
+  ripplegrid: scene(() => import('./bits/RippleGrid.vue'), lightMode => ({ lightMode })),
+  prism: scene(() => import('./bits/Prism.vue'), lightMode => ({ lightMode })),
+  gradientblinds: scene(() => import('./bits/GradientBlinds.vue'), lightMode => ({ gradientColors: ['#FF9FFC', '#5227FF'], angle: 20, lightMode })),
+  waves: scene(() => import('./bits/Waves.vue'), lightMode => ({ accentColor: '#ffffff', lightMode, ...(lightMode ? {accentColor: '#18181b'} : {}) })),
+  aurora: scene(() => import('./bits/Aurora.vue'), lightMode => ({ colorStops: ['#5227FF', '#7cff67', '#5227FF'], lightMode })),
+  galaxy: scene(() => import('./bits/Galaxy.vue'), lightMode => ({ lightMode })),
+  silk: scene(() => import('./bits/Silk.vue'), lightMode => ({ color: '#5227FF', lightMode })),
+  darkveil: scene(() => import('./bits/DarkVeil.vue'), lightMode => ({ color: '#6b12ff', lightMode })),
+  lightrays: scene(() => import('./bits/LightRays.vue'), lightMode => ({ lightMode })),
+  pixelsnow: scene(() => import('./bits/PixelSnow.vue'), lightMode => ({ lightMode })),
+  hyperspeed: scene(() => import('./bits/Hyperspeed.vue'), lightMode => ({ tailColors: ['#d856bf', '#6750a2', '#c247ac'], roadColor: '#08080a', lineColor: '#25252d', theme: lightMode ? 'light' : 'dark' })),
+  particles: scene(() => import('./bits/Particles.vue'), lightMode => ({ particleColors: ['#ffffff', '#ffffff', '#ffffff'], lightMode, ...(lightMode ? {particleColors: ['#18181b']} : {}) })),
+  liquidether: scene(() => import('./bits/LiquidEther.vue'), lightMode => ({ colors: ['#5227FF', '#FF9FFC', '#B497CF'], lightMode })),
+  dotgrid: scene(() => import('./bits/DotGrid.vue'), lightMode => ({ baseColor: '#3a3446', ...(lightMode ? {baseColor: '#c5bed8', activeColor: '#5227ff'} : {}) })),
+  iridescence: scene(() => import('./bits/Iridescence.vue'), () => ({ color: '#8099cc' })),
+  threads: scene(() => import('./bits/Threads.vue'), lightMode => ({ color: '#ffffff', accentColor: '', enableMouseInteraction: true, ...(lightMode ? {color: '#18181b'} : {}) })),
+  lightfall: scene(() => import('./bits/Lightfall.vue'), lightMode => ({ lightMode })),
+  siderays: scene(() => import('./bits/SideRays.vue'), lightMode => ({ lightMode })),
+  prismaticburst: scene(() => import('./bits/PrismaticBurst.vue'), lightMode => ({ colors: ['#A855F7', '#7C3AED', '#6366F1'], lightMode })),
+  gradientwaves: scene(() => import('./bits/GradientWaves.vue'), lightMode => ({ horizonColor: '#5227FF', waveColor: '#FF9FFC', lightMode })),
+  ferrofluid: scene(() => import('./bits/Ferrofluid.vue'), lightMode => ({ lightMode })),
+  moltenmetal: scene(() => import('./bits/MoltenMetal.vue'), lightMode => ({ colors: ['#5227FF', '#FF9FFC'], lightMode })),
+  plasma: scene(() => import('./bits/Plasma.vue'), lightMode => ({ color: '#a6a3b8', lightMode })),
+  plasmawave: scene(() => import('./bits/PlasmaWave.vue'), lightMode => ({ colors: ['#A855F7', '#06B6D4'], lightMode })),
+  heatwave: scene(() => import('./bits/Heatwave.vue'), lightMode => ({ lightMode })),
+  fluxlines: scene(() => import('./bits/FluxLines.vue'), lightMode => ({ lightMode })),
+  ghostfibers: scene(() => import('./bits/GhostFibers.vue'), lightMode => ({ glowColor: '#8b5cf6', lineColor: '#dfd1fc', secondaryColor: '#6f4ac5', lightMode })),
+  webthreads: scene(() => import('./bits/WebThreads.vue'), lightMode => ({ colors: ['#5227FF', '#FF9FFC'], lightMode })),
+  linewaves: scene(() => import('./bits/LineWaves.vue'), lightMode => ({ lightMode })),
+  patternwaves: scene(() => import('./bits/PatternWaves.vue'), lightMode => ({ pattern: 'dot', wave: 'silk', spacing: 9, markSize: 0.95, depth: 0.95, light: 0, shine: 0.8, contrast: 1.2, speed: 0.35, scale: 1, direction: 20, backgroundColor: '#0b0b0c', characters: '.:-=+*#%@', ...(lightMode ? {color: '#18181b', backgroundColor: '#ffffff'} : {}) })),
+  shapewaves: scene(() => import('./bits/ShapeWaves.vue'), lightMode => ({ text: '</>', backgroundColor: '#0b0b0c', ...(lightMode ? {color: '#8a8a8a', hoverColor: '#18181b', backgroundColor: '#ffffff'} : {}) })),
+  slicedwaves: scene(() => import('./bits/SlicedWaves.vue'), lightMode => ({ color2: '#ff5fa2', lightMode })),
+  linespiral: scene(() => import('./bits/LineSpiral.vue'), lightMode => ({ lightMode })),
+  antigravity: scene(() => import('./bits/Antigravity.vue'), lightMode => ({ lightMode })),
+  ballpit: scene(() => import('./bits/Ballpit.vue'), () => ({ gravity: 0, drift: 0.4 })),
+  particlerays: scene(() => import('./bits/ParticleRays.vue'), lightMode => ({ lightMode })),
+  acidsquares: scene(() => import('./bits/AcidSquares.vue'), lightMode => ({ color: '#0b0b0c', accentColor: '#ff4fb8', lightMode })),
+  aeroshards: scene(() => import('./bits/AeroShards.vue'), lightMode => ({ shardColor: '#896ABD', accentColor: '#A855F7', lightMode })),
+  magnetlines: scene(() => import('./bits/MagnetLines.vue'), lightMode => ({ ...(lightMode ? {lineColor: '#27272a'} : {}) })),
+  shapegrid: scene(() => import('./bits/ShapeGrid.vue'), lightMode => ({ lineColor: '#2a2734', hoverFillColor: '#ffffff', ...(lightMode ? {lineColor: '#c4c4cc', hoverFillColor: '#18181b'} : {}) })),
+  gridscan: scene(() => import('./bits/GridScan.vue'), lightMode => ({ linesColor: '#4d4757', scanColor: '#7dd3fc', enableWebcam: false, lightMode, ...(lightMode ? {linesColor: '#d3d7d3', scanColor: '#0284c7'} : {}) })),
+  radar: scene(() => import('./bits/Radar.vue'), lightMode => ({ lightMode })),
+  scanner: scene(() => import('./bits/Scanner.vue'), lightMode => ({ color1: '#5227FF', color2: '#FF9FFC', lightMode })),
+  crtwarp: scene(() => import('./bits/CRTWarp.vue'), lightMode => ({ color: '#c755f7', backgroundColor: '#0b0b0c', lightMode })),
+  dither: scene(() => import('./bits/Dither.vue'), () => ({ waveColor: '#bcbcbc', backgroundColor: '#0b0b0c', palette: [], mouseRadius: 0.3 })),
+  pixelblast: scene(() => import('./bits/PixelBlast.vue'), lightMode => ({ color: '#B497CF', accentColor: '#B497CF', edgeFade: 0.25, lightMode })),
+  balatro: scene(() => import('./bits/Balatro.vue'), lightMode => ({ lightMode })),
+  faultyterminal: scene(() => import('./bits/FaultyTerminal.vue'), lightMode => ({ tint: '#A7EF9E', scale: 1.5, digitSize: 1.2, timeScale: 0.5, brightness: 0.75, mouseStrength: 0.5, scanlineIntensity: 0.5, curvature: 0.1, lightMode })),
+  gradientascii: scene(() => import('./bits/GradientASCII.vue'), lightMode => ({ lightMode })),
+  neonglyphs: scene(() => import('./bits/NeonGlyphs.vue'), lightMode => ({ lightMode })),
+  lighttunnel: scene(() => import('./bits/LightTunnel.vue'), lightMode => ({ lightMode })),
+  lightning: scene(() => import('./bits/Lightning.vue'), lightMode => ({ lightMode })),
+  evileye: scene(() => import('./bits/EvilEye.vue'), () => ({ backgroundColor: '#0b0b0c' })),
+  holomosaic: scene(() => import('./bits/HoloMosaic.vue'), lightMode => ({ color: '#0b0b0c', lightMode })),
+  microslats: scene(() => import('./bits/MicroSlats.vue'), lightMode => ({ color: '#A855F7', backgroundColor: '#0b0b0c', scale: 1.5, speed: 0.6, direction: 250, chop: 0.55, stretch: 0, glint: 0.7, contrast: 1.25, perspective: 0.55, fog: 0.55, ...(lightMode ? {glintColor: '#6B21A8', backgroundColor: '#ffffff'} : {}) })),
+  gridmotion: scene(() => import('./bits/GridMotion.vue'), lightMode => ({ theme: lightMode ? 'light' : 'dark' })),
 }
 export type BitId = keyof typeof bitThemes

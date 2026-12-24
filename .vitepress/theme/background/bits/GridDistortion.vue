@@ -433,7 +433,7 @@ onMounted(() => {
   const resize = () => {
     state.width = Math.max(1, root.clientWidth);
     state.height = Math.max(1, root.clientHeight);
-    const dpr = Math.min(1, Math.sqrt(1250000 / (state.width * state.height)));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = Math.round(state.width * dpr);
     canvas.height = Math.round(state.height * dpr);
     layout();

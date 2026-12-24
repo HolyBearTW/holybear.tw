@@ -578,7 +578,7 @@ const mount = (): (() => void) | null => {
   const resize = () => {
     const width = Math.max(1, container.clientWidth);
     const height = Math.max(1, container.clientHeight);
-    const ratio = Math.min(1, Math.sqrt(1250000 / (width * height)));
+    const ratio = Math.min(window.devicePixelRatio || 1, 2);
     view.width = width;
     view.height = height;
     view.ratio = ratio;

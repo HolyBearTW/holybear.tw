@@ -1,0 +1,26 @@
+Grid Motion gallery — source images
+
+Photo selection and order from the React Bits Grid Motion example by David Haz:
+https://github.com/DavidHDev/react-bits/blob/cce4edecaebd447b2c44f79d9678b1b0967fd6b3/src/demo/Backgrounds/GridMotionDemo.jsx
+
+Images from Unsplash, each credited to its respective creator. Local files are
+center-cropped to 4:3 and encoded as 480 x 360 WebP for use in the gallery.
+Unsplash License: https://unsplash.com/license
+
+1705032033999-efa3082e1a4e.webp  https://images.unsplash.com/photo-1705032033999-efa3082e1a4e
+1721407964262-f9864b562453.webp  https://images.unsplash.com/photo-1721407964262-f9864b562453
+1781155451576-ae65c8816d31.webp  https://images.unsplash.com/photo-1781155451576-ae65c8816d31
+1762846818262-33c197852fa8.webp  https://images.unsplash.com/photo-1762846818262-33c197852fa8
+1709699714159-29bc3ac99486.webp  https://images.unsplash.com/photo-1709699714159-29bc3ac99486
+1776394254711-4a0d7345269a.webp  https://images.unsplash.com/photo-1776394254711-4a0d7345269a
+1763440519433-5467759054fc.webp  https://images.unsplash.com/photo-1763440519433-5467759054fc
+1724152312974-d4d48b8b36fd.webp  https://images.unsplash.com/photo-1724152312974-d4d48b8b36fd
+1781242629922-6f39cc3671cd.webp  https://images.unsplash.com/photo-1781242629922-6f39cc3671cd
+1774009485852-13a515d32e36.webp  https://images.unsplash.com/photo-1774009485852-13a515d32e36
+1781499455083-6ccc3beb20cd.webp  https://images.unsplash.com/photo-1781499455083-6ccc3beb20cd
+1772440337285-8b5674e1ee8a.webp  https://images.unsplash.com/photo-1772440337285-8b5674e1ee8a
+1656651356997-71fcb0f04d3b.webp  https://images.unsplash.com/photo-1656651356997-71fcb0f04d3b
+1781764177519-9c9c88733c3e.webp  https://images.unsplash.com/photo-1781764177519-9c9c88733c3e
+1636269603887-702d9a201bb4.webp  https://images.unsplash.com/photo-1636269603887-702d9a201bb4
+1782977389500-dd7adad33ebe.webp  https://images.unsplash.com/photo-1782977389500-dd7adad33ebe
+1632231484562-3d2bed7e808d.webp  https://images.unsplash.com/photo-1632231484562-3d2bed7e808d

@@ -42,6 +42,46 @@
 [data-background-theme="dotgrid"] { --hb-a: #106474; --hb-b: #145484 }
 [data-background-theme="iridescence"] { --hb-a: #12626c; --hb-b: #763467 }
 [data-background-theme="threads"] { --hb-a: #105870; --hb-b: #44449e }
+[data-background-theme="lightfall"] { --hb-a: #245378; --hb-b: #663686 }
+[data-background-theme="siderays"] { --hb-a: #14676e; --hb-b: #434b98 }
+[data-background-theme="prismaticburst"] { --hb-a: #14676e; --hb-b: #434b98 }
+[data-background-theme="gradientwaves"] { --hb-a: #85445d; --hb-b: #553b88 }
+[data-background-theme="ferrofluid"] { --hb-a: #473698; --hb-b: #8b3857 }
+[data-background-theme="moltenmetal"] { --hb-a: #473698; --hb-b: #8b3857 }
+[data-background-theme="plasma"] { --hb-a: #473698; --hb-b: #8b3857 }
+[data-background-theme="plasmawave"] { --hb-a: #473698; --hb-b: #8b3857 }
+[data-background-theme="heatwave"] { --hb-a: #473698; --hb-b: #8b3857 }
+[data-background-theme="fluxlines"] { --hb-a: #0b6372; --hb-b: #525095 }
+[data-background-theme="ghostfibers"] { --hb-a: #0b6372; --hb-b: #525095 }
+[data-background-theme="webthreads"] { --hb-a: #0b6372; --hb-b: #525095 }
+[data-background-theme="linewaves"] { --hb-a: #245675; --hb-b: #494b85 }
+[data-background-theme="patternwaves"] { --hb-a: #245675; --hb-b: #494b85 }
+[data-background-theme="shapewaves"] { --hb-a: #245675; --hb-b: #494b85 }
+[data-background-theme="slicedwaves"] { --hb-a: #245675; --hb-b: #494b85 }
+[data-background-theme="linespiral"] { --hb-a: #245675; --hb-b: #494b85 }
+[data-background-theme="antigravity"] { --hb-a: #245378; --hb-b: #663686 }
+[data-background-theme="ballpit"] { --hb-a: #245378; --hb-b: #663686 }
+[data-background-theme="particlerays"] { --hb-a: #245378; --hb-b: #663686 }
+[data-background-theme="acidsquares"] { --hb-a: #14676e; --hb-b: #434b98 }
+[data-background-theme="aeroshards"] { --hb-a: #14676e; --hb-b: #434b98 }
+[data-background-theme="magnetlines"] { --hb-a: #14676e; --hb-b: #434b98 }
+[data-background-theme="shapegrid"] { --hb-a: #85445d; --hb-b: #553b88 }
+[data-background-theme="gridscan"] { --hb-a: #85445d; --hb-b: #553b88 }
+[data-background-theme="radar"] { --hb-a: #473698; --hb-b: #8b3857 }
+[data-background-theme="scanner"] { --hb-a: #473698; --hb-b: #8b3857 }
+[data-background-theme="crtwarp"] { --hb-a: #0b6372; --hb-b: #525095 }
+[data-background-theme="dither"] { --hb-a: #0b6372; --hb-b: #525095 }
+[data-background-theme="pixelblast"] { --hb-a: #0b6372; --hb-b: #525095 }
+[data-background-theme="balatro"] { --hb-a: #0b6372; --hb-b: #525095 }
+[data-background-theme="faultyterminal"] { --hb-a: #245675; --hb-b: #494b85 }
+[data-background-theme="gradientascii"] { --hb-a: #245675; --hb-b: #494b85 }
+[data-background-theme="neonglyphs"] { --hb-a: #245675; --hb-b: #494b85 }
+[data-background-theme="lighttunnel"] { --hb-a: #245378; --hb-b: #663686 }
+[data-background-theme="lightning"] { --hb-a: #245378; --hb-b: #663686 }
+[data-background-theme="evileye"] { --hb-a: #245378; --hb-b: #663686 }
+[data-background-theme="holomosaic"] { --hb-a: #14676e; --hb-b: #434b98 }
+[data-background-theme="microslats"] { --hb-a: #14676e; --hb-b: #434b98 }
+[data-background-theme="gridmotion"] { --hb-a: #85445d; --hb-b: #553b88 }
 [data-background-theme="none"] { --hb-a: #00b5c8; --hb-b: #007fb5 }
 
 /* Keep the converter heading and navigation legible over pale shader highlights. */
@@ -58,27 +98,27 @@ html.dark body:has(.hb-bits) #app .Layout:has(.opencc-converter-page) :is(.VPHer
   text-shadow: 0 1px 3px #081326, 0 0 8px #081326;
 }
 
-/* Keep the original chrome reflections intact. Protect only foreground copy. */
-html[data-background-theme="liquidchrome"] body #app {
-  --chrome-halo: #fff;
-  --chrome-bar: rgb(248 252 255 / 78%);
+/* Keep the artwork at full opacity and protect foreground text. */
+html[data-background-theme] body:has(.hb-bits) #app {
+  --scene-halo: #fff;
+  --scene-bar: rgb(248 252 255 / 78%);
   & .astra h1 {
-    filter: drop-shadow(0 0 2px var(--chrome-halo)) drop-shadow(0 1px 5px var(--chrome-halo));
+    filter: drop-shadow(0 0 2px var(--scene-halo)) drop-shadow(0 1px 5px var(--scene-halo));
   }
   & .VPNav:has(.VPNavBar.top) {
     --nav-opacity: 1;
-    --nav-tint: var(--chrome-bar);
+    --nav-tint: var(--scene-bar);
   }
   & .BlogVPFooter, & .Layout:not(:has(.astra)) .VPNavBar.top {
-    box-shadow: inset 0 0 0 100vmax var(--chrome-bar) !important;
+    box-shadow: inset 0 0 0 100vmax var(--scene-bar) !important;
   }
   & :is(.site-mark, .VPHero .text, .VPHero .tagline, .opencc-converter-page > h1, .opencc-converter-page > .intro-text) {
-    text-shadow: 0 0 2px var(--chrome-halo), 0 1px 5px var(--chrome-halo) !important;
+    text-shadow: 0 0 2px var(--scene-halo), 0 1px 5px var(--scene-halo) !important;
   }
 }
-html.dark[data-background-theme="liquidchrome"] body #app {
-  --chrome-halo: #050917;
-  --chrome-bar: rgb(8 14 26 / 78%);
+html.dark[data-background-theme] body:has(.hb-bits) #app {
+  --scene-halo: #050917;
+  --scene-bar: rgb(8 14 26 / 78%);
 }
 
 /* Carry each backdrop's palette into the foreground without another render loop. */

@@ -244,13 +244,14 @@ onMounted(() => {
 
   let gl: THREE.WebGLRenderer;
   try {
-    gl = new THREE.WebGLRenderer({ antialias: false, alpha: true });
+    gl = new THREE.WebGLRenderer({ antialias: false, alpha: true, powerPreference: 'high-performance' });
   } catch {
     geometry.dispose();
     mat.dispose();
     return;
   }
   renderer = gl;
+  gl.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   gl.outputColorSpace = THREE.SRGBColorSpace;
   gl.setClearColor(0x000000, props.transparent ? 0 : 1);
   gl.domElement.style.width = '100%';
@@ -265,7 +266,7 @@ onMounted(() => {
   const handleResize = () => {
     const w = container.clientWidth || 1;
     const h = container.clientHeight || 1;
-    gl.setPixelRatio(Math.min(1, Math.sqrt(1250000 / (w * h))));
+
     gl.setSize(w, h, false);
     (mat.uniforms.uCanvas.value as THREE.Vector2).set(w, h);
     gl.render(scene, camera);
@@ -334,14 +335,14 @@ onMounted(() => {
     pointerTarget.set(x, y);
   };
 
-  container.addEventListener('pointermove', handlePointerMove);
+  window.addEventListener('pointermove', handlePointerMove);
 
   cleanup = () => {
     if (rafId !== null) cancelAnimationFrame(rafId);
     rafId = null;
     visibility.disconnect();
     document.removeEventListener('visibilitychange', handleVisibility);
-    container.removeEventListener('pointermove', handlePointerMove);
+    window.removeEventListener('pointermove', handlePointerMove);
     if (resizeObserver) resizeObserver.disconnect();
     else (window as Window).removeEventListener('resize', handleResize);
     geometry.dispose();

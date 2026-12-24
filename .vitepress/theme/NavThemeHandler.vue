@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { ChevronDown, Search, X } from 'lucide-vue-next'
 import { useData, withBase } from 'vitepress'
 import { themeCategories, backgroundThemes, defaultTheme, THEME_STORAGE_KEY, THEME_CHANGE_EVENT, getInitialBackgroundTheme } from './background/themes'
 
@@ -9,26 +10,59 @@ const currentTheme = ref<string>(defaultTheme)
 const picker = ref<HTMLDialogElement>()
 const opened = ref(false)
 const category = ref('all')
+const search = ref<HTMLInputElement>()
+const query = ref('')
+const searchLabel = computed(() => en.value ? 'Search themes' : '搜尋中英文名稱')
+const normalize = (value: string) => value.normalize('NFKC').toLowerCase().replace(/[\s_-]+/g, '')
+const needle = computed(() => normalize(query.value))
 const items = backgroundThemes.map(([zh, english, id, icon, group]) => {
-  return { zh: zh.slice(icon.length).trim(), english: english.slice(icon.length).trim(), id, group }
+  return {
+    zh: zh.slice(icon.length).trim(), english: english.slice(icon.length).trim(), id, group,
+    keywords: [zh, english, id].map(normalize)
+  }
 })
+const categories = themeCategories.map(([id, zh, english]) => ({
+  id, zh, english,
+  count: items.filter(item => item.id !== 'none' && (id === 'all' || id === item.group)).length
+}))
+const currentCategory = computed(() => categories.find(item => item.id === category.value))
 const visible = computed(() => items.filter(item => item.id !== 'none' &&
-  (category.value === 'all' || category.value === item.group)))
+  (category.value === 'all' || category.value === item.group) &&
+  (!needle.value || item.keywords.some(key => key.includes(needle.value)))))
 const selected = computed(() => items.find(item => item.id === currentTheme.value))
+function clearSearch() {
+  query.value = ''
+  search.value?.focus()
+}
+function onSearchKey(event: KeyboardEvent) {
+  if (event.isComposing) return
+  if (event.key === 'Escape' && query.value) {
+    event.preventDefault()
+    clearSearch()
+  } else if (event.key === 'Enter' || event.key === 'ArrowDown') {
+    event.preventDefault()
+    picker.value?.querySelector<HTMLButtonElement>('[data-choice]')?.focus()
+  }
+}
 function changeTheme(theme: string, userInitiated = true) {
   const changed = currentTheme.value !== theme
   try { localStorage.setItem(THEME_STORAGE_KEY, theme) } catch {}
   window.dispatchEvent(new CustomEvent(THEME_CHANGE_EVENT, { detail: { theme, userInitiated: changed && userInitiated } }))
-  picker.value?.close()
 }
 function handleThemeChange(event: Event) {
   currentTheme.value = (event as CustomEvent).detail.theme
 }
-function openPicker() {
+async function openPicker() {
   opened.value = true
   category.value = 'all'
-  document.querySelector<HTMLElement>('.VPNavBarHamburger[aria-expanded="true"]')?.click()
+  query.value = ''
+  const hamburger = document.querySelector<HTMLElement>('.VPNavBarHamburger[aria-expanded="true"]')
+  hamburger?.click()
+  hamburger?.focus()
+  await nextTick()
   picker.value?.showModal()
+  // Keep the software keyboard closed until a touch user asks to type.
+  if (window.matchMedia('(pointer: fine)').matches) search.value?.focus()
 }
 function handleClick(event: MouseEvent) {
   if (!(event.target instanceof Element) || !event.target.closest('a[href$="#background-picker"]')) return
@@ -73,10 +107,29 @@ onUnmounted(() => {
             <button class="close" :aria-label="en ? 'Close' : '關閉'" autofocus @click="picker?.close()">×</button>
           </header>
           <div class="filters">
-            <button v-for="[id, zh, english] in themeCategories" :key="id" :aria-pressed="category === id"
-              @click="category = id">{{ en ? english : zh }}</button>
+            <div class="category">
+              <span aria-hidden="true">{{ en ? currentCategory?.english : currentCategory?.zh }}</span>
+              <select v-model="category" :aria-label="en ? 'Theme category' : '佈景分類'">
+                <option v-for="item in categories" :key="item.id" :value="item.id">
+                  {{ en ? item.english : item.zh }} ({{ item.count }})
+                </option>
+              </select>
+              <ChevronDown :size="16" aria-hidden="true" />
+            </div>
+            <div class="theme-search">
+              <Search :size="17" aria-hidden="true" />
+              <input ref="search" v-model="query" type="text" inputmode="search" autocomplete="off"
+                :placeholder="searchLabel" :aria-label="searchLabel" @keydown.stop="onSearchKey" />
+              <button v-if="query" :aria-label="en ? 'Clear search' : '清除搜尋'" @click="clearSearch">
+                <X :size="16" aria-hidden="true" />
+              </button>
+            </div>
           </div>
-          <div v-if="opened" :key="category" class="choices">
+          <div v-if="opened" :key="category + ':' + needle" class="choices">
+            <div v-if="!visible.length" class="empty">
+              <p>{{ en ? 'No matching themes.' : '找不到符合的佈景。' }}</p>
+              <button @click="category = 'all'; clearSearch()">{{ en ? 'Show all themes' : '顯示全部佈景' }}</button>
+            </div>
             <button v-for="item in visible" :key="item.id" :data-choice="item.id"
               :aria-pressed="currentTheme === item.id" @click="changeTheme(item.id)">
               <img class="swatch no-zoom" :src="withBase('/theme-previews/' + item.id + '.webp')" alt="" width="384" height="216" loading="lazy" />
@@ -88,6 +141,7 @@ onUnmounted(() => {
             <button :aria-pressed="currentTheme === 'none'" @click="changeTheme('none')">
               {{ en ? 'No background' : '無背景' }} {{ currentTheme === 'none' ? '✓' : '' }}
             </button>
+            <p role="status">{{ en ? (visible.length === 1 ? '1 theme' : visible.length + ' themes') : visible.length + ' 款佈景' }}</p>
           </div>
         </div>
       </dialog>
@@ -120,17 +174,38 @@ onUnmounted(() => {
   }
 }
 .hb-picker::backdrop { background: #07152c52 }
-.panel { display: flex; flex-direction: column; max-height: 90dvh; padding: 22px; gap: 16px }
+.panel { display: flex; flex-direction: column; height: min(760px, 90dvh); padding: 22px; gap: 16px }
 header, .filters, .bottom { display: flex; align-items: center; justify-content: space-between; gap: 5px }
+.filters { gap: 10px }
+.category, .theme-search {
+  display: flex; align-items: center; min-width: 0;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--tile);
+}
+.category { position: relative; width: min(44%, 210px); height: 42px }
+.category span {
+  padding: 0 28px 0 12px; overflow: hidden; white-space: nowrap;
+  text-overflow: ellipsis; font-size: 15px; font-weight: 600;
+}
+.category select {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  opacity: 0; font-size: 16px; cursor: pointer;
+}
+.category option { color: CanvasText; background: Canvas }
+.category svg { position: absolute; right: 10px; pointer-events: none }
+.theme-search { flex: 1; padding-left: 12px }
+.theme-search:focus-within, .category:focus-within { border-color: var(--active); box-shadow: 0 0 0 1px var(--active) }
+.theme-search input { min-width: 0; flex: 1; height: 40px; padding: 0 8px; color: var(--ink); background: transparent; outline: none; font-size: 16px }
+.theme-search input::placeholder { color: var(--ink); opacity: .8 }
+.theme-search button { display: grid; width: 40px; height: 40px; place-items: center }
 .hb-picker h2 { font-size: 22px; line-height: 1.4; font-weight: 750; color: var(--ink) !important }
 p { font-size: 14px; color: var(--ink) }
 button { color: var(--ink); font-size: 14px; font-weight: 600; padding: 8px 12px; border-radius: 12px; line-height: 1.5 }
 button:focus-visible { outline: 2px solid var(--active); outline-offset: -3px }
 .close { font-size: 26px; line-height: 1 }
-.filters { flex-wrap: wrap; justify-content: start }
-.filters button { padding-inline: 10px }
-.filters button, .bottom button { background: var(--tile); border: 1px solid var(--line) }
-.choices { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); overflow-y: auto; overscroll-behavior: contain; gap: 10px; padding: 1px }
+.bottom button { background: var(--tile); border: 1px solid var(--line) }
+.choices { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); align-content: start; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; gap: 10px; padding: 1px }
+.empty { grid-column: 1 / -1; text-align: center; padding: 20px 10px; background: var(--tile); border-radius: 12px }
+.choices .empty button { margin: 10px auto 0; padding: 8px 12px; color: var(--active); background: var(--tint) }
 .choices button { display: grid; position: relative; padding: 6px 6px 10px; gap: 8px; border: 1px solid var(--line); background: var(--tile) }
 .swatch { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px }
 .check { position: absolute; top: 10px; right: 10px; background: #113c50; color: white; border-radius: 50%; width: 23px; line-height: 23px }
@@ -138,9 +213,24 @@ button:hover, button[aria-pressed=true] { color: var(--active); background: var(
 .bottom { padding-top: 12px; border-top: 1px solid var(--line) }
 :global(html:has(.hb-picker[open])) { overflow: hidden }
 @media (max-width: 560px) {
-  .panel { padding: 14px; gap: 12px }
+  .panel { padding: 14px; gap: 10px }
+  .filters { gap: 6px }
+  .category span { padding: 0 21px 0 8px; font-size: 14px }
+  .category svg { right: 5px }
+  .theme-search { padding-left: 8px }
+  .theme-search input::placeholder { font-size: 13px }
   .choices { grid-template-columns: repeat(2,minmax(0,1fr)) }
-  .filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) }
-  .filters button { padding: 7px 0; font-size: clamp(11px, 3.3vw, 13px) }
+}
+@media (max-height: 620px) {
+  .panel { padding: 10px; gap: 8px }
+  .bottom { padding-top: 6px }
+  .hb-picker h2 { font-size: 18px }
+  .choices button { padding: 4px; gap: 4px }
+  .choices .swatch { max-height: 18dvh }
+}
+@media (max-height: 430px) {
+  header p { display: none }
+  .choices { min-height: 92px }
+  .panel { height: auto; max-height: 90dvh }
 }
 </style>
