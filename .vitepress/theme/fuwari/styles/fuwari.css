@@ -90,6 +90,57 @@ html:not(.dark) body:is(.theme-coretower, .theme-gravityfield) .fuwari-blog {
 html:not(.dark) .fuwari-card-base :is(h2, h3, p, span, a, button, strong, time) {
   text-shadow: 0 0 1px rgb(255 255 255 / 72%), 0 0 5px rgb(255 255 255 / 45%);
 }
+/* Reading surfaces need a stable light base even over night scenes. */
+html:not(.dark) .fuwari-index-grid {
+  --hb-result-glass: rgb(247 252 255 / 82%);
+  --fuwari-text: #102538;
+  --fuwari-muted: #223e52;
+  --fuwari-primary: #005769;
+  --fuwari-accent-surface: #07556f;
+  --fuwari-card-border: rgb(14 55 75 / 18%);
+  color: var(--fuwari-text);
+}
+html:not(.dark) body.theme-halloween .fuwari-index-grid {
+  --fuwari-primary: #753008;
+  --fuwari-accent-surface: #ffb74d;
+  --fuwari-soft: rgb(255 236 210 / 85%);
+}
+html:not(.dark) .fuwari-index-grid .fuwari-card-base :is(h2, h3, p, span, a, button, strong, time) {
+  text-shadow: none;
+}
+html:not(.dark) .fuwari-index-grid {
+  & .fuwari-archive__year h2 { font-weight: 750 }
+  & .fuwari-archive__year a { font-weight: 600; line-height: 1.55 }
+  & .fuwari-archive__year time { font-size: 0.875rem; font-variant-numeric: tabular-nums }
+  & :is(.fuwari-author-filter, .fuwari-category-list) button,
+  & .fuwari-profile__content p { font-weight: 550 }
+  & .fuwari-calendar {
+    --cal-sunday-color: #96213f;
+    --cal-saturday-color: #00576b;
+  }
+}
+html.dark .fuwari-index-grid {
+  --hb-result-glass: rgb(6 14 28 / 74%);
+  --fuwari-primary: #a5f0ff;
+  & .fuwari-calendar {
+    --cal-sunday-color: #ffc8d7;
+    --cal-saturday-color: #a5f0ff;
+  }
+}
+html.dark body.theme-halloween .fuwari-index-grid {
+  --fuwari-primary: #ffdaaa;
+  --fuwari-soft: rgb(66 32 14 / 85%);
+}
+html body.theme-halloween .fuwari-index-grid :is(h1, h2, h3) {
+  color: var(--fuwari-primary) !important;
+  text-shadow: none !important;
+}
+html .fuwari-blog .fuwari-index-grid {
+  & .fuwari-calendar__grid > button { font-size: .78rem; font-weight: 600 }
+  & .fuwari-calendar .fuwari-calendar__grid > button.is-muted { opacity: 1; font-weight: 400 }
+  & .fuwari-calendar__grid > button.is-today { background: #ab2462; color: white }
+  & .fuwari-calendar__weekdays { font-size: .72rem }
+}
 html.dark .fuwari-card-base :is(h2, h3, p, span, a, button, strong, time, small, li, label) {
   text-shadow: 0 1px 2px rgb(2 8 20 / 96%), 0 0 10px rgb(2 8 20 / 78%);
 }
@@ -534,11 +585,11 @@ html body .fuwari-article-outline.fuwari-card-base .VPDocAsideOutline .outline-l
   .fuwari-post-card__title { margin-bottom: 0.45rem; font-size: 1.08rem; }
   .fuwari-post-card__description { margin-bottom: 0 !important; font-size: 0.85rem; -webkit-line-clamp: 1; }
   .fuwari-post-card__meta { overflow: visible; flex-wrap: wrap; margin-bottom: 0.5rem; }
-  .fuwari-post-card__reading { gap: 0.45rem; margin-top: 0.5rem !important; font-size: 0.7rem; }
+  .fuwari-post-card__reading { gap: 0.45rem; margin-top: 0.5rem !important; font-size: 0.8rem; }
   .fuwari-post-card__cover { grid-row: 1; margin: 0; border-radius: 0; }
   .fuwari-post-card__cover img { display: block; height: auto; object-fit: contain; }
   .fuwari-post-meta__tags--mobile-hidden { display: none; }
-  .fuwari-post-meta { gap: 0.35rem; font-size: 0.7rem; }
+  .fuwari-post-meta { gap: 0.35rem; font-size: 0.8rem; }
   .fuwari-meta-icon { width: 1.45rem; height: 1.45rem; }
   .fuwari-toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .fuwari-toolbar__views { grid-column: 1; grid-row: 1; }
@@ -651,12 +702,14 @@ html body .fuwari-article-outline.fuwari-card-base .VPDocAsideOutline .outline-l
 
 .fuwari-index-grid .fuwari-toolbar.lg-glass {
   overflow: visible;
-  --lg-glass-fill: var(--hb-control-fill);
+  --lg-glass-fill: var(--hb-result-glass);
+  --toolbar-surface: #f7fcff;
   background-image: var(--hb-lens-light);
   box-shadow: var(--hb-lens-shadow);
   -webkit-backdrop-filter: blur(2px) saturate(155%);
   backdrop-filter: var(--lg-filter, ) blur(2px) saturate(155%);
 }
+html.dark .fuwari-index-grid .fuwari-toolbar { --toolbar-surface: #060e1c }
 .fuwari-index-grid .fuwari-toolbar :is(button:not(.lg-track *, .pure-liquid-seg *), select, .fuwari-search) {
   border-radius: 999px;
   border: 1px solid #ffffff50;
@@ -664,12 +717,12 @@ html body .fuwari-article-outline.fuwari-card-base .VPDocAsideOutline .outline-l
 }
 html body .fuwari-blog .fuwari-index-grid .fuwari-toolbar :is(button:not(.active):not(.lg-track *, .pure-liquid-seg *), select, .fuwari-search) {
   background: var(--hb-vote-fill),
-    color-mix(in srgb, var(--vp-c-bg) 22%, transparent);
+    color-mix(in srgb, var(--toolbar-surface) 36%, transparent);
 }
 html body .fuwari-blog .fuwari-index-grid .fuwari-toolbar :is(button:not(.active):not(.lg-track *, .pure-liquid-seg *), select, .fuwari-search):is(:hover, :focus-within) {
-  background-color: color-mix(in srgb, var(--vp-c-bg) 42%, transparent);
+  background-color: color-mix(in srgb, var(--toolbar-surface) 54%, transparent);
 }
-.fuwari-toolbar select option { background: var(--vp-c-bg); color: var(--vp-c-text-1) }
+.fuwari-toolbar select option { background: var(--toolbar-surface); color: var(--fuwari-text) }
 html:not(.dark) .fuwari-toolbar :is(select, .fuwari-search, button:not(.active, .pure-liquid-seg *)) {
   color: #09263e;
   text-shadow: 0 1px 3px #fff9;

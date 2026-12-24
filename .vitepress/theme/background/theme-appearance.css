@@ -418,12 +418,12 @@ body.theme-halloween .VPHero .actions .VPButton:is(:hover, :focus-visible) {
 
 /* Halloween links use the seasonal orange palette across every site page. */
 body.theme-halloween .hb-nav-menu-portal-translations .VPMenu .VPLink.link.hb-current-locale,
-body.theme-halloween a:not(.VPButton):not(.hero-action):not(.about-button):not(.new-post-btn):not(.card):not(.post-item-link):not([role='button']) {
+body.theme-halloween a:not(:where(.fuwari-index-grid *)):not(.VPButton):not(.hero-action):not(.about-button):not(.new-post-btn):not(.card):not(.post-item-link):not([role='button']) {
   color: #ffb74d !important;
   text-decoration-color: rgba(255, 183, 77, 0.68);
 }
 
-body.theme-halloween a:not(.VPButton):not(.hero-action):not(.about-button):not(.new-post-btn):not(.card):not(.post-item-link):not([role='button']):is(:hover, :focus-visible) {
+body.theme-halloween a:not(:where(.fuwari-index-grid *)):not(.VPButton):not(.hero-action):not(.about-button):not(.new-post-btn):not(.card):not(.post-item-link):not([role='button']):is(:hover, :focus-visible) {
   color: #ffd180 !important;
   text-decoration-color: currentColor;
 }
@@ -644,14 +644,9 @@ html body.theme-halloween .fuwari-blog .fuwari-weather__location svg {
   color: #ff8a3d !important;
 }
 
-html body.theme-halloween .fuwari-blog .fuwari-calendar__weekdays span:first-child,
-html body.theme-halloween .fuwari-blog .fuwari-calendar__grid > button.is-sunday:not(.is-today) {
-  color: #ff9b73;
-}
-
-html body.theme-halloween .fuwari-blog .fuwari-calendar__weekdays span:last-child,
-html body.theme-halloween .fuwari-blog .fuwari-calendar__grid > button.is-saturday:not(.is-today) {
-  color: #ffc266;
+html.dark body.theme-halloween .fuwari-blog .fuwari-calendar {
+  --cal-sunday-color: #ffc7ae;
+  --cal-saturday-color: #ffda99;
 }
 
 html body.theme-halloween .fuwari-blog .fuwari-calendar__grid > button.is-today {

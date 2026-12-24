@@ -187,7 +187,7 @@ html.dark .fuwari-blog .fuwari-pagination button:not(.active) {
 }
 
 html.dark .fuwari-blog .fuwari-pagination button.active {
-  background: linear-gradient(135deg, #088fa6, #0ea5b7);
+  background: linear-gradient(135deg, #07556f, #00697b);
   color: #ffffff;
   box-shadow: 0 4px 14px rgba(14, 165, 183, 0.32);
 }
