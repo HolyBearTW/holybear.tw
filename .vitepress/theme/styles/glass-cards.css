@@ -29,7 +29,7 @@ html.dark {
 
   /* Keep the refraction map aligned with the visible edge, including the survey's background layer. */
   #maplestory-root :is(.maple-ranking-panel, .maple-update-log-panel, .maple-survey-card) {
-    --hb-maple-fill: color-mix(in srgb, var(--vp-c-bg) 34%, transparent);
+    --hb-maple-fill: var(--hb-result-glass);
     box-shadow: var(--hb-card-shadow) !important;
     border-color: var(--hb-glass-line) !important;
   }
@@ -146,4 +146,69 @@ html.dark {
   .maple-survey-score-options input:not(:checked) + span:not(:hover) {
     background: var(--hb-card-light), color-mix(in srgb, var(--vp-c-bg) 36%, transparent) !important;
   }
+}
+
+/* Combat tool surfaces follow the reading mode even when the scene forces a dark --vp-c-bg. */
+html:not(.dark) #maplestory-root {
+  --hb-result-glass: rgb(247 252 255 / 85%);
+  --hb-result-saturate: 115%;
+  --forest-sub: #274454;
+  --rs-cyan: #005568;
+  --rs-amber: #773c00;
+  --rs-text-shadow: none;
+
+  & :is(.maple-ranking-panel, .maple-update-log-panel) {
+    --home-muted: var(--forest-sub);
+    --home-cyan: var(--rs-cyan);
+  }
+  & .maple-survey-card .maple-survey-eyebrow { color: #382b96 !important }
+  & .maple-query-field input::placeholder { color: var(--forest-sub) !important }
+  & .maple-topbar {
+    --banner-tint: rgb(232 248 252 / 70%);
+    --banner-glass: rgb(255 255 255 / 68%);
+  }
+  & .maple-dashboard {
+    --dash-amber: #773c00;
+    --dash-muted: #19394b;
+  }
+}
+html.dark #maplestory-root {
+  --hb-result-glass: rgb(8 20 34 / 82%);
+  --hb-result-saturate: 125%;
+
+  & .maple-topbar { --banner-tint: rgb(6 20 39 / 72%) }
+  & .maple-survey-eyebrow { color: #c9d5ff }
+  & .maple-ranking-panel { --home-muted: #d3e5ee }
+}
+html body #maplestory-root {
+  & .maple-home-search .maple-query-card { --query-glass-fill: var(--hb-result-glass) }
+  & .maple-character-result-loading { --hb-glass: var(--hb-result-glass) }
+  & .maple-landscape:not(.is-compact) button {
+    --banner-glass: var(--hb-result-glass);
+    --banner-ink: var(--home-ink);
+  }
+}
+html:not(.dark) body #maplestory-root .maple-radar-panel { --hb-result-glass: rgb(249 253 255 / 85%) }
+html:not(.dark) body :is(.maple-ui-modal, .maple-tools-dialog) {
+  --hb-panel-fill: rgb(247 252 255 / 92%);
+  --vp-c-bg: #f7fcff;
+  --vp-c-text-1: #173747;
+  --vp-c-text-2: #274454;
+  --mm-muted: #274454;
+  --mm-cyan: #005568;
+}
+html.dark body :is(.maple-ui-modal, .maple-tools-dialog) {
+  --hb-panel-fill: rgb(8 20 34 / 92%);
+  --mm-muted: #d3e5ee;
+}
+/* Keep Halloween accents on readable surfaces and the original dark hero image. */
+body.theme-halloween #maplestory-root { --maple-heading: #78320a }
+html.dark body.theme-halloween #maplestory-root { --maple-heading: #ffdaa6 }
+body.theme-halloween #maplestory-root :is(.maple-result-surface, .maple-survey-card, .maple-topbar, .maple-update-log-panel) :is(h1, h2, h3, h4) {
+  color: var(--maple-heading) !important;
+  text-shadow: none !important;
+}
+body.theme-halloween #maplestory-root .maple-home-search h1 { color: #ffdaa6 !important }
+html:not(.dark) body.theme-halloween #maplestory-root :is(.maple-result-surface, .maple-update-log-panel) a {
+  color: #753008 !important;
 }
