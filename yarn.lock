@@ -2081,6 +2081,11 @@
   resolved "https://registry.npmjs.org/@webgpu/types/-/types-0.1.74.tgz#e0e0417074a90da1929c7bf710d6bb970aa91b13"
   integrity sha512-lgiI4hbuLcI9unnm2cL/tvCaQU45dp0xcLWJh5uB/9MBGvIA4F8XIk7nSiBeg+K4xWGYwgZKn80LmERI5CxoTA==
 
+"@zakisheriff/liquid-glass@^4.2.0":
+  version "4.2.0"
+  resolved "https://registry.npmjs.org/@zakisheriff/liquid-glass/-/liquid-glass-4.2.0.tgz#cb645175fdf6eaa32027c8f7a5f252d35ed9af4f"
+  integrity sha512-mS9BKmzoDHSvCGFCeZq241SIacYuDV3Mb1/8bxlOj31wygtkzX0VliFZLe6gjAMFNgQz4HLB9TxIoCxoc90zwA==
+
 agent-base@6:
   version "6.0.2"
   resolved "https://registry.yarnpkg.com/agent-base/-/agent-base-6.0.2.tgz#49fff58577cfee3f37176feab4c22e00f86d7f77"
@@ -2107,11 +2112,6 @@ algoliasearch@^5.14.2:
     "@algolia/requester-browser-xhr" "5.44.0"
     "@algolia/requester-fetch" "5.44.0"
     "@algolia/requester-node-http" "5.44.0"
-
-"@zakisheriff/liquid-glass@^4.2.0":
-  version "4.2.0"
-  resolved "https://registry.npmjs.org/@zakisheriff/liquid-glass/-/liquid-glass-4.2.0.tgz#cb645175fdf6eaa32027c8f7a5f252d35ed9af4f"
-  integrity sha512-mS9BKmzoDHSvCGFCeZq241SIacYuDV3Mb1/8bxlOj31wygtkzX0VliFZLe6gjAMFNgQz4HLB9TxIoCxoc90zwA==
 
 animejs@^5.1.0:
   version "5.1.0"
@@ -4034,7 +4034,7 @@ rfdc@^1.4.1:
   resolved "https://registry.npmjs.org/rfdc/-/rfdc-1.4.1.tgz"
   integrity sha512-q1b3N5QkRUWUl7iyylaaj3kOpIT0N2i9MqIEQXP73GVsN9cw3fdx8X63cEmWhJGi2PPCF23Ijp7ktmd39rawIA==
 
-rolldown@~1.5.0:
+rolldown@~1.5.1:
   version "1.5.1"
   resolved "https://registry.yarnpkg.com/rolldown/-/rolldown-1.5.1.tgz#265a5010299be1185520d2d9d81fe7a6599b8727"
   integrity sha512-KWyt0TfYKmhdnGQk1+fXT2KWrH6bwdBL3hbUk4or2hA5NO3pVaKSY4905CwzntZi1pXIp9tcKNazviqlm0JAwQ==
@@ -4760,15 +4760,15 @@ victory-vendor@^38.1.1:
     d3-time "^3.0.0"
     d3-timer "^3.0.1"
 
-vite@^8.3.4, vite@^8.4.4:
-  version "8.4.4"
-  resolved "https://registry.yarnpkg.com/vite/-/vite-8.4.4.tgz#564234216fb68763569f0bc1eec964194d7bc96b"
-  integrity sha512-UTXAyqEBRcwJNo562rfFirbxBDHRJg7RbYGBdSDsBp+UyZQqc3aOX39Mi0ga4gPT8T0/9w8lMTaDC/RTaJO+RQ==
+vite@^8.3.4, vite@^8.4.5:
+  version "8.4.5"
+  resolved "https://registry.yarnpkg.com/vite/-/vite-8.4.5.tgz#679c8e32c2fa173c78759c513c50839aa8f21f89"
+  integrity sha512-D1pBGmAqvuYEVw9z3VK+O6fJfBwr5/C8DFo7oTls79y0gf3lLyXI1zGn8T1mQMenZtdcSPtsB6ag0VsX3sLAhA==
   dependencies:
     lightningcss "^1.33.0"
     picomatch "^4.0.7"
     postcss "^8.5.35"
-    rolldown "~1.5.0"
+    rolldown "~1.5.1"
     tinyglobby "^0.2.17"
   optionalDependencies:
     fsevents "~2.3.3"
