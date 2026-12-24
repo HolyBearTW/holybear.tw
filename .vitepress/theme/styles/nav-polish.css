@@ -184,6 +184,8 @@ body:not(.is-blog-page) #app .VPNavBar > .wrapper > .container { max-width: 100%
       margin-top: var(--vp-nav-height) !important;
     }
   }
+}
+@media (max-width: 767px) and (prefers-reduced-motion: no-preference) {
   @supports (animation-timeline: scroll()) {
     body:not(.theme-halloween):has(.astra) .VPNav::before,
     body:not(.theme-halloween):has(.astra) .VPNav::after {

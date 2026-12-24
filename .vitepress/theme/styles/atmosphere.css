@@ -101,16 +101,11 @@ html.dark body:has(.hb-bits) #app .Layout:has(.opencc-converter-page) :is(.VPHer
 /* Keep the artwork at full opacity and protect foreground text. */
 html[data-background-theme] body:has(.hb-bits) #app {
   --scene-halo: #fff;
-  --scene-bar: rgb(248 252 255 / 78%);
   & .astra h1 {
     filter: drop-shadow(0 0 2px var(--scene-halo)) drop-shadow(0 1px 5px var(--scene-halo));
   }
-  & .VPNav:has(.VPNavBar.top) {
-    --nav-opacity: 1;
-    --nav-tint: var(--scene-bar);
-  }
-  & .BlogVPFooter, & .Layout:not(:has(.astra)) .VPNavBar.top {
-    box-shadow: inset 0 0 0 100vmax var(--scene-bar) !important;
+  & .VPNavBar.top :is(.VPNavBarTitle .title, .VPNavBarMenuLink, .VPFlyout > .button) {
+    text-shadow: 0 0 2px var(--scene-halo), 0 0 5px var(--scene-halo);
   }
   & :is(.site-mark, .VPHero .text, .VPHero .tagline, .opencc-converter-page > h1, .opencc-converter-page > .intro-text) {
     text-shadow: 0 0 2px var(--scene-halo), 0 1px 5px var(--scene-halo) !important;
@@ -118,7 +113,6 @@ html[data-background-theme] body:has(.hb-bits) #app {
 }
 html.dark[data-background-theme] body:has(.hb-bits) #app {
   --scene-halo: #050917;
-  --scene-bar: rgb(8 14 26 / 78%);
 }
 
 /* Carry each backdrop's palette into the foreground without another render loop. */
@@ -285,7 +279,8 @@ html[data-background-theme] body.theme-christmas #app .BlogVPFooter {
 }
 html[data-background-theme] body #app .BlogVPFooter :is(.footer-line, .footer-location, .footer-line a) {
   color: var(--hb-foot-text) !important;
-  text-shadow: 0 1px 2px var(--hb-foot-halo), 0 0 10px var(--hb-foot-halo) !important;
+  text-shadow: 0 0 1px var(--scene-halo, transparent), 0 0 3px var(--scene-halo, transparent),
+    0 1px 2px var(--hb-foot-halo), 0 0 10px var(--hb-foot-halo) !important;
 }
 html[data-background-theme] body #app .BlogVPFooter .footer-line a {
   color: var(--hb-foot-link) !important;

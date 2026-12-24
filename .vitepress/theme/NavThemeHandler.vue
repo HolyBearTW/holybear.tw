@@ -173,7 +173,7 @@ onUnmounted(() => {
     backdrop-filter: blur(10px);
   }
 }
-.hb-picker::backdrop { background: #07152c52 }
+.hb-picker::backdrop { background: transparent }
 .panel { display: flex; flex-direction: column; height: min(760px, 90dvh); padding: 22px; gap: 16px }
 header, .filters, .bottom { display: flex; align-items: center; justify-content: space-between; gap: 5px }
 .filters { gap: 10px }
