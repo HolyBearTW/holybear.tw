@@ -2081,6 +2081,11 @@
   resolved "https://registry.npmjs.org/@webgpu/types/-/types-0.1.74.tgz#e0e0417074a90da1929c7bf710d6bb970aa91b13"
   integrity sha512-lgiI4hbuLcI9unnm2cL/tvCaQU45dp0xcLWJh5uB/9MBGvIA4F8XIk7nSiBeg+K4xWGYwgZKn80LmERI5CxoTA==
 
+"@zakisheriff/liquid-glass@^4.2.0":
+  version "4.2.0"
+  resolved "https://registry.npmjs.org/@zakisheriff/liquid-glass/-/liquid-glass-4.2.0.tgz#cb645175fdf6eaa32027c8f7a5f252d35ed9af4f"
+  integrity sha512-mS9BKmzoDHSvCGFCeZq241SIacYuDV3Mb1/8bxlOj31wygtkzX0VliFZLe6gjAMFNgQz4HLB9TxIoCxoc90zwA==
+
 agent-base@6:
   version "6.0.2"
   resolved "https://registry.yarnpkg.com/agent-base/-/agent-base-6.0.2.tgz#49fff58577cfee3f37176feab4c22e00f86d7f77"
@@ -2107,11 +2112,6 @@ algoliasearch@^5.14.2:
     "@algolia/requester-browser-xhr" "5.44.0"
     "@algolia/requester-fetch" "5.44.0"
     "@algolia/requester-node-http" "5.44.0"
-
-"@zakisheriff/liquid-glass@^4.2.0":
-  version "4.2.0"
-  resolved "https://registry.npmjs.org/@zakisheriff/liquid-glass/-/liquid-glass-4.2.0.tgz#cb645175fdf6eaa32027c8f7a5f252d35ed9af4f"
-  integrity sha512-mS9BKmzoDHSvCGFCeZq241SIacYuDV3Mb1/8bxlOj31wygtkzX0VliFZLe6gjAMFNgQz4HLB9TxIoCxoc90zwA==
 
 animejs@^5.1.0:
   version "5.1.0"
@@ -3459,10 +3459,10 @@ markdown-it-task-lists@^2.1.1:
   resolved "https://registry.npmjs.org/markdown-it-task-lists/-/markdown-it-task-lists-2.1.1.tgz"
   integrity sha512-TxFAc76Jnhb2OUu+n3yz9RMu4CwGfaT788br6HhEDlvWfdeJcLUsxk1Hgw2yJio0OXsxv7pyIPmvECY7bMbluA==
 
-markdown-it@^15.1.1:
-  version "15.1.1"
-  resolved "https://registry.yarnpkg.com/markdown-it/-/markdown-it-15.1.1.tgz#076de81be8bea11fdbb42fcb4b8ace59563d7661"
-  integrity sha512-WFl3qzM6UE+l16RsKrMG36JkOZKNiKWqnhDvw5ImDyMyqsxYET5IZa8sl1q2I3kal99j+9MKi8xmvIaQ4DG2xg==
+markdown-it@^15.2.0:
+  version "15.2.0"
+  resolved "https://registry.yarnpkg.com/markdown-it/-/markdown-it-15.2.0.tgz#b6087b8390947adf1f815b03cff26fccb9c3eb33"
+  integrity sha512-VNZbudCJJe79woBxhGjMtsUuJ3tyh+G7hG0HQRv5QpXx0CgoprqUuGsgeFPF5SjDe1IREN5OchFqx9YWVLk3NQ==
   dependencies:
     argparse "^3.0.4"
     entities "^8.1.0"
