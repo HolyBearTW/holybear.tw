@@ -1,10 +1,16 @@
 /* Crisp rim specular only, leaving the centre clean and free of grey haze. */
-:root {
+html:not(.dark) {
+  /* Reading surfaces keep their own palette even when the scene uses dark theme colours. */
+  --hb-reading-surface: rgb(243 250 255 / 87%);
+  --hb-reading-accent: #00566a;
+  --hb-result-glass: var(--hb-reading-surface);
+  --hb-result-blur: 4px;
+  --hb-result-saturate: 115%;
   --hb-card-light:
-    linear-gradient(165deg, #ffffff59, transparent 29%),
-    linear-gradient(0deg, #277caa12, transparent 14%);
-  --hb-card-shadow: inset 0 1.5px 1px #fffffff5, inset 1px 0 1px #ffffff94,
-    inset 0 -2px 4px #154d702b, inset 0 0 0 1px #254d6c1f, 0 5px 15px -6px #12395838;
+    linear-gradient(145deg, #ffffff96, transparent 24%, transparent 77%, #9ddaff30),
+    linear-gradient(175deg, #e2f8ff26, transparent 40%, #498bb413);
+  --hb-card-shadow: inset 0 1.5px 1px #fff, inset 1px 0 1px #ffffff94,
+    inset 0 -2px 4px #154d702b, inset 0 0 0 1px #254d6c24, 0 8px 22px -10px #12395847;
 }
 html.dark {
   --hb-card-light:
@@ -15,6 +21,24 @@ html.dark {
 
 /* Override theme-specific !important fills only on the card itself. */
 @layer hb-cards {
+  html:not(.dark) :is(.VPDoc, .VPDocAside, .VPFeature, .blog-articles-grid, .fuwari-main-grid, .editor-with-preview, .converter-container, .payment-card) {
+    --vp-c-bg: #f7fbff;
+    --vp-c-bg-alt: #e8f1f7;
+    --vp-c-bg-soft: #eaf4fa;
+    --vp-c-text-1: var(--hb-glass-ink);
+    --vp-c-text-2: var(--hb-glass-sub);
+    --vp-c-text-3: #375267;
+    --vp-c-brand-1: var(--hb-reading-accent);
+    --vp-c-brand: var(--hb-reading-accent);
+    color: var(--vp-c-text-1);
+  }
+  html:not(.dark) :is(.VPDoc .vp-doc, .VPFeature, .blog-articles-grid, .converter-container, .payment-card) :is(h1, h2, h3, h4, h5, h6) {
+    color: var(--vp-c-text-1) !important;
+    text-shadow: none !important;
+  }
+  html:not(.dark) .vp-doc :is([class$="-eyebrow"], [class$="-section-label"], [class$="-kicker"]) {
+    color: var(--hb-reading-accent) !important;
+  }
   .blog-index-page :is(.blog-header-row, .cards .card, .blog-articles-grid.old-version),
   .VPDocAsideOutline.has-outline:not(.fuwari-article-outline *),
   .VPDocFooter .pager-link,
@@ -24,10 +48,10 @@ html.dark {
     background: var(--hb-card-light), var(--hb-glass) !important;
     box-shadow: var(--hb-card-shadow) !important;
     -webkit-backdrop-filter: blur(var(--hb-result-blur, 4px)) saturate(var(--hb-result-saturate, 165%)) !important;
-    backdrop-filter: var(--lg-filter, ) blur(var(--hb-result-blur, 4px)) saturate(var(--hb-result-saturate, 165%)) !important;
+    backdrop-filter: blur(var(--hb-result-blur, 4px)) saturate(var(--hb-result-saturate, 165%)) !important;
   }
 
-  /* Keep the refraction map aligned with the visible edge, including the survey's background layer. */
+  /* Align the background layers with the visible card edges. */
   #maplestory-root :is(.maple-ranking-panel, .maple-update-log-panel, .maple-survey-card) {
     --hb-maple-fill: var(--hb-result-glass);
     box-shadow: var(--hb-card-shadow) !important;
@@ -47,7 +71,7 @@ html.dark {
   #maplestory-root .maple-survey-card::before {
     background: var(--hb-card-light), linear-gradient(115deg, #9ee5ff17, transparent 50%, #c4aaff1a), var(--hb-maple-fill) !important;
     -webkit-backdrop-filter: blur(4px) saturate(135%) !important;
-    backdrop-filter: var(--lg-filter, ) blur(4px) saturate(135%) !important;
+    backdrop-filter: blur(4px) saturate(135%) !important;
   }
 
   .music-container:not(.minimized, .info-hidden)::before,
@@ -57,11 +81,12 @@ html.dark {
     background-image: var(--hb-card-light) !important;
     box-shadow: var(--hb-card-shadow) !important;
     -webkit-backdrop-filter: blur(var(--hb-result-blur, 4px)) saturate(var(--hb-result-saturate, 165%)) !important;
-    backdrop-filter: var(--lg-filter, ) blur(var(--hb-result-blur, 4px)) saturate(var(--hb-result-saturate, 165%)) !important;
+    backdrop-filter: blur(var(--hb-result-blur, 4px)) saturate(var(--hb-result-saturate, 165%)) !important;
   }
 
-  html[data-background-theme]:not([data-background-theme="none"]) body:is(.portfolio-page, .about-page, .is-blog-page):not(.theme-mapleforest) .VPDoc > .container > .content {
-    background: var(--hb-card-light), color-mix(in srgb, var(--vp-c-bg) 48%, transparent) !important;
+  html:not(.dark)[data-background-theme]:not([data-background-theme="none"]) body:not(.theme-mapleforest) .VPDoc > .container > .content,
+  html.dark[data-background-theme]:not([data-background-theme="none"]) body:is(.portfolio-page, .about-page, .is-blog-page):not(.theme-mapleforest) .VPDoc > .container > .content {
+    background: var(--hb-card-light), var(--hb-reading-surface, color-mix(in srgb, var(--vp-c-bg) 48%, transparent)) !important;
     box-shadow: var(--hb-card-shadow) !important;
     -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 175%)) !important;
     backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 175%)) !important;
@@ -76,22 +101,22 @@ html.dark {
     background: var(--hb-card-light), var(--hb-panel-fill, var(--hb-glass)) !important;
     box-shadow: var(--hb-card-shadow) !important;
     -webkit-backdrop-filter: blur(5px) saturate(155%) !important;
-    backdrop-filter: var(--lg-filter, ) blur(5px) saturate(155%) !important;
+    backdrop-filter: blur(5px) saturate(155%) !important;
   }
   #maplestory-root .maple-query-card .maple-query-glass {
     background-color: var(--lg-glass-fill) !important;
     box-shadow: var(--hb-card-shadow) !important;
     -webkit-backdrop-filter: blur(var(--hb-result-blur)) saturate(var(--hb-result-saturate)) !important;
-    backdrop-filter: var(--lg-filter, ) blur(var(--hb-result-blur)) saturate(var(--hb-result-saturate)) !important;
+    backdrop-filter: blur(var(--hb-result-blur)) saturate(var(--hb-result-saturate)) !important;
   }
   #maplestory-root :is(.maple-tools, .maple-ai-result-panel, .maple-familiar-section) {
     background: var(--hb-card-light), var(--hb-result-glass, var(--hb-glass)) !important;
     box-shadow: var(--hb-card-shadow) !important;
     -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
-    backdrop-filter: var(--lg-filter, ) blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
+    backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 170%)) !important;
   }
   .maple-survey-page-card, .editor-with-preview {
-    --hb-panel-fill: color-mix(in srgb, var(--vp-c-bg) 74%, transparent);
+    --hb-panel-fill: var(--hb-reading-surface, color-mix(in srgb, var(--vp-c-bg) 74%, transparent));
   }
   .hb-admin-page, body:is(.theme-coretower, .theme-gravityfield) .maple-survey-page-card {
     --hb-panel-fill: rgb(12 22 43 / 82%);
@@ -127,7 +152,7 @@ html.dark {
     background: var(--hb-card-light), color-mix(in srgb, var(--vp-c-bg) 42%, transparent) !important;
     box-shadow: var(--hb-card-shadow) !important;
   }
-  .VPDoc:has(.privacy-hero, .service-notice-hero) > .container > .content {
+  html.dark .VPDoc:has(.privacy-hero, .service-notice-hero) > .container > .content {
     background: var(--hb-card-light), color-mix(in srgb, var(--vp-c-bg) 80%, transparent) !important;
     box-shadow: var(--hb-card-shadow) !important;
     -webkit-backdrop-filter: blur(5px) saturate(150%) !important;
@@ -150,8 +175,9 @@ html.dark {
 
 /* Combat tool surfaces follow the reading mode even when the scene forces a dark --vp-c-bg. */
 html:not(.dark) #maplestory-root {
-  --hb-result-glass: rgb(247 252 255 / 85%);
-  --hb-result-saturate: 115%;
+  --hb-result-glass: var(--hb-reading-surface);
+  --hb-result-saturate: 110%;
+  --hb-glass-line: rgb(27 78 105 / 22%);
   --forest-sub: #274454;
   --rs-cyan: #005568;
   --rs-amber: #773c00;
@@ -188,7 +214,7 @@ html body #maplestory-root {
     --banner-ink: var(--home-ink);
   }
 }
-html:not(.dark) body #maplestory-root .maple-radar-panel { --hb-result-glass: rgb(249 253 255 / 85%) }
+html:not(.dark) body #maplestory-root .maple-radar-panel { --hb-result-glass: var(--hb-reading-surface) }
 html:not(.dark) body :is(.maple-ui-modal, .maple-tools-dialog) {
   --hb-panel-fill: rgb(247 252 255 / 92%);
   --vp-c-bg: #f7fcff;

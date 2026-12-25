@@ -7,42 +7,11 @@ import { onMounted, onBeforeUnmount } from 'vue'
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App'
-import { attachSurfaceGlass, detachSurfaceGlass } from '../fuwari/utils/liquidGlass'
 
 let root = null
 let readyObserver = null
 let navSearchObserver = null
-let resultGlassObserver = null
-const attachedResultSurfaces = new Set()
 const navSearchOriginals = new Map()
-
-function syncResultCardGlass() {
-  const main = document.querySelector('#maplestory-root main[data-maple-result="true"]')
-  const next = new Set()
-  if (main) {
-    // 只為首屏核心結果卡掛載 SVG 位移折射，其餘長卡片共用同一組玻璃高光與模糊以保持捲動流暢。
-    const candidates = main.querySelectorAll(
-      '.maple-power-board, [data-maple-side-ad-anchor="profile"] > .maple-result-surface, .maple-focus-panel, .maple-radar-panel, .maple-equip-panel, .maple-detail-panel'
-    )
-    candidates.forEach((el) => {
-      if (!(el instanceof HTMLElement)) return
-      if (next.size >= 8 || el.classList.contains('hidden') || el.classList.contains('lg-glass')) return
-      const rect = el.getBoundingClientRect()
-      if (rect.width === 0 || rect.height === 0 || rect.height > 1100) return
-      next.add(el)
-      if (!attachedResultSurfaces.has(el)) {
-        attachedResultSurfaces.add(el)
-        attachSurfaceGlass(el)
-      }
-    })
-  }
-  attachedResultSurfaces.forEach((el) => {
-    if (!next.has(el) || !el.isConnected) {
-      attachedResultSurfaces.delete(el)
-      detachSurfaceGlass(el)
-    }
-  })
-}
 
 function focusCharacterSearch() {
   const input = document.querySelector('#maplestory-root #maple-character-name')
@@ -154,18 +123,6 @@ onMounted(() => {
     })
     readyObserver.observe(container, { childList: true })
 
-    let glassTimer = null
-    const scheduleResultGlass = () => {
-      if (glassTimer !== null) return
-      glassTimer = window.setTimeout(() => {
-        glassTimer = null
-        syncResultCardGlass()
-      }, 120)
-    }
-    resultGlassObserver = new MutationObserver(scheduleResultGlass)
-    resultGlassObserver.observe(container, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-maple-result'] })
-    scheduleResultGlass()
-
     requestAnimationFrame(() => {
       if (announceReady(container)) {
         readyObserver?.disconnect()
@@ -191,10 +148,6 @@ onMounted(() => {
 onBeforeUnmount(() => {
   readyObserver?.disconnect()
   readyObserver = null
-  resultGlassObserver?.disconnect()
-  resultGlassObserver = null
-  attachedResultSurfaces.forEach((el) => detachSurfaceGlass(el))
-  attachedResultSurfaces.clear()
   if (root) {
     root.unmount()
   }

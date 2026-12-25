@@ -286,7 +286,7 @@ html.dark body.blog-index-page .VPHome .VPButton.alt:hover {
 }
 
 /* 深色模式 Hero 主標題保留原本動態漸層效果，避免 text-shadow 覆蓋透明字變黑 */
-html.dark body.blog-index-page .VPHero .name {
+html.dark body:is(.blog-index-page, :has(.converter-page)) .VPHero .name {
   background-image: var(--vp-home-hero-name-background, linear-gradient(120deg, #7ceef8, #ffffff, #b0a4ff, #5eead4)) !important;
   background-size: 400% 400% !important;
   background-clip: text !important;
@@ -298,7 +298,7 @@ html.dark body.blog-index-page .VPHero .name {
   animation: holyBearHeroGradient 10s ease-in-out infinite alternate !important;
 }
 
-html.dark body.blog-index-page .VPHero .name .clip {
+html.dark body:is(.blog-index-page, :has(.converter-page)) .VPHero .name .clip {
   background: inherit !important;
   background-clip: text !important;
   -webkit-background-clip: text !important;
@@ -307,13 +307,13 @@ html.dark body.blog-index-page .VPHero .name .clip {
   text-shadow: none !important;
 }
 
-html.dark body.blog-index-page .VPHero .text {
+html.dark body:is(.blog-index-page, :has(.converter-page)) .VPHero .text {
   color: #ffffff !important;
   text-shadow: 0 2px 12px rgba(2, 16, 30, 0.94), 0 0 18px rgba(0, 12, 26, 0.62) !important;
 }
 
 /* 在繁複動態背景（魔法森林、夕陽天空之城、科技感等）上，給 docs Hero 副標與列表工具列穩定對比 */
-body.blog-index-page:is(
+body:is(.blog-index-page, :has(.converter-page)):is(
   .theme-mapleforest,
   .theme-christmas,
   .theme-sunsetskycity,
@@ -326,7 +326,7 @@ body.blog-index-page:is(
   .theme-animated,
   .theme-halo
 ) .VPHero .tagline,
-body.blog-index-page:has(.forest-world) .VPHero .tagline {
+body:is(.blog-index-page, :has(.converter-page)):has(.forest-world) .VPHero .tagline {
   color: #effbff !important;
   text-shadow: 0 2px 10px rgba(2, 18, 30, 0.9), 0 1px 2px rgba(0, 0, 0, 0.9);
 }
@@ -664,12 +664,6 @@ html.dark .blog-post-meta-row .tags {
 }
 
 /* 提升技術文件內頁正文與左右側欄在有背景佈景上的液態玻璃質感與文字清晰度 */
-html:not(.dark) body:is(.is-blog-page, .theme-christmas):not(.about-page):not(.portfolio-page) .VPDoc .content:not(.VPDocAsideOutline):not(.VPDocAsideOutline *) {
-  background-color: var(--hb-result-glass, rgb(247 252 255 / 54%)) !important;
-  border: 1px solid rgba(255, 255, 255, 0.62);
-  backdrop-filter: var(--lg-filter, ) blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 175%));
-  -webkit-backdrop-filter: blur(var(--hb-result-blur, 3px)) saturate(var(--hb-result-saturate, 175%));
-}
 
 html.dark body.is-blog-page:not(.about-page):not(.portfolio-page) .VPDoc .content:not(.VPDocAsideOutline):not(.VPDocAsideOutline *) {
   background-color: var(--hb-result-glass, rgb(8 20 34 / 58%)) !important;
@@ -874,12 +868,6 @@ html[data-background-theme="none"] body.portfolio-page .VPDoc .content:not(.VPDo
 }
 
 /* 有背景佈景時讓外層 .VPDoc .content 更乾淨通透、與內卡片層次分明 */
-html:not([data-background-theme="none"]):not(.dark) body.portfolio-page .VPDoc .content:not(.VPDocAsideOutline):not(.VPDocAsideOutline *) {
-  background-color: var(--hb-result-glass, rgb(247 252 255 / 56%)) !important;
-  border: 1px solid rgba(8, 127, 148, 0.16);
-  backdrop-filter: var(--lg-filter, ) blur(var(--hb-result-blur, 4px)) saturate(var(--hb-result-saturate, 165%));
-  -webkit-backdrop-filter: blur(var(--hb-result-blur, 4px)) saturate(var(--hb-result-saturate, 165%));
-}
 
 html:not([data-background-theme="none"]).dark body.portfolio-page .VPDoc .content:not(.VPDocAsideOutline):not(.VPDocAsideOutline *) {
   background-color: var(--hb-result-glass, rgb(8 22 36 / 44%)) !important;
@@ -938,13 +926,6 @@ html[data-background-theme="none"] body.about-page .VPDoc .content:not(.VPDocAsi
   padding-inline: 0 !important;
 }
 
-html:not([data-background-theme="none"]):not(.dark) body.about-page .VPDoc .content:not(.VPDocAsideOutline):not(.VPDocAsideOutline *) {
-  background-color: var(--hb-result-glass, rgb(247 252 255 / 56%)) !important;
-  border: 1px solid rgba(8, 127, 148, 0.16);
-  backdrop-filter: var(--lg-filter, ) blur(var(--hb-result-blur, 4px)) saturate(var(--hb-result-saturate, 165%));
-  -webkit-backdrop-filter: blur(var(--hb-result-blur, 4px)) saturate(var(--hb-result-saturate, 165%));
-}
-
 html:not([data-background-theme="none"]).dark body.about-page .VPDoc .content:not(.VPDocAsideOutline):not(.VPDocAsideOutline *) {
   background-color: var(--hb-result-glass, rgb(8 22 36 / 44%)) !important;
   border: 1px solid rgba(82, 211, 226, 0.18);
@@ -967,7 +948,7 @@ html:not([data-background-theme="none"]).dark body.about-page .VPDoc .content:no
 
 /* 讓關於我頁面的重點色與按鈕收斂回全站青藍主色（保留人物視覺框與四色作品卡片個性） */
 body.about-page {
-  --hb-about-accent: #087f94;
+  --hb-about-accent: var(--hb-reading-accent);
   --hb-about-accent-soft: #0ea5b7;
 }
 
@@ -1036,16 +1017,6 @@ body.about-page .vp-doc a.about-button {
 body.about-page .vp-doc a.about-button:hover {
   border-color: var(--hb-about-accent) !important;
   background: color-mix(in srgb, var(--hb-about-accent) 12%, var(--vp-c-bg-soft)) !important;
-}
-
-body.about-page .vp-doc a.about-button--primary {
-  border-color: #087f94 !important;
-  background: linear-gradient(135deg, #087f94, #0ea5b7) !important;
-  color: #ffffff !important;
-}
-
-body.about-page .vp-doc a.about-button--primary:hover {
-  background: linear-gradient(135deg, #066d80, #0c92a3) !important;
 }
 
 html.dark body.about-page .vp-doc a.about-button--primary {
@@ -1158,7 +1129,6 @@ html.dark body.about-page .about-contact__qr span {
     overflow-x: clip;
   }
 }
-
 
 /* 延用首頁各佈景的底色，僅補上邊緣反光。 */
 .hb-home-lobby .story-grid .story-item,

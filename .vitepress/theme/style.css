@@ -2355,7 +2355,7 @@ html.dark .VPFeature {
 .VPDoc .content:not(.VPDocAsideOutline):not(.VPDocAsideOutline *) {
   border-radius: var(--hb-card-radius) !important;
   border: 1px solid var(--hb-border-light) !important;
-  background: rgba(255, 255, 255, 0.78) !important;
+  background: var(--hb-reading-surface, rgba(255, 255, 255, 0.78)) !important;
   box-shadow: 0 18px 52px rgba(15, 23, 42, 0.08) !important;
 }
 
@@ -3139,12 +3139,26 @@ body.is-home-page .VPNavBar .divider-line {
 
   html body .VPNavScreen .menu > ul {
     display: flex;
-    flex-direction: column;
+    flex-wrap: wrap;
     gap: 8px;
     width: 100%;
     margin: 0;
     padding: 0;
     list-style: none;
+  }
+
+  .VPNavScreenMenu > .list > li {
+    flex: 1 1 calc(50% - 4px);
+    min-width: 0;
+  }
+
+  .VPNavScreenMenu > .list > li:has(> .VPNavScreenMenuGroup) {
+    order: 1;
+    flex-basis: 100%;
+  }
+
+  body:not(.has-days500-campaign) .VPNavScreenMenu > .list > li:has(> a[href^="/500days"]) {
+    display: none;
   }
 
   html body .VPNavScreen .social-links,
@@ -4450,7 +4464,7 @@ html:not(.dark) body.is-blog-page .VPDoc .vp-doc p,
 html:not(.dark) body.is-blog-page .VPDoc .vp-doc li,
 html:not(.dark) body.is-blog-page .VPDoc .vp-doc td,
 html:not(.dark) body.is-blog-page .blog-post-title {
-  color: #294b59 !important;
+  color: var(--fuwari-text, #294b59) !important;
 }
 
 html:not(.dark) body.is-blog-page .VPDoc .vp-doc h1,
@@ -4755,13 +4769,13 @@ html:not(.dark) body.blog-index-page .VPSocialLink {
   text-shadow: none !important;
 }
 
-html:not(.dark) body.blog-index-page .VPHomeHero .text {
+html:not(.dark) body:is(.blog-index-page, :has(.converter-page)) .VPHomeHero .text {
   color: rgba(255, 255, 255, 0.96) !important;
   -webkit-text-fill-color: currentColor !important;
   text-shadow: 0 3px 16px rgba(2, 18, 31, 0.72) !important;
 }
 
-html:not(.dark) body.blog-index-page .VPHomeHero .tagline {
+html:not(.dark) body:is(.blog-index-page, :has(.converter-page)) .VPHomeHero .tagline {
   color: rgba(239, 249, 252, 0.9) !important;
   text-shadow: 0 2px 12px rgba(2, 18, 31, 0.72) !important;
 }
@@ -5358,44 +5372,6 @@ html.dark body .BlogVPFooter .footer-line {
 }
 
 /* OpenCC converter: readable glass surfaces in both appearances. */
-html:not(.dark) body:is(.theme-coretower, .theme-gravityfield) .Layout:has(.opencc-converter-page) .VPHero .name {
-  color: transparent !important;
-  background-image: var(--vp-home-hero-name-background) !important;
-  background-size: 400% 400% !important;
-  background-clip: text !important;
-  -webkit-background-clip: text !important;
-  -webkit-text-fill-color: transparent !important;
-  filter: drop-shadow(0 2px 2px rgba(2, 18, 31, 0.9));
-  animation: holyBearVitePressHeroGradient 10s ease-in-out infinite alternate !important;
-}
-
-html:not(.dark) body:is(.theme-coretower, .theme-gravityfield) .Layout:has(.opencc-converter-page) .VPHero .text {
-  color: transparent !important;
-  background-image: var(--vp-home-hero-name-background) !important;
-  background-size: 400% 400% !important;
-  background-clip: text !important;
-  -webkit-background-clip: text !important;
-  -webkit-text-fill-color: transparent !important;
-  filter: drop-shadow(0 2px 2px rgba(2, 18, 31, 0.9));
-  animation: holyBearVitePressHeroGradient 10s ease-in-out infinite alternate !important;
-}
-
-html:not(.dark) body:is(.theme-coretower, .theme-gravityfield) .Layout:has(.opencc-converter-page) .VPHero .tagline {
-  color: #effcff !important;
-  text-shadow: 0 2px 9px rgba(2, 18, 31, 0.92) !important;
-}
-
-html:not(.dark) body:is(.theme-coretower, .theme-gravityfield) .Layout:has(.opencc-converter-page) .opencc-converter-page > h1 {
-  color: transparent !important;
-  background-image: var(--vp-home-hero-name-background) !important;
-  background-size: 400% 400% !important;
-  background-clip: text !important;
-  -webkit-background-clip: text !important;
-  -webkit-text-fill-color: transparent !important;
-  filter: drop-shadow(0 2px 2px rgba(2, 18, 31, 0.9));
-  animation: holyBearVitePressHeroGradient 10s ease-in-out infinite alternate !important;
-}
-
 html:not(.dark) body:is(.theme-coretower, .theme-gravityfield) .Layout:has(.opencc-converter-page) .opencc-converter-page > .intro-text {
   color: #dcecf1 !important;
   text-shadow: 0 2px 8px rgba(2, 18, 31, 0.94) !important;
@@ -5948,38 +5924,12 @@ html:not(.dark) body:is(.theme-coretower, .theme-gravityfield) #app .VPNavScreen
   border-left-color: transparent !important;
 }
 
-/* Core Tower and Gravity Field need dark navigation chrome, not dark text
-   variables inside light article cards. Keep every VPDoc reading surface on
-   the normal light palette while the artwork and navigation remain dark. */
-html:not(.dark) body:is(.theme-coretower, .theme-gravityfield) #app .VPDoc .vp-doc {
-  --vp-c-text-1: #173747 !important;
-  --vp-c-text-2: #425e6b !important;
-  --vp-c-text-3: #6b818c !important;
-  color: #294b59 !important;
-}
-
-html:not(.dark) body:is(.theme-coretower, .theme-gravityfield) #app .VPDoc .vp-doc h1,
-html:not(.dark) body:is(.theme-coretower, .theme-gravityfield) #app .VPDoc .vp-doc h2,
-html:not(.dark) body:is(.theme-coretower, .theme-gravityfield) #app .VPDoc .vp-doc h3,
-html:not(.dark) body:is(.theme-coretower, .theme-gravityfield) #app .VPDoc .vp-doc h4,
-html:not(.dark) body:is(.theme-coretower, .theme-gravityfield) #app .VPDoc .vp-doc strong {
-  color: #173747 !important;
-  text-shadow: none !important;
-}
-
 /* Upon the Sky document pages: keep the light reading palette and card shape
    independent from the shared 8px utility-card radius. */
 html body.theme-uponthesky:is(.about-page, .portfolio-page) .VPDoc .content:not(.VPDocAsideOutline):not(.VPDocAsideOutline *),
 html body.theme-uponthesky:has(.privacy-hero, .service-notice-hero) .VPDoc .content:not(.VPDocAsideOutline):not(.VPDocAsideOutline *) {
   border-radius: 18px !important;
   overflow: hidden !important;
-}
-
-html:not(.dark) body.theme-uponthesky:is(.about-page, .portfolio-page) .VPDoc .vp-doc,
-html:not(.dark) body.theme-uponthesky:has(.privacy-hero, .service-notice-hero) .VPDoc .vp-doc {
-  --vp-c-text-1: #173747 !important;
-  --vp-c-text-2: #425e6b !important;
-  --vp-c-text-3: #6b818c !important;
 }
 
 html:not(.dark) body.theme-uponthesky:is(.about-page, .portfolio-page) .VPDoc .vp-doc h1,
@@ -7414,16 +7364,6 @@ html:not(.dark) body.theme-uponthesky .editor-with-preview .resize-handle:hover 
   background: var(--hb-editor-accent) !important;
 }
 /* 結果卡淺色、深色都套同一層液態玻璃，並兼顧透光折射與文字可讀性。 */
-:root {
-  --hb-result-glass: rgb(247 252 255 / 44%);
-  --hb-result-blur: 2.5px;
-  --hb-result-saturate: 175%;
-}
-html:not(.dark) body:is(.theme-christmas, .theme-halloween, .theme-coretower, .theme-gravityfield) {
-  --hb-result-glass: rgb(240 249 255 / 56%);
-  --hb-result-blur: 3px;
-  --hb-result-saturate: 170%;
-}
 html.dark {
   --hb-result-glass: rgb(8 20 34 / 52%);
   --hb-result-blur: 2.5px;

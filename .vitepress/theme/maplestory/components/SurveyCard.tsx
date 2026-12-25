@@ -10,7 +10,6 @@ const SurveyCard = ({ source }: { source: 'home' | 'result' }) => {
   const [score, setScore] = React.useState<string | null>(null);
   const [highlight, setHighlight] = React.useState(0);
   const card = React.useRef<HTMLElement>(null);
-  useRefraction(card, { kind: 'surface', bezel: 14, thickness: 28 });
   const invitation = React.useRef<HTMLButtonElement>(null);
   useRefraction(invitation, { kind: 'lens', bezel: 7, stretch: 0.65, dispersion: 0, zoom: 1.04 });
   const dialog = React.useRef<HTMLDialogElement>(null);

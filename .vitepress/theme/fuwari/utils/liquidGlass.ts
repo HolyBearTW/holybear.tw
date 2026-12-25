@@ -7,31 +7,22 @@ const surfaces = new Map<HTMLElement, ReactElement>()
 let root: Root | undefined
 let key = 0
 
-async function attach(el: HTMLElement, lens: boolean, interactive = false, press = true) {
+async function attach(el: HTMLElement, interactive = false, press = true) {
   const [{ createElement }, { createRoot }, { useRefraction, usePress }] = await Promise.all([
     import('react'), import('react-dom/client'), import('@zakisheriff/liquid-glass'),
   ])
   if (!el.isConnected || (interactive && active !== el)) return
   const target = { current: el }
   function Surface() {
-    useRefraction(target, lens
-      ? { kind: 'lens', bezel: 10, thickness: 24, stretch: 0.65, dispersion: 0, zoom: 1.05 }
-      : { kind: 'surface', bezel: 18, thickness: 30 })
+    useRefraction(target, {
+      kind: 'lens', bezel: 10, thickness: 24, stretch: 0.65, dispersion: 0, zoom: 1.05,
+    })
     usePress(target, { disabled: !press || interactive || el.tagName !== 'BUTTON' })
     return null
   }
   root ??= createRoot(document.createDocumentFragment())
   surfaces.set(el, createElement(Surface, { key: key++ }))
   root.render([...surfaces.values()])
-}
-
-export function attachSurfaceGlass(el: HTMLElement) {
-  if (surfaces.has(el)) return
-  void attach(el, false, false, false)
-}
-
-export function detachSurfaceGlass(el: HTMLElement) {
-  detach(el)
 }
 
 function detach(el: HTMLElement) {
@@ -51,9 +42,10 @@ function reflect(event: PointerEvent) {
 
 export const vGlass: ObjectDirective<HTMLElement, 'lens' | undefined> = {
   mounted(el, { value }) {
-    if (value === 'lens' && !el.classList.contains('fuwari-toolbar')) el.addEventListener('pointermove', reflect)
+    if (el.classList.contains('fuwari-toolbar') || (value !== 'lens' && el.tagName !== 'BUTTON')) return
+    if (value === 'lens') el.addEventListener('pointermove', reflect)
     // Astra animates scale on both anchors and buttons with the same CSS spring.
-    void attach(el, value === 'lens', false, !el.closest('.astra'))
+    void attach(el, false, !el.closest('.astra'))
   },
   unmounted(el) {
     el.removeEventListener('pointermove', reflect)
@@ -67,7 +59,7 @@ let glowTarget: HTMLElement | null = null
 let glowRaf = 0
 let lastPointer: PointerEvent | null = null
 
-const BUTTON = 'button:not(.maple-avatar-button, [data-no-glass]), input:is([type="button"], [type="submit"], [type="reset"]), [role="button"], a:is(.VPButton, .hero-action, .about-button, .portfolio-button, .service-notice-back, .primary-action, .fuwari-post-card__cta, .new-post-btn, .celebration-entry, .btn-primary, .btn-secondary, .astra .portal, .astra .guide, .astra .actions a)'
+const BUTTON = 'button:not(.maple-avatar-button, [data-no-glass]), input:is([type="button"], [type="submit"], [type="reset"]), [role="button"], a:is(.VPButton, .hero-action, .about-button, .portfolio-button, .service-notice-back, .primary-action, .new-post-btn, .celebration-entry, .btn-primary, .btn-secondary, .astra .portal, .astra .guide, .astra .actions a)'
 const GLOW_SELECTOR = BUTTON + ', .giscus-actual-comments'
 const MENU = '.VPMenu, .VPLocalNavOutlineDropdown .items, .VPNavScreen > .container'
 
@@ -91,16 +83,15 @@ export function useButtonGlass() {
     const target = event?.target
     const el = target instanceof Element ? target : null
     const button = el?.closest<HTMLElement>(BUTTON)
-    // On menus the lens follows the panel, not the entire navigation hit area.
-    const surface = el?.closest<HTMLElement>(MENU) ?? (
-      button && !button.matches('.lg-glass, :disabled, [aria-disabled="true"]') &&
+    const surface = (
+      button && !button.closest(MENU) && !button.matches('.lg-glass, :disabled, [aria-disabled="true"]') &&
       !button.closest('.astra, .VPNav, .VPLocalNav, .fuwari-sidebar, .fuwari-widget, .fuwari-post-meta, .maple-search-history-panel, .lg-track, .pure-liquid-seg, [data-liquid-glass]')
         ? button : null
     )
     if (surface === active) return
     if (active) detach(active)
     active = surface
-    if (surface) void attach(surface, surface === button, true)
+    if (surface) void attach(surface, true)
   }
   let touched: HTMLElement | null = null
   function endTouch(event?: PointerEvent) {

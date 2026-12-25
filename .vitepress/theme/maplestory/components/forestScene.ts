@@ -1206,7 +1206,7 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
     const curTier = atmosphere.tier
     const dpr = typeof devicePixelRatio === 'number' ? devicePixelRatio : 1
     const scale = curTier === 'high' ? Math.min(dpr, 1600 / w, 1080 / h)
-      : curTier === 'mid' ? Math.min(dpr, 1280 / w, 864 / h)
+      : curTier === 'mid' || tier === 'high' ? Math.min(dpr, 1280 / w, 864 / h)
       : Math.min(dpr, 1.25, 960 / w, 640 / h)
     const physW = Math.max(1, Math.round(w * scale)), physH = Math.max(1, Math.round(h * scale))
     renderer.setSize(physW, physH, false)
@@ -1903,6 +1903,69 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
       if (Math.hypot(px - doorX, pz - doorZ) <= 1.25) return i
     }
     return -1
+  }
+
+  // Village ornaments can number in the thousands. Cull only small, opaque
+  // leaf meshes, leaving whole buildings, terrain, people and the scope intact.
+  const ornaments: Mesh[] = []
+  const warmMaterials = new Set<number>()
+  const warmMeshes: Mesh[] = []
+  const warmMaps = new Set<Texture>()
+  for (const group of [homeCabin, henesys]) {
+    group.traverse(object => {
+      if (!(object instanceof Mesh) || object.children.length || Array.isArray(object.material)) return
+      const material = object.material
+      if (!warmMaterials.has(material.id)) {
+        warmMaterials.add(material.id)
+        warmMeshes.push(object)
+        for (const map of [material.map, material.normalMap, material.roughnessMap, material.emissiveMap]) {
+          if (map?.isTexture && !map.isRenderTargetTexture) warmMaps.add(map)
+        }
+      }
+      if (group === henesys && !(object instanceof InstancedMesh) && !material.transparent &&
+          object.frustumCulled && object.layers.mask === 1) ornaments.push(object)
+    })
+  }
+  const detailOrigin = new Vector3(Infinity, Infinity, Infinity)
+  const detailCenter = new Vector3()
+  let detailScale = 0
+  function updateVillageDetail(full: boolean) {
+    const scale = full ? 0 : atmosphere.tier === 'high' ? 100 : atmosphere.tier === 'mid' ? 75 : 55
+    if (detailScale === scale && detailOrigin.distanceToSquared(camera.position) < 1) return
+    detailOrigin.copy(camera.position)
+    detailScale = scale
+    for (const mesh of ornaments) {
+      const bounds = mesh.geometry.boundingSphere
+      // Three computes the bounds when the mesh first enters the frustum.
+      if (!bounds) continue
+      const radius = bounds.radius * mesh.matrixWorld.getMaxScaleOnAxis()
+      const range = Math.max(12, radius * scale)
+      const visible = full || radius > .45 ||
+        detailCenter.copy(bounds.center).applyMatrix4(mesh.matrixWorld).distanceToSquared(camera.position) < range * range
+      if (visible) mesh.layers.enable(0)
+      else mesh.layers.disable(0)
+    }
+  }
+
+  // Prime material variants and decoded textures during idle time instead of
+  // compiling the entire village synchronously on the first camera turn.
+  let warmId = 0
+  let warmIndex = 0
+  const maps = [...warmMaps]
+  function warmScene(deadline: IdleDeadline) {
+    warmId = 0
+    if (disposed || document.hidden || context.isContextLost()) return
+    const end = performance.now() + 2
+    while (deadline.timeRemaining() > 2 && performance.now() < end) {
+      if (warmIndex < warmMeshes.length) {
+        const mesh = warmMeshes[warmIndex++]
+        if (!renderer.properties.has(mesh.material)) atmosphere.compileMesh(mesh)
+      } else if (maps.length) {
+        const map = maps.pop()!
+        if (map.image && map.version && !renderer.properties.has(map)) renderer.initTexture(map)
+      } else return
+    }
+    warmId = requestIdleCallback(warmScene)
   }
 
   return {
@@ -2801,11 +2864,6 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
         for (const decor of cabinSeason) decor.update(t, paused)
         heroHouse.update(t, night, paused, bloom, dusk)
       }
-      mushroomClock.update(t, paused, night, bloom, dusk)
-      weaponShop.update(t, paused, night, bloom, dusk, camera.position)
-      cupidPark.update(t, night, dusk, dread, fog.color, fog.near, fog.far, paused, bloom, sunDir)
-      windmillCottages.update(t, storm, gust, night, dusk, dread, overcast, fog.color, fog.near, fog.far, paused, bloom)
-      henesysWorld?.update(t, paused, sunDir, dusk, dread)
       henesysNature?.update(t, gust, paused, { sunDir, sunColor: sun.color, night: Number(night), dusk, storm })
       haze.uniforms.night.value = Math.max(gloom,dread,overcast*(1-snow))
       haze.uniforms.snow.value = snow*(1-Math.max(gloom,dread))
@@ -2908,6 +2966,12 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
       henesys.visible = back.visible || (exploring && (walk.path === 'henesys' || camera.position.z > .5))
       air.cabinVis.value = Number(homeCabin.visible)
       if (henesys.visible) {
+        updateVillageDetail(usingScope || !exploring)
+        mushroomClock.update(t, paused, night, bloom, dusk)
+        weaponShop.update(t, paused, night, bloom, dusk, camera.position)
+        cupidPark.update(t, night, dusk, dread, fog.color, fog.near, fog.far, paused, bloom, sunDir)
+        windmillCottages.update(t, storm, gust, night, dusk, dread, overcast, fog.color, fog.near, fog.far, paused, bloom)
+        henesysWorld?.update(t, paused, sunDir, dusk, dread)
         townShops.update(t, stepDt, paused, night, dusk, camera.position)
         bowmanSchool.update(t, stepDt, paused, night, dusk, camera.position)
         townNpcs.update(t, paused, night, camera.position)
@@ -2931,10 +2995,14 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
       atmosphere.recordFrame(lastPerfMs ? nowMs - lastPerfMs : 0, exploring, paused)
       lastPerfMs = nowMs
       atmosphere.render()
+      if (!warmId && !paused && (warmIndex < warmMeshes.length || maps.length) && typeof requestIdleCallback === 'function') {
+        warmId = requestIdleCallback(warmScene)
+      }
       return encounter
     },
     dispose() {
       disposed = true
+      if (warmId) cancelIdleCallback(warmId)
       for (const map of mountainMaps) map.dispose()
       northGate.dispose()
       village.dispose()

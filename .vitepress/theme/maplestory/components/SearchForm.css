@@ -18,7 +18,7 @@
 html:not(.dark) .maple-query-card {
   --query-surface: rgba(246, 252, 255, 0.92);
   --query-field: rgba(255, 255, 255, 0.92);
-  --query-popover: rgba(248, 253, 255, 0.36);
+  --query-popover: var(--query-surface);
   --query-border: rgba(34, 72, 98, 0.24);
   --query-text: #0a2433;
   --query-muted: #173a4d;
@@ -75,6 +75,7 @@ html.dark body.theme-halloween .maple-query-card {
   position: absolute;
   inset: 0;
   z-index: -1;
+  border-radius: inherit;
   pointer-events: none;
   --lg-glass-fill: var(--query-glass-fill, color-mix(in srgb, var(--query-surface) 48%, transparent));
   --lg-glass-shadow: var(--hb-card-shadow);

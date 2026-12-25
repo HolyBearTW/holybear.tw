@@ -252,6 +252,7 @@ function startChristmas() {
   present.id = 'christmas-present';
   present.type = 'button';
   present.className = 'xmas-gift';
+  present.setAttribute('data-no-glass', '');
   present.setAttribute('aria-label', isEnglish ? 'Open the Christmas present' : '打開聖誕禮物');
   present.innerHTML = '<span class="xmas-gift-lid"></span><span class="xmas-gift-box"></span>';
   present.onclick = () => {

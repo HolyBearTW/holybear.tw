@@ -14,6 +14,9 @@
 html:not(.dark) body:is(.theme-hyperos,.theme-hyperos2) #app .VPNav { --hb-nav-hover-color:var(--hb-menu-active)!important }
 html:not(.dark) .theme-uponthesky .VPNavBar.top { --nav-hover:#041d4257; --nav-selected:linear-gradient(125deg,#041d4275,#42dff244) }
 html:not(.dark) body.theme-mapleforest #app .VPNav { --hb-nav-hover-color:#a5f5ee!important }
+html:not(.dark) body.theme-mapleforest .VPNavBar.top .VPSocialLink {
+  filter: drop-shadow(0 1px 2px #102c42);
+}
 
 /* Menus */
 html body :is(.hb-nav-menu-portal,.VPFlyout>.menu)>.VPMenu,.VPLocalNavOutlineDropdown .items,html body .VPNav .VPNavScreen>.container {
@@ -24,6 +27,14 @@ html body :is(.hb-nav-menu-portal,.VPFlyout>.menu)>.VPMenu,.VPLocalNavOutlineDro
   -webkit-backdrop-filter:blur(var(--hb-result-blur, 4px)) saturate(var(--hb-result-saturate, 170%))!important;
   backdrop-filter:var(--lg-filter, ) blur(var(--hb-result-blur, 4px)) saturate(var(--hb-result-saturate, 170%))!important;
   scrollbar-width:none;
+}
+html:not(.dark) :is(.hb-nav-menu-portal, .VPFlyout > .menu) > .VPMenu,
+html:not(.dark) .VPLocalNavOutlineDropdown .items,
+html:not(.dark) .VPNav .VPNavScreen > .container {
+  --hb-card-light: linear-gradient(135deg, #ffffff78, transparent 42%, #89dcff30);
+  --hb-result-glass: rgb(239 249 255 / 89%);
+  --hb-glass-line: #123a545c;
+  --hb-card-shadow: inset 0 1px 1px #fff, inset 0 -2px 4px #78d8ff52, 0 10px 28px #10365726;
 }
 html.dark body :is(.hb-nav-menu-portal,.VPFlyout>.menu)>.VPMenu,
 html.dark .VPLocalNavOutlineDropdown .items,
@@ -42,16 +53,46 @@ html.dark body .VPNav .VPNavScreen>.container {
 html:not(.dark) body:not(.theme-coretower,.theme-gravityfield,.theme-halloween,.theme-christmas) #app .VPNav .VPNavBar:not(.top) { --hb-nav-hover-color:#00718a!important }
 html[data-background-theme] body #app .VPNav .VPNavBar:not(.top) .VPFlyout:is(:hover,.hb-nav-portal-source)>.button { &,& * { color:var(--hb-nav-hover-color)!important } }
 @media (min-width:768px) {
+  /* The picker is the last menu link. Move the language divider to its left. */
+  .VPNavBarMenu li:has(.hb-theme-icon) {
+    display: flex;
+    align-items: center;
+    &::before {
+      content: "";
+      width: 1px;
+      height: 1.5rem;
+      margin-inline: 4px 8px;
+      background: var(--vp-c-divider);
+    }
+    & a > span {
+      position: absolute;
+      top: calc(100% + 8px);
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 5px 10px;
+      border-radius: 8px;
+      background: #102538;
+      -webkit-text-fill-color: white;
+      text-shadow: none !important;
+      font-size: 13px;
+      line-height: 1.5;
+      pointer-events: none;
+      opacity: 0;
+    }
+    & a:is(:hover, :focus-visible) > span { opacity: 1 }
+  }
+  .VPNavBar .VPNavBarMenu:has(li:not(.collapsed) .hb-theme-icon) + .translations::before {
+    display: none;
+  }
   .VPNavBar {
-    & :is(.VPNavBarMenuLink:not([href^="/500days"]),.VPSocialLink) { position:relative; border-radius:10px; &:is(:hover,:focus-visible) { background:var(--nav-hover)!important; box-shadow:var(--nav-edge); transform:none } }
-    & .VPNavBarMenuLink.active:not([href^="/500days"]),& .VPNavBarMenuGroup.active>.button::before { background:var(--nav-selected)!important; box-shadow:var(--nav-edge),0 4px 14px -6px var(--hb-halo) }
+    & :is(.VPNavBarMenuLink:not([href^="/500days"]),.VPSocialLink) { position:relative; border-radius:10px; &:is(:hover,:focus-visible) { background:var(--nav-hover)!important; transform:none } }
     & :is(.VPNavBarMenuLink.active:not([href^="/500days"]),.VPNavBarMenuGroup.active>.button) {
       color:var(--hb-a);
       &::after { content:''; position:absolute; inset:auto 0 2px; margin-inline:auto; width:20px; height:2.5px; border-radius:9px; background:var(--nav-accent); box-shadow:0 0 10px var(--hb-halo); pointer-events:none }
     }
     & .VPNavBarMenuGroup.active>.button::after { inset:calc(50% + 13px) 18px auto 0 }
     & .VPFlyout {
-      &:is(:hover,:focus-within,:has(>[aria-expanded="true"]))>.button { &::before { background:var(--nav-hover)!important; box-shadow:var(--nav-edge) } & .text-icon { transform:rotate(180deg) } }
+      &:is(:hover,:focus-within,:has(>[aria-expanded="true"]))>.button { &::before { background:var(--nav-hover)!important } & .text-icon { transform:rotate(180deg) } }
       &>.button:focus-visible { outline:none!important; box-shadow:none!important }
       &>.button .text-icon { transition:transform .2s }
     }
@@ -65,7 +106,6 @@ html[data-background-theme] body #app .VPNav .VPNavBar:not(.top) .VPFlyout:is(:h
   & .VPSwitchAppearance[aria-checked="true"] { background:var(--nav-selected)!important; border-color:var(--hb-edge)!important }
 }
 @media (max-width:767px) { .VPNavBarHamburger[aria-expanded="true"] span { background:var(--hb-a)!important } .VPNavBar :is(.VPNavBarSearchButton,.VPNavBarHamburger):focus-visible { outline-offset:-3px } }
-@media (max-width:360px) { .VPNavScreen .open .items { grid-template-columns:1fr!important } }
 
 /* Focus */
 :is(.VPNav,.VPLocalNav,.hb-nav-menu-portal) :focus-visible,.VPNavBar .VPFlyout>.button:focus-visible::before { outline:2px solid var(--hb-a)!important; outline-offset:2px; box-shadow:0 0 0 4px var(--hb-halo)!important }
@@ -145,14 +185,17 @@ body:not(.is-blog-page) #app .VPNavBar > .wrapper > .container { max-width: 100%
     }
   }
   body:not(.theme-halloween):has(.astra) .VPNav:has(.VPNavBar.top) { --nav-opacity: 0 }
+  html:not(.dark) body:where(:not(.theme-halloween, .theme-coretower, .theme-gravityfield, .is-days500-page)) :is(.VPNav, .VPLocalNav) {
+    --nav-tint: linear-gradient(110deg, #f5fcffa6, #d4edff70 55%, #e6faff99);
+  }
   html:not(.dark) body.theme-mapleforest:not(.is-days500-page) :is(.VPNav, .VPLocalNav) {
-    --nav-tint: rgb(199 230 222 / 86%);
+    --nav-tint: rgb(211 242 237 / 56%);
   }
   :is(.dark, .theme-halloween, .theme-coretower, .theme-gravityfield, .is-days500-page) :is(.VPNav, .VPLocalNav) { --nav-tint: rgb(12 18 26 / 78%) }
   body.theme-christmas .VPNavBar { background: var(--christmas-nav-trim) !important }
   body.theme-christmas :is(.VPNav, .VPLocalNav) { --nav-tint: rgb(14 37 65 / 88%) }
   html:not(.dark) body.theme-christmas {
-    & :is(.VPNav, .VPLocalNav) { --nav-tint: rgb(222 240 255 / 94%) }
+    & :is(.VPNav, .VPLocalNav) { --nav-tint: rgb(222 240 255 / 64%) }
     /* 頁首直接透出夜空，只有導覽列上的文字需要亮色。 */
     & .VPNavBar.top {
       & :is(.VPNavBarTitle .title, .VPNavBarMenuLink, .VPFlyout > .button, .VPSocialLink) {
@@ -229,6 +272,15 @@ html body #app .VPNav .VPNavBar .VPNavBarSearchButton.fuwari-nav-search.lg-glass
   }
 }
 
+@media (min-width: 768px) {
+  html:not(.dark) body #app .VPNav .VPNavBar .VPNavBarSearchButton.fuwari-nav-search.lg-glass {
+    border-color: var(--hb-control-line) !important;
+    background-color: var(--hb-control-fill) !important;
+    & :is(.text, .keys, kbd, .vpi-search) { color: var(--hb-glass-ink) !important; text-shadow: none !important }
+    &:is(:hover, :focus-visible) { background-color: rgb(240 250 255 / 94%) !important }
+  }
+}
+
 :is(.fuwari-nav-search, .fuwari-search-panel, .fuwari-search-panel__input, .fuwari-toolbar).lg-glass {
   --hb-lens-light:
     radial-gradient(ellipse 29% 29% at var(--shine, 24%) 0%, #fffd, transparent),
@@ -259,8 +311,8 @@ html:not(.dark) body:not(.theme-coretower, .theme-gravityfield) #app .VPNav .VPN
       background: var(--hb-card-light), color-mix(in srgb, var(--hb-menu-surface) 64%, transparent) !important;
       border-color: var(--hb-glass-line) !important;
       box-shadow: var(--hb-card-shadow), 0 12px 30px #07162926 !important;
-      -webkit-backdrop-filter: blur(9px) saturate(145%) !important;
-      backdrop-filter: blur(9px) saturate(145%) !important;
+      -webkit-backdrop-filter: blur(20px) saturate(145%) !important;
+      backdrop-filter: blur(20px) saturate(145%) !important;
     }
     .VPNavScreen :is(.VPNavScreenMenuLink, .VPNavScreenMenuGroup > .button, .translations > .title, .appearance, .items .VPLink, .list .VPLink) {
       -webkit-backdrop-filter: none !important;

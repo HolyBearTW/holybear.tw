@@ -86,29 +86,35 @@ html:not(.dark) body:is(.theme-coretower, .theme-gravityfield) .fuwari-blog {
   transition: transform 180ms ease, border-color 180ms ease, background-color 180ms ease;
 }
 
-/* 雙層自適應微襯影，讓高通透玻璃上的日誌文字與標題保持銳利。 */
-html:not(.dark) .fuwari-card-base :is(h2, h3, p, span, a, button, strong, time) {
-  text-shadow: 0 0 1px rgb(255 255 255 / 72%), 0 0 5px rgb(255 255 255 / 45%);
-}
 /* Reading surfaces need a stable light base even over night scenes. */
-html:not(.dark) .fuwari-index-grid {
-  --hb-result-glass: rgb(247 252 255 / 82%);
+html:not(.dark) .fuwari-main-grid {
+  --hb-result-glass: var(--hb-reading-surface);
+  --hb-result-blur: 5px;
+  --hb-result-saturate: 110%;
   --fuwari-text: #102538;
   --fuwari-muted: #223e52;
   --fuwari-primary: #005769;
   --fuwari-accent-surface: #07556f;
   --fuwari-card-border: rgb(14 55 75 / 18%);
+  --fuwari-sidebar-card-shadow: inset 0 1.5px 1px #fff, inset 1px 0 1px #ffffff94, inset 0 -2px 4px #154d702b;
   color: var(--fuwari-text);
+
+  & :is(.fuwari-sidebar, .fuwari-right-panel, .fuwari-article-right-panel) {
+    --hb-result-glass: rgb(234 248 255 / 74%);
+    --hb-result-saturate: 125%;
+  }
+  & .fuwari-article__header h1 { font-weight: 700 }
+  & .fuwari-article-content > div > :is(p, ul, ol) { font-weight: 500 }
 }
-html:not(.dark) body.theme-halloween .fuwari-index-grid {
+html:not(.dark) body.theme-halloween .fuwari-main-grid {
   --fuwari-primary: #753008;
   --fuwari-accent-surface: #ffb74d;
   --fuwari-soft: rgb(255 236 210 / 85%);
 }
-html:not(.dark) .fuwari-index-grid .fuwari-card-base :is(h2, h3, p, span, a, button, strong, time) {
+html:not(.dark) .fuwari-main-grid .fuwari-card-base :is(h2, h3, p, span, a, button, strong, time) {
   text-shadow: none;
 }
-html:not(.dark) .fuwari-index-grid {
+html:not(.dark) .fuwari-main-grid {
   & .fuwari-archive__year h2 { font-weight: 750 }
   & .fuwari-archive__year a { font-weight: 600; line-height: 1.55 }
   & .fuwari-archive__year time { font-size: 0.875rem; font-variant-numeric: tabular-nums }
@@ -119,7 +125,7 @@ html:not(.dark) .fuwari-index-grid {
     --cal-saturday-color: #00576b;
   }
 }
-html.dark .fuwari-index-grid {
+html.dark .fuwari-main-grid {
   --hb-result-glass: rgb(6 14 28 / 74%);
   --fuwari-primary: #a5f0ff;
   & .fuwari-calendar {
@@ -127,15 +133,15 @@ html.dark .fuwari-index-grid {
     --cal-saturday-color: #a5f0ff;
   }
 }
-html.dark body.theme-halloween .fuwari-index-grid {
+html.dark body.theme-halloween .fuwari-main-grid {
   --fuwari-primary: #ffdaaa;
   --fuwari-soft: rgb(66 32 14 / 85%);
 }
-html body.theme-halloween .fuwari-index-grid :is(h1, h2, h3) {
+html body.theme-halloween .fuwari-main-grid :is(h1, h2, h3) {
   color: var(--fuwari-primary) !important;
   text-shadow: none !important;
 }
-html .fuwari-blog .fuwari-index-grid {
+html .fuwari-blog .fuwari-main-grid {
   & .fuwari-calendar__grid > button { font-size: .78rem; font-weight: 600 }
   & .fuwari-calendar .fuwari-calendar__grid > button.is-muted { opacity: 1; font-weight: 400 }
   & .fuwari-calendar__grid > button.is-today { background: #ab2462; color: white }

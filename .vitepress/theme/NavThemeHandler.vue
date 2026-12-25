@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { vGlass } from './fuwari/utils/liquidGlass'
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
-import { ChevronDown, Search, X } from 'lucide-vue-next'
+import { ChevronDown, Palette, Search, X } from 'lucide-vue-next'
 import { useData, withBase } from 'vitepress'
 import { themeCategories, backgroundThemes, defaultTheme, THEME_STORAGE_KEY, THEME_CHANGE_EVENT, getInitialBackgroundTheme } from './background/themes'
 
@@ -97,6 +97,9 @@ onUnmounted(() => {
 
 <template>
   <ClientOnly>
+    <Teleport :key="lang" to='.VPNavBarMenu a[href$="#background-picker"]'>
+      <Palette class="hb-theme-icon" :size="19" aria-hidden="true" />
+    </Teleport>
     <Teleport to="body">
       <dialog ref="picker" v-glass class="hb-picker" aria-labelledby="hb-picker-title" @click.self="picker?.close()" @close="opened = false">
         <div class="panel">

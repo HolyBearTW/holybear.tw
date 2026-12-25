@@ -215,7 +215,7 @@ onUnmounted(() => {
   --line: #6879bb38;
   --glass: #ffffff80;
   --accent: color-mix(in srgb, var(--b) 50%, var(--ink));
-  --base: #f6f8ff80;
+  --base: rgb(243 250 255 / 82%);
   --mono: "Maple Mono", "Cascadia Mono", monospace;
   position: relative;
   isolation: isolate;

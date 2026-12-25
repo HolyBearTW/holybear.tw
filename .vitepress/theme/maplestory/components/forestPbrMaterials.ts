@@ -1110,22 +1110,7 @@ export function createPbrLibrary(opts: PbrLibraryOpts): PbrLibrary {
       currentTier = tier
       uGoboStrength.value = tier === 'low' ? 0 : requestedGoboStrength
       syncStylizeWeight()
-      const aniso = anisotropyFor(tier)
-
-      for (const entry of entries.values()) {
-        const ready: (Texture | null)[] = [
-          entry.hasAlbedo ? entry.albedoTex : null,
-          entry.hasNormal ? entry.normalTex : null,
-          entry.hasRough ? entry.roughTex : null
-        ]
-        for (const tex of ready) {
-          if (tex && tex.anisotropy !== aniso) {
-            tex.anisotropy = aniso
-            tex.needsUpdate = true
-          }
-        }
-      }
-
+      // Keep resident textures intact. Changing filtering forces a full GPU upload.
       for (const rec of records) {
         if (rec.entry) requestKindTextures(rec.entry, !rec.normalOnly)
         syncRecord(rec)

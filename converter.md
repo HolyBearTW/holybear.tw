@@ -1,5 +1,6 @@
 ---
 layout: home
+pageClass: converter-page
 title: 線上簡繁轉換工具
 description: 這是一個基於 OpenCC-JS 建立的線上繁體、簡體中文轉換工具，特別新增了簡轉繁功能，支援台灣化、香港化等多種模式，讓使用者能快速、準確地完成文字轉換。
 

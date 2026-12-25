@@ -17,6 +17,7 @@ import BitsBackground from './background/BitsBackground.vue'
 import { bitThemes } from './background/bitThemes'
 import NavThemeHandler from './NavThemeHandler.vue'
 import HolyBearLoadingFrame from './HolyBearLoadingFrame.vue'
+import ForestBackdrop from './maplestory/ForestBackdrop.vue'
 import { useButtonGlass } from './fuwari/utils/liquidGlass'
 import FuwariSearch from './fuwari/components/FuwariSearch.vue'
 import MobileNavScreenTranslations from './MobileNavScreenTranslations.vue'
@@ -29,7 +30,6 @@ import {
 } from './background/themes'
 
 // 背景主題只在實際選用時載入，避免首次進站解析全部動畫元件。
-const MapleForest = defineAsyncComponent(() => import('./maplestory/MapleForest.vue'))
 const Tech = defineAsyncComponent(() => import('./background/TechBackground.vue'))
 const Animated = defineAsyncComponent(() => import('./background/AnimatedBackground.vue'))
 const GamingRGB = defineAsyncComponent(() => import('./background/GamingRGB.vue'))
@@ -884,10 +884,7 @@ onUnmounted(() => {
     <div class="mobile-flash-guard" :style="mobileFlashGuardStyle" aria-hidden="true"></div>
 
     <ClientOnly>
-        <template v-if="currentBackgroundTheme === 'mapleforest'">
-            <div id="maple-scene-host"></div>
-            <MapleForest />
-        </template>
+        <ForestBackdrop v-if="currentBackgroundTheme === 'mapleforest'" :english="isEnglish" />
         <template v-else>
             <BitsBackground v-if="Object.hasOwn(bitThemes, currentBackgroundTheme)" :key="currentBackgroundTheme"
                 :theme="currentBackgroundTheme" :constrained="isConstrainedDevice" />

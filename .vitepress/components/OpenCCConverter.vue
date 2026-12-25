@@ -1,5 +1,4 @@
 <script setup>
-import { vGlass } from '../theme/fuwari/utils/liquidGlass'
 import { ref, computed, onMounted } from 'vue';
 import * as OpenCC from 'opencc-js';
 
@@ -34,17 +33,15 @@ const outputText = ref('');
 const isStacked = ref(false);
 const isMobile = ref(false);
 
+// Rebuild dictionaries only when the selected conversion changes.
+const converters = computed(() => {
+  const { pipeline, from, to } = currentMode.value;
+  return (pipeline ?? [{ from, to }]).map(step => OpenCC.Converter(step));
+});
+
 const performConversion = () => {
   let text = inputText.value;
-  if (currentMode.value.pipeline) {
-    for (const step of currentMode.value.pipeline) {
-      const converter = OpenCC.Converter(step);
-      text = converter(text);
-    }
-  } else {
-    const converter = OpenCC.Converter({ from: currentMode.value.from, to: currentMode.value.to });
-    text = converter(text);
-  }
+  for (const convert of converters.value) text = convert(text);
 
   // 替換標點符號為台灣格式
   text = text.replace(/“/g, "「").replace(/”/g, "」");
@@ -101,12 +98,11 @@ performConversion();
 
 <template>
   <div class="page-container opencc-converter-page">
-    <h1>線上簡繁轉換工具</h1>
     <h3 class="intro-text">
       📝 這是一個基於 OpenCC-JS 建立的線上繁體、簡體中文轉換工具。請在下方的輸入框貼上您想轉換的文字。
     </h3>
 
-    <div v-glass class="converter-container">
+    <div class="converter-container">
       <div class="mode-selector">
         <h2 id="conversion-mode"><span class="icon">🔄</span> 選擇轉換模式</h2>
         
@@ -162,13 +158,6 @@ performConversion();
   margin: 16px 0px 8px !important;
   font-weight: normal; /* 確保字體為非粗體 */
   line-height: 1.65;
-}
-.intro-text h1 { font-size: 2.2em; font-weight: 600; margin-bottom: 1rem; }
-.intro-text p { 
-  font-size: 1.1em; 
-  color: #666; 
-  line-height: 1.6; 
-  margin-bottom: 0.5rem; /* 增加小間距 */
 }
 .converter-container { 
   border: 1px solid var(--vp-c-divider); 

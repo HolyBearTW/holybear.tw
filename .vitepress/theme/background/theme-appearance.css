@@ -266,7 +266,7 @@ html:not(.dark) body.theme-christmas {
   & .fuwari-post-card__reading,
   & .vp-doc small[style*="#777"] { color: var(--vp-c-text-2) !important }
   & .VPHero :is(.text, .tagline),
-  & .opencc-converter-page > :is(h1, .intro-text) {
+  & .opencc-converter-page > .intro-text {
     color: #f0f9ff !important;
     text-shadow: 0 2px 6px #071832 !important;
   }
@@ -325,19 +325,6 @@ body.theme-halloween .VPHero .text {
   text-shadow: 0 2px 2px rgba(0, 0, 0, 0.96), 0 0 12px rgba(117, 32, 143, 0.62) !important;
   filter: none !important;
   animation: none !important;
-}
-
-body.theme-halloween .opencc-converter-page > h1 {
-  background-image: linear-gradient(120deg, #fff2bd 0%, #ffc15a 20%, #ff6d00 43%, #c23cff 68%, #75208f 86%, #ffe3a1 100%) !important;
-  background-size: 320% 320% !important;
-  background-repeat: no-repeat !important;
-  background-clip: text !important;
-  -webkit-background-clip: text !important;
-  color: transparent !important;
-  -webkit-text-fill-color: transparent !important;
-  text-shadow: none !important;
-  filter: drop-shadow(0 3px 1px rgba(0, 0, 0, 0.94)) drop-shadow(0 0 8px rgba(255, 109, 0, 0.48)) drop-shadow(0 0 18px rgba(117, 32, 143, 0.5)) !important;
-  animation: halloweenThemeHeroTitleFlow 6.5s ease-in-out infinite alternate !important;
 }
 
 body.theme-halloween .VPHero .tagline,
@@ -409,8 +396,7 @@ body.theme-halloween .VPHero .actions .VPButton:is(:hover, :focus-visible) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  body.theme-halloween .VPHero .name,
-  body.theme-halloween .opencc-converter-page > h1 {
+  body.theme-halloween .VPHero .name {
     animation: none !important;
     background-position: 50% 50% !important;
   }
@@ -418,12 +404,12 @@ body.theme-halloween .VPHero .actions .VPButton:is(:hover, :focus-visible) {
 
 /* Halloween links use the seasonal orange palette across every site page. */
 body.theme-halloween .hb-nav-menu-portal-translations .VPMenu .VPLink.link.hb-current-locale,
-body.theme-halloween a:not(:where(.fuwari-index-grid *)):not(.VPButton):not(.hero-action):not(.about-button):not(.new-post-btn):not(.card):not(.post-item-link):not([role='button']) {
+body.theme-halloween a:not(:where(.fuwari-main-grid *)):not(.VPButton):not(.hero-action):not(.about-button):not(.new-post-btn):not(.card):not(.post-item-link):not([role='button']) {
   color: #ffb74d !important;
   text-decoration-color: rgba(255, 183, 77, 0.68);
 }
 
-body.theme-halloween a:not(:where(.fuwari-index-grid *)):not(.VPButton):not(.hero-action):not(.about-button):not(.new-post-btn):not(.card):not(.post-item-link):not([role='button']):is(:hover, :focus-visible) {
+body.theme-halloween a:not(:where(.fuwari-main-grid *)):not(.VPButton):not(.hero-action):not(.about-button):not(.new-post-btn):not(.card):not(.post-item-link):not([role='button']):is(:hover, :focus-visible) {
   color: #ffd180 !important;
   text-decoration-color: currentColor;
 }

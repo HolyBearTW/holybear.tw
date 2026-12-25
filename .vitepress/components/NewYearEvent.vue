@@ -648,6 +648,24 @@ onUnmounted(() => {
 }
 
 /* Custom Utility Classes mapped to VitePress Variables */
+html:not(.dark) .newyear-event-container {
+  --vp-c-text-1: #102538;
+  --vp-c-text-2: #253f53;
+  --vp-c-brand-soft: #cceef5;
+  --hb-panel-fill: rgb(245 251 255 / 86%);
+  background: rgb(234 246 253 / 78%);
+  border-radius: 24px;
+  box-shadow: var(--hb-card-shadow);
+}
+html:not(.dark) .newyear-event-container .text-brand { color: #00576b }
+html:not(.dark) .zodiac-card {
+  opacity: 1;
+  & .text-orange-400 { color: #904000 }
+  & .text-purple-400 { color: #72269a }
+  & .text-blue-400 { color: #16569b }
+  & .text-teal-400 { color: #00675c }
+}
+html:not(.dark) .newyear-event-container .text-red-500 { color: #a31336 }
 .text-brand { color: var(--vp-c-brand); }
 .bg-brand { background-color: var(--vp-c-brand); }
 .bg-brand-soft { background-color: var(--vp-c-brand-soft); }

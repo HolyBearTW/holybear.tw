@@ -80,6 +80,7 @@ export interface ForestAtmosphere {
   setShadowFocus(x: number, z: number, force?: boolean, overview?: boolean, direction?: Vector3): void
   updateEnvironmentFromSky(dayTex: Texture | null, nightTex?: Texture | null, yawOffset?: number): void
   updateEnvironmentFromSky(kind: 'day' | 'night', texture: Texture | null, yawOffset?: number): void
+  compileMesh(mesh: Mesh): void
   recordFrame(dtMs: number, exploring: boolean, paused: boolean): void
   render(): void
   dispose(): void
@@ -140,8 +141,8 @@ const SUN_DIR = new Vector3(5, 12, 5).normalize()
 const SHADOW_MOVE_THRESHOLD = 8.5
 const SHADOW_NEAR = 2
 const WARMUP_FRAMES = 30
-const EXPLORE_WINDOW_FRAMES = 120
-const EXPLORE_DOWNGRADE_MS = 34
+const EXPLORE_WINDOW_FRAMES = 48
+const EXPLORE_DOWNGRADE_MS = 18.5
 const IDLE_WINDOW_FRAMES = 90
 const IDLE_DOWNGRADE_MS = 58
 const MAX_VALID_DT_MS = 250
@@ -1595,6 +1596,8 @@ export function createForestAtmosphere(
   let frameSumMs = 0
   let frameCount = 0
   let lastSampleExploring: boolean | null = null
+  let slowExploreWindow = false
+  let slowestExploreFrameMs = 0
   let lastFrameDtMs = 0
 
   function rebuildSceneRT(samples: number, needDepth: boolean): void {
@@ -1672,20 +1675,32 @@ export function createForestAtmosphere(
 
     if (lastSampleExploring !== exploring) {
       lastSampleExploring = exploring
+      slowExploreWindow = false
+      slowestExploreFrameMs = 0
       frameSumMs = 0
       frameCount = 0
     }
 
     frameSumMs += dtMs
+    if (exploring) slowestExploreFrameMs = Math.max(slowestExploreFrameMs, dtMs)
     frameCount++
 
     const windowFrames = exploring ? EXPLORE_WINDOW_FRAMES : IDLE_WINDOW_FRAMES
     const thresholdMs = exploring ? EXPLORE_DOWNGRADE_MS : IDLE_DOWNGRADE_MS
 
     if (frameCount >= windowFrames) {
-      const avgMs = frameSumMs / frameCount
+      // 漫遊時排除最慢的一幀，避免單次載入卡頓造成永久降階。
+      const avgMs = exploring
+        ? (frameSumMs - slowestExploreFrameMs) / (frameCount - 1)
+        : frameSumMs / frameCount
+      slowestExploreFrameMs = 0
       frameSumMs = 0
       frameCount = 0
+      if (exploring && !slowExploreWindow) {
+        slowExploreWindow = avgMs > thresholdMs
+        return
+      }
+      slowExploreWindow = false
       if (avgMs > thresholdMs) {
         downgradeTier()
       }
@@ -1791,6 +1806,16 @@ export function createForestAtmosphere(
     applyMood,
     setShadowFocus,
     updateEnvironmentFromSky,
+    compileMesh(mesh) {
+      // Match the color space and tone mapping of the actual scene pass.
+      const previous = renderer.getRenderTarget()
+      try {
+        if (sceneRT) renderer.setRenderTarget(sceneRT)
+        renderer.compile(mesh, camera, scene)
+      } finally {
+        if (sceneRT) renderer.setRenderTarget(previous)
+      }
+    },
     recordFrame,
     render,
     dispose,

@@ -69,6 +69,7 @@ const level = ref<'upper' | 'lower' | ''>('')
 let motion: MediaQueryList
 const paused = ref(false)
 const available = ref(false)
+const emit = defineEmits<{ ready: [], unavailable: [] }>()
 let scene: ReturnType<typeof import('./components/forestScene').buildForest> | undefined
 const injuries = ref(0)
 const lightHurt = ref(false)
@@ -1671,10 +1672,15 @@ function visit(index: number) {
   refresh()
 }
 
+// Keep the target clock separate from simulation time. A late refresh must not
+// shift every following frame, or 90/144 Hz displays lose whole refresh cycles.
+let nextDraw = 0
 function draw(now: number) {
   frame = 0
   const elapsed = now-last
-  if (!last || elapsed >= (innerWidth < 768 ? 32 : exploring.value ? 14 : 32)) {
+  const interval = 1000 / (exploring.value ? 60 : 30)
+  if (!last || now + 0.5 >= nextDraw) {
+    nextDraw = !last || now - nextDraw >= interval ? now + interval : nextDraw + interval
     const dt = last ? Math.min(80, elapsed) : 0
     if (dt && !paused.value) time += dt / 1000
     if (dt && exploring.value) {
@@ -1730,6 +1736,10 @@ function draw(now: number) {
     x += (targetX - x) * follow
     y += (targetY-y)*follow
     const boss = scene!.draw(time,x,y,exploring.value,walk,weather.value,paused.value,backdrop.value,walkState.value === 'drowning' || walkState.value === 'drowned' ? drownProgress.value : 0)
+    if (!available.value) {
+      available.value = true
+      emit('ready')
+    }
     encounter.value = boss ? (en.value ? boss.en : boss.zh) : ''
   }
   if (!paused.value || walking()) frame = requestAnimationFrame(draw)
@@ -1742,6 +1752,7 @@ function isClockNight() {
 function refresh() {
   if (document.hidden) stopThunder()
   cancelAnimationFrame(frame)
+  frame = 0
   last = 0
   if (!scene || document.hidden) return
   const darkScene = weather.value === 'starry'
@@ -1852,11 +1863,16 @@ onMounted(async () => {
   watch(inHenesysMusic, announceHenesys)
   const surface = canvas.value!
   context = surface.getContext('webgl2', { antialias: true, alpha: false })
-  if (!context) return
+  if (!context) return emit('unavailable')
   const { buildForest } = await import('./components/forestScene')
   if (!surface.isConnected) return
-  scene = buildForest(surface,context,refresh, playThunder)
-  available.value = true
+  // Texture completions can arrive in bursts. The running loop will pick them
+  // up automatically. A paused view needs at most one outstanding redraw.
+  scene = buildForest(surface, context, () => {
+    if (!scene || frame || document.hidden) return
+    last = 0
+    frame = requestAnimationFrame(draw)
+  }, playThunder)
   resize()
   window.addEventListener('resize',resize)
   window.addEventListener('blur',stop)
@@ -2207,7 +2223,7 @@ onUnmounted(() => {
     </div>
   </dialog>
   <Teleport :to="exploring ? viewer! : '#maple-scene-host'">
-    <canvas ref="canvas" class="forest-world" aria-hidden="true"></canvas>
+    <canvas v-show="available" ref="canvas" class="forest-world" aria-hidden="true"></canvas>
   </Teleport>
   <Teleport :to="controlsSlot" :disabled="!controlsSlot || cleanView">
   <div v-if="available" class="forest-controls" :class="{ 'global-forest': !controlsSlot || cleanView, 'is-clean-view': cleanView }">
@@ -2457,6 +2473,14 @@ onUnmounted(() => {
   letter-spacing: .24em;
 }
 body:has(.forest-viewer[open]) { overflow: hidden }
+/* The canvas is teleported into the dialog. Keep the covered page mounted
+   without painting its glass layers or running decorative CSS animations. */
+#app:has(> .forest-viewer[open]) > :is(.Layout, .music-container, .global-scroll-cue, .forest-controls) {
+  opacity: 0 !important;
+  transition: none !important;
+  visibility: hidden !important;
+  &, & *, & *::before, & *::after { animation-play-state: paused !important }
+}
 .forest-controls {
   z-index: 31;
   width: fit-content;

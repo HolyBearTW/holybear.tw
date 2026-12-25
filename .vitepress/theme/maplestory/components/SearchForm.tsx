@@ -205,7 +205,7 @@ const SearchForm: React.FC<SearchFormProps> = ({
 
     return (
         <div className="maple-search-form maple-query-card">
-            {!data && <GlassCard aria-hidden="true" className="maple-query-glass" padding="0" radius="inherit" />}
+            {!data && <div aria-hidden="true" className="maple-query-glass" />}
             <form
                 autoComplete="off"
                 onSubmit={submitSearch}

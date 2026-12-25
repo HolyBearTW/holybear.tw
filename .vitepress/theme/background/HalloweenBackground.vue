@@ -169,6 +169,7 @@ function startHalloween() {
   pumpkin.id = 'halloween-pumpkin';
   pumpkin.type = 'button';
   pumpkin.className = 'hw-pumpkin';
+  pumpkin.setAttribute('data-no-glass', '');
   pumpkin.setAttribute('aria-label', isEnglish ? 'Poke the jack-o\'-lantern' : '戳一下南瓜燈');
   pumpkin.innerHTML = `<img src="${halloweenPumpkinUrl}" alt="" draggable="false">`;
   pumpkin.onclick = () => {

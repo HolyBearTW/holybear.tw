@@ -107,7 +107,7 @@ html[data-background-theme] body:has(.hb-bits) #app {
   & .VPNavBar.top :is(.VPNavBarTitle .title, .VPNavBarMenuLink, .VPFlyout > .button) {
     text-shadow: 0 0 2px var(--scene-halo), 0 0 5px var(--scene-halo);
   }
-  & :is(.site-mark, .VPHero .text, .VPHero .tagline, .opencc-converter-page > h1, .opencc-converter-page > .intro-text) {
+  & :is(.site-mark, .VPHero .text, .VPHero .tagline, .opencc-converter-page > .intro-text) {
     text-shadow: 0 0 2px var(--scene-halo), 0 1px 5px var(--scene-halo) !important;
   }
 }
@@ -432,7 +432,7 @@ html[data-background-theme] body:has(.forest-world) #maplestory-root .maple-resu
   backdrop-filter: var(--lg-filter, ) blur(var(--hb-result-blur, 4px)) saturate(var(--hb-result-saturate, 160%)) !important;
 }
 /* Keep a single glass layer over moving artwork. */
-:root { --hb-glass: rgb(247 252 252 / 62%); --hb-glass-line: rgb(255 255 255 / 62%); --hb-glass-ink: #173746; --hb-glass-sub: #2f4c58 }
+html:not(.dark) { --hb-glass: var(--hb-reading-surface); --hb-glass-line: rgb(255 255 255 / 62%); --hb-glass-ink: #102538; --hb-glass-sub: #223e52 }
 html.dark { --hb-glass: rgb(8 24 34 / 66%); --hb-glass-line: rgb(160 232 244 / 22%); --hb-glass-ink: #f0fafc; --hb-glass-sub: #c3d8df }
 html[data-background-theme] body:is(.theme-mapleforest, .theme-uponthesky) :is(.opencc-converter-page .converter-container, .sponsor-page .payment-card),
 html[data-background-theme] body:has(.forest-world) #maplestory-root#maplestory-root :is(.maple-sync-notice, .maple-ranking-panel, .maple-survey-card, .maple-update-log-panel.custom-vp-tip),
@@ -471,7 +471,7 @@ html[data-background-theme] body:has(.forest-world) #maplestory-root#maplestory-
 html[data-background-theme] body:has(.forest-world) #maplestory-root#maplestory-root .maple-survey-card { --hb-glass-radius: 18px }
 html[data-background-theme] body .sponsor-page .payment-card { --hb-glass-radius: 30px }
 /* Long reading needs a calmer sheet than tool panels. */
-html[data-background-theme] body.theme-mapleforest .VPDoc .content:not(.VPDocAsideOutline, .VPDocAsideOutline *) { --hb-glass: rgb(247 252 252 / 76%); border-radius: 18px !important }
+html[data-background-theme] body.theme-mapleforest .VPDoc .content:not(.VPDocAsideOutline, .VPDocAsideOutline *) { border-radius: 18px !important }
 html.dark[data-background-theme] body.theme-mapleforest .VPDoc .content:not(.VPDocAsideOutline, .VPDocAsideOutline *) { --hb-glass: rgb(8 24 34 / 72%) }
 html[data-background-theme] body:is(.theme-mapleforest, .theme-uponthesky) .opencc-converter-page .converter-container {
   border-radius: 18px;
@@ -482,13 +482,9 @@ html[data-background-theme] body:is(.theme-mapleforest, .theme-uponthesky) .open
 }
 
 /* Text placed straight on the artwork: light ink with a layered shadow, day and night. */
-html[data-background-theme] body:is(.theme-mapleforest, .theme-uponthesky) .Layout:has(.opencc-converter-page) :is(.VPHero .name, .VPHero .text, .VPHero .tagline, .opencc-converter-page > h1, .opencc-converter-page > .intro-text) {
+html[data-background-theme] body:is(.theme-mapleforest, .theme-uponthesky) .Layout:has(.opencc-converter-page) .opencc-converter-page > .intro-text {
   color: #f5fdff !important;
   text-shadow: 0 2px 3px rgb(2 18 31 / 90%), 0 3px 14px rgb(2 18 31 / 75%) !important;
-}
-html[data-background-theme] body:is(.theme-mapleforest, .theme-uponthesky) .Layout:has(.opencc-converter-page) .VPHero .name {
-  text-shadow: none !important;
-  filter: drop-shadow(0 2px 2px rgb(2 18 31 / 75%));
 }
 
 /* The player is a light surface by day, so its cyan icons need a deeper ink. */
