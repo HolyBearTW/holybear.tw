@@ -1063,6 +1063,11 @@ const config = defineConfig({
         // 2. 清理 HTML body class
         // 避免構建環境或快取導致 theme-christmas 等主題 class 被寫入靜態檔案
         if (id.endsWith('.html')) {
+            // Keep the published contact address readable without Cloudflare's email decoder.
+            code = code.replace(
+                /<a href="mailto:holybear@holybear\.tw"[^>]*>holybear@holybear\.tw<\/a>/g,
+                '<!--email_off-->$&<!--/email_off-->'
+            );
             const codeWithLoadingFrame = code.includes('id="holy-bear-boot-frame"')
                 ? code
                 : code.replace(/<body([^>]*)>/, `<body$1>${earlyLoadingMarkup}`);
