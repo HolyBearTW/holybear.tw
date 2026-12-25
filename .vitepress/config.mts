@@ -532,6 +532,7 @@ viteLogger.warn = (message, options) => {
 const config = defineConfig({
     ignoreDeadLinks: true,
     title: '聖小熊的秘密基地',
+    description: '聖小熊的秘密基地提供 HolyBearTW 的網頁工具、遊戲資料與戰力分析、AI 輔助內容功能，也分享 HyperOS 模組與技術筆記。',
     base: '/',
     lang: 'zh-TW',
     locales: locales.locales,
@@ -671,7 +672,6 @@ const config = defineConfig({
 
         ['meta', { name: 'msapplication-TileColor', content: '#00FFEE' }],
         ['meta', { name: 'msapplication-TileImage', content: '/favicon.png?v=20260816-face-cutout' }],
-        ['meta', { name: 'description', content: '聖小熊的個人網站，展示 HyperOS 模組作品與楓之谷戰力分析工具，分享技術筆記、開發心得與開源創作。' }],
         ['meta', { name: 'keywords', content: '聖小熊, HolyBear, HyperOS, 模組, Mod, MIUI, Android, GitHub, 技術部落格, Blog' }],
         
         // 靜態 OG 標籤 - 做為備用，動態邏輯會覆蓋它
@@ -794,7 +794,7 @@ const config = defineConfig({
         },
     },   
     // ✨ START: 整合所有 OG 標籤的最終邏輯 (SEO 修正版) ✨
-    transformHead({ pageData, head }) {
+    transformHead({ pageData, head, description }) {
             const { frontmatter, relativePath } = pageData;
 
             // 即使是首頁也要處理
@@ -812,12 +812,11 @@ const config = defineConfig({
 
             // --- 1. 取得預設值 ---
             const defaultTitle = head.find(tag => tag[1]?.property === 'og:title')?.[1].content || '';
-            const defaultDesc = head.find(tag => tag[1]?.name === 'description')?.[1].content || '';
             // 修正：預設圖片使用網站 Logo (logo.png)
             const defaultImage = head.find(tag => tag[1]?.property === 'og:image')?.[1].content || 'https://holybear.tw/logo.png';
 
             const pageTitle = frontmatter.title || defaultTitle;
-            const pageDescription = frontmatter.description || defaultDesc;
+            const pageDescription = frontmatter.description || description;
             const imageWidth = Number(frontmatter.imageWidth);
             const imageHeight = Number(frontmatter.imageHeight);
             const twitterCard = frontmatter.twitterCard || 'summary';
@@ -966,12 +965,13 @@ const config = defineConfig({
                         "width": 512,
                         "height": 512
                     },
-                    "description": "聖小熊的個人網站，展示 HyperOS 模組作品與楓之谷戰力分析工具，分享技術筆記、開發心得與開源創作。",
+                    "description": pageDescription,
                     "publisher": {
-                         "@type": "Person",
-                         "name": "聖小熊",
+                         "@type": "Organization",
+                         "name": "HolyBearTW",
+                         "email": "holybear@holybear.tw",
                          "url": siteUrl,
-                         "image": siteLogo
+                         "logo": siteLogo
                     }
                 };
 

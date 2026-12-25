@@ -54,7 +54,7 @@ onBeforeUnmount(() => {
   <img class="about-visual__image no-zoom" :src="isHalloweenTheme ? halloweenTechIslandAvatarUrl : '/holybear.png'" alt="聖小熊人物形象圖" width="2528" height="1684" />
   <figcaption class="about-visual__meta">
     <span>HOLYBEAR / CHARACTER VISUAL</span>
-    <span>PERSONAL SITE · TAIWAN</span>
+    <span>HolyBearTW · TAIWAN</span>
   </figcaption>
 </figure>
 
@@ -66,6 +66,7 @@ onBeforeUnmount(() => {
   <div class="about-lead__copy">
     <p>我是聖小熊。比起替自己貼上一個固定標籤，我更習慣從日常裡不順手的地方開始：拆開問題、反覆測試，再把答案做成模組、工具、網站，或一篇別人也看得懂的紀錄。</p>
     <p>技術對我來說不是冷冰冰的規格，而是讓喜歡的系統、遊戲與創作更接近理想樣子的方式。</p>
+    <p>我在 2025 年創立了 <a href="/company">HolyBearTW</a>，開發網頁工具與互動體驗，讓玩家能查詢遊戲資料、比較戰力，並透過 AI 輔助分析了解角色的成長方向。</p>
     <div class="about-actions">
       <a class="about-button about-button--primary" href="/mod">瀏覽我的作品 <span aria-hidden="true">→</span></a>
       <a class="about-button" href="https://github.com/HolyBearTW" target="_blank" rel="noopener">GitHub <span aria-hidden="true">↗</span></a>

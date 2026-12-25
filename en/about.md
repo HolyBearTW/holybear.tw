@@ -54,7 +54,7 @@ onBeforeUnmount(() => {
   <img class="about-visual__image no-zoom" :src="isHalloweenTheme ? halloweenTechIslandAvatarUrl : '/holybear.png'" alt="HolyBear character artwork" width="2528" height="1684" />
   <figcaption class="about-visual__meta">
     <span>HOLYBEAR / CHARACTER VISUAL</span>
-    <span>PERSONAL SITE · TAIWAN</span>
+    <span>HolyBearTW · TAIWAN</span>
   </figcaption>
 </figure>
 
@@ -66,6 +66,7 @@ onBeforeUnmount(() => {
   <div class="about-lead__copy">
     <p>I’m HolyBear. Instead of defining myself with one fixed label, I usually begin with something that feels awkward in everyday use. I take the problem apart, test it from different angles, then turn the answer into a module, a tool, a website, or a note that someone else can follow.</p>
     <p>Technology is more than a list of specifications to me. It is how I bring the systems, games, and creative ideas I care about closer to the way I believe they should feel.</p>
+    <p>I founded <a href="/en/company">HolyBearTW</a> in 2025. We build web tools and interactive experiences that help players explore game data and understand their characters through AI-assisted analysis.</p>
     <div class="about-actions">
       <a class="about-button about-button--primary" href="/en/mod">Explore my work <span aria-hidden="true">→</span></a>
       <a class="about-button" href="https://github.com/HolyBearTW" target="_blank" rel="noopener">GitHub <span aria-hidden="true">↗</span></a>

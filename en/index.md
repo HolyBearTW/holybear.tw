@@ -1,7 +1,7 @@
 ---
 layout: page
 title: HolyBear's Secret Base
-description: Experiments, debugging notes, everyday thoughts and projects, all in one place.
+description: HolyBearTW builds web tools and interactive experiences, including game data tools and AI-assisted content features.
 image: /home.jpg
 imageWidth: 1200
 imageHeight: 630

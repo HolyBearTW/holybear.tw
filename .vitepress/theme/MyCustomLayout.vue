@@ -975,6 +975,9 @@ onUnmounted(() => {
         <template #layout-bottom>
             <footer class="BlogVPFooter" :aria-label="footerCopy.ariaLabel">
                 <div class="container">
+                    <div class="footer-line">
+                        <span>© 2025 <a :href="isEnglish ? '/en/company' : '/company'">HolyBearTW</a> · <a href="mailto:holybear@holybear.tw">holybear@holybear.tw</a></span>
+                    </div>
                     <div class="footer-line copyright">
                         <span>
                             <a href="https://github.com/HolyBearTW/holybear.tw/blob/main/LICENSE" target="_blank" rel="license noopener">MIT License</a>
