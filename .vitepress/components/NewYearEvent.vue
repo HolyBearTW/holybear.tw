@@ -404,12 +404,13 @@ onUnmounted(() => {
     </div>
 
     <!-- Tabs -->
-    <div class="flex space-x-2 mb-6 border-b border-divider pb-2 overflow-x-auto">
+    <div class="event-tabs mb-6" role="group" aria-label="活動功能">
       <button 
         v-for="tab in ['draw', 'exchange', 'recycle', 'record', 'simulator']" 
         :key="tab"
         @click="activeTab = tab"
-        class="px-4 py-2 rounded-lg transition-all font-bold whitespace-nowrap"
+        :aria-pressed="activeTab === tab"
+        class="rounded-xl transition-colors font-bold whitespace-nowrap"
         :class="activeTab === tab ? 'bg-brand-soft text-brand' : 'text-muted hover:text-main hover:bg-soft'"
       >
         {{ tab === 'draw' ? '🎋 抽取生肖' : tab === 'exchange' ? '🎁 兌換獎勵' : tab === 'recycle' ? '♻️ 分解與兌換' : tab === 'record' ? '📜 歷史紀錄' : '🔮 輪迴模擬器' }}
@@ -430,8 +431,8 @@ onUnmounted(() => {
         </button>
         <button 
           @click="toggleAutoDraw" 
+          :class="autoDrawInterval ? 'is-running' : 'auto-idle'"
           class="action-btn px-6 py-3 rounded-full font-bold text-white transition-all transform hover:-translate-y-1 hover:shadow-lg active:scale-95 flex flex-col items-center min-w-[120px]"
-          :style="autoDrawInterval ? 'background: var(--hb-card-light), linear-gradient(135deg, #ef4444, #dc2626);' : 'background: var(--hb-card-light), linear-gradient(135deg, #f59e0b, #d97706);'"
         >
           {{ autoDrawInterval ? '停止水溝' : '一鍵水溝' }}
           <span class="text-xs opacity-70">{{ autoDrawInterval ? '(點擊停止)' : '(自動連抽)' }}</span>
@@ -553,7 +554,7 @@ onUnmounted(() => {
     <div v-if="activeTab === 'record'" class="animate-fade-in">
       <div class="flex justify-between items-center mb-4">
         <h3 class="text-lg font-bold">操作紀錄</h3>
-        <button @click="clearHistory" class="text-xs text-red-400 hover:text-red-300 underline">清除所有資料</button>
+        <button data-no-glass @click="clearHistory" class="text-xs text-red-400 hover:text-red-300 underline">清除所有資料</button>
       </div>
       
       <div class="bg-soft rounded-xl p-4 h-[400px] overflow-y-auto custom-scrollbar border border-divider font-mono text-sm">
@@ -594,7 +595,7 @@ onUnmounted(() => {
         <button 
           @click="toggleSimulateFrenzy" 
           class="action-btn px-8 py-4 rounded-full font-bold text-white text-lg shadow-xl hover:scale-105 transition-transform mb-8"
-          :style="simInterval ? 'background: var(--hb-card-light), linear-gradient(135deg, #ef4444, #dc2626);' : ''"
+          :class="{ 'is-running': simInterval }"
         >
           <span v-if="simInterval">停止水溝 (運算中...)</span>
           <span v-else>開始一鍵水溝模式！</span>
@@ -647,15 +648,60 @@ onUnmounted(() => {
   padding: 20px;
 }
 
+.event-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.event-tabs button {
+  flex: 1 1 130px;
+  min-height: 44px;
+  padding: 8px;
+  font-size: 15px;
+}
+@media (max-width: 480px) {
+  .event-tabs button { flex-basis: calc(50% - 5px); font-size: 14px; padding-inline: 2px }
+}
+
 /* Custom Utility Classes mapped to VitePress Variables */
 html:not(.dark) .newyear-event-container {
   --vp-c-text-1: #102538;
   --vp-c-text-2: #253f53;
   --vp-c-brand-soft: #cceef5;
+  --vp-c-bg-soft: #f4faff;
   --hb-panel-fill: rgb(245 251 255 / 86%);
-  background: rgb(234 246 253 / 78%);
+  background: rgb(234 246 253 / 78%) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(135%);
+  backdrop-filter: blur(16px) saturate(135%);
   border-radius: 24px;
   box-shadow: var(--hb-card-shadow);
+
+  & .event-tabs button {
+    background-color: var(--hb-control-fill);
+    color: var(--vp-c-text-2);
+  }
+  & .event-tabs button:hover { background-color: var(--vp-c-brand-soft) }
+  & .event-tabs button[aria-pressed="true"], & .action-btn, & button.bg-brand {
+    background: linear-gradient(145deg, #09697b, #05495e);
+    color: white !important;
+    text-shadow: none !important;
+  }
+  & .action-btn.auto-idle { background: linear-gradient(135deg, #ffc354, #f19819); color: #301900 !important }
+  & .action-btn.is-running { background: linear-gradient(135deg, #b52140, #941733) }
+  & .action-btn span { opacity: 1 }
+  & button.bg-gray-500 { background: #445b70 }
+  & button.bg-red-500 { background: #b52140 }
+  & button:disabled {
+    opacity: 1;
+    color: #435669;
+    background: #dbe5ed;
+  }
+  & .event-row button:enabled { background: #07576a; color: white }
+  & .text-gray-500 { color: var(--vp-c-text-2) }
+  & .text-green-500 { color: #006343 }
+  & .text-blue-500 { color: #124b95 }
+  & .text-yellow-600 { color: #814400 }
+  & .text-red-400 { color: #a31336 }
 }
 html:not(.dark) .newyear-event-container .text-brand { color: #00576b }
 html:not(.dark) .zodiac-card {
@@ -694,6 +740,9 @@ html:not(.dark) .newyear-event-container .text-red-500 { color: #a31336 }
   background: var(--hb-card-light), linear-gradient(135deg, var(--vp-c-brand-dark), var(--vp-c-brand));
   color: var(--vp-button-brand-text);
 }
+
+.action-btn.auto-idle { background: var(--hb-card-light), linear-gradient(135deg, #f59e0b, #d97706) }
+.action-btn.is-running { background: var(--hb-card-light), linear-gradient(135deg, #ef4444, #dc2626) }
 
 /* Scrollbar */
 .custom-scrollbar::-webkit-scrollbar {

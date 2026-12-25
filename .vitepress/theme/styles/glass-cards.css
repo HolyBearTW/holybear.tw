@@ -21,6 +21,29 @@ html.dark {
 
 /* Override theme-specific !important fills only on the card itself. */
 @layer hb-cards {
+  html:not(.dark) {
+    & #VPSidebarNav, & .VPLocalNavOutlineDropdown .items {
+      background: var(--hb-card-light), var(--hb-reading-surface) !important;
+      border-color: var(--hb-glass-line) !important;
+      box-shadow: var(--hb-card-shadow) !important;
+    }
+    & #VPSidebarNav .text, & .VPDocAside .outline-title {
+      color: var(--hb-glass-ink) !important;
+    }
+    & #VPSidebarNav .link, & #VPSidebarNav .link .text,
+    & .VPLocalNavOutlineDropdown .top-link,
+    & :is(.VPDocAside, .VPLocalNavOutlineDropdown) .outline-link {
+      color: var(--hb-glass-sub) !important;
+      opacity: 1 !important;
+      text-shadow: none !important;
+    }
+    & #VPSidebarNav .is-active > .item .link .text,
+    & #VPSidebarNav .link:is(:hover, :focus-visible) .text,
+    & :is(.VPDocAside, .VPLocalNavOutlineDropdown) .outline-link:is(:hover, :focus-visible, .active) {
+      color: var(--hb-reading-accent) !important;
+      font-weight: 700;
+    }
+  }
   html:not(.dark) :is(.VPDoc, .VPDocAside, .VPFeature, .blog-articles-grid, .fuwari-main-grid, .editor-with-preview, .converter-container, .payment-card) {
     --vp-c-bg: #f7fbff;
     --vp-c-bg-alt: #e8f1f7;
@@ -160,7 +183,7 @@ html.dark {
   }
   .hb-home-lobby :is(.scene-node, .hero-action), .wish-button,
   .about-button, .portfolio-button, .service-notice-back, .NotFound .link,
-  .newyear-event-container button, .hb-admin-button,
+  .newyear-event-container button:not([data-no-glass]), .hb-admin-button,
   .opencc-converter-page :is(.buttons-group button, .copy-button),
   .editor-with-preview :is(.toolbar-btn, .markdown-format-btn, .plugin-tabs--tab),
   .maple-survey-score-options span, .maple-pagination-go-button, .maple-survey-toggle {

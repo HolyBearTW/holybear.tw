@@ -972,13 +972,6 @@ onUnmounted(() => {
         <template #layout-bottom>
             <footer class="BlogVPFooter" :aria-label="footerCopy.ariaLabel">
                 <div class="container">
-                    <div class="footer-line copyright">
-                        <span>
-                            <a href="https://github.com/HolyBearTW/holybear.tw/blob/main/LICENSE" target="_blank" rel="license noopener">MIT License</a>
-                            &copy; {{ copyrightYears }}
-                            <a :href="isEnglish ? '/en/company' : '/company'">HolyBearTW</a> · <a href="mailto:holybear@holybear.tw">holybear@holybear.tw</a>
-                        </span>
-                    </div>
                     <div class="footer-line">
                         <span>
                             <a href="/rss.xml" target="_blank" rel="alternate" type="application/rss+xml">RSS</a>
@@ -986,6 +979,13 @@ onUnmounted(() => {
                             <a href="/sitemap" target="_blank">{{ footerCopy.sitemap }}</a>
                             <span aria-hidden="true"> / </span>
                             <a :href="isEnglish ? '/en/privacy' : '/privacy'">{{ footerCopy.privacy }}</a>
+                        </span>
+                    </div>
+                    <div class="footer-line copyright">
+                        <span>
+                            <a href="https://github.com/HolyBearTW/holybear.tw/blob/main/LICENSE" target="_blank" rel="license noopener">MIT License</a>
+                            &copy; {{ copyrightYears }}
+                            <a :href="isEnglish ? '/en/company' : '/company'">HolyBearTW</a> · <a href="mailto:holybear@holybear.tw">holybear@holybear.tw</a>
                         </span>
                     </div>
                     <div class="footer-line">

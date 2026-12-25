@@ -194,15 +194,13 @@ html.dark body.theme-halloween .maple-query-card {
   cursor: not-allowed;
 }
 
-/* 查詢中按鈕保留品牌漸層與純白文字／spinner，避免被 .lg-button:disabled 洗淡蒸發 */
-#maplestory-root .maple-query-card .maple-query-submit:disabled,
-#maplestory-root .maple-query-card .maple-query-submit.lg-button--filled:disabled {
+/* 查詢中沿用原本的玻璃表面，保留轉圈提示的對比。 */
+#maplestory-root .maple-query-card .maple-query-submit:disabled {
   --lg-fg: #ffffff;
   --lg-fg-faint: #ffffff;
   color: #ffffff !important;
-  opacity: 0.86 !important;
+  opacity: 1 !important;
   cursor: wait !important;
-  background: linear-gradient(125deg, #08768a, #4753aa) !important;
   text-shadow: 0 1px 2px rgba(0, 12, 24, 0.45);
 }
 

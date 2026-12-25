@@ -32,6 +32,8 @@ html body .maple-tab-scroll .pure-liquid-seg__btn {
 
 .maple-tab-scroll:is(.maple-number-tabs, .maple-trend-tabs) {
   width: max-content;
+  /* Let the raised lens extend beyond the last slot without scrolling the track. */
+  overflow: visible;
   container-type: normal;
   flex: none;
 }

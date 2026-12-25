@@ -183,11 +183,15 @@ html body .maple-ui-modal .lg-button__label { white-space: nowrap }
 
 /* Match the vote controls at rest, even when a theme supplies an opaque fill. */
 @layer hb-actions {
+  /* Keep the glass rim aligned when a pending action disables the button. */
+  .lg-button:disabled {
+    border-radius: 999px !important;
+  }
   :is(.astra .portal, .astra .guide, .astra .actions > *, .hero-action, .scene-node,
       .about-button, .portfolio-button, .primary-action, .wish-button, .celebration-entry,
       .music-container .action-btn, .sidebar-toggle, .player-toggle, .theme-music-prompt button,
       .theme-music-setting, .hb-admin-button, .hb-admin-copy, .survey-admin-export-button,
-      .hb-admin-page :is(.secondary, .danger), .nav-btn, .close-btn, .btn-primary, .delete-btn, .newyear-event-container button) {
+      .hb-admin-page :is(.secondary, .danger), .nav-btn, .close-btn, .btn-primary, .delete-btn, .newyear-event-container button:not([data-no-glass])) {
     box-shadow: var(--hb-vote-shadow) !important;
   }
   :is(.editor-with-preview :is(.toolbar-btn, .tab-button), .fixed-toolbar button, .markdown-format-btn, .tab-add,
@@ -261,8 +265,9 @@ html body .maple-ui-modal .lg-button__label { white-space: nowrap }
   #maplestory-root .maple-query-card .maple-date-control input:not(:focus) {
     box-shadow: var(--hb-button-edge) !important;
   }
-  #maplestory-root .maple-query-submit:not(:disabled) {
-    background: var(--hb-vote-glints), linear-gradient(155deg,#138697,#07526a) !important;
+  #maplestory-root .maple-query-submit {
+    background: var(--hb-vote-glints), linear-gradient(155deg, #108296e6, #05465af5) !important;
+    box-shadow: var(--hb-vote-shadow) !important;
     color: white !important;
   }
 }

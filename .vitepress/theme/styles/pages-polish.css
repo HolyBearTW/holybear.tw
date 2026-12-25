@@ -683,8 +683,7 @@ html.dark #app .VPSidebar:not(.open) {
   box-shadow: none !important;
 }
 
-html:not(.dark) body.is-blog-page .VPDocAsideOutline.has-outline,
-html:not(.dark) #app .VPSidebar #VPSidebarNav {
+html:not(.dark) body.is-blog-page .VPDocAsideOutline.has-outline {
   background: var(--hb-card-light), rgba(244, 251, 255, 0.56) !important;
   border-color: rgba(255, 255, 255, 0.64) !important;
   box-shadow: var(--hb-card-shadow) !important;
