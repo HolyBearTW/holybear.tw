@@ -1,5 +1,5 @@
 import React from 'react';
-import { Database, Info, Loader2 } from 'lucide-react';
+import { Check, Database, Info, Loader2 } from 'lucide-react';
 import {
   createGrowthProfile,
   fetchGrowthSiteKey,
@@ -8,6 +8,7 @@ import {
   GrowthHistoryStatus,
 } from '../services/growthService';
 import './resultSections.css';
+import './growthTracker.css';
 
 type TurnstileWidget = {
   render: (container: HTMLElement, options: {
@@ -197,7 +198,8 @@ const GrowthTracker: React.FC<GrowthTrackerProps> = ({
   const [status, setStatus] = React.useState<GrowthHistoryStatus | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [submitting, setSubmitting] = React.useState(false);
-  const [submitted, setSubmitted] = React.useState(false);
+  const [submitted, setSubmitted] = React.useState<'create' | 'resume' | null>(null);
+  const [completionMessage, setCompletionMessage] = React.useState('');
   const [error, setError] = React.useState<string | null>(null);
   const [showNote, setShowNote] = React.useState(false);
   const [siteKey, setSiteKey] = React.useState<string | null>(null);
@@ -211,9 +213,10 @@ const GrowthTracker: React.FC<GrowthTrackerProps> = ({
   const startingGenerateRef = React.useRef(false);
   const completionNotifiedRef = React.useRef(false);
 
-  const notifyTrackingComplete = React.useCallback(() => {
+  const notifyTrackingComplete = React.useCallback((message: string) => {
     if (completionNotifiedRef.current) return;
     completionNotifiedRef.current = true;
+    setCompletionMessage(message);
     window.dispatchEvent(new CustomEvent('maple-growth-profile-updated', { detail: { ocid } }));
     onTrackingComplete?.();
   }, [ocid, onTrackingComplete]);
@@ -227,9 +230,10 @@ const GrowthTracker: React.FC<GrowthTrackerProps> = ({
   React.useEffect(() => {
     let active = true;
     completionNotifiedRef.current = false;
+    setCompletionMessage('');
     setStatus(null);
     setLoading(true);
-    setSubmitted(false);
+    setSubmitted(null);
     setError(null);
     setShowNote(false);
     setSiteKey(null);
@@ -301,11 +305,11 @@ const GrowthTracker: React.FC<GrowthTrackerProps> = ({
     setSiteKey(null);
     try {
       await createGrowthProfile(ocid, token);
-      setSubmitted(true);
+      setSubmitted('create');
       window.dispatchEvent(new CustomEvent('maple-growth-profile-updated', { detail: { ocid } }));
       const result = await loadStatus();
       if (result.tracked && !isSyncing(result)) {
-        notifyTrackingComplete();
+        notifyTrackingComplete('成長檔案已建立。');
       }
     } catch (err) {
       setError(formatGrowthTrackerError(err, '生成成長檔案失敗'));
@@ -373,7 +377,8 @@ const GrowthTracker: React.FC<GrowthTrackerProps> = ({
         .then((result) => {
           setError(null);
           if (result.tracked && !isSyncing(result)) {
-            notifyTrackingComplete();
+            const created = submitted === 'create' || (!submitted && !status?.lastSyncedDate);
+            notifyTrackingComplete(created ? '成長檔案已建立。' : '成長資料已更新。');
           }
         })
         .catch((err: unknown) => {
@@ -382,7 +387,7 @@ const GrowthTracker: React.FC<GrowthTrackerProps> = ({
     }, 5000);
 
     return () => window.clearInterval(timer);
-  }, [loadStatus, notifyTrackingComplete, status]);
+  }, [loadStatus, notifyTrackingComplete, status, submitted]);
 
   const handleResume = async () => {
     if (submitting || startingGenerateRef.current) return;
@@ -392,7 +397,7 @@ const GrowthTracker: React.FC<GrowthTrackerProps> = ({
     try {
       const result = await resumeGrowthTracking(ocid);
       setStatus(result);
-      setSubmitted(true);
+      setSubmitted('resume');
     } catch (err) {
       setError(formatGrowthTrackerError(err, '無法繼續追蹤成長報告'));
     } finally {
@@ -440,7 +445,7 @@ const GrowthTracker: React.FC<GrowthTrackerProps> = ({
           onClick={() => { void handleResume(); }}
           className="maple-growth-create-button"
         >
-          {submitting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Database className="h-3.5 w-3.5" />}
+          {submitting ? <Loader2 className="h-3.5 w-3.5" /> : <Database className="h-3.5 w-3.5" />}
           {submitting ? '正在繼續追蹤...' : '繼續追蹤成長報告'}
         </button>
       </div>
@@ -453,7 +458,7 @@ const GrowthTracker: React.FC<GrowthTrackerProps> = ({
   if (status?.tracked && status.job?.status === 'failed' && !isEquipmentHistoryUpdating(status)) return (
     <p role="status" className="mb-2.5 text-xs leading-relaxed" style={{ color: 'var(--rs-amber)' }}>自動更新已停止：{status.job.error || '角色資料目前無法確認'}。已儲存的成長報告仍保留。</p>
   );
-  if (status?.tracked && !submitted && !isSyncing(status)) return null;
+  if (status?.tracked && !submitted && !completionMessage && !isSyncing(status)) return null;
 
   const creatingProfile = isCreating(status);
   const updatingEquipmentHistory = isEquipmentHistoryUpdating(status);
@@ -511,16 +516,17 @@ const GrowthTracker: React.FC<GrowthTrackerProps> = ({
                 <span>{updatingEquipmentHistory && !creatingProfile ? '大事記資料同步中' : isInitialBackfill ? '正在生成成長檔案' : '資料更新中'}</span>
                 {creationProgress !== null && <span className="maple-growth-progress-percent font-mono">{Math.round(creationProgress)}%</span>}
               </div>
-              <div className="maple-growth-progress-track h-1.5 w-full overflow-hidden rounded-full">
-                {creationProgress !== null ? (
-                  <div
-                    className="maple-growth-progress-fill h-full rounded-full transition-[width] duration-500"
-                    style={{ width: `${creationProgress}%` }}
-                  />
-                ) : (
-                  <div className="maple-growth-progress-fill h-full w-1/2 animate-pulse rounded-full" />
-                )}
-              </div>
+              {creationProgress !== null && <div
+                className="maple-growth-progress-track h-1.5 w-full overflow-hidden rounded-full"
+                role="progressbar"
+                aria-label="成長檔案同步進度"
+                aria-valuenow={creationProgress}
+              >
+                <div
+                  className="maple-growth-progress-fill h-full rounded-full"
+                  style={{ transform: `scaleX(${creationProgress / 100})` }}
+                />
+              </div>}
               {status?.currentProcessingDate && status.job?.phase ? (
                 <span className="maple-growth-progress-meta text-[11px]">
                   {status.job.phase === 'basic' ? '基本資料' : '武陵資料'} · 正在處理 {status.currentProcessingDate.replace(/-/g, '/')}
@@ -541,7 +547,12 @@ const GrowthTracker: React.FC<GrowthTrackerProps> = ({
                 </span>
               )}
             </div>
-          ) : '成長檔案已建立。'}
+          ) : completionMessage ? (
+            <span role="status" className="maple-growth-complete">
+              <Check size={16} strokeWidth={3} aria-hidden="true" />
+              <span>{completionMessage}</span>
+            </span>
+          ) : submitted === 'resume' ? '已繼續追蹤成長報告。' : '成長檔案已送出。'}
         </div>
         {note}
       </div>
@@ -558,7 +569,7 @@ const GrowthTracker: React.FC<GrowthTrackerProps> = ({
           onClick={() => setNoticeOpen(true)}
           className="maple-growth-create-button"
         >
-          {submitting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Database className="h-3.5 w-3.5" />}
+          {submitting ? <Loader2 className="h-3.5 w-3.5" /> : <Database className="h-3.5 w-3.5" />}
           {submitting ? '正在驗證並生成...' : '生成成長檔案'}
         </button>
         {note}

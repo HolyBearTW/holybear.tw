@@ -218,7 +218,7 @@ html.dark .fuwari-search-panel {
 .fuwari-search-panel__results:has(> button) {
   margin: 8px;
   border-radius: 19px;
-  background: color-mix(in srgb, var(--vp-c-bg) 78%, transparent);
+  background: var(--hb-reading-surface, color-mix(in srgb, var(--vp-c-bg) 78%, transparent));
 }
 
 html.dark .fuwari-search-panel__input button {
@@ -932,14 +932,8 @@ html:not([data-background-theme="none"]).dark body.about-page .VPDoc .content:no
   -webkit-backdrop-filter: blur(var(--hb-result-blur, 4px)) saturate(var(--hb-result-saturate, 165%));
 }
 
-/* 桌機控制角色圖高度，避免單圖塞滿整個首屏看不到標題與自我介紹 */
+/* 桌機自介留白 */
 @media (min-width: 960px) {
-  body.about-page .about-visual__image {
-    max-height: min(500px, 54vh);
-    margin-inline: auto !important;
-    background: transparent !important;
-  }
-
   body.about-page .about-lead {
     padding-block: clamp(1.8rem, 3.8vw, 3rem) !important;
   }
@@ -985,26 +979,13 @@ html.dark body.about-page .about-work-card {
   box-shadow: var(--hb-card-shadow) !important;
 }
 
-body.about-page .about-visual {
-  border-color: color-mix(in srgb, var(--hb-about-accent) 34%, transparent) !important;
-}
-
-body.about-page .about-visual__meta {
-  border-top-color: rgba(82, 211, 226, 0.28) !important;
-  color: rgba(232, 249, 255, 0.92) !important;
-  background: rgba(6, 18, 28, 0.38) !important;
-  -webkit-backdrop-filter: blur(8px) saturate(145%) !important;
-  backdrop-filter: blur(8px) saturate(145%) !important;
-  text-shadow: 0 1px 2px rgba(0, 6, 16, 0.82);
-}
-
 body.about-page .about-kicker,
 body.about-page .about-signals article > span,
 body.about-page .about-process__list li > span {
   color: var(--hb-about-accent) !important;
 }
 
-body.about-page .about-lead h1 span,
+body.about-page .about-lead h2 span,
 body.about-page .about-process__statement h2 span {
   color: var(--hb-about-accent) !important;
 }

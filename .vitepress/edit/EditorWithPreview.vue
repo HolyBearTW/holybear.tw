@@ -103,13 +103,21 @@ const getBodyContentForPreview = (source: string) => {
   }
 };
 
-const previewBodyMarkdown = computed(() => { // Renamed for clarity
-  if (editMode.value === 'visual') {
-    return getBodyContentForPreview(markdownContent.value);
-  } else {
-    return getBodyContentForPreview(markdownSource.value);
+const saveStatus = ref('本機文件')
+const saveRevision = ref(0)
+const previewBodyMarkdown = computed(() => getBodyContentForPreview(
+  editMode.value === 'visual' ? markdownContent.value : markdownSource.value
+))
+const wordCount = ref(0)
+watch(previewBodyMarkdown,
+  (body, _, onCleanup) => {
+    const timer = window.setTimeout(() => {
+      const prose = body.replace(/\]\([^)]+\)/g, ']').replace(/<[^>\n]+>/g, '')
+      wordCount.value = prose.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]|[\p{Script=Latin}\p{N}]+/gu)?.length ?? 0
+    }, 180)
+    onCleanup(() => window.clearTimeout(timer))
   }
-});
+)
 
 // Helper to generate styled HTML for the header (title, category, tags)
 
@@ -428,7 +436,10 @@ const saveCurrentDoc = () => {
       updatedAt: Date.now()
     }
     localStorage.setItem(CURRENT_DOC_KEY, JSON.stringify(doc))
+    saveStatus.value = '已儲存至本機'
+    saveRevision.value++
   } catch (error) {
+    saveStatus.value = '儲存失敗'
     console.error('保存文檔失敗:', error)
   }
 }
@@ -452,6 +463,7 @@ const updateCategory = () => {
 // 其他 UI/功能函式（如 handleEditorUpdate, scheduleAutoSave, ...）請依原本檔案保留
 // 補齊 template 綁定的函式與 computed 變數
 const scheduleAutoSave = () => {
+  saveStatus.value = '待儲存'
   if (autoSaveTimer) clearTimeout(autoSaveTimer)
   autoSaveTimer = window.setTimeout(() => {
     saveCurrentDoc()
@@ -467,7 +479,6 @@ const handleManualSave = () => {
   saveCurrentDoc();
   saveToHistory();
   historyUpdateKey.value++; // Force refresh of history list
-  alert('已手動儲存文件！'); // Provide feedback to the user
 };
 
 const handleEditorUpdate = (html: string) => {
@@ -866,6 +877,10 @@ const previewStyle = computed(() => {
 
 // 組件掛載
 onMounted(() => {
+  if (window.matchMedia('(max-width: 767px)').matches) {
+    showHistory.value = false
+    showFrontMatter.value = false
+  }
   loadCurrentDoc()
   // Debug: expose helper functions to window for easy console inspection
   ;(window as any).getEditorHTML = () => editorRef?.value?.getHTML?.() || null
@@ -938,8 +953,18 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
+    <div class="document-status">
+      <span class="document-metrics" title="正文估算，每分鐘約 300 字">
+        <span :key="wordCount">{{ wordCount.toLocaleString('zh-TW') }} 字</span>
+        <span>約 {{ Math.ceil(wordCount / 300) }} 分鐘</span>
+      </span>
+      <span role="status" class="save-status" :class="{ failed: saveStatus === '儲存失敗' }">
+        <span :key="saveStatus + saveRevision">{{ saveStatus }}</span>
+      </span>
+    </div>
+
     <!-- 前置元數據輸入區 -->
-    <div v-if="showFrontMatter" class="front-matter-inputs">
+    <div v-if="showFrontMatter" class="front-matter-inputs" @input="saveStatus = '待儲存'">
       <input
         v-model="documentCategoryString"
         type="text"
@@ -1190,6 +1215,40 @@ html.dark body.theme-christmas .doc-title-input::placeholder {
 
 .toolbar-spacer {
   flex-grow: 1;
+}
+
+.document-status {
+  display: flex;
+  justify-content: space-between;
+  padding: 3px clamp(12px, 3vw, 24px);
+  color: var(--vp-c-text-2);
+  font-size: 12px;
+  line-height: 22px;
+  font-variant-numeric: tabular-nums;
+  border-bottom: 1px solid var(--vp-c-divider);
+}
+
+.document-metrics, .save-status {
+  display: flex;
+  gap: 12px;
+}
+
+.save-status.failed {
+  color: var(--vp-c-danger-1);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .document-metrics > span:first-child, .save-status > span {
+    animation: status-arrive 220ms ease-out;
+  }
+
+  .save-btn:active {
+    transform: scale(.96);
+  }
+}
+
+@keyframes status-arrive {
+  from { opacity: .55; transform: translateY(2px); }
 }
 
 .toolbar-btn {

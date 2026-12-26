@@ -349,12 +349,36 @@ html.dark #maplestory-root .maple-search-history-panel {
   display: flex;
   align-items: center;
   border-radius: 11px;
-  transition: background-color 120ms ease;
+  transition: background-color 120ms ease, box-shadow 120ms ease;
 }
 
-.maple-query-item:hover,
+.maple-query-item.is-active,
 .maple-query-item:focus-within {
   background: var(--query-cyan-soft);
+  box-shadow: inset 3px 0 var(--query-cyan);
+}
+
+@media (prefers-reduced-motion: no-preference) and (hover: hover) {
+  html:not(.holy-bear-constrained-device) .maple-query-item.is-active .maple-query-item-main {
+    transform: translateX(3px);
+  }
+  .maple-query-item-main {
+    transition: transform 140ms ease-out;
+  }
+}
+
+.holy-bear-constrained-device .maple-search-history-panel,
+.holy-bear-constrained-device .maple-search-history-panel * {
+  animation: none !important;
+  transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .maple-search-history-panel,
+  .maple-search-history-panel * {
+    animation: none !important;
+    transition: none !important;
+  }
 }
 
 .maple-query-item-main {

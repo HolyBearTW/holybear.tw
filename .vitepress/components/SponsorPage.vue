@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { vGlass } from '../theme/fuwari/utils/liquidGlass'
-import { computed } from 'vue'
+import { revealPanel } from '../theme/revealPanel'
+import { computed, nextTick, ref } from 'vue'
 import { useData } from 'vitepress'
 
 const { lang } = useData()
@@ -64,7 +65,10 @@ const copy = computed(() => isEnglish.value ? {
   qrHint: 'Scan the QR code, or use the button below on this device.',
   noteTitle: 'No pressure, truly.',
   note: 'Reading, sharing, or simply finding something useful here already means a lot. Supporting is an extra kindness—not a requirement.',
-  thanks: 'Thank you for helping this little corner of the web keep moving forward.'
+  thanks: 'Thank you for helping this little corner of the web keep moving forward.',
+  zoomLabel: 'Enlarge QR code',
+  zoomHint: 'Scan with your camera, or press Esc to close.',
+  zoomClose: 'Close enlarged QR code'
 } : {
   eyebrow: 'SUPPORT HOLYBEAR',
   title: '讓喜歡的內容，繼續長大。',
@@ -75,8 +79,25 @@ const copy = computed(() => isEnglish.value ? {
   qrHint: '可以使用相機掃描，也可以在目前裝置直接點擊下方按鈕。',
   noteTitle: '真的，不贊助也沒關係。',
   note: '願意閱讀、分享，或只是在這裡找到一點幫助，對我來說就已經很有意義。贊助是一份額外的心意，從來不是使用網站的條件。',
-  thanks: '謝謝你，願意讓這個小小的網站繼續往前。'
+  thanks: '謝謝你，願意讓這個小小的網站繼續往前。',
+  zoomLabel: '放大 QR Code',
+  zoomHint: '使用相機掃描，或按 Esc 關閉。',
+  zoomClose: '關閉放大 QR Code'
 })
+
+type PaymentMethod = (typeof paymentMethods.value)[number]
+
+const qrDialog = ref<HTMLDialogElement | null>(null)
+const activePayment = ref<PaymentMethod | null>(null)
+
+async function openQr(payment: PaymentMethod, event: MouseEvent) {
+  const trigger = event.currentTarget as HTMLButtonElement
+  const origin = trigger.closest('.payment-card')!.querySelector('.qr-frame')!.getBoundingClientRect()
+  activePayment.value = payment
+  await nextTick()
+  qrDialog.value!.showModal()
+  revealPanel(qrDialog.value!, origin)
+}
 </script>
 
 <template>
@@ -134,6 +155,21 @@ const copy = computed(() => isEnglish.value ? {
             >
           </a>
 
+          <button
+            type="button"
+            class="qr-zoom-btn"
+            aria-haspopup="dialog"
+            aria-controls="sponsor-qr-dialog"
+            :aria-label="`${copy.zoomLabel}${isEnglish ? ': ' : '：'}${payment.title}`"
+            @click="openQr(payment, $event)"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="11" cy="11" r="6.5" />
+              <path d="m16 16 4.2 4.2M11 8.5v5M8.5 11h5" />
+            </svg>
+            <span>{{ copy.zoomLabel }}</span>
+          </button>
+
           <a
             class="primary-action"
             :href="payment.href"
@@ -158,6 +194,49 @@ const copy = computed(() => isEnglish.value ? {
       </div>
       <p class="thanks">{{ copy.thanks }}</p>
     </section>
+
+    <dialog
+      id="sponsor-qr-dialog"
+      ref="qrDialog"
+      class="qr-dialog"
+      aria-labelledby="sponsor-qr-dialog-title"
+      aria-describedby="sponsor-qr-dialog-hint"
+      @click.self="qrDialog?.close()"
+      @close="activePayment = null"
+    >
+      <div
+        v-if="activePayment"
+        class="qr-dialog-panel"
+      >
+        <div class="qr-dialog-head">
+          <div>
+            <h2 id="sponsor-qr-dialog-title">{{ activePayment.title }}</h2>
+          </div>
+          <button
+            type="button"
+            class="qr-dialog-close"
+            autofocus
+            :aria-label="copy.zoomClose"
+            @click="qrDialog?.close()"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M6 6 18 18M18 6 6 18" />
+            </svg>
+          </button>
+        </div>
+
+        <div class="qr-dialog-frame">
+          <img
+            :src="activePayment.image"
+            :alt="activePayment.imageAlt"
+            :width="activePayment.imageWidth"
+            :height="activePayment.imageHeight"
+          >
+        </div>
+
+        <p id="sponsor-qr-dialog-hint" class="qr-dialog-hint">{{ copy.zoomHint }}</p>
+      </div>
+    </dialog>
   </main>
 </template>
 
@@ -377,13 +456,24 @@ h1 {
   object-fit: contain;
 }
 
+.qr-zoom-btn, .qr-dialog-close {
+  display:inline-flex; align-items:center; justify-content:center; gap:7px;
+  min-height:40px; padding:8px 14px; border-radius:99px;
+  background:var(--hb-control-fill); color:var(--hb-glass-ink);
+  font-size:14px; font-weight:650; text-shadow:none;
+}
+.qr-zoom-btn:hover, .qr-dialog-close:hover { background:var(--hb-glass) }
+.qr-zoom-btn svg, .qr-dialog-close svg {
+  width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round;
+}
+
 .primary-action {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
   width: 100%;
-  margin-top: 20px;
+  margin-top: 12px;
   padding: 14px 14px;
   border-radius: 14px;
   background: linear-gradient(135deg, var(--sponsor-deep), #31458e 58%, #278fc5);
@@ -428,10 +518,27 @@ h1 {
 }
 
 .qr-frame:focus-visible,
-.primary-action:focus-visible {
+.qr-zoom-btn:focus-visible,
+.primary-action:focus-visible,
+.qr-dialog-close:focus-visible {
   outline: 3px solid color-mix(in srgb, var(--sponsor-accent) 72%, white);
   outline-offset: 4px;
 }
+
+.qr-dialog {
+  width:min(440px, calc(100vw - 32px)); max-height:calc(100dvh - 32px);
+  margin:auto; padding:0; border:0; border-radius:var(--hb-radius-panel);
+  background:#f7fcff; color:#102538; box-shadow:0 24px 72px #09193255;
+}
+.qr-dialog::backdrop { background:#080f1c88 }
+.qr-dialog-panel { padding:clamp(16px,4vw,26px) }
+.qr-dialog-head { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:16px }
+.qr-dialog-head h2 { margin:0; font-size:1.25rem; color:inherit !important; text-shadow:none !important }
+.qr-dialog-close { width:40px; padding:0; flex:none }
+.qr-dialog-frame { padding:12px; background:white; border-radius:16px }
+.qr-dialog-frame img { display:block; width:100%; height:auto; margin:0; border-radius:0 }
+.qr-dialog-hint { margin-top:16px; text-align:center; font-size:var(--hb-type-caption); color:inherit }
+html.dark .qr-dialog { background:#102538; color:#f7fcff }
 
 .external-note {
   display: block;
@@ -576,9 +683,12 @@ h1 {
 
 @media (prefers-reduced-motion: reduce) {
   .qr-frame,
-  .primary-action {
+  .qr-zoom-btn,
+  .primary-action,
+  .qr-dialog-close {
     transition: none;
   }
+
 }
 </style>
 

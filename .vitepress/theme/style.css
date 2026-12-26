@@ -131,89 +131,31 @@ html.dark body {
   --panel-text-color: var(--vp-c-text-1) !important;
 }
 
-/* ==================== 主題切換動畫與遮罩 ==================== */
-/* 在 theme transition 過程中針對特定區塊覆蓋 divider / 背景等 */
-html body:has(.theme-transition-overlay) .VPSidebar,
-html body:has(.theme-transition-overlay) aside,
-html body:has(.theme-transition-overlay) .VPNav,
-html body:has(.theme-transition-overlay) .VPNavBar,
-html body:has(.theme-transition-overlay) .VPLocalNav {
-  --vp-c-divider: transparent !important;
-}
-
-/* 切換到淺色模式時：新背景立即顯示（避免白色閃現） */
-body:has(.theme-transition-bg-container[data-direction="to-light"])::before,
-body:has(.theme-transition-bg-container[data-direction="to-light"])::after {
-  opacity: 1 !important;
-  visibility: visible !important;
-  z-index: -2 !important;
-}
-.theme-transition-bg-container[data-direction="to-light"] {
-  z-index: -1 !important;
-}
-
-/* 首頁主題切換動畫：延遲顏色相關變化 */
-body:has(.theme-transition-bg-container) *:not(.theme-transition-bg-container):not(.theme-transition-bg-container *) {
-  transition: color 0.8s ease 0.4s,
-              background-color 0.8s ease 0.4s,
-              border-color 0.8s ease 0.4s,
-              box-shadow 0.8s ease 0.4s,
-              background 0.8s ease 0.4s !important;
-}
-
-/* 文章內頁主題切換動畫（排除 nav/sidebar 等） */
-html body:has(.theme-transition-overlay) *:not(.theme-transition-overlay):not(.VPNav):not(.VPNav *):not(.VPNavBar):not(.VPNavBar *):not(.VPLocalNav):not(.VPLocalNav *):not(.VPSidebar):not(.VPSidebar *):not(aside):not(aside *) {
-  transition-property: color, background-color, border-color, box-shadow, background !important;
-  transition-duration: 0.8s !important;
-  transition-timing-function: ease !important;
-  transition-delay: 0.3s !important;
-}
-
-/* 導航欄／側邊欄：文字延遲但背景透明 */
-html body:has(.theme-transition-overlay) .VPNav,
-html body:has(.theme-transition-overlay) .VPNav *,
-html body:has(.theme-transition-overlay) .VPNavBar,
-html body:has(.theme-transition-overlay) .VPNavBar *,
-html body:has(.theme-transition-overlay) .VPNavBar::before,
-html body:has(.theme-transition-overlay) .VPNavBar::after,
-html body:has(.theme-transition-overlay) .VPLocalNav,
-html body:has(.theme-transition-overlay) .VPLocalNav *,
-html body:has(.theme-transition-overlay) .VPLocalNav::before,
-html body:has(.theme-transition-overlay) .VPLocalNav::after {
-  transition: color 0.8s ease 0.3s !important;
-}
-
-/* VPLocalNav 背景立即透明 */
-html body:has(.theme-transition-overlay) .VPLocalNav,
-html body:has(.theme-transition-overlay) .VPLocalNav *,
-html body:has(.theme-transition-overlay) .VPLocalNav::before,
-html body:has(.theme-transition-overlay) .VPLocalNav::after {
-  background-color: transparent !important;
-  background: transparent !important;
-  @apply !backdrop-blur-none;
+/* Transition the two snapshots once, without animating every glass layer. */
+html.hb-switching *, html.hb-switching *::before, html.hb-switching *::after {
   transition: none !important;
-  border-bottom-color: transparent !important;
-  border-color: transparent !important;
 }
-
-/* 動畫進行時隱藏分隔線（避免閃變） */
-html body:has(.theme-transition-overlay) .divider,
-html body:has(.theme-transition-overlay) .divider-line {
-  opacity: 0 !important;
+html.hb-switching::view-transition-group(root) { animation-duration: .32s }
+html.hb-switching::view-transition-old(root),
+html.hb-switching::view-transition-new(root) {
+  mix-blend-mode: normal;
 }
-
-/* 禁用 fadeInUp 等動畫（避免衝突） */
-body:has(.theme-transition-overlay) .VPDoc .vp-doc *,
-body:has(.theme-transition-bg-container) .VPDoc .vp-doc * {
-  animation: none !important;
+html.hb-switching::view-transition-old(root) { animation: none }
+html.hb-switching::view-transition-new(root) { animation: hb-theme-fade .32s ease-out both }
+html.hb-switching.hb-reveal::view-transition-group(root) { animation-duration: .4s }
+@media (prefers-reduced-motion: reduce) {
+  html.hb-switching::view-transition-group(root),
+  html.hb-switching::view-transition-old(root),
+  html.hb-switching::view-transition-new(root) { animation: none !important }
 }
-
-/* 沒有動畫時的預設顏色過渡（比較輕） */
-html * {
-  transition: color 0.3s ease,
-              background-color 0.3s ease,
-              border-color 0.3s ease,
-              box-shadow 0.3s ease;
+html.hb-switching.hb-reveal::view-transition-new(root) {
+  animation: hb-theme-reveal .4s cubic-bezier(.22,.7,.3,1) both;
+}
+/* Leave the previous snapshot visible for the first scene paint. */
+@keyframes hb-theme-fade { 0%, 15% { opacity: 0 } }
+@keyframes hb-theme-reveal {
+  from { clip-path: circle(0 at 94% 2%) }
+  to { clip-path: circle(145% at 94% 2%) }
 }
 
 /* Patch: 保守的 pseudo 層級，避免被 stacking context 擋住 */

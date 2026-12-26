@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ReadingReturn from '../../../components/ReadingReturn.vue'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { Clock3, Text } from 'lucide-vue-next'
 import { ClientOnly, Content, useData, useRoute, withBase } from 'vitepress'
@@ -153,6 +154,7 @@ watch(() => route.path, resetSidebarScroll)
               <ClientOnly><ViewCounter :slug="slug" /></ClientOnly>
             </div>
           </header>
+          <ReadingReturn :key="route.path" />
           <Content class="vp-doc fuwari-article-content fuwari-onload fuwari-delay-post-body" />
           <nav v-if="newerPost || olderPost" class="fuwari-post-navigation fuwari-onload fuwari-delay-post-footer" :aria-label="isEnglish ? 'Previous and next posts' : '上一篇與下一篇'">
             <a v-if="olderPost" :href="withBase(olderPost.url)"><small>{{ isEnglish ? 'Older post' : '較早文章' }}</small><span>{{ olderPost.title }}</span></a>

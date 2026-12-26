@@ -209,14 +209,15 @@ const MapleFeatureTour: React.FC<MapleFeatureTourProps> = ({
     currentStep.targetRef.current?.scrollIntoView({ block: 'center', inline: 'nearest' });
     updateSpotlight();
 
-    const animationFrame = window.requestAnimationFrame(updateSpotlight);
-    const retryTimer = window.setInterval(updateSpotlight, 150);
+    const observer = new ResizeObserver(updateSpotlight);
+    const button = currentStep.targetRef.current;
+    if (button) observer.observe(button);
+    observer.observe(document.body);
     window.addEventListener('resize', updateSpotlight);
     window.addEventListener('scroll', updateSpotlight, true);
 
     return () => {
-      window.cancelAnimationFrame(animationFrame);
-      window.clearInterval(retryTimer);
+      observer.disconnect();
       window.removeEventListener('resize', updateSpotlight);
       window.removeEventListener('scroll', updateSpotlight, true);
     };

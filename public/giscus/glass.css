@@ -32,7 +32,23 @@ main .gsc-comment-box :is(.gsc-comment-box-textarea, .gsc-comment-box-textarea-e
   border-radius: 14px;
   border-color: var(--line);
 }
-main .gsc-comment-box .gsc-comment-box-textarea:focus { outline: 2px solid var(--color-accent-fg) }
+/* The textarea and Markdown footer share one focus ring. */
+main .gsc-comment-box .gsc-comment-box-write {
+  border-radius: 14px;
+}
+main .gsc-comment-box .gsc-comment-box-write:focus-within {
+  box-shadow: none;
+  outline: 2px solid var(--editor-focus);
+  outline-offset: 0;
+}
+main .gsc-comment-box .gsc-comment-box-textarea:focus {
+  outline: none;
+  box-shadow: none;
+  border-color: var(--line);
+}
+@media (forced-colors: active) {
+  main .gsc-comment-box .gsc-comment-box-write:focus-within { outline-color: Highlight }
+}
 main .gsc-comment-box .btn-primary {
   color: white;
   background: linear-gradient(120deg, #ffffff12, transparent), var(--action);

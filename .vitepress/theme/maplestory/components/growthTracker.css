@@ -1,0 +1,39 @@
+.maple-growth-progress-fill {
+  transform-origin: left center;
+}
+
+.maple-growth-complete {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.maple-growth-complete svg {
+  color: var(--rs-cyan);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.holy-bear-constrained-device) .maple-growth-progress-fill {
+    transition: transform 500ms cubic-bezier(.22, 1, .36, 1);
+  }
+
+  html:not(.holy-bear-constrained-device) .maple-growth-complete svg {
+    animation: maple-growth-check 340ms ease-out;
+  }
+
+  html:not(.holy-bear-constrained-device) .maple-growth-complete span {
+    animation: maple-growth-message 260ms 80ms ease-out backwards;
+  }
+}
+
+@keyframes maple-growth-check {
+  from { opacity: 0; transform: scale(.55); }
+  60% { transform: scale(1.14); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes maple-growth-message {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}

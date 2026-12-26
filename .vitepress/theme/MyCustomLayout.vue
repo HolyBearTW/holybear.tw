@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ReadingReturn from '../components/ReadingReturn.vue'
 import DefaultTheme from 'vitepress/theme'
 import { useData } from 'vitepress'
 import { computed, defineAsyncComponent, onMounted, onUnmounted, watch, ref, provide, nextTick } from 'vue'
@@ -25,24 +26,30 @@ import {
   defaultTheme, 
   THEME_CHANGE_EVENT,
   THEME_RESET_VERSION_KEY,
+  selectBackgroundTheme,
   getAllThemeIds,
   getBackgroundThemeSelection
 } from './background/themes'
 
 // 背景主題只在實際選用時載入，避免首次進站解析全部動畫元件。
-const Tech = defineAsyncComponent(() => import('./background/TechBackground.vue'))
-const Animated = defineAsyncComponent(() => import('./background/AnimatedBackground.vue'))
-const GamingRGB = defineAsyncComponent(() => import('./background/GamingRGB.vue'))
-const Slow3DFly = defineAsyncComponent(() => import('./background/Slow3DFly.vue'))
-const Halo = defineAsyncComponent(() => import('./background/CircularHaloBackgroud.vue'))
-const HyperOS = defineAsyncComponent(() => import('./background/HyperOSTheme.vue'))
-const HyperOS2 = defineAsyncComponent(() => import('./background/HyperOS2Theme.vue'))
-const CoreTower = defineAsyncComponent(() => import('./background/CoreTowerBackground.vue'))
-const UponTheSky = defineAsyncComponent(() => import('./background/UponTheSkyBackground.vue'))
-const SunsetSkyCity = defineAsyncComponent(() => import('./background/SunsetSkyCityBackground.vue'))
-const Christmas = defineAsyncComponent(() => import('./background/ChristmasBackground.vue'))
-const Halloween = defineAsyncComponent(() => import('./background/HalloweenBackground.vue'))
-const GravityFieldSimulation = defineAsyncComponent(() => import('./background/GravityFieldSimulation.vue'))
+const loaders = new Map<string, () => Promise<unknown>>()
+function background(id: string, load: () => Promise<{ default: import('vue').Component }>) {
+  loaders.set(id, load)
+  return defineAsyncComponent(load)
+}
+const Tech = background('tech', () => import('./background/TechBackground.vue'))
+const Animated = background('animated', () => import('./background/AnimatedBackground.vue'))
+const GamingRGB = background('gaming', () => import('./background/GamingRGB.vue'))
+const Slow3DFly = background('slow3dfly', () => import('./background/Slow3DFly.vue'))
+const Halo = background('halo', () => import('./background/CircularHaloBackgroud.vue'))
+const HyperOS = background('hyperos', () => import('./background/HyperOSTheme.vue'))
+const HyperOS2 = background('hyperos2', () => import('./background/HyperOS2Theme.vue'))
+const CoreTower = background('coretower', () => import('./background/CoreTowerBackground.vue'))
+const UponTheSky = background('uponthesky', () => import('./background/UponTheSkyBackground.vue'))
+const SunsetSkyCity = background('sunsetskycity', () => import('./background/SunsetSkyCityBackground.vue'))
+const Christmas = background('christmas', () => import('./background/ChristmasBackground.vue'))
+const Halloween = background('halloween', () => import('./background/HalloweenBackground.vue'))
+const GravityFieldSimulation = background('gravityfield', () => import('./background/GravityFieldSimulation.vue'))
 
 const { isDark } = useData()
 useButtonGlass()
@@ -64,6 +71,9 @@ const gitCommitUrl = `https://github.com/HolyBearTW/holybear.tw/commit/${gitComm
 const currentBackgroundTheme = ref(defaultTheme)
 const loadingThemeReady = ref(false)
 let themeStartupFrame = 0
+const villageFlight = ref(false)
+let villageFlightTimer: number
+let villageFlightFrame = 0
 const disableGlobalLoading = computed(() => (loadingThemeReady.value
     ? currentBackgroundTheme.value
     : typeof document !== 'undefined' ? document.documentElement.dataset.backgroundTheme ?? defaultTheme : defaultTheme
@@ -76,7 +86,7 @@ const isConstrainedDevice = ref(
 const mobileFallbackBackground = computed(() => {
     const theme = currentBackgroundTheme.value
     if (theme === 'sunsetskycity') return '#8c6e9e'
-    if (theme === 'mapleforest') return '#4f8a83'
+    if (theme === 'mapleforest' || theme === 'henesys') return '#4f8a83'
     const darkFallbackThemes = new Set(['tech', 'gaming', 'gravityfield', 'slow3dfly', 'coretower', 'uponthesky', 'halloween'])
     const adaptiveThemes = new Set(['animated', 'hyperos', 'hyperos2', 'halo', 'none'])
 
@@ -99,8 +109,7 @@ const mobileFlashGuardStyle = computed(() => ({
 // 　　　　　　　深淺色模式切換邏輯
 // ============================================
 
-// 動畫標誌
-let isAnimating = false;
+
 
 const readHalloweenAppearancePreference = () => {
     try {
@@ -171,101 +180,118 @@ const restoreHalloweenAppearance = () => {
     document.documentElement.classList.toggle('dark', restoredDark)
 }
 
-provide('toggle-appearance', async () => {
-    // 1. 檢查
-    if (typeof document === 'undefined' || isAnimating || currentBackgroundTheme.value === 'halloween') {
-        return
-    }
+// Keep the previous scene mounted while its replacement downloads. A single
+// document snapshot covers the DOM update without serializing canvas pixels.
+let selection = 0
+let transitionId = 0
+let activeTransition: ViewTransition | undefined
+let requestedDark: boolean | undefined
+let pendingTheme: { id: string; flight: boolean } | undefined
 
-    isAnimating = true;
-
-    // 2. 獲取當前狀態
-    const isDarkNow = isDark.value; // 切換前的狀態
-    const direction = isDarkNow ? 'to-light' : 'to-dark';
-
-    // 3. === 統一的動畫邏輯 (適用於所有頁面) ===
-    
-            // 判斷是否為 canvas 動畫主題
-            const canvasThemes = ['tech', 'animated', 'gaming', 'slow3dfly', 'gravityfield'];
-            let overlayStyle = `
-                position: fixed;
-                top: 0; left: 0; right: 0; bottom: 0;
-                width: 100%; height: 100%;
-                z-index: 0;
-                pointer-events: none;
-                transition: transform 1.5s cubic-bezier(0.4, 0, 0.2, 1);
-            `;
-            let useCanvasImage = false;
-            if (canvasThemes.includes(currentBackgroundTheme.value)) {
-                // 嘗試取得主背景 canvas
-                const canvas = document.querySelector('.ClientOnly canvas, canvas');
-                if (canvas && canvas instanceof HTMLCanvasElement) {
-                    try {
-                        const dataUrl = canvas.toDataURL('image/png');
-                        overlayStyle += `background: url('${dataUrl}') center/cover no-repeat;`;
-                        useCanvasImage = true;
-                    } catch(e) {}
-                }
-            }
-            if (!useCanvasImage) {
-                // 取得 body 的所有背景屬性
-                const bodyStyle = window.getComputedStyle(document.body);
-                const bgProps = [
-                    'background',
-                    'backgroundImage',
-                    'backgroundSize',
-                    'backgroundPosition',
-                    'backgroundRepeat',
-                    'backgroundColor'
-                ];
-                bgProps.forEach(prop => {
-                    const val = bodyStyle.getPropertyValue(prop);
-                    if (val) {
-                        overlayStyle += `${prop}: ${val};`;
-                    }
-                });
-            }
-            // 創建全屏遮罩
-            const overlay = document.createElement('div');
-            overlay.className = 'theme-transition-overlay';
-            overlay.setAttribute('data-direction', direction);
-            overlay.style.cssText = overlayStyle;
-            // 插入到 body 的第一個子元素之前，確保在內容下方
-            document.body.insertBefore(overlay, document.body.firstChild);
-
-    // 4. **!! 核心修改 !!**
-    // 立即切換主題 (使用 Vue ref, 而不是手動改 class)
-    isDark.value = !isDarkNow;
-    await nextTick(); // 等待 Vue 響應並更新 DOM (VitePress 會更新 <html> class)
-
-    // 5. 觸發滑出動畫
-    requestAnimationFrame(() => {
-        if (direction === 'to-light') {
-            overlay.style.transform = 'translateY(-100%)';
-        } else { // 'to-dark'
-            overlay.style.transform = 'translateY(100%)';
-        }
-    });
-
-    // 6. 清理
-    setTimeout(() => {
-        overlay.remove();
-        isAnimating = false;
-    }, 1500);
-});
-
-// 監聽主題切換事件
-const handleThemeChange = (event: Event) => {
-  const customEvent = event as CustomEvent
-  const newTheme = customEvent.detail.theme
-  console.log('Layout 收到主題切換事件:', newTheme) // 調試用
-  currentBackgroundTheme.value = newTheme
-  
-  // 更新 body class 以應用主題特定樣式
-  updateBodyClass(newTheme)
+let transitionTimer: number | undefined
+function preferInstantSwitch() {
+  // The boot CPU probe may finish after layout setup.
+  isConstrainedDevice.value = document.documentElement.classList.contains('holy-bear-constrained-device')
+  return isConstrainedDevice.value || matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
-  // 更新 body class - 檢查 browser 環境避免 SSR 錯誤
+function switchView(appearance: boolean) {
+  window.clearTimeout(transitionTimer)
+  const id = ++transitionId
+  activeTransition?.skipTransition()
+  activeTransition = undefined
+  const root = document.documentElement
+  // Village loading already has a flight overlay until its first WebGL frame.
+  const village = pendingTheme?.id === 'mapleforest' || pendingTheme?.id === 'henesys'
+  const instant = preferInstantSwitch() || village || document.hidden || !document.startViewTransition
+  const reveal = appearance && navigator.hardwareConcurrency >= 8 &&
+    matchMedia('(pointer: fine)').matches && innerWidth * innerHeight * devicePixelRatio ** 2 < 5_000_000
+  root.classList.add('hb-switching')
+  root.classList.toggle('hb-reveal', reveal && !instant)
+
+  function finish() {
+    if (id !== transitionId) return
+    window.clearTimeout(transitionTimer)
+    activeTransition = undefined
+    root.classList.remove('hb-switching', 'hb-reveal')
+  }
+  // A skipped transition still runs its update callback.
+  transitionTimer = window.setTimeout(() => {
+    if (id !== transitionId) return
+    activeTransition?.skipTransition()
+    finish()
+  }, 1000)
+  async function apply() {
+    if (id !== transitionId) return
+    if (requestedDark !== undefined) {
+      isDark.value = requestedDark
+      requestedDark = undefined
+    }
+    if (pendingTheme) {
+      const { id: theme, flight } = pendingTheme
+      pendingTheme = undefined
+      window.clearTimeout(villageFlightTimer)
+      villageFlight.value = flight
+      cancelAnimationFrame(villageFlightFrame)
+      // Start the minimum display time after the village's first synchronous draw.
+      if (flight) villageFlightFrame = requestAnimationFrame(() => {
+        villageFlightTimer = window.setTimeout(() => { villageFlight.value = false }, 1300)
+      })
+      currentBackgroundTheme.value = theme
+      updateBodyClass(theme)
+    }
+    await nextTick()
+  }
+  if (!instant) {
+    try {
+      activeTransition = document.startViewTransition(apply)
+      activeTransition.ready.catch(() => {}) // Interrupted by another selection.
+      activeTransition.finished.then(finish, finish)
+      return
+    } catch { /* An inactive document can reject snapshots. */ }
+  }
+  void apply().finally(() => {
+    if (document.hidden || village) finish()
+    else requestAnimationFrame(() => requestAnimationFrame(finish))
+  })
+}
+
+provide('toggle-appearance', () => {
+  if (currentBackgroundTheme.value === 'halloween') return
+  requestedDark = !(requestedDark ?? isDark.value)
+  switchView(true)
+})
+
+const handleThemeChange = async (event: Event) => {
+  const { theme, userInitiated } = (event as CustomEvent).detail
+  const token = ++selection
+  const reverting = !!pendingTheme
+  pendingTheme = undefined
+  if (theme === currentBackgroundTheme.value) {
+    if (reverting && requestedDark === undefined) activeTransition?.skipTransition()
+    return
+  }
+  const village = theme === 'mapleforest' || theme === 'henesys'
+  if (!preferInstantSwitch()) {
+    const preload = loaders.get(theme) ?? bitThemes[theme as keyof typeof bitThemes]?.preload
+    if (preload) {
+      try {
+        await preload()
+      } catch (error) {
+        if (token === selection) {
+          console.warn('Background download failed, keeping current theme', error)
+          if (userInitiated) selectBackgroundTheme(currentBackgroundTheme.value, false)
+        }
+        return
+      }
+    }
+  }
+  if (token !== selection) return
+  pendingTheme = { id: theme, flight: Boolean(userInitiated && village && !preferInstantSwitch()) }
+  switchView(false)
+}
+
+const themeClasses = getAllThemeIds().map(id => 'theme-' + id)
 const updateBodyClass = (theme: string) => {
   if (typeof document === 'undefined') return
     document.documentElement.dataset.backgroundTheme = theme
@@ -274,9 +300,7 @@ const updateBodyClass = (theme: string) => {
     document.documentElement.classList.toggle('holy-bear-theme-intro', theme === 'sunsetskycity')
   
     // 動態獲取並移除所有主題 class
-    const allThemeIds = getAllThemeIds()
-    const allThemeClasses = allThemeIds.map(id => `theme-${id}`)
-    document.body.classList.remove(...allThemeClasses)
+    document.body.classList.remove(...themeClasses)
 
     const isAboutPage = /^(?:en\/)?about\.md$/.test(page.value?.relativePath || '')
     document.body.classList.toggle('about-page', !!isAboutPage)
@@ -285,8 +309,9 @@ const updateBodyClass = (theme: string) => {
     document.body.classList.toggle('portfolio-page', !!isPortfolioPage)
   
   // 添加當前主題 class
-  if (theme && theme !== 'none' && (!isConstrainedDevice.value || theme === 'sunsetskycity' || theme === 'mapleforest')) {
+  if (theme && theme !== 'none' && (!isConstrainedDevice.value || theme === 'sunsetskycity' || theme === 'mapleforest' || theme === 'henesys')) {
     document.body.classList.add(`theme-${theme}`)
+    if (theme === 'henesys') document.body.classList.add('theme-mapleforest')
     // 夕陽天空之城共用往天空之城的導航列、字色與閱讀表面規則。
     // 背景元件與選單仍由 currentBackgroundTheme 決定，切換時一併清除這個樣式 class。
     if (theme === 'sunsetskycity') document.body.classList.add('theme-uponthesky')
@@ -458,7 +483,14 @@ onMounted(() => {
 
 onUnmounted(() => {
   if (typeof window !== 'undefined') {
+    ++selection
+    ++transitionId
+    window.clearTimeout(transitionTimer)
+    activeTransition?.skipTransition()
+    document.documentElement.classList.remove('hb-switching', 'hb-reveal')
     if (themeStartupFrame) window.cancelAnimationFrame(themeStartupFrame)
+    window.clearTimeout(villageFlightTimer)
+    cancelAnimationFrame(villageFlightFrame)
     document.documentElement.classList.remove('holy-bear-theme-startup')
     window.removeEventListener(THEME_CHANGE_EVENT, handleThemeChange)
     window.removeEventListener('focus', syncScheduledTheme)
@@ -884,7 +916,7 @@ onUnmounted(() => {
     <div class="mobile-flash-guard" :style="mobileFlashGuardStyle" aria-hidden="true"></div>
 
     <ClientOnly>
-        <ForestBackdrop v-if="currentBackgroundTheme === 'mapleforest'" :english="isEnglish" />
+        <ForestBackdrop v-if="currentBackgroundTheme === 'mapleforest' || currentBackgroundTheme === 'henesys'" :henesys="currentBackgroundTheme === 'henesys'" :english="isEnglish" :flight="villageFlight" />
         <template v-else>
             <BitsBackground v-if="Object.hasOwn(bitThemes, currentBackgroundTheme)" :key="currentBackgroundTheme"
                 :theme="currentBackgroundTheme" :constrained="isConstrainedDevice" />
@@ -924,6 +956,7 @@ onUnmounted(() => {
         </template>
 
         <template #doc-before>
+            <ReadingReturn v-if="shouldShowDocHeader" :key="page.relativePath" />
             <div v-if="shouldShowDocHeader" class="blog-post-header-injected">
                 <h1 class="blog-post-title">{{ currentTitle }}</h1>
                 

@@ -106,7 +106,7 @@ html[data-background-theme] body #maplestory-root .maple-tool-grid > .maple-open
   & .mt-detail { justify-items: center; font-size: .8rem; color: #4a6b7d }
   & .mt-detail button { border: 1px solid var(--dash-line); background: #ffffffd6; color: var(--dash-cyan); border-radius: 10px; padding: 9px 14px; font-weight: bold; text-shadow: none }
   & .mt-detail button:hover { background: var(--dash-glow); border-color: var(--dash-cyan) }
-  & .maple-tools-nav { padding: 9px 10px; background: linear-gradient(120deg, var(--dash-glow), var(--mt-chip-fill)) }
+  & .maple-tools-nav { padding: 9px 10px }
   & .mt-content { padding: 24px; min-width: 0 }
   & .mt-content section > p { line-height: 1.6 }
   & .mt-inventory { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,144px),1fr)); gap:8px }
@@ -237,7 +237,7 @@ body:has(.maple-tools .mt-content) .sidebar-toggle { opacity: .9 }
   & tr > :last-child { text-align:left; --side:var(--right) }
   & .mt-versus { font-size:1.6rem; font-style:italic; font-weight:900; color:var(--dash-muted) }
   & .mt-versus small { display:block; font-size:12px; font-style:normal; font-weight:600 }
-  & .mt-crown { display:inline-block; vertical-align:middle; flex:none; color:#a76200; fill:#ffdf34; filter:drop-shadow(0 0 4px #ffcf00) }
+  & .mt-crown { display:inline-block; vertical-align:middle; flex:none; color:#a76200; fill:#ffdf34 }
   & td:has(.mt-crown), & th:has(.mt-crown) { background-image:linear-gradient(to var(--toward), #ffda393d, #ffdf5408) }
   & tr > :first-child { --toward:left }
   & tr > :last-child { --toward:right }
@@ -255,7 +255,8 @@ body:has(.maple-tools .mt-content) .sidebar-toggle { opacity: .9 }
   & tbody small { display:block; margin-top:3px }
   & .mt-track { margin-top:6px; height:8px; background:var(--dash-line); overflow:hidden; border-radius:8px }
   & .mt-track span { display:block; height:100%; background:var(--side); border-radius:inherit }
-  & td:first-child .mt-track span { margin-left:auto }
+  & td:first-child .mt-track span { transform-origin:right }
+  & td:last-child .mt-track span { transform-origin:left }
   & .mt-item { width:100%; text-align:inherit; overflow-wrap:anywhere }
   & .mt-item[data-anchor] { anchor-name:--maple-comparison-item }
   & .mt-item:hover b { text-decoration:underline }

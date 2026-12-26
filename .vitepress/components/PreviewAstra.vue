@@ -11,6 +11,8 @@ import { THEME_CHANGE_EVENT } from '../theme/background/themes'
 
 const { lang } = useData()
 const en = computed(() => lang.value.startsWith('en'))
+const owner = computed(() => en.value ? "HolyBear's" : '聖小熊的')
+const baseTitle = computed(() => en.value ? 'Secret Base' : '秘密基地')
 const entries = [
   [BookOpen, '日誌', 'Journal', '看看最近在做什麼、踩了哪些坑', 'Life, project updates and lessons learned', '/blog/'],
   [CodeXml, '技術文件', 'Docs', '找系統設定教學與除錯筆記', 'Setup guides and debugging notes', '/docs/'],
@@ -123,11 +125,15 @@ onMounted(() => {
     const box = surface.getBoundingClientRect()
     x = Math.max(-1, Math.min(1, (event.clientX-box.left)/box.width*2-1))
     y = Math.max(-1, Math.min(1, (event.clientY-box.top)/box.height*2-1))
-    const card = (event.target as Element).closest<HTMLElement>('.portal')
+    const card = (event.target as Element).closest<HTMLElement>('.portal, .guide')
     if (card) {
       const bounds = card.getBoundingClientRect()
       card.style.setProperty('--mx', (event.clientX-bounds.left)+'px')
       card.style.setProperty('--my', (event.clientY-bounds.top)+'px')
+      if (card.classList.contains('portal')) {
+        card.style.setProperty('--pull-x', ((event.clientX - bounds.left) / bounds.width - .5) * 12 + 'px')
+        card.style.setProperty('--pull-y', ((event.clientY - bounds.top) / bounds.height - .5) * 8 + 'px')
+      }
     }
   }
   function reset() { x = y = 0 }
@@ -169,13 +175,15 @@ onUnmounted(() => {
           <img class="no-zoom" :src="logo" alt="" />
           HOLYBEAR.TW
         </div>
-        <h1>
-          <span>{{ en ? "HolyBear's " : '聖小熊的' }}</span><span>{{ en ? 'Secret Base' : '秘密基地' }}</span>
+        <h1 :aria-label="owner + (en ? ' ' : '') + baseTitle">
+          <span aria-hidden="true" class="owner"><b v-for="(letter, i) in owner" :key="i" :style="{ '--i': i }">{{ letter }}</b></span><span aria-hidden="true" class="base">{{ baseTitle }}</span>
         </h1>
         <a v-glass="'lens'" class="guide" draggable="false" :href="links[active]" @pointerleave="restartGuide()" @blur="restartGuide()">
-          <span class="step">0{{ active + 1 }} / 06</span>
-          <strong>{{ current[en ? 2 : 1] }}</strong>
-          <span class="description">{{ current[en ? 4 : 3] }}</span>
+          <span class="step">0{{ active + 1 }} / 06
+            <span class="ticks" aria-hidden="true"><i v-for="(_, i) in entries" :key="i" :class="{ lit: active === i }" /></span>
+          </span>
+          <strong :key="active">{{ current[en ? 2 : 1] }}</strong>
+          <span :key="'desc-' + active" class="description">{{ current[en ? 4 : 3] }}</span>
           <ArrowUpRight :size="18" />
         </a>
         <div class="actions">
@@ -299,11 +307,16 @@ html:not(.dark) .theme-christmas .astra {
 html:not(.dark) .theme-christmas .astra h1 {
   filter: drop-shadow(0 2px 2px #08102fea) drop-shadow(0 3px 10px #0b102ba6);
 }
-.astra h1 span {
+.astra h1 > span {
   display: block;
   white-space: nowrap;
   text-shadow: none;
-  --foil: linear-gradient(115deg, currentColor 26%, color-mix(in srgb, currentColor 58%, var(--shine)) 50%, currentColor 74%);
+  width: fit-content;
+}
+.owner { font-size: .64em; font-weight: 750; line-height: 1.35; letter-spacing: -.035em }
+.owner b { display: inline-block; font-weight: inherit }
+.base {
+  --foil: linear-gradient(110deg, var(--title-start), var(--title-end) 32%, var(--title-start) 68%, var(--title-end));
   background-image:
     linear-gradient(112deg, transparent 39%, var(--shine) 47%, var(--title-ink, var(--highlight, currentColor)) 50%, var(--title-end) 53%, transparent 61%),
     var(--foil);
@@ -312,15 +325,22 @@ html:not(.dark) .theme-christmas .astra h1 {
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
-  width: fit-content;
   padding-right: .08em;
 }
-.astra h1 span + span {
-  --foil: linear-gradient(110deg, var(--title-start), var(--title-end) 32%, var(--title-start) 68%, var(--title-end));
+@media (min-width: 851px) {
+  .owner::after {
+    content: "";
+    display: inline-block;
+    width: .53em;
+    height: .53em;
+    margin: 0 0 .25em .24em;
+    background: var(--title-end);
+    clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+  }
+  .site-mark::after { content: ""; width: clamp(54px, 8vw, 124px); height: 1px; background: linear-gradient(90deg,currentColor,transparent); opacity: .6 }
 }
-.enter h1 span { animation: title-flow 5.6s linear -.65s infinite }
-.enter h1 span + span { animation-delay: -.37s }
-.paused .enter h1 span { animation-play-state: paused }
+.enter .base { animation: title-flow 5.6s linear -.37s infinite }
+.paused .enter .base { animation-play-state: paused }
 /* 光暈的起訖點保留同色、只把模糊與透明度歸零；寫成 filter: none 會讓 Chrome 從黑色內插 */
 @keyframes title-flow {
   0%, 100% { background-position: 100% 50%, 0% 50%; filter: drop-shadow(0 0 0 rgb(from var(--shine) r g b / 0)) }
@@ -351,8 +371,11 @@ html:not(.dark) .theme-christmas .astra h1 {
 
 }
 .guide:hover, .guide:focus-visible { border-color: var(--a) }
-.step { font: 600 12px var(--mono); color: var(--accent) }
-.description { grid-area: 2 / 1 / 3 / 3; color: var(--sub); font-size: 15px; line-height: 1.5 }
+.step { grid-row: 1 / 3; font: 600 12px var(--mono); color: var(--accent); white-space: nowrap }
+.ticks { display: flex; gap: 3px; margin-top: 7px }
+.ticks i { flex: 1; height: 3px; background: currentColor; opacity: .24; border-radius: 2px }
+.ticks .lit { flex: 2.5; opacity: 1 }
+.description { grid-area: 2 / 2 / 3 / 3; color: var(--sub); font-size: 14px; line-height: 1.5 }
 .guide svg { grid-area: 1 / 3 / 3 / 4; color: var(--accent) }
 .actions { display: flex; gap: 14px; margin-top: 30px }
 .actions a, .actions button {
@@ -425,6 +448,11 @@ html:not(.dark) .theme-christmas .astra h1 {
   transition: transform .25s, box-shadow .25s;
 }
 .portal svg:first-child { color: var(--accent) }
+.portal.selected svg:first-child { filter: drop-shadow(0 0 5px var(--a)) }
+.astra :is(a,button):focus-visible { outline: 3px solid var(--ink); outline-offset: 4px }
+.guide:is(:hover,:focus-visible) {
+  background: radial-gradient(150px circle at var(--mx,50%) var(--my,50%), color-mix(in srgb,var(--a) 20%,transparent), transparent), var(--hb-vote-glints), var(--hb-vote-fill), var(--base);
+}
 .portal svg:last-child { opacity: .6; margin-left: auto }
 .portal.selected, .portal:is(:hover,:focus-visible) {
   transform: translateY(-4px) scale(1.045);
@@ -437,6 +465,17 @@ html:not(.dark) .theme-christmas .astra h1 {
   border-color: var(--a);
 }
 @media (prefers-reduced-motion: no-preference) {
+  .astra:not(.paused) .enter .owner b { animation: reveal .55s cubic-bezier(.2,.8,.2,1) calc(var(--i) * 38ms) backwards }
+  .astra:not(.paused) .guide :is(strong,.description) { animation: reveal .32s ease-out backwards }
+  .astra:not(.paused) .ticks i { transition: flex-grow .35s, opacity .35s }
+  .astra:not(.paused) .guide svg { transition: transform .25s }
+  .astra:not(.paused) .guide:is(:hover,:focus-visible) svg { transform: translate(3px,-3px) }
+  @keyframes reveal {
+    from { opacity: 0; transform: translateY(.3em) }
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .astra:not(.paused) .portal:hover { transform: translate(var(--pull-x,0px),calc(var(--pull-y,0px) - 4px)) scale(1.045) }
+  }
   .astra :is(.portal, .guide, .actions > a, .actions > button) {
     transition: transform .25s, box-shadow .25s, scale var(--hb-press-spring);
   }
@@ -476,7 +515,8 @@ html:not(.dark) .theme-christmas .astra h1 {
   .site-mark img { width: 32px; height: 32px }
   [data-background-theme="christmas"] .site-mark img { width: 28px; height: 28px }
   .astra h1 { font-size: min(10vw,66px); margin: 16px 0 }
-  .astra h1 span { display: inline-block }
+  .astra h1 > span { display: inline-block }
+  .owner { font-size: .85em; line-height: inherit }
   .english h1 { font-size: min(7vw,54px) }
   .english h1 span + span { margin-left: .2em }
   .space { width: min(95%, clamp(290px, 100svh - 546px, 485px)); aspect-ratio: 1 }
@@ -517,7 +557,17 @@ html:not(.dark) .theme-christmas .astra h1 {
   .english h1 { font-size: 6.6vw }
   .space { width: min(94%, clamp(245px, 100svh - 419px, 350px)) }
 }
+@media(max-width: 1199px) {
+  .step { grid-row: 1 }
+  .ticks { display: none }
+  .description { grid-column: 1 / 3 }
+}
+@media (max-width: 370px) {
+  .english .p2 { --x: 19% }
+  .english .p3 { --x: 82% }
+}
 @media(prefers-reduced-motion: reduce) {
-  .astra *, .enter h1 span { transition: none; animation: none }
+  .astra *, .enter .base { transition: none !important; animation: none }
+  .portal.selected, .portal:is(:hover,:focus-visible), .actions :is(a,button):hover { transform: none }
 }
 </style>

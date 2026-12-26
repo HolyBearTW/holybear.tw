@@ -133,6 +133,17 @@ html:not(.dark) body:is(.theme-christmas, .theme-halloween, .theme-coretower, .t
   .maple-stage-spinner { animation: maple-stage-spin 0.9s linear infinite; }
 }
 
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  html:not(.holy-bear-constrained-device) .maple-loading-text {
+    background: linear-gradient(105deg, var(--stage-text) 38%, var(--stage-accent) 50%, var(--stage-text) 62%) 100% 0 / 250% 100%;
+    background-clip: text;
+    color: transparent;
+    text-shadow: none;
+    animation: maple-text-sheen 2.2s ease-in-out infinite;
+  }
+  @keyframes maple-text-sheen { to { background-position: 0 0 } }
+}
+
 @keyframes maple-stage-spin {
   to { transform: rotate(360deg); }
 }

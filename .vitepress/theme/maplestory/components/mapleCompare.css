@@ -1,6 +1,13 @@
 .mt-compare {
   & .mt-preset-mode { color:var(--dash-cyan); font-weight:600; padding:8px 12px; border-radius:9px; background:var(--dash-fill) }
-  & .mt-gear-options { display:flex; gap:14px; align-items:center; flex-wrap:wrap }
+  & .mt-gear-options {
+    display:flex; gap:10px 18px; align-items:center; flex-wrap:wrap;
+    padding:10px 14px; border-radius:14px; background:var(--dash-fill);
+    border:1px solid var(--dash-line);
+  }
+  & .mt-gear-options label { display:flex; align-items:center; gap:8px; cursor:pointer; font-weight:600 }
+  & .mt-gear-options [role=status] { margin-inline-start:auto; font-size:13px; color:var(--dash-muted); font-variant-numeric:tabular-nums }
+  & .mt-duel .mt-no-diff { text-align:center; padding:24px 8px; color:var(--dash-muted) }
   & .mt-gear-options input { accent-color:var(--dash-cyan); vertical-align:middle }
   & .mt-gear-select { margin-top:10px; appearance:auto; font-size:13px; border:1px solid var(--dash-line) }
   & .mt-option-row > * { background:var(--dash-fill); padding-block:5px; font-size:13px }
@@ -51,3 +58,12 @@
     & .mt-duel .mt-fighter-figure img.is-full-figure { --fig-scale: 0.64; bottom:calc(1px - var(--fig-below) * var(--fig-scale)) }
   }
 }
+
+@media (prefers-reduced-motion:no-preference) {
+  html:not(.holy-bear-constrained-device) .mt-duel {
+    & tr:nth-child(-n+10) .mt-track span { transition:transform .26s ease-out; animation:mt-grow .26s ease-out }
+    & .mt-option-row:nth-child(-n+10) { animation:mt-show .16s ease-out }
+  }
+}
+@keyframes mt-grow { from { scale:0 1 } }
+@keyframes mt-show { from { opacity:0; translate:0 -3px } }

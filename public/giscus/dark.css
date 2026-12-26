@@ -1,3 +1,3 @@
 @import url("https://giscus.app/themes/dark_dimmed.css");
 @import url("./glass.css");
-main { --pane: #0b182966; --line: #99ebf44d; --shine: #ffffff4d; --action: #096e80; }
+main { --editor-focus: #69c5d2; --pane: #0b182966; --line: #99ebf44d; --shine: #ffffff4d; --action: #096e80; }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ReadingReturn from '../../../components/ReadingReturn.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useData, withBase } from 'vitepress'
 import { data as allPosts } from '../../posts.data.ts'
@@ -125,6 +126,12 @@ const filteredPosts = computed(() => {
     return matchesQuery && (!selectedAuthor.value || authors.includes(selectedAuthor.value)) && (!selectedCategory.value || post.category === selectedCategory.value) && (!selectedTag.value || post.tags.includes(selectedTag.value))
   })
 })
+const sectionTitle = computed(() => {
+  if (view.value === 'archive') return isEnglish.value ? 'Archive' : '文章歸檔'
+  if (query.value.trim() || selectedAuthor.value || selectedCategory.value || selectedTag.value)
+    return isEnglish.value ? 'Matching posts' : '篩選結果'
+  return isEnglish.value ? 'Latest posts' : '最新文章'
+})
 const pageCount = computed(() => Math.max(1, Math.ceil(filteredPosts.value.length / pageSize)))
 const visiblePosts = computed(() => filteredPosts.value.slice((currentPage.value - 1) * pageSize, currentPage.value * pageSize))
 const archiveGroups = computed(() => {
@@ -183,6 +190,13 @@ async function changePage(page: number) {
     return
   }
 
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    currentPage.value = nextPage
+    await nextTick()
+    column.querySelector('.fuwari-toolbar')?.scrollIntoView({ behavior: 'instant', block: 'start' })
+    return
+  }
+
   centerTransitioning.value = true
   column.classList.add('fuwari-swup-transition', 'is-leaving')
   await new Promise((resolve) => window.setTimeout(resolve, 200))
@@ -222,9 +236,15 @@ async function changePage(page: number) {
         @select-category="selectCategory"
         @select-tag="selectTag"
       />
-      <main ref="postList" class="fuwari-post-list" :aria-label="isEnglish ? 'Latest posts' : '最新文章'">
+      <main ref="postList" class="fuwari-post-list" :aria-label="sectionTitle">
+        <ReadingReturn listing />
         <BlogToolbar class="fuwari-onload fuwari-delay-content" v-model:query="query" v-model:category="selectedCategory" v-model:tag="selectedTag" v-model:view="view" :categories="fuwariCategories" :tags="fuwariTags" @clear="clearFilters" />
         <HeroSection v-if="view === 'posts'" class="fuwari-carousel fuwari-onload" :posts="carouselPosts" />
+        <header class="fuwari-index-heading fuwari-card-base">
+          <h2 :key="sectionTitle">{{ sectionTitle }}</h2>
+          <span role="status"><b :key="filteredPosts.length" style="display:inline-block">{{ filteredPosts.length }}</b> {{ isEnglish ? (filteredPosts.length === 1 ? 'post' : 'posts') : '篇' }}</span>
+        </header>
+        <p v-if="!filteredPosts.length" class="fuwari-empty fuwari-card-base">{{ isEnglish ? 'No posts match the current filters.' : '找不到符合條件的文章。' }}</p>
         <template v-if="view === 'posts'">
           <PostCard
             v-for="(post, index) in visiblePosts"
@@ -234,10 +254,9 @@ async function changePage(page: number) {
             @select-category="selectCategory"
             @select-tag="selectTag"
           />
-          <p v-if="!filteredPosts.length" class="fuwari-empty fuwari-card-base">{{ isEnglish ? 'No posts match the current filters.' : '找不到符合條件的文章。' }}</p>
           <Pagination :page="currentPage" :pages="pageCount" @change="changePage" />
         </template>
-        <ArchivePanel v-else :groups="archiveGroups" />
+        <ArchivePanel v-else-if="archiveGroups.length" :groups="archiveGroups" />
       </main>
       <RightPanel :posts="fuwariPosts" />
     </div>

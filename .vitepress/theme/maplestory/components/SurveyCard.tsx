@@ -59,7 +59,7 @@ const SurveyCard = ({ source }: { source: 'home' | 'result' }) => {
               ))}
             </div>
           ) : <button ref={invitation} type="button" className="maple-survey-toggle lg-glass" aria-haspopup="dialog" onClick={() => open('')}>填寫問卷 →</button>}
-          <button className="maple-survey-close" type="button" aria-label="7 天內不再提醒" title="7 天內不再提醒"
+          <button data-no-glass className="maple-survey-close" type="button" aria-label="7 天內不再提醒" title="7 天內不再提醒"
             onClick={() => { rememberSurvey('later'); setHidden(true); }}><X size={18} /></button>
         </div>
       </section>

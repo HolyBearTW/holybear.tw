@@ -4,6 +4,8 @@ import MyCustomLayout from './MyCustomLayout.vue';
 import './assets/fonts/line-seed/LINESeed.css';
 import '@zakisheriff/liquid-glass/styles.css';
 import './style.css';
+import './styles/design.css';
+import './styles/showcase.css';
 import './background/sky-theme-appearance.css';
 import './background/sunset-sky-city.css';
 import './background/theme-appearance.css';

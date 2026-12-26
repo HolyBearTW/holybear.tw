@@ -18,6 +18,12 @@
   --equip-btn-active-border: #00687c;
   --equip-live-dot: #16a34a;
   --equip-live-dot-ring: #f7fcfc;
+  --equip-slot-hover-bg: color-mix(in srgb, var(--equip-accent-soft) 24%, #ffffff);
+  --equip-slot-pinned-bg: color-mix(in srgb, var(--equip-accent-soft) 38%, #ffffff);
+  --equip-pin-bg: linear-gradient(145deg, #0b7d94, #00586a);
+  --equip-pin-ink: #ffffff;
+  --equip-pin-ring: #f7fcfc;
+  --equip-pin-shadow: 0 2px 5px rgba(0, 62, 76, 0.34);
 }
 
 .dark .maple-dashboard {
@@ -36,6 +42,12 @@
   --equip-btn-active-border: #4ad4e8;
   --equip-live-dot: #22c55e;
   --equip-live-dot-ring: #0e1d27;
+  --equip-slot-hover-bg: color-mix(in srgb, var(--equip-accent-soft) 36%, #0b1720);
+  --equip-slot-pinned-bg: color-mix(in srgb, var(--equip-accent-soft) 50%, #0b1720);
+  --equip-pin-bg: linear-gradient(145deg, #8ef0fc, #2ec0d6);
+  --equip-pin-ink: #08252d;
+  --equip-pin-ring: #0e1d27;
+  --equip-pin-shadow: 0 2px 6px rgba(0, 0, 0, 0.56);
 }
 
 /* Outer panels: inherit .maple-result-surface, unify radius/padding without inner shadow clutter */
@@ -398,6 +410,89 @@ html:not(.dark) #maplestory-root .maple-dashboard .maple-equip-slot {
 #maplestory-root .maple-dashboard .maple-equip-map-stage {
   border-radius: 12px;
   border: 1px solid var(--equip-line);
+  box-shadow: none;
+}
+
+/* EquipmentGrid slot hover vs click-pinned distinction (keeps CashEquipmentGrid untouched) */
+#maplestory-root .maple-dashboard .maple-equip-gear-slot.is-pinned::after {
+  content: '';
+  position: absolute;
+  inset: 2px;
+  border-radius: 4.5px;
+  border: 1.5px solid color-mix(in srgb, var(--equip-accent) 92%, transparent);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--equip-accent-soft) 55%, transparent),
+    inset 0 0 8px color-mix(in srgb, var(--equip-accent) 20%, transparent);
+
+  pointer-events: none;
+  z-index: 15;
+}
+
+#maplestory-root .maple-dashboard .maple-equip-gear-slot.is-equipped:not(.is-pinned):hover {
+  --equip-slot-bg: var(--equip-slot-hover-bg);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--equip-ink) 16%, transparent),
+    0 3px 8px -4px rgba(15, 23, 42, 0.28);
+}
+
+#maplestory-root .maple-dashboard .maple-equip-gear-slot.is-pinned {
+  --equip-slot-bg: var(--equip-slot-pinned-bg);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--equip-accent) 32%, transparent),
+    0 4px 10px -4px color-mix(in srgb, var(--equip-accent) 44%, transparent);
+}
+
+#maplestory-root .maple-dashboard .maple-equip-gear-slot:focus-visible {
+  outline: 2px solid var(--equip-accent);
+  outline-offset: 2px;
+}
+
+#maplestory-root .maple-dashboard .maple-equip-slot-pin {
+  position: absolute;
+  top: -5px;
+  left: -5px;
+  z-index: 40;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  border: 1.5px solid var(--equip-pin-ring);
+  background: var(--equip-pin-bg);
+  color: var(--equip-pin-ink);
+  box-shadow: var(--equip-pin-shadow);
+  pointer-events: none;
+}
+
+#maplestory-root .maple-dashboard .maple-equip-slot-pin-icon {
+  display: block;
+  width: 9.5px;
+  height: 9.5px;
+  transform: rotate(-38deg);
+}
+
+@keyframes maple-equip-pin-drop {
+  from {
+    opacity: 0;
+    transform: translate(-1px, -2px) scale(0.86);
+  }
+  to {
+    opacity: 1;
+    transform: translate(0, 0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.holy-bear-constrained-device) #maplestory-root .maple-dashboard .maple-equip-slot-pin {
+    animation: maple-equip-pin-drop 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}
+
+.holy-bear-constrained-device #maplestory-root .maple-dashboard .maple-equip-gear-slot.is-pinned,
+.holy-bear-constrained-device #maplestory-root .maple-dashboard .maple-equip-gear-slot.is-equipped:not(.is-pinned):hover,
+.holy-bear-constrained-device #maplestory-root .maple-dashboard .maple-equip-gear-slot.is-pinned::after,
+.holy-bear-constrained-device #maplestory-root .maple-dashboard .maple-equip-slot-pin {
   box-shadow: none;
 }
 

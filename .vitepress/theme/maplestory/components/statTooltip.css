@@ -1,46 +1,151 @@
+#maplestory-root .maple-stat-trigger {
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  text-decoration: underline dotted var(--dash-cyan) 1px;
+  text-underline-offset: .2em;
+}
+#maplestory-root .maple-stat-trigger:is(:hover, [aria-expanded=true]) { color: var(--dash-cyan) }
+#maplestory-root :is(.maple-stat-trigger, .maple-detail-panel button):focus-visible,
+.maple-stat-tooltip button:focus-visible { outline: 2px solid currentColor; outline-offset: 3px }
+
 .maple-stat-tooltip {
-  --maple-stat-tooltip-surface: #161b22;
-  color: #e2e8f0;
+  --surface: #f8fdff;
+  --accent: #006479;
+  --muted: #405f6c;
+  --line: #24607830;
+  --summary: #80520a;
+  color: #0b2635;
+  position: fixed;
+  z-index: 20000;
+  box-sizing: border-box;
+  width: min(344px, 100vw - 24px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: 0 12px 36px #001c3633, 0 3px 7px #001c3617;
+  font: 13px/1.55 var(--vp-font-family-base, system-ui);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  transform-origin: var(--anchor) top;
+}
+.dark .maple-stat-tooltip {
+  --surface: #112430;
+  --accent: #82eaf7;
+  --muted: #bdd3df;
+  --line: #8df3ff33;
+  --summary: #ffd47d;
+  color: #f4fbff;
+}
+.maple-stat-tooltip[data-side=top] { transform-origin: var(--anchor) bottom }
+.maple-stat-tooltip[role=tooltip] { pointer-events: none }
+.maple-stat-tooltip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+.maple-stat-heading,
+.maple-stat-heading > div,
+.maple-stat-heading span,
+.maple-stat-section > div { display: flex; align-items: center; gap: 8px }
+.maple-stat-heading {
+  position: sticky;
+  top: 0;
+  justify-content: space-between;
+  padding: 9px 12px 9px 16px;
+  background: linear-gradient(110deg, #35cce622, transparent), var(--surface);
+  border-bottom: 1px solid var(--line);
+  min-height: 54px;
+  box-sizing: border-box;
+}
+.maple-stat-heading > div { flex-wrap: wrap; gap: 2px 9px; font-size: 14px }
+.maple-stat-heading b { color: var(--accent); font-size: 18px }
+.maple-stat-heading span { font-size: 11px; color: var(--muted); gap: 4px; white-space: nowrap }
+.maple-stat-heading button, .maple-detail-search button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  color: inherit;
+  cursor: pointer;
+  border-radius: 50%;
+}
+.maple-stat-heading button { background: #35cce61c; border: 1px solid var(--line) }
+.maple-stat-section { margin: 0 16px; padding: 12px 0 }
+.maple-stat-section + .maple-stat-section { border-top: 1px solid var(--line) }
+.maple-stat-section strong { display: block; margin-bottom: 6px; color: var(--accent) }
+.maple-stat-section > div { justify-content: space-between; padding: 2px 0 }
+.maple-stat-section span { color: var(--muted) }
+.maple-stat-section b { text-align: right; font-weight: 600 }
+.maple-stat-section aside { margin-top: 6px; white-space: pre-wrap; color: var(--summary); font-size: 12px }
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.holy-bear-constrained-device) .maple-stat-tooltip { animation: maple-source-open .16s ease-out }
+}
+@keyframes maple-source-open {
+  from { opacity: 0; transform: scale(.9) }
+  to { opacity: 1; transform: scale(1) }
 }
 
-.maple-stat-tooltip,
-.maple-stat-tooltip-arrow {
-  background-color: var(--maple-stat-tooltip-surface);
+.maple-detail-toolbar, .maple-detail-search, .maple-detail-toggle, .maple-detail-empty {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--dash-muted);
 }
-
-/* 標籤與主頁青藍按鈕同一套，深淺色各有底色。 */
-.maple-stat-tooltip-tag { border: 1px solid #7de3f440; color: #9beaf7; background: #7de3f41a }
-html:not(.dark) .maple-stat-tooltip-tag { border-color: #00687c40; color: #005e70; background: #e0f5f8 }
-.maple-stat-tooltip [class~='text-slate-400'] { color: #b3ccd6 }
-
-/* Portals sit outside the tool root. Keep its existing light palette here. */
-html:not(.dark) .maple-stat-tooltip {
-  --maple-stat-tooltip-surface: #f9fdff;
-  color: #294b59;
-  border-color: rgba(36, 94, 112, 0.28);
+.maple-detail-toolbar { flex-wrap: wrap; justify-content: space-between; margin-bottom: 12px }
+#maplestory-root .maple-detail-toolbar h3 { margin: 0 }
+.maple-detail-toolbar small, .maple-detail-toggle small { font-size: 12px; font-weight: 500; color: var(--dash-muted) }
+.maple-detail-search {
+  box-sizing: border-box;
+  width: min(100%, 240px);
+  padding-inline: 11px 2px;
+  border: 1px solid var(--dash-line);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--dash-fill) 60%, transparent);
 }
-
-html:not(.dark) .maple-stat-tooltip :is([class~='text-white'], [class~='text-slate-200']) {
-  color: #082936 !important;
+.maple-detail-search:focus-within { border-color: var(--dash-cyan) }
+html body #maplestory-root .maple-detail-search input {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+  height: 36px;
+  padding: 0;
+  background: transparent !important;
+  color: var(--dash-ink);
+  font-size: 14px;
+  outline: none;
+  border: none;
 }
-
-html:not(.dark) .maple-stat-tooltip [class~='text-slate-400'] {
-  color: #3a5561 !important;
+.maple-detail-search input::-webkit-search-cancel-button { display: none }
+html body #maplestory-root .maple-detail-search input::placeholder { color: var(--dash-muted) !important }
+.maple-detail-group + .maple-detail-group { margin-top: 10px }
+#maplestory-root .maple-detail-toggle {
+  width: 100%;
+  min-height: 36px;
+  padding: 4px 0;
+  background: transparent;
+  color: var(--dash-cyan);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
 }
-
-html:not(.dark) .maple-stat-tooltip [class~='text-slate-500'] {
-  color: #4a6470 !important;
+#maplestory-root .maple-detail-toggle:hover { color: var(--dash-ink) }
+.maple-detail-toggle::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  margin-left: 4px;
+  background: linear-gradient(to right, var(--dash-line), transparent);
 }
-
-html:not(.dark) .maple-stat-tooltip :is([class~='text-yellow-500'], [class~='text-yellow-500/80']) {
-  color: #855500 !important;
-}
-
-html:not(.dark) .maple-stat-tooltip [class*='border-slate-'] {
-  border-color: rgba(36, 94, 112, 0.24) !important;
-}
-
-html body.theme-halloween .maple-stat-tooltip h4 {
-  color: #ff5722;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+.maple-detail-toggle[aria-expanded=false] svg { transform: rotate(-90deg) }
+.maple-detail-toggle small { font-variant-numeric: tabular-nums }
+.maple-detail-empty { justify-content: center; padding-block: 18px; font-size: 14px }
+.maple-detail-empty button { color: var(--dash-cyan); text-decoration: underline }
+@media (max-width: 540px) {
+  .maple-detail-search { width: 100% }
+  html body #maplestory-root .maple-detail-search input { font-size: 16px }
 }

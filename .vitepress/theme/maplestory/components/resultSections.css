@@ -104,6 +104,11 @@ html.dark #maplestory-root .maple-radar-panel {
   box-shadow: 0 10px 28px rgb(0 0 0 / 24%) !important;
 }
 
+html.dark #maplestory-root .maple-rs-card {
+  --rs-inner-edge: rgb(157 209 231 / 16%);
+  --rs-inner-light: linear-gradient(145deg, #a8ddff08, transparent);
+  --rs-inner-shadow: none;
+}
 #maplestory-root .maple-rs-card {
   text-shadow: var(--rs-text-shadow);
 }
@@ -116,9 +121,9 @@ html:is(.dark, :not(.dark)) #maplestory-root .maple-rs-card :is(
   .maple-hexa-core,
   .maple-champion-card
 ) {
-  border: 1px solid color-mix(in srgb, white 42%, var(--rs-line-strong)) !important;
-  background: var(--hb-card-light), var(--rs-tile) !important;
-  box-shadow: var(--hb-button-edge) !important;
+  border: 1px solid var(--rs-inner-edge, color-mix(in srgb, white 42%, var(--rs-line-strong))) !important;
+  background: var(--rs-inner-light, var(--hb-card-light)), var(--rs-tile) !important;
+  box-shadow: var(--rs-inner-shadow, var(--hb-button-edge)) !important;
   text-shadow: var(--rs-text-shadow);
   --rs-muted: color-mix(in srgb, var(--rs-ink) 72%, var(--forest-sub, var(--rs-ink)));
 }
@@ -905,8 +910,8 @@ html:is(.dark, :not(.dark)) #maplestory-root .maple-rs-card .maple-related-chara
 
 html:is(.dark, :not(.dark)) #maplestory-root .maple-rs-card .maple-related-character:hover {
   border-color: var(--rs-cyan) !important;
-  background-color: color-mix(in srgb, var(--rs-tile) 82%, white) !important;
-  box-shadow: var(--hb-button-edge), inset 0 1px 3px rgb(255 255 255 / 42%) !important;
+  background-color: var(--rs-surface-hover) !important;
+  box-shadow: var(--rs-inner-shadow, var(--hb-button-edge)) !important;
 }
 
 #maplestory-root .maple-rs-alt-avatar {
@@ -1263,11 +1268,13 @@ html:is(.dark, :not(.dark)) #maplestory-root .maple-rs-card .maple-growth-event-
 }
 
 html:is(.dark, :not(.dark)) #maplestory-root .maple-rs-card .maple-growth-event-after {
-  color: var(--rs-ink) !important;
+  color: var(--rs-cyan) !important;
   font-weight: 700;
-  background: transparent !important;
+  background: color-mix(in srgb, var(--rs-cyan) 10%, transparent) !important;
+  border-radius: 6px;
+  padding: 0 9px;
+  line-height: 1.9;
   border: 0 !important;
-  padding: 0;
   word-break: break-word;
 }
 
@@ -1852,4 +1859,109 @@ html:is(.dark, :not(.dark)) #maplestory-root .maple-rs-card .maple-hexa-stat-row
   #maplestory-root .maple-rs-head-rule {
     display: none;
   }
+}
+
+/* Attribute summaries and level scales */
+#maplestory-root :is(.maple-hexa-stats, .maple-link-section) .maple-rs-stat-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 156px), 1fr));
+  gap: 8px;
+}
+#maplestory-root :is(.maple-hexa-stats, .maple-link-section) .maple-rs-stat-row {
+  background: var(--rs-tile);
+  border: 0;
+  border-radius: 10px;
+  padding: 10px 14px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+#maplestory-root :is(.maple-hexa-stats, .maple-link-section) .maple-rs-stat-val {
+  font-size: 21px;
+  letter-spacing: -.04em;
+}
+#maplestory-root .maple-rs-hyper-item {
+  padding: 12px;
+  gap: 6px;
+  border: 1px solid var(--rs-line);
+  border-radius: 12px;
+  background: var(--rs-tile);
+}
+#maplestory-root .maple-rs-hyper-name { font-weight: 700; color: var(--rs-ink) }
+#maplestory-root .maple-rs-hyper-lv { color: var(--rs-cyan); font-size: 13px }
+#maplestory-root .maple-rs-hyper-val { font-size: 13px; font-weight: 500 }
+#maplestory-root .maple-hexa-stat-row .maple-rs-progress-track {
+  height: 7px !important;
+  border-radius: 2px;
+  background: var(--rs-line) !important;
+  mask-image: linear-gradient(to right, black calc(100% - 2px), transparent 0);
+  mask-size: 10% 100%;
+}
+#maplestory-root .rs-level-meter {
+  display: grid;
+  grid-template-columns: repeat(15, minmax(0, 1fr));
+  gap: clamp(2px, .22vw, 4px);
+}
+#maplestory-root .rs-level-meter > span {
+  height: 9px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--rs-ink) 13%, transparent);
+}
+#maplestory-root .rs-level-meter > .is-filled { background: var(--rs-cyan) }
+#maplestory-root .maple-hexa-stat-row .maple-rs-progress-fill {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--rs-cyan), #16b8ac) !important;
+}
+#maplestory-root .maple-hexa-stat-row.is-main .maple-rs-progress-fill {
+  background: linear-gradient(90deg, #7659cf, #ba83ef) !important;
+}
+#maplestory-root .maple-hexa-core .maple-rs-meta-count {
+  border-radius: 20px;
+  padding: 4px 10px;
+  color: var(--rs-ink);
+  background: color-mix(in srgb, #9472ef 20%, transparent);
+}
+
+#maplestory-root .maple-rs-link-grid { align-items: start }
+#maplestory-root details.maple-rs-link-item { display: block }
+#maplestory-root .maple-rs-link-item summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  list-style: none;
+  cursor: pointer;
+}
+.maple-rs-link-item summary::-webkit-details-marker { display: none }
+.maple-rs-link-item summary::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border: solid var(--rs-muted);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+  flex: none;
+}
+.maple-rs-link-item[open] summary::after { transform: rotate(225deg) }
+#maplestory-root .maple-rs-link-item[open] { outline: 1px solid var(--rs-cyan) }
+#maplestory-root .maple-rs-link-desc { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--rs-line); font-size: 13px }
+#maplestory-root .maple-rs-link-effect { display: block; font-size: 13px; overflow-wrap: anywhere }
+#maplestory-root .maple-rs-link-lv { margin-left: auto }
+#maplestory-root .maple-rs-link-name { white-space: normal; overflow-wrap: anywhere }
+#maplestory-root .maple-rs-link-own { white-space: nowrap }
+#maplestory-root .maple-rs-timeline-head { justify-content: flex-start }
+#maplestory-root .maple-rs-timeline-item:has(.is-latest) {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--rs-cyan) 9%, transparent), transparent);
+}
+@media (min-width: 900px) {
+  #maplestory-root .maple-rs-timeline-body {
+    display: grid;
+    grid-template-columns: minmax(260px, 35%) 1fr;
+    align-items: center;
+    gap: 12px;
+  }
+  #maplestory-root .maple-rs-timeline-head { flex-direction: row-reverse; justify-content: flex-end }
+  #maplestory-root .maple-rs-timeline-diff { margin-top: 0 }
+}
+@media (max-width: 540px) {
+  #maplestory-root :is(.maple-hexa-stats, .maple-link-section) .maple-rs-stat-grid { grid-template-columns: repeat(2,minmax(0,1fr)) }
 }

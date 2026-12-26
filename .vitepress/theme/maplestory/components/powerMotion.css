@@ -1,0 +1,24 @@
+.maple-power-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.maple-power-ticker { font-variant-numeric: tabular-nums }
+.maple-exp-fill { transform-origin:left }
+
+.holy-bear-constrained-device .maple-recent-login-ring { animation: none }
+@media (prefers-reduced-motion: reduce) {
+  .maple-recent-login-ring { animation: none }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.holy-bear-constrained-device) .maple-exp-fill { transition:transform .26s ease-out }
+  .maple-favorite svg {
+    transition: scale 280ms cubic-bezier(.3, 1.9, .5, 1);
+  }
+  .maple-favorite[aria-pressed="true"] svg { scale: 1.14 }
+}

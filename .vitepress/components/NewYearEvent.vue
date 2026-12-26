@@ -1,5 +1,7 @@
 <script setup>
 import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
+import StatusToast from './StatusToast.vue'
+const toast = ref(null)
 
 // --- Constants & Config ---
 const COST_PER_DRAW = 27
@@ -198,16 +200,16 @@ function decomposeAllExtras() {
   if (totalGained > 0) {
     essence.value += totalGained
     pushHistory('分解', `一鍵分解: ${details.join(', ')}，共獲得 ${totalGained} 精華`)
-    alert(`分解成功！共獲得 ${totalGained} 精華\n(已自動略過稀有生肖：馬、羊、猴)`)
+    toast.value.show(`分解成功！共獲得 ${totalGained} 精華\n(已自動略過稀有生肖：馬、羊、猴)`)
   } else {
-    alert('沒有多餘的普通生肖可分解（稀有生肖與每種保留 1 隻不分解）')
+    toast.value.show('沒有多餘的普通生肖可分解（稀有生肖與每種保留 1 隻不分解）')
   }
 }
 
 function buyZodiac(name) {
   const price = EXCHANGE_PRICES[name]
   if (essence.value < price) {
-    alert('精華不足！')
+    toast.value.show('精華不足！')
     return
   }
   essence.value -= price
@@ -222,7 +224,7 @@ function toggleAutoDraw() {
     pushHistory('系統', '已停止自動抽取。')
   } else {
     if (distinctOwnedCount.value === 12) {
-      alert('您已經集齊所有生肖了！')
+      toast.value.show('您已經集齊所有生肖了！')
       return
     }
     pushHistory('系統', '開始一鍵水溝模式！')
@@ -231,7 +233,7 @@ function toggleAutoDraw() {
       if (distinctOwnedCount.value === 12) {
         toggleAutoDraw()
         pushHistory('系統', '恭喜！已集齊所有 12 種氣息，自動停止。')
-        alert('恭喜！您已集齊所有生肖！')
+        toast.value.show('恭喜！您已集齊所有生肖！')
       }
     }, 100)
   }
@@ -240,7 +242,7 @@ function toggleAutoDraw() {
 function exchange(boxKey) {
   const box = BOX_DEFINITIONS[boxKey]
   if (distinctOwnedCount.value < box.require) {
-    alert(`持有不同生肖不足：需要 ${box.require} 種，目前只有 ${distinctOwnedCount.value} 種。`)
+    toast.value.show(`持有不同生肖不足：需要 ${box.require} 種，目前只有 ${distinctOwnedCount.value} 種。`)
     return
   }
 
@@ -258,7 +260,7 @@ function exchange(boxKey) {
   rewardsCounts[reward]++
   
   if (reward === '輪迴碑石') {
-    setTimeout(() => alert('🎉🎉🎉 恭喜獲得輪迴碑石！！！ 🎉🎉🎉'), 50)
+    toast.value.show('恭喜獲得輪迴碑石！')
   }
 
   pushHistory('兌換', `${box.name} → ${reward}`)
@@ -325,7 +327,7 @@ function toggleSimulateFrenzy() {
           simInterval.value = null
           simResult.loading = false
           pushSimHistory('🎉 恭喜！獲得輪迴碑石！')
-          alert('🎉 模擬成功！恭喜獲得輪迴碑石！')
+          toast.value.show('🎉 模擬成功！恭喜獲得輪迴碑石！')
         }
       }
       
@@ -335,7 +337,7 @@ function toggleSimulateFrenzy() {
         simInterval.value = null
         simResult.loading = false
         pushSimHistory('水溝次數過多已停止')
-        alert('水溝次數過多已停止')
+        toast.value.show('水溝次數過多已停止')
       }
     }, 50)
   }
@@ -376,6 +378,7 @@ onUnmounted(() => {
 
 <template>
   <div class="newyear-event-container vp-doc">
+    <StatusToast ref="toast" />
     
     <!-- Title Header -->
     <div class="text-center mb-8">

@@ -204,36 +204,31 @@ const LinkSkillSection = ({ linkSkill }: { linkSkill: any }) => {
         </div>
       )}
       {((currentSkills && currentSkills.length > 0) || ownedSkill) ? (
-        <div className="maple-rs-link-grid">
-          {ownedSkill && (
-              <div className="maple-rs-link-item is-owned">
-                  <img src={ownedSkill.skill_icon} alt={ownedSkill.skill_name} className="maple-rs-link-icon" />
-                  <div className="flex-1 min-w-0">
-                    <div className="maple-rs-link-head">
-                      <div className="flex items-baseline min-w-0">
-                        <span className="maple-rs-link-name">{ownedSkill.skill_name}</span>
-                        <span className="maple-rs-link-own">Own</span>
-                      </div>
-                      <span className="maple-rs-link-lv">Lv.{ownedSkill.skill_level}</span>
-                    </div>
-                    {ownedSkill.skill_effect && <p className="maple-rs-link-effect line-clamp-2" title={ownedSkill.skill_effect}>{String(ownedSkill.skill_effect).replace(/\\n/g, ' ')}</p>}
-                    <p className="maple-rs-link-desc line-clamp-2" title={ownedSkill.skill_description}>{String(ownedSkill.skill_description || '').replace(/\\n/g, ' ')}</p>
-                  </div>
-              </div>
-          )}
-          {currentSkills.map((skill: any, idx: number) => (
-            <div key={idx} className="maple-rs-link-item">
-              <img src={skill.skill_icon} alt={skill.skill_name} className="maple-rs-link-icon" />
-              <div className="flex-1 min-w-0">
-                <div className="maple-rs-link-head">
+        <div className="maple-rs-link-grid" key={selectedPreset}>
+          {(ownedSkill ? [ownedSkill, ...currentSkills] : currentSkills).map((skill: any, index: number) => {
+            const owned = skill === ownedSkill;
+            const effect = String(skill.skill_effect || '').replace(/\\n/g, ' ');
+            const description = String(skill.skill_description || '').replace(/\\n/g, ' ');
+            const header = <>
+              <img src={skill.skill_icon} alt="" className="maple-rs-link-icon" />
+              <span className="flex-1 min-w-0">
+                <span className="maple-rs-link-head">
                   <span className="maple-rs-link-name">{skill.skill_name}</span>
+                  {owned && <span className="maple-rs-link-own">自身</span>}
                   <span className="maple-rs-link-lv">Lv.{skill.skill_level}</span>
-                </div>
-                {skill.skill_effect && <p className="maple-rs-link-effect line-clamp-2" title={skill.skill_effect}>{String(skill.skill_effect).replace(/\\n/g, ' ')}</p>}
-                <p className="maple-rs-link-desc line-clamp-2" title={skill.skill_description}>{String(skill.skill_description || '').replace(/\\n/g, ' ')}</p>
-              </div>
-            </div>
-          ))}
+                </span>
+                <span className="maple-rs-link-effect">{effect || description}</span>
+              </span>
+            </>;
+            const key = skill.skill_name + index;
+            const style = 'maple-rs-link-item' + (owned ? ' is-owned' : '');
+            return description && effect ? (
+              <details key={key} className={style}>
+                <summary>{header}</summary>
+                <p className="maple-rs-link-desc">{description}</p>
+              </details>
+            ) : <div key={key} className={style}>{header}</div>;
+          })}
         </div>
       ) : (<div className="maple-rs-empty">無連結技能資料</div>)}
     </div>
@@ -258,15 +253,20 @@ const HyperStatSection = ({ hyperStat }: { hyperStat: any }) => {
         meta={<span className="maple-rs-meta-inline">剩餘點數 <strong className="font-mono">{getRemainPoints()}</strong></span>}
       />
       {activeStats.length > 0 ? (
-        <div className="maple-rs-hyper-grid">
+        <div className="maple-rs-hyper-grid" key={selectedPreset}>
           {activeStats.map((stat: any, idx: number) => (
             <div key={idx} className="maple-rs-hyper-item">
               <div className="maple-rs-hyper-top">
                 <span className="maple-rs-hyper-name">{stat.stat_type}</span>
-                <span className="maple-rs-hyper-lv">Lv.{stat.stat_level}</span>
+                <span className="maple-rs-hyper-lv">Lv.{stat.stat_level} / 15</span>
+              </div>
+              <div className="rs-level-meter" aria-hidden="true">
+                {Array.from({ length: 15 }, (_, i) => (
+                  <span key={i} className={i < Number(stat.stat_level) ? 'is-filled' : undefined} />
+                ))}
               </div>
               {stat.stat_increase && (
-                <div className="maple-rs-hyper-val">{typeof stat.stat_increase === 'string' && stat.stat_increase.match(/%$/) ? `${stat.stat_increase}` : ["爆擊率","爆擊傷害","無視防禦率","BOSS傷害","傷害","全屬性","獲得經驗值"].some(k=>stat.stat_type.includes(k)) ? `${stat.stat_increase}` : `${stat.stat_increase}`}</div>
+                <div className="maple-rs-hyper-val">{stat.stat_increase}</div>
               )}
             </div>
           ))}
@@ -973,17 +973,17 @@ const CharacterDetails: React.FC<CharacterDetailsProps> = ({ data, apiKey }) => 
                   </div>
                   <div>
                     <div className="maple-hexa-stat-row is-main">
-                      <div className="flex justify-between items-baseline mb-0.5"><span className="maple-rs-hexa-row-tag">MAIN STAT</span><span className="maple-rs-note font-mono">Lv.{stat.main_stat_level}</span></div>
+                      <div className="flex justify-between items-baseline mb-0.5"><span className="maple-rs-hexa-row-tag">主屬性</span><span className="maple-rs-note font-mono">Lv.{stat.main_stat_level}</span></div>
                       <div className="flex justify-between items-baseline gap-2"><span className="text-sm font-semibold" style={{ color: 'var(--rs-ink)' }}>{String(stat.main_stat_name || '').replace(/boss/gi, 'BOSS')}</span><span className="maple-rs-hexa-row-val">{getHexaStatValue(stat.main_stat_name, stat.main_stat_level, true)}</span></div>
                       <div className="maple-rs-progress-track mt-1.5" style={{ height: '4px' }}><div className="maple-rs-progress-fill" style={{ width: `${(stat.main_stat_level / 10) * 100}%` }} /></div>
                     </div>
                     <div className="maple-hexa-stat-row">
-                      <div className="flex justify-between items-baseline mb-0.5"><span className="maple-rs-hexa-row-tag">ADDITIONAL</span><span className="maple-rs-note font-mono">Lv.{stat.sub_stat_level_1}</span></div>
+                      <div className="flex justify-between items-baseline mb-0.5"><span className="maple-rs-hexa-row-tag">附加屬性 Ⅰ</span><span className="maple-rs-note font-mono">Lv.{stat.sub_stat_level_1}</span></div>
                       <div className="flex justify-between items-baseline gap-2"><span className="text-xs" style={{ color: 'var(--rs-muted)' }}>{String(stat.sub_stat_name_1 || '').replace(/boss/gi, 'BOSS')}</span><span className="maple-rs-hexa-row-val">{getHexaStatValue(stat.sub_stat_name_1, stat.sub_stat_level_1)}</span></div>
                       <div className="maple-rs-progress-track mt-1.5" style={{ height: '4px' }}><div className="maple-rs-progress-fill" style={{ width: `${(stat.sub_stat_level_1 / 10) * 100}%`, opacity: 0.65 }} /></div>
                     </div>
                     <div className="maple-hexa-stat-row">
-                      <div className="flex justify-between items-baseline mb-0.5"><span className="maple-rs-hexa-row-tag">ADDITIONAL</span><span className="maple-rs-note font-mono">Lv.{stat.sub_stat_level_2}</span></div>
+                      <div className="flex justify-between items-baseline mb-0.5"><span className="maple-rs-hexa-row-tag">附加屬性 Ⅱ</span><span className="maple-rs-note font-mono">Lv.{stat.sub_stat_level_2}</span></div>
                       <div className="flex justify-between items-baseline gap-2"><span className="text-xs" style={{ color: 'var(--rs-muted)' }}>{String(stat.sub_stat_name_2 || '').replace(/boss/gi, 'BOSS')}</span><span className="maple-rs-hexa-row-val">{getHexaStatValue(stat.sub_stat_name_2, stat.sub_stat_level_2)}</span></div>
                       <div className="maple-rs-progress-track mt-1.5" style={{ height: '4px' }}><div className="maple-rs-progress-fill" style={{ width: `${(stat.sub_stat_level_2 / 10) * 100}%`, opacity: 0.65 }} /></div>
                     </div>

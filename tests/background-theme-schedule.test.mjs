@@ -115,6 +115,15 @@ test('scheduled defaults remain available when browser storage is blocked', () =
   assert.equal(select(unavailable, endsAt).theme, 'sunsetskycity')
 })
 
+test('Henesys has its own shortcut and persists after reload', () => {
+  assert.equal(generateNavThemes('zh-TW').find(item => item.link === '#theme-henesys')?.text, '🏹 弓箭手村世界')
+  assert.equal(generateNavThemes('en').find(item => item.link === '#theme-henesys')?.text, '🏹 Henesys World')
+  const storage = new ThemeStorage()
+  select(storage, christmasEndsAt)
+  storage.setItem(THEME_STORAGE_KEY, 'henesys')
+  assert.equal(select(storage, christmasEndsAt + 1000).theme, 'henesys')
+})
+
 test('mapleforest is selectable in zh-TW and en and survives the same campaign in the serialized resolver', () => {
   assert.deepEqual(
     generateNavThemes('zh-TW').find((item) => item.link === '#theme-mapleforest'),

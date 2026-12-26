@@ -1,3 +1,4 @@
+import { createForestGovernor, createQualityNoticeGate } from './forestGovernor'
 import farMountainsUrl from '../assets/distant-mountains-far.webp?url'
 import nearMountainsUrl from '../assets/distant-mountains-near.webp?url'
 import normalUrl from '../assets/pbr/wood-plank-n.webp?url'
@@ -198,7 +199,13 @@ export type { HenesysStop }
 export type Put = (shape: Shape, color: number, x: number, y: number, z: number,
   w: number, h: number, d: number, rz?: number, ry?: number, rx?: number) => void
 
-export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingContext, onTextureLoad: () => void, onThunder?: () => void) {
+export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingContext, onTextureLoad: () => void, onThunder?: () => void,
+  onQualityChange?: (fps: number, change: 'particles' | 'distance' | 'mid' | 'low' | 'resolution', scale: number) => void) {
+  const sampleFrame = createForestGovernor()
+  const notify = createQualityNoticeGate()
+  let density = 1
+  let distanceScale = 1
+  let resolution = 1
   const renderer = new WebGLRenderer({ canvas, context })
   const scene = new Scene()
   const camera = new PerspectiveCamera(52, 1, .1, 70)
@@ -230,7 +237,7 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
   const atmosphere = createForestAtmosphere(renderer, scene, camera, { sun, daylight, cabinLamp }, {
     initialW: typeof innerWidth !== 'undefined' ? innerWidth : 1280,
     onTierChange: (next: QualityTier) => {
-      for (const [mesh, counts] of populations) mesh.count = counts[next]
+      for (const [mesh, counts] of populations) mesh.count = Math.ceil(counts[next] * density)
       pbr?.setTier(next)
       foliageUpgrade?.setTier(next)
       henesysNature?.setTier(next)
@@ -1167,7 +1174,7 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
   scene.add(weatherField)
   const rainMist = new Color(0xa8c8dc), snowMist = new Color(0xd8eef8), nightMist = new Color(0x2e3c60), henesysMist = new Color(0xb4e2f2), weatherMist = new Color()
   let nextStrike = 0, strikeTime = -10
-  let windOffset = 0, lastTime = 0, lastPerfMs = 0, rain = 0, snow = 0, storm = 0, clouds = 0
+  let windOffset = 0, lastTime = 0, rain = 0, snow = 0, storm = 0, clouds = 0
   let lastClockCheckMs = -Infinity, clockHour = 12, clockWinter = false
   const syncClockHour = () => {
     const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now()
@@ -1205,9 +1212,9 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
     for (const layer of trail.veils) layer.scale.set(76 * camera.aspect + 24, 76, 1)
     const curTier = atmosphere.tier
     const dpr = typeof devicePixelRatio === 'number' ? devicePixelRatio : 1
-    const scale = curTier === 'high' ? Math.min(dpr, 1600 / w, 1080 / h)
+    const scale = resolution * (curTier === 'high' ? Math.min(dpr, 1600 / w, 1080 / h)
       : curTier === 'mid' || tier === 'high' ? Math.min(dpr, 1280 / w, 864 / h)
-      : Math.min(dpr, 1.25, 960 / w, 640 / h)
+      : Math.min(dpr, 1.25, 960 / w, 640 / h))
     const physW = Math.max(1, Math.round(w * scale)), physH = Math.max(1, Math.round(h * scale))
     renderer.setSize(physW, physH, false)
     atmosphere.resize(physW, physH)
@@ -1930,7 +1937,7 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
   const detailCenter = new Vector3()
   let detailScale = 0
   function updateVillageDetail(full: boolean) {
-    const scale = full ? 0 : atmosphere.tier === 'high' ? 100 : atmosphere.tier === 'mid' ? 75 : 55
+    const scale = full ? 0 : distanceScale * (atmosphere.tier === 'high' ? 100 : atmosphere.tier === 'mid' ? 75 : 55)
     if (detailScale === scale && detailOrigin.distanceToSquared(camera.position) < 1) return
     detailOrigin.copy(camera.position)
     detailScale = scale
@@ -1944,6 +1951,25 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
         detailCenter.copy(bounds.center).applyMatrix4(mesh.matrixWorld).distanceToSquared(camera.position) < range * range
       if (visible) mesh.layers.enable(0)
       else mesh.layers.disable(0)
+    }
+  }
+
+  function reduceLoad(fps: number, announce: boolean) {
+    const current = atmosphere.tier
+    if (density === 1) {
+      density = .72
+      for (const [mesh, counts] of populations) mesh.count = Math.ceil(counts[current] * density)
+      if (announce) onQualityChange?.(fps, 'particles', resolution)
+    } else if (distanceScale === 1 && henesys.visible) {
+      distanceScale = .8
+      if (announce) onQualityChange?.(fps, 'distance', resolution)
+    } else if (current !== 'low') {
+      atmosphere.downgradeTier()
+      if (announce) onQualityChange?.(fps, current === 'high' ? 'mid' : 'low', resolution)
+    } else if (resolution > .8 && lastW && lastH) {
+      resolution = Math.round((resolution - .05) * 100) / 100
+      applyResize(lastW, lastH)
+      if (announce) onQualityChange?.(fps, 'resolution', resolution)
     }
   }
 
@@ -2524,7 +2550,10 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
     palette(dark: boolean) {
       applyPalette(dark)
     },
-    draw(t:number,x:number,y:number,exploring:boolean,walk:Walk,weather:Weather,paused:boolean,backdrop:Backdrop='forest', drownProgress = 0) {
+    draw(t:number,x:number,y:number,exploring:boolean,walk:Walk,weather:Weather,paused:boolean,backdrop:Backdrop='forest', drownProgress = 0, frameMs = 0) {
+      const slowFps = sampleFrame(frameMs, exploring, paused)
+      const announce = notify(frameMs, slowFps > 0, paused)
+      if (slowFps) reduceLoad(slowFps, announce)
       const southView = !exploring && backdrop === 'henesys'
       const usingScope = exploring && typeof walk.telescopeFov === 'number' && walk.telescopeFov > 0
       valley.visible = usingScope || southView || (exploring && walk.z > -99)
@@ -2687,7 +2716,7 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
       weatherField.visible = rain+snow > 0
       const narrow = typeof innerWidth === 'number' && innerWidth < 768
       uniforms.box.value = rain > 0 ? 14 : narrow ? 5.2 : 7.2
-      const count = (narrow ? 3600 : 4800)*(.5+.5*Math.max(storm,rain))
+      const count = density * (narrow ? 3600 : 4800)*(.5+.5*Math.max(storm,rain))
       uniforms.count.value = count
       drops.setDrawRange(0,Math.ceil(count))
       if (paused || rainTarget < .5 || rain < .55) {
@@ -2966,7 +2995,7 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
       henesys.visible = back.visible || (exploring && (walk.path === 'henesys' || camera.position.z > .5))
       air.cabinVis.value = Number(homeCabin.visible)
       if (henesys.visible) {
-        updateVillageDetail(usingScope || !exploring)
+        updateVillageDetail(usingScope || (!exploring && distanceScale === 1))
         mushroomClock.update(t, paused, night, bloom, dusk)
         weaponShop.update(t, paused, night, bloom, dusk, camera.position)
         cupidPark.update(t, night, dusk, dread, fog.color, fog.near, fog.far, paused, bloom, sunDir)
@@ -2991,10 +3020,11 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
       const fx = !exploring ? 0 : camera.position.x - Math.sin(camera.rotation.y) * 4
       const fz = !exploring ? (southView ? 14 : -2) : camera.position.z - Math.cos(camera.rotation.y) * 4
       atmosphere.setShadowFocus(fx, fz, visChanged, undefined, sunDir)
-      const nowMs = typeof performance !== 'undefined' ? performance.now() : t * 1000
-      atmosphere.recordFrame(lastPerfMs ? nowMs - lastPerfMs : 0, exploring, paused)
-      lastPerfMs = nowMs
-      atmosphere.render()
+      atmosphere.render(frameMs)
+      if (paused && warmId) {
+        cancelIdleCallback(warmId)
+        warmId = 0
+      }
       if (!warmId && !paused && (warmIndex < warmMeshes.length || maps.length) && typeof requestIdleCallback === 'function') {
         warmId = requestIdleCallback(warmScene)
       }

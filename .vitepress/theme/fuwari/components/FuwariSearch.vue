@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { vGlass } from '../utils/liquidGlass'
-import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
-import { Search, X } from 'lucide-vue-next'
+import { revealPanel } from '../../revealPanel'
+import { computed, h, nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { Search, X, CornerDownLeft } from 'lucide-vue-next'
 import { useData, useRouter } from 'vitepress'
 import { data as searchIndex } from '../search.data'
 import { taxonomyLabel, uniqueTaxonomies } from '../utils/taxonomy'
@@ -11,37 +12,95 @@ const { lang } = useData()
 const en = computed(() => lang.value.toLowerCase().startsWith('en'))
 const open = ref(false)
 const query = ref('')
+const filters = [
+  ['all', '全部', 'All'],
+  ['article', '文章', 'Posts'],
+  ['doc', '文件', 'Docs'],
+  ['tool', '工具', 'Tools'],
+] as const
+const selected = ref<typeof filters[number][0]>('all')
+const keyword = computed(() => query.value.trim().toLowerCase())
 const input = ref<HTMLInputElement | null>(null)
+const trigger = ref<HTMLButtonElement>()
+const panel = ref<HTMLElement>()
+let previousFocus: HTMLElement | null
 
-const results = computed(() => {
-  const needle = query.value.trim().toLocaleLowerCase('zh-TW')
-  if (!needle) return []
-  return searchIndex
-    .filter((item) => `${item.title} ${item.description} ${item.text} ${item.categories.join(' ')} ${item.tags.join(' ')}`.toLocaleLowerCase('zh-TW').includes(needle))
+function Highlight({ text }: { text: string }) {
+  const needle = keyword.value
+  if (!needle) return text
+  const lower = text.toLowerCase()
+  const parts = []
+  let start = 0
+  for (let i = lower.indexOf(needle); i !== -1; i = lower.indexOf(needle, start)) {
+    parts.push(text.slice(start, i), h('mark', text.slice(i, i + needle.length)))
+    start = i + needle.length
+  }
+  return [...parts, text.slice(start)]
+}
+
+const englishLinks: Record<string, string> = {
+  '/docs/': 'Documentation',
+  '/docs/Vitepress-Blog': 'Blogging with VitePress',
+  '/docs/Telegram-Rose-Bot': 'Telegram Rose Bot Guide',
+  '/docs/spoiler-component': 'Using the Spoiler Component',
+  '/maplestory': 'MapleStory Combat Power',
+  '/converter': 'Chinese Text Converter',
+  '/editmd': 'Markdown Editor',
+  '/MSnewyear2026': 'MapleStory New Year Simulator',
+}
+
+// Build once on the first non-empty query, then reuse across filters and keystrokes.
+const searchable = computed(() => new Map(searchIndex.map(item => [
+  item.url,
+  [item.title, en.value ? englishLinks[item.url] : '', item.description, item.text,
+    ...item.categories, ...item.tags].join(' ').toLowerCase()
+] as const)))
+
+const matches = computed(() => {
+  const needle = keyword.value
+  const pages = searchIndex.filter(item => selected.value === 'all' || item.kind === selected.value)
+  if (!needle) {
+    const blog = en.value ? '/en/blog/' : '/blog/'
+    if (selected.value === 'article') {
+      return pages.filter(item => item.url.startsWith(blog)).reverse().slice(0, 5)
+    }
+    if (selected.value !== 'all') return pages
+    const links = [blog, '/docs/', '/maplestory', '/converter', '/editmd', en.value ? '/en/mod' : '/mod']
+    return pages.filter(item => links.includes(item.url)).sort((a, b) => links.indexOf(a.url) - links.indexOf(b.url))
+  }
+  return pages
+    .filter(item => searchable.value.get(item.url)!.includes(needle))
+    .sort((a, b) => Number(b.title.toLowerCase().includes(needle)) - Number(a.title.toLowerCase().includes(needle)))
     .slice(0, 12)
-    .map((item) => {
-      const haystack = item.text || item.description
-      const index = haystack.toLocaleLowerCase('zh-TW').indexOf(needle)
-      const start = Math.max(0, index < 0 ? 0 : index - 45)
-      const excerpt = haystack.slice(start, start + 145)
-      return {
-        ...item,
-        displayCategories: uniqueTaxonomies(item.categories, en.value),
-        displayTags: uniqueTaxonomies(item.tags, en.value),
-        excerpt: `${start > 0 ? '…' : ''}${excerpt}${haystack.length > start + 145 ? '…' : ''}`,
-      }
-    })
 })
 
+const results = computed(() => matches.value.map((item) => {
+  const needle = keyword.value
+  const haystack = item.description.toLowerCase().includes(needle) ? item.description : item.text || item.description
+  const start = Math.max(0, haystack.toLowerCase().indexOf(needle) - 45)
+  const excerpt = haystack.slice(start, start + 145)
+  return {
+    ...item,
+    title: en.value && englishLinks[item.url]?.toLowerCase().includes(needle) ? englishLinks[item.url] : item.title,
+    displayCategories: uniqueTaxonomies(item.categories, en.value),
+    displayTags: uniqueTaxonomies(item.tags, en.value),
+    excerpt: `${start > 0 ? '…' : ''}${excerpt}${haystack.length > start + 145 ? '…' : ''}`,
+  }
+}))
+
 async function show() {
+  previousFocus = document.activeElement as HTMLElement
   open.value = true
   await nextTick()
+  revealPanel(panel.value!, trigger.value?.getBoundingClientRect())
   input.value?.focus()
 }
 
 function close() {
   open.value = false
   query.value = ''
+  selected.value = 'all'
+  previousFocus?.focus({ preventScroll: true })
 }
 
 async function navigate(url: string) {
@@ -50,11 +109,24 @@ async function navigate(url: string) {
 }
 
 function onKeydown(event: KeyboardEvent) {
+  if (event.isComposing) return
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
     event.preventDefault()
     open.value ? close() : show()
   } else if (event.key === 'Escape' && open.value) {
     close()
+  } else if (open.value && results.value.length) {
+    if (event.key === 'Enter' && event.target === input.value) {
+      event.preventDefault()
+      navigate(results.value[0].url)
+    }
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+    const rows = Array.from(panel.value!.querySelectorAll<HTMLButtonElement>('.fuwari-search-panel__results > button'))
+    const current = rows.indexOf(event.target as HTMLButtonElement)
+    event.preventDefault()
+    const next = current + (event.key === 'ArrowDown' ? 1 : -1)
+    const target = rows[next] ?? input.value
+    target?.focus()
   }
 }
 
@@ -65,7 +137,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 <template>
   <!-- Vue port of Typelin/fuwari Search.svelte, backed by a VitePress content index. -->
   <div class="fuwari-nav-search-wrap">
-    <button v-glass="'lens'" type="button" class="VPNavBarSearchButton fuwari-nav-search lg-glass"
+    <button ref="trigger" v-glass="'lens'" type="button" class="VPNavBarSearchButton fuwari-nav-search lg-glass"
       :aria-label="en ? 'Search site' : '搜尋全站'" @click="show">
       <span class="vpi-search" aria-hidden="true"></span>
       <span class="text">{{ en ? 'Search' : '搜尋' }}</span>
@@ -79,24 +151,34 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 
   <Teleport v-if="open" to="body">
     <div class="fuwari-search-overlay" role="presentation" @mousedown.self="close">
-      <section class="fuwari-search-panel" role="dialog" aria-modal="true" :aria-label="en ? 'Search site' : '搜尋全站'">
+      <section ref="panel" class="fuwari-search-panel" role="dialog" aria-modal="true" :aria-label="en ? 'Search site' : '搜尋全站'">
         <label v-glass="'lens'" class="fuwari-search-panel__input lg-glass">
           <Search :size="20" aria-hidden="true" />
           <input ref="input" v-model="query" type="search" :placeholder="en ? 'Search the Blog, docs, and other pages…' : '搜尋 Blog、文件與其他頁面…'">
           <button type="button" :aria-label="en ? 'Close search' : '關閉搜尋'" @click="close"><X :size="19" /></button>
         </label>
-        <div class="fuwari-search-panel__results">
+        <div class="search-filters" role="group" :aria-label="en ? 'Search in' : '搜尋範圍'">
+          <button v-for="[kind, zhLabel, enLabel] in filters" :key="kind" type="button"
+            :aria-pressed="selected === kind" @click="selected = kind">{{ en ? enLabel : zhLabel }}</button>
+        </div>
+        <div class="search-summary">
+          <span role="status">
+            <template v-if="keyword">{{ en ? 'Showing' : '顯示' }} <b :key="results.length">{{ results.length }}</b> {{ en ? 'results' : '筆結果' }}</template>
+            <template v-else>{{ en ? 'Quick links' : '常用入口' }}</template>
+          </span>
+          <span class="shortcuts">↑ ↓ {{ en ? 'Choose' : '選擇' }}　<CornerDownLeft :size="13" /> {{ en ? 'Open' : '開啟' }}</span>
+        </div>
+        <div class="fuwari-search-panel__results" :key="selected" :class="{ 'quick-links': !keyword }">
           <button v-for="item in results" :key="item.url" type="button" @click="navigate(item.url)">
-            <strong>{{ item.title }}</strong>
+            <strong><Highlight :text="item.title" /></strong>
             <small>{{ item.url }}</small>
-            <span v-if="item.categories.length || item.tags.length" class="fuwari-search-panel__meta">
-              <em v-for="category in item.displayCategories" :key="`category-${category}`">{{ taxonomyLabel(category, en) }}</em>
-              <i v-for="tag in item.displayTags" :key="`tag-${tag}`"># {{ taxonomyLabel(tag, en) }}</i>
+            <span v-if="keyword && (item.categories.length || item.tags.length)" class="fuwari-search-panel__meta">
+              <em v-for="category in item.displayCategories" :key="`category-${category}`"><Highlight :text="taxonomyLabel(category, en)" /></em>
+              <i v-for="tag in item.displayTags" :key="`tag-${tag}`"># <Highlight :text="taxonomyLabel(tag, en)" /></i>
             </span>
-            <span>{{ item.excerpt }}</span>
+            <span v-if="keyword && item.excerpt"><Highlight :text="item.excerpt" /></span>
           </button>
-          <p v-if="query && !results.length">{{ en ? `No results found for “${query}”.` : `找不到符合「${query}」的內容。` }}</p>
-          <p v-else-if="!query">{{ en ? 'Enter a keyword to start searching.' : '輸入關鍵字開始搜尋。' }}</p>
+          <p v-if="keyword && !results.length">{{ en ? `No results found for “${query}”.` : `找不到符合「${query}」的內容。` }}</p>
         </div>
       </section>
     </div>
@@ -131,11 +213,16 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 }
 .fuwari-search-panel {
   display: flex;
+  background:var(--hb-reading-surface, rgb(10 24 40 / 94%));
+  box-shadow: 0 18px 60px #06132440;
+  --vp-c-text-1: var(--hb-glass-ink);
+  --vp-c-text-2: var(--hb-glass-sub);
+  --vp-c-brand-1: var(--hb-reading-accent, #9df6ff);
   flex-direction: column;
   width: min(42rem, 100%);
   max-height: min(42rem, calc(100dvh - var(--vp-nav-height, 64px) - 4rem));
   overflow: hidden;
-  border-radius: 30px;
+  border-radius: var(--hb-radius-panel);
   color: var(--vp-c-text-1);
 }
 .fuwari-search-panel__input {
@@ -157,7 +244,22 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 .fuwari-search-panel__input button { display: grid; width: 2rem; height: 2rem; place-items: center; border: 0; border-radius: 50%; color: var(--vp-c-text-2); background: var(--vp-c-bg-soft); cursor: pointer; }
 .fuwari-search-panel__results { max-height: calc(min(42rem, 100vh - var(--vp-nav-height, 64px) - 4rem) - 3.6rem); overflow-y: auto; overscroll-behavior: contain; padding: 0.5rem; }
 .fuwari-search-panel__results > button { display: grid; min-width: 0; width: 100%; overflow: hidden; padding: 0.7rem 0.8rem; border: 0; border-radius: 0.7rem; color: inherit; background: transparent; text-align: left; white-space: normal; cursor: pointer; }
-.fuwari-search-panel__results > button:hover { background: var(--vp-c-bg-soft); }
+.search-filters { display:flex; gap:4px; margin:12px 14px 0; flex:none }
+.search-filters button { flex:1; padding:7px 0; border-radius:999px; color:var(--vp-c-text-2); font-size:14px; font-weight:600 }
+.search-filters button:hover { background:var(--hb-menu-tint) }
+.search-filters button[aria-pressed=true] { color:var(--vp-c-brand-1); background:color-mix(in srgb, currentColor 14%, transparent); box-shadow:inset 0 0 0 1px currentColor }
+.search-filters button:focus-visible { outline:2px solid var(--vp-c-text-1); outline-offset:1px }
+.quick-links { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px }
+.quick-links > button { align-content:start; background:var(--hb-menu-tint) }
+.quick-links > button:hover { box-shadow:inset 0 0 0 1px var(--vp-c-brand-1) }
+.fuwari-search-panel__results :deep(mark) { background:color-mix(in srgb, var(--vp-c-brand-1) 24%, transparent); color:var(--vp-c-text-1); border-radius:3px; font-weight:700 }
+@media (max-width:480px) { .quick-links { grid-template-columns:minmax(0,1fr) } }
+.search-summary, .shortcuts { display:flex; align-items:center; gap:6px }
+.search-summary { justify-content:space-between; padding:12px 20px 0; color:var(--vp-c-text-2); font-size:13px }
+.search-summary b { display:inline-block; font-variant-numeric:tabular-nums; animation:hb-reveal var(--hb-motion-fast) var(--hb-ease-out) }
+@media (pointer: coarse), (max-width:767px) { .shortcuts { display:none } }
+.fuwari-search-panel__results > button:is(:hover,:focus-visible) { background: var(--hb-menu-tint); }
+.fuwari-search-panel__results > button:focus-visible { outline:2px solid var(--hb-glass-ink); outline-offset:-2px }
 .fuwari-search-panel__results strong { min-width: 0; color: var(--vp-c-text-1); overflow-wrap: anywhere; }
 .fuwari-search-panel__results small { min-width: 0; margin: 0.12rem 0 0.25rem; color: var(--vp-c-brand-1); overflow-wrap: anywhere; }
 .fuwari-search-panel__results span,

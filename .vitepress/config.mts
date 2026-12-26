@@ -43,8 +43,9 @@ const earlyLoadingMarkup = `<script id="holy-bear-theme-bootstrap">(() => {
     const theme = root.dataset.backgroundTheme;
     root.classList.add('holy-bear-theme-startup');
     root.classList.toggle('halloween-appearance-locked', theme === 'halloween');
-    if (theme && theme !== 'none' && (!root.classList.contains('holy-bear-constrained-device') || theme === 'sunsetskycity' || theme === 'mapleforest')) {
+    if (theme && theme !== 'none' && (!root.classList.contains('holy-bear-constrained-device') || theme === 'sunsetskycity' || theme === 'mapleforest' || theme === 'henesys')) {
         document.body.classList.add('theme-' + theme);
+        if (theme === 'henesys') document.body.classList.add('theme-mapleforest');
         if (theme === 'sunsetskycity') document.body.classList.add('theme-uponthesky');
         if (theme === 'halloween') root.classList.add('dark');
     }
@@ -220,6 +221,28 @@ const earlyLoadingStyle = `
     }
     .brand-loading-wordmark span {
         color: var(--loading-muted);
+    }
+    html:is([data-background-theme="mapleforest"], [data-background-theme="henesys"]) .brand-loading-frame:not(.is-route-loading) {
+        --loading-ink: #312844;
+        --loading-muted: #68445a;
+        background: #be91a0 url('/themes/sunset-sky-city/sunset-panorama.webp') center / cover;
+        & .brand-loading-emblem {
+            width: clamp(160px, 32vmin, 310px);
+            height: auto;
+            aspect-ratio: 800 / 760;
+            background: url('/themes/sunset-sky-city/ship-still.webp') center / contain no-repeat;
+            & > *, &::before { display: none; }
+            @media (prefers-reduced-motion: no-preference) {
+                animation: var(--village-flight);
+            }
+        }
+    }
+    html:not(.holy-bear-constrained-device) {
+        --village-flight: village-flight 3.4s ease-in-out infinite alternate;
+    }
+    @keyframes village-flight {
+        from { transform: translate(-4%, 3%) rotate(-2deg) }
+        to { transform: translate(9%, -5%) rotate(1deg) }
     }
     .brand-loading-timeout {
         display: none;

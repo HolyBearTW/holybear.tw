@@ -1,12 +1,16 @@
 <script setup>
 import './article-interaction.css'
 import { vGlass } from '../theme/fuwari/utils/liquidGlass'
-import { computed, ref } from 'vue'
+import { computed, ref, onUnmounted } from 'vue'
+import StatusToast from './StatusToast.vue'
 import { useData } from 'vitepress'
 
 const { page, title: siteTitle, lang } = useData()
 const isEnglish = computed(() => lang.value?.toLowerCase().startsWith('en'))
 const copied = ref(false)
+const toast = ref(null)
+let resetTimer
+onUnmounted(() => clearTimeout(resetTimer))
 
 const share = (platform) => {
   const url = window.location.href
@@ -25,13 +29,18 @@ const copyLink = async () => {
   try {
     await navigator.clipboard.writeText(window.location.href)
     copied.value = true
-    setTimeout(() => { copied.value = false }, 2000)
-  } catch (err) {}
+    clearTimeout(resetTimer)
+    resetTimer = setTimeout(() => { copied.value = false }, 2000)
+  } catch {
+    copied.value = false
+    toast.value?.show(isEnglish.value ? 'Copy the link from the address bar.' : '無法複製，請從網址列手動複製連結。')
+  }
 }
 </script>
 
 <template>
   <div class="share-container">
+    <StatusToast ref="toast" />
     <div class="share-wrapper">
       <div class="share-label">{{ isEnglish ? 'Share' : '分享文章' }}</div>
       <div class="share-items">

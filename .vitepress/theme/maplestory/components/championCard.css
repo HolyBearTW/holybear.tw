@@ -57,4 +57,5 @@
 .maple-champion-flags { position: relative; z-index: 4; display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px }
 .maple-champion-flags img { display: block; width: 100%; height: auto; image-rendering: pixelated }
 .maple-champion-flags img:not(.is-active) { filter: grayscale(1) brightness(.75); opacity: .55 }
+.holy-bear-constrained-device .maple-champion-smoke i { animation: none }
 @media (prefers-reduced-motion: reduce) { .maple-champion-smoke i { animation: none } }

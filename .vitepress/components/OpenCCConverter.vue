@@ -1,5 +1,6 @@
 <script setup>
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
+import { Copy, Check, CircleAlert, Languages, Columns2, Rows2, Trash2 } from 'lucide-vue-next';
 import * as OpenCC from 'opencc-js';
 
 // --- 1. 在此新增「純簡轉繁」選項 ---
@@ -63,13 +64,19 @@ const setModeAndConvert = (mode) => {
   performConversion();
 };
 
-const copyToClipboard = (text) => {
-  navigator.clipboard.writeText(text).then(() => {
-    alert('複製成功！');
-  }, () => {
-    alert('複製失敗，請手動複製。');
-  });
-};
+const copyState = ref('idle');
+let copyResetTimer;
+
+async function copyToClipboard(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    copyState.value = 'copied';
+  } catch {
+    copyState.value = 'error';
+  }
+  clearTimeout(copyResetTimer);
+  copyResetTimer = setTimeout(() => { copyState.value = 'idle' }, copyState.value === 'error' ? 4500 : 2200);
+}
 
 const clearInput = () => {
   inputText.value = '';
@@ -80,17 +87,16 @@ const toggleLayout = () => {
   isStacked.value = !isStacked.value;
 };
 
+function checkMobile() {
+  isMobile.value = window.innerWidth <= 768;
+}
 onMounted(() => {
-  const checkMobile = () => {
-    isMobile.value = window.innerWidth <= 768;
-  };
-
   checkMobile();
   window.addEventListener('resize', checkMobile);
-
-  return () => {
-    window.removeEventListener('resize', checkMobile);
-  };
+});
+onBeforeUnmount(() => {
+  clearTimeout(copyResetTimer);
+  window.removeEventListener('resize', checkMobile);
 });
 
 performConversion();
@@ -98,13 +104,12 @@ performConversion();
 
 <template>
   <div class="page-container opencc-converter-page">
-    <h3 class="intro-text">
-      📝 這是一個基於 OpenCC-JS 建立的線上繁體、簡體中文轉換工具。請在下方的輸入框貼上您想轉換的文字。
-    </h3>
-
     <div class="converter-container">
       <div class="mode-selector">
-        <h2 id="conversion-mode"><span class="icon">🔄</span> 選擇轉換模式</h2>
+        <header class="mode-heading">
+          <h2 id="conversion-mode"><Languages :size="24" /> 選擇轉換模式</h2>
+          <small>OpenCC-JS</small>
+        </header>
         
         <div 
           v-for="(group, groupName) in groupedOptions" 
@@ -117,6 +122,7 @@ performConversion();
               v-for="option in group"
               :key="option.label"
               :class="{ active: currentMode.label === option.label }"
+              :aria-pressed="currentMode.label === option.label"
               @click="setModeAndConvert(option)"
             >
               {{ option.label }}
@@ -127,19 +133,26 @@ performConversion();
 
       <div class="io-grid" :class="{ 'stacked': isStacked }">
         <div class="textarea-wrapper">
-          <h4>原文</h4>
-          <textarea v-model="inputText" @input="performConversion" rows="8"></textarea>
+          <h4><label for="conversion-source">原文</label><small>{{ inputText.length }} 字元</small></h4>
+          <textarea id="conversion-source" v-model="inputText" placeholder="輸入或貼上想轉換的文字" @input="performConversion" rows="8"></textarea>
           <div class="button-group">
-            <button @click="clearInput" class="copy-button">清空</button>
-            <button @click="toggleLayout" class="copy-button toggle-layout-button" v-show="!isMobile">切換佈局</button>
+            <button @click="clearInput" class="copy-button"><Trash2 :size="15" />清空</button>
+            <button @click="toggleLayout" class="copy-button" v-show="!isMobile"><component :is="isStacked ? Columns2 : Rows2" :size="15" />{{ isStacked ? '左右並排' : '上下排列' }}</button>
           </div>
         </div>
         <div class="textarea-wrapper">
-          <h4>轉換結果</h4>
+          <h4>轉換結果<small :key="currentMode.label">{{ currentMode.label }} · {{ outputText.length }} 字元</small></h4>
           <div class="result-box">
-            <p>{{ outputText }}</p>
+            <p :key="currentMode.label">{{ outputText }}</p>
           </div>
-          <button @click="copyToClipboard(outputText)" class="copy-button">複製</button>
+          <div class="copy-actions" :data-copy-state="copyState" aria-live="polite">
+            <button type="button" class="copy-button copy-result-button" @click="copyToClipboard(outputText)">
+              <component :is="copyState === 'copied' ? Check : copyState === 'error' ? CircleAlert : Copy"
+                :size="16" aria-hidden="true" />
+              {{ copyState === 'copied' ? '已複製' : copyState === 'error' ? '複製失敗' : '複製' }}
+            </button>
+            <span v-if="copyState === 'error'">請手動選取轉換結果並複製。</span>
+          </div>
         </div>
       </div>
     </div>
@@ -152,12 +165,6 @@ performConversion();
   max-width: 1190px;
   margin: 0 auto;
   padding: 0 24px 2rem;
-}
-.intro-text {
-  color: var(--vp-c-text-2) !important;
-  margin: 16px 0px 8px !important;
-  font-weight: normal; /* 確保字體為非粗體 */
-  line-height: 1.65;
 }
 .converter-container { 
   border: 1px solid var(--vp-c-divider); 
@@ -176,58 +183,39 @@ performConversion();
 }
 .io-grid.stacked { grid-template-columns: minmax(0, 1fr); }
 .textarea-wrapper { min-width: 0; }
-.mode-selector h4 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 1.1em;
-  margin-bottom: 1rem;
-  font-weight: 600;
-  color: var(--vp-c-text-1);
+.mode-heading, .textarea-wrapper h4 {
+  display:flex; justify-content:space-between; align-items:center; gap:8px;
+  margin:0 0 12px; color:var(--hb-glass-ink);
 }
-.mode-selector h4 .icon { font-size: 1.2em; }
-
-/* --- 2. 在此縮小群組間的垂直間距 --- */
-.button-group-wrapper {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  margin-bottom: -1.5rem;
-  padding: 8px;
-  border-radius: 8px;
-}
-.group-title {
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--vp-c-text-2);
-  width: 120px;
-  text-align: right;
-  flex-shrink: 0;
-}
-.buttons-group { display: flex; flex-wrap: wrap; gap: 10px; }
+.mode-heading h2 { display:flex; align-items:center; gap:10px; margin:0; padding:0; border:0; font-size:var(--hb-type-section) }
+.mode-heading small, .textarea-wrapper small { color:var(--hb-glass-sub); font:600 .8rem/1.45 system-ui; font-variant-numeric:tabular-nums }
+.textarea-wrapper small, .result-box p { animation:hb-reveal var(--hb-motion-base) var(--hb-ease-out) }
+.textarea-wrapper h4 { font-size:1rem; flex-wrap:wrap }
+.mode-selector { padding-bottom:20px; border-bottom:1px solid var(--vp-c-divider); margin-bottom:20px }
+.button-group-wrapper { display:flex; gap:16px; align-items:center; margin-top:12px }
+.converter-container .mode-selector .group-title { flex:none; min-width:7em; color:var(--hb-glass-sub); font-size:.875rem; margin:0 !important }
+.buttons-group { display:flex; flex-wrap:wrap; gap:8px }
 .buttons-group button {
-  padding: 6px 14px;
-  border: 1px solid var(--vp-c-divider);
-  background: var(--vp-c-bg);
-  border-radius: 6px;
-  cursor: pointer;
-  font-size: 14px;
-  transition: all 0.2s ease;
-  color: var(--vp-c-text-1); /* Use variable for text color */
+  border-radius:999px; font-size:14px; font-weight:600; padding:8px 14px; min-height:40px;
+  color:var(--hb-glass-ink); border:1px solid var(--hb-control-line);
+  transition:background-color var(--hb-motion-fast),color var(--hb-motion-fast);
 }
-.buttons-group button:hover:not(.active) {
-  background: var(--vp-c-bg-mute);
-  border-color: var(--vp-c-brand-light);
+.buttons-group button:hover { background-color:var(--vp-c-bg-soft) }
+@layer hb-actions {
+  .opencc-converter-page .buttons-group button.active {
+    background:linear-gradient(140deg,#086c7e,#06465b) !important;
+    color:white !important;
+    text-shadow:none !important;
+  }
 }
-.buttons-group button.active {
-  background: var(--vp-c-brand);
-  color: black !important; /* Force black text for better contrast on brand color in BOTH modes */
-  border-color: var(--vp-c-brand);
-  font-weight: 600;
-}
-
-html:not(.dark) body.theme-christmas .buttons-group button.active {
-  color: white !important;
+.copy-button { display:inline-flex; align-items:center; gap:6px }
+@media(max-width:480px) {
+  .converter-container { padding:14px }
+  .mode-heading small { display:none }
+  .buttons-group { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); width:100% }
+  .buttons-group button:only-child { grid-column:1/-1 }
+  .textarea-wrapper h4 { padding-right:24px }
+  .buttons-group button { flex:1 1 auto; font-size:13px; padding:8px 10px }
 }
 textarea {
   width: 100%;
@@ -294,6 +282,17 @@ textarea:focus { border-color: var(--vp-c-brand); outline: none; }
   border-color: var(--vp-c-brand);
 }
 
+.copy-actions, .copy-result-button {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--hb-space-2);
+}
+.copy-result-button { min-width: 7em; justify-content: center }
+.copy-actions[data-copy-state="copied"] svg { color: var(--hb-success) }
+.copy-actions[data-copy-state="error"] { color: var(--hb-error); font-size: var(--hb-type-caption) }
+.copy-actions svg { animation: hb-reveal var(--hb-motion-fast) var(--hb-ease-out) }
+
 /* Removed redundant dark mode overrides */
 
 @media (max-width: 768px) {
@@ -309,26 +308,4 @@ textarea:focus { border-color: var(--vp-c-brand); outline: none; }
   margin-top: 0; /* 完全移除按鈕組與輸入框之間的間距 */
 }
 
-.toggle-layout-button {
-  /* 移除原有樣式，統一按鈕樣式 */
-  padding: 6px 14px;
-  border: 1px solid var(--vp-c-divider);
-  background: var(--vp-c-bg);
-  border-radius: 6px;
-  cursor: pointer;
-  font-size: 14px;
-  transition: all 0.2s ease;
-  color: var(--vp-c-text-1);
-}
-.toggle-layout-button:hover {
-  background: var(--vp-c-bg-mute);
-  border-color: var(--vp-c-brand-light);
-}
-.toggle-layout-button:active {
-  background: var(--vp-c-brand);
-  color: var(--vp-c-bg);
-  border-color: var(--vp-c-brand);
-}
-
-/* Removed redundant dark mode overrides */
 </style>

@@ -10,14 +10,19 @@ vi.mock('vitepress', () => ({
   useData: () => ({ lang: ref('zh-TW') }),
   useRouter: () => ({ go: vi.fn() }),
 }))
-vi.mock('../.vitepress/theme/fuwari/search.data', () => ({ data: [] }))
+vi.mock('../.vitepress/theme/fuwari/search.data', () => ({ data: [
+  { url: '/docs/rose', title: 'Rose Bot', kind: 'doc', text: '', description: '', categories: [], tags: [] },
+  { url: '/converter', title: '簡繁轉換', kind: 'tool', text: '', description: '', categories: [], tags: [] },
+] }))
 
 afterEach(() => {
+  delete HTMLElement.prototype.animate
   document.body.replaceChildren()
   vi.restoreAllMocks()
 })
 
 it('hydrates closed overlays without consuming the server loading frame', async () => {
+  HTMLElement.prototype.animate = vi.fn()
   const createApp = () => createSSRApp({
     render: () => [
       h(MigrationNotice, { introFinished: false }),
@@ -42,6 +47,17 @@ it('hydrates closed overlays without consuming the server loading frame', async 
     document.querySelector('.fuwari-nav-search')?.click()
     await nextTick()
     expect(document.querySelector('body > .fuwari-search-overlay [role="dialog"]')).not.toBeNull()
+    expect(HTMLElement.prototype.animate).toHaveBeenCalledOnce()
+    const results = document.querySelector('.fuwari-search-panel__results')
+    expect(results.textContent).toContain('簡繁轉換')
+    const input = document.querySelector('.fuwari-search-panel input')
+    input.value = 'rose'
+    input.dispatchEvent(new Event('input'))
+    await nextTick()
+    expect(results.querySelector('mark').textContent).toBe('Rose')
+    document.querySelector('.search-filters button:last-child').click()
+    await nextTick()
+    expect(document.querySelector('.fuwari-search-panel__results button')).toBeNull()
 
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
     await nextTick()

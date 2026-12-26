@@ -601,13 +601,13 @@ html[data-background-theme] body #maplestory-root .maple-profile-banner + div {
   column-gap: 28px;
 }
 @media (min-width: 1024px) {
-  #maplestory-root .maple-detail-grid { grid-template-columns: repeat(4, minmax(0, 1fr)) }
+  #maplestory-root .maple-detail-grid { grid-template-columns: repeat(3, minmax(0, 1fr)) }
 }
 #maplestory-root .maple-detail-grid > div {
   margin: 0;
   padding: 9px 0;
   gap: 4px;
-  border-bottom: 1px solid var(--dash-line);
+  border-bottom: 1px solid color-mix(in srgb, var(--dash-line) 55%, transparent);
   font-size: 14px;
 }
 #maplestory-root .maple-detail-grid > div > span:last-child {
@@ -662,5 +662,64 @@ html[data-background-theme] body #maplestory-root .maple-profile-banner + div {
     & > .maple-rs-radar-hero > .maple-rs-note, & > p.maple-rs-note { text-align: left }
     & > .maple-rs-radar-legend { justify-content: flex-start }
     & summary { text-align: left }
+  }
+}
+
+#maplestory-root .maple-ability-list .maple-ability {
+  display: flex;
+  align-items: center;
+  gap: .7rem;
+  border-radius: .65rem;
+}
+.maple-ability-list .ability-grade {
+  flex: none;
+  position: relative;
+  overflow: hidden;
+  padding: .18em .58em;
+  border-radius: .4rem;
+  background: color-mix(in srgb, currentColor 11%, transparent);
+  font-weight: 750;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.holy-bear-constrained-device) .maple-ability-list .ability-grade::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(110deg, transparent 24%, #fff7, transparent 76%);
+    animation: maple-grade-glint .55s ease-out both;
+  }
+}
+@keyframes maple-grade-glint {
+  from { transform: translateX(-100%) }
+  to { transform: translateX(100%) }
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  html:not(.holy-bear-constrained-device) #maplestory-root .maple-profile-banner {
+    & .maple-profile-scene::after {
+      content: "";
+      position: absolute;
+      z-index: 2;
+      pointer-events: none;
+      top: 50%;
+      left: 50%;
+      width: 15rem;
+      height: 15rem;
+      border-radius: 50%;
+      background: radial-gradient(closest-side, #fffbe7a1, #87e7ff45 45%, transparent);
+      opacity: 0;
+      transform: translate(calc(-50% + var(--portrait-x, 0) * 1px), calc(-50% + var(--portrait-y, 0) * 1px));
+      transition: opacity .22s;
+    }
+    &:hover .maple-profile-scene::after { opacity: 1 }
+    & .maple-job-artwork-layer {
+      translate: calc(var(--portrait-x, 0) * .03px) calc(var(--portrait-y, 0) * .04px);
+      transition: translate .18s ease-out;
+    }
+    & .maple-profile-city {
+      scale: 1.04;
+      translate: calc(var(--portrait-x, 0) * -.015px) calc(var(--portrait-y, 0) * -.02px);
+      transition: translate .22s ease-out;
+    }
   }
 }

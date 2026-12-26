@@ -3,24 +3,41 @@
   --prose-wash: color-mix(in srgb, var(--hb-a) 8%, transparent);
   --prose-rule: color-mix(in srgb, var(--hb-a) 48%, currentColor);
 
-  & > p {
+  & > p, & > div > p {
     margin-block: 1.15em;
     line-height: 1.9;
     text-wrap: pretty;
     text-autospace: normal;
   }
-  & > :is(h2, h3) {
+  & > :is(h2, h3), & > div > :is(h2, h3) {
     text-wrap: balance;
     line-height: 1.45;
     letter-spacing: .015em;
   }
-  & > h2:not(:first-child) {
+  & > h2:not(:first-child), & > div > h2:not(:first-child) {
     margin-top: 2.2em;
     padding-top: 1em;
     border-top: 1px solid var(--hb-edge);
-    font-size: clamp(1.35rem, 2.5vw, 1.7rem);
+    font-size: var(--hb-type-section);
+    position: relative;
+    @supports (animation-timeline: view()) {
+      @media (prefers-reduced-motion: no-preference) {
+        &::after {
+          content: "";
+          position: absolute;
+          inset: -1px auto auto 0;
+          height: 2px;
+          width: 100%;
+          background: linear-gradient(90deg, var(--hb-a), var(--hb-b), transparent);
+          transform-origin: left;
+          animation: hb-reading linear both;
+          animation-timeline: view();
+          animation-range: entry 0% cover 42%;
+        }
+      }
+    }
   }
-  & > h3 {
+  & > h3, & > div > h3 {
     padding-inline-start: .68em;
     border-inline-start: 3px solid var(--prose-rule);
   }

@@ -1,3 +1,4 @@
+import { useVisibleMotion } from './useVisibleMotion';
 import React from 'react';
 import { Activity } from 'lucide-react';
 import { CHARACTER_SAMPLE_NOTICE } from '../data/sampleNotice';
@@ -43,24 +44,20 @@ const StatRadarChart: React.FC<StatRadarChartProps> = ({ data }) => {
     return { x: centerX + r * Math.cos(angle), y: centerY + r * Math.sin(angle) };
   };
 
-  const [progress, setProgress] = React.useState(0);
-  React.useEffect(() => {
-    let frame: number;
-    let start: number | null = null;
-    const animate = (timestamp: number) => {
-      if (start === null) start = timestamp;
-      const next = Math.min((timestamp - start) / 700, 1);
-      setProgress(next);
-      if (next < 1) frame = requestAnimationFrame(animate);
-    };
-    setProgress(0);
-    frame = requestAnimationFrame(animate);
-    return () => cancelAnimationFrame(frame);
-  }, [data]);
+  const series = React.useRef<SVGGElement>(null);
+  const visible = useVisibleMotion(series);
+  React.useLayoutEffect(() => {
+    if (!visible) return;
+    const animation = series.current!.animate(
+      [{ transform: 'scale(.08)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }],
+      { duration: 600, easing: 'cubic-bezier(.2,.8,.2,1)' }
+    );
+    return () => animation.cancel();
+  }, [visible]);
 
-  const dataPoints = stats.map((stat, index) => getPoint(index, stat.normalized * progress));
+  const dataPoints = stats.map((stat, index) => getPoint(index, stat.normalized));
   const overallNormalized = Math.max(0, Math.min(1, radar.overallEquivalentMain / referenceMax));
-  const overallPoints = stats.map((_, index) => getPoint(index, overallNormalized * progress));
+  const overallPoints = stats.map((_, index) => getPoint(index, overallNormalized));
   const polygon = (points: Array<{ x: number; y: number }>) => points.map((point) => `${point.x},${point.y}`).join(' ');
 
   return (
@@ -101,49 +98,51 @@ const StatRadarChart: React.FC<StatRadarChartProps> = ({ data }) => {
             return <line key={index} x1={centerX} y1={centerY} x2={point.x} y2={point.y} stroke="var(--rs-radar-grid)" strokeWidth="1" />;
           })}
 
-          <polygon className="maple-rs-radar-reference" points={polygon(overallPoints)} fill="none" stroke="var(--rs-radar-ref)" strokeWidth="1.5" strokeDasharray="5 4" />
-          <polygon points={polygon(dataPoints)} fill="var(--rs-radar-fill)" stroke="var(--rs-radar-stroke)" strokeWidth="2" />
-          <polygon
-            points={polygon(overallPoints)}
-            fill="none"
-            stroke="transparent"
-            strokeWidth="12"
-            pointerEvents="stroke"
-            onMouseEnter={() => setHoveredIndex(null)}
-            onMouseMove={(event) => {
-              const svg = event.currentTarget.ownerSVGElement;
-              if (!svg) return;
-              const bounds = svg.getBoundingClientRect();
-              setOverallHoverPoint({
-                x: (event.clientX - bounds.left) * viewWidth / bounds.width,
-                y: (event.clientY - bounds.top) * viewHeight / bounds.height,
-              });
-            }}
-            onMouseLeave={() => setOverallHoverPoint(null)}
-            style={{ cursor: 'help' }}
-          />
-
-          {dataPoints.map((point, index) => (
-            <g
-              key={stats[index].key}
-              onMouseEnter={() => {
-                setOverallHoverPoint(null);
-                setHoveredIndex(index);
+          <g ref={series} style={{ transformOrigin: "center" }}>
+            <polygon className="maple-rs-radar-reference" points={polygon(overallPoints)} fill="none" stroke="var(--rs-radar-ref)" strokeWidth="1.5" strokeDasharray="5 4" />
+            <polygon points={polygon(dataPoints)} fill="var(--rs-radar-fill)" stroke="var(--rs-radar-stroke)" strokeWidth="2" />
+            <polygon
+              points={polygon(overallPoints)}
+              fill="none"
+              stroke="transparent"
+              strokeWidth="12"
+              pointerEvents="stroke"
+              onMouseEnter={() => setHoveredIndex(null)}
+              onMouseMove={(event) => {
+                const svg = event.currentTarget.ownerSVGElement;
+                if (!svg) return;
+                const bounds = svg.getBoundingClientRect();
+                setOverallHoverPoint({
+                  x: (event.clientX - bounds.left) * viewWidth / bounds.width,
+                  y: (event.clientY - bounds.top) * viewHeight / bounds.height,
+                });
               }}
-              onMouseLeave={() => setHoveredIndex(null)}
-              onClick={() => setHoveredIndex((current) => current === index ? null : index)}
-              style={{ cursor: 'pointer' }}
-            >
-              <circle cx={point.x} cy={point.y} r="11" fill="transparent" />
-              <circle
-                className="maple-rs-radar-point"
-                cx={point.x}
-                cy={point.y}
-                r={hoveredIndex === index ? 4.5 : 3}
-                fill={hoveredIndex === index ? 'var(--rs-ink)' : 'var(--rs-radar-stroke)'}
-              />
-            </g>
-          ))}
+              onMouseLeave={() => setOverallHoverPoint(null)}
+              style={{ cursor: 'help' }}
+            />
+
+            {dataPoints.map((point, index) => (
+              <g
+                key={stats[index].key}
+                onMouseEnter={() => {
+                  setOverallHoverPoint(null);
+                  setHoveredIndex(index);
+                }}
+                onMouseLeave={() => setHoveredIndex(null)}
+                onClick={() => setHoveredIndex((current) => current === index ? null : index)}
+                style={{ cursor: 'pointer' }}
+              >
+                <circle cx={point.x} cy={point.y} r="11" fill="transparent" />
+                <circle
+                  className="maple-rs-radar-point"
+                  cx={point.x}
+                  cy={point.y}
+                  r={hoveredIndex === index ? 4.5 : 3}
+                  fill={hoveredIndex === index ? 'var(--rs-ink)' : 'var(--rs-radar-stroke)'}
+                />
+              </g>
+            ))}
+          </g>
 
           {stats.map((stat, index) => {
             const point = getLabelPoint(index);

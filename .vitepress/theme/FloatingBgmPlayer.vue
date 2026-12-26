@@ -1,5 +1,6 @@
 <script setup>
 import { vGlass } from './fuwari/utils/liquidGlass'
+import { revealPanel } from './revealPanel'
 import { ListMusic, Music, Pause, Play, Repeat1, SkipBack, SkipForward, Volume1, Volume2, VolumeX } from 'lucide-vue-next'
 import { ref, watch, onMounted, onUnmounted, computed, nextTick } from 'vue'
 import { defaultTheme, THEME_CHANGE_EVENT, getInitialBackgroundTheme } from './background/themes'
@@ -120,6 +121,7 @@ const PLAYLIST_RESET_VERSION = 'upon-the-sky-first-v2'
 
 const THEME_MUSIC = {
   mapleforest: FOREST_TOWN_MUSIC,
+  henesys: HENESYS_MUSIC,
   christmas: CHRISTMAS_MUSIC,
   uponthesky: SKY_CITY_MUSIC,
   sunsetskycity: SKY_CITY_MUSIC,
@@ -207,9 +209,10 @@ function clearAutoplayOnInteraction() {
 
 function getThemeMusic(theme = currentBackgroundTheme) {
   if (inBossBattle) return BOSS_BATTLE_MUSIC
-  if (theme === 'mapleforest' && insideTreehouse) return TREE_HOLLOW_MUSIC
-  if (theme === 'mapleforest' && insideHenesys) return HENESYS_MUSIC
-  if (forestWalking && theme === 'mapleforest') return FOREST_FIELD_MUSIC
+  if (theme === 'mapleforest' || theme === 'henesys') {
+    if (insideTreehouse) return TREE_HOLLOW_MUSIC
+    if (forestWalking) return insideHenesys ? HENESYS_MUSIC : FOREST_FIELD_MUSIC
+  }
   return THEME_MUSIC[theme] || null
 }
 
@@ -446,9 +449,13 @@ const currentSong = computed(() => {
   return list[safeIdx] || { src: '', title: '' }
 })
 
+const scrubPointer = ref(null)
+const previewRatio = ref(null)
+const displayedTime = computed(() => scrubPointer.value === null
+  ? currentTime.value
+  : previewRatio.value * duration.value)
 const progressPercent = computed(() => {
-  if (duration.value === 0) return 0
-  return (currentTime.value / duration.value) * 100
+  return duration.value ? displayedTime.value / duration.value * 100 : 0
 })
 
 /* --- 生命週期 --- */
@@ -459,7 +466,7 @@ function syncForestMusic() {
   forestSyncQueued = true
   queueMicrotask(() => {
     forestSyncQueued = false
-    if (themeMusicEnabled.value === false) return
+    if (themeMusicEnabled.value !== true) return
     const target = getThemeMusic()
     if (!target || target.src === currentSong.value.src) return
     if (intendedToPlay && FOREST_THEME_TRACKS.includes(currentSong.value.src)) playCurrentThemeMusic()
@@ -1016,6 +1023,7 @@ function handleVisibilityChange() {
     return
   }
 
+  if (audio.value) currentTime.value = audio.value.currentTime
   syncMediaSessionMetadata()
   syncMediaSessionPlaybackState()
   setupMediaSessionHandlers()
@@ -1229,7 +1237,9 @@ function handleDurationChange(e) {
 }
 
 function updateProgress(e) {
-  if (!isSeeking.value) currentTime.value = e.target.currentTime
+  if (!document.hidden && !musicInfoHidden.value && playerOpen.value && !isSeeking.value) {
+    currentTime.value = e.target.currentTime
+  }
 }
 
 function handleAudioSeeked(e) {
@@ -1240,14 +1250,41 @@ function handleAudioSeeked(e) {
   }, 200)
 }
 
-function setProgress(e) {
-  if (!audio.value || duration.value === 0) return
-  const rect = e.currentTarget.getBoundingClientRect()
-  const clickX = e.clientX - rect.left
-  const width = rect.width
-  const percent = clickX / width
-  isSeeking.value = true
-  audio.value.currentTime = percent * duration.value
+function previewProgress(e) {
+  if (!duration.value || !e.isPrimary) return
+  if (e.type === 'pointerdown') {
+    if (e.button !== 0) return
+    e.currentTarget.setPointerCapture(e.pointerId)
+    scrubPointer.value = e.pointerId
+  }
+  if (scrubPointer.value === null ? e.pointerType !== 'mouse' : scrubPointer.value !== e.pointerId) return
+  const { left, width } = e.currentTarget.getBoundingClientRect()
+  previewRatio.value = Math.min(1, Math.max(0, (e.clientX - left) / width))
+}
+
+function finishScrub(e) {
+  if (scrubPointer.value !== e.pointerId) return
+  if (e.type === 'pointerup') {
+    previewProgress(e)
+    seekToPosition(displayedTime.value)
+  }
+  scrubPointer.value = null
+  previewRatio.value = null
+}
+
+function handleProgressKey(e) {
+  const targets = {
+    ArrowLeft: currentTime.value - 5, ArrowDown: currentTime.value - 5,
+    ArrowRight: currentTime.value + 5, ArrowUp: currentTime.value + 5,
+    PageDown: currentTime.value - duration.value / 10,
+    PageUp: currentTime.value + duration.value / 10,
+    Home: 0, End: duration.value
+  }
+  if (!(e.key in targets)) return
+  e.preventDefault()
+  e.stopPropagation()
+  previewRatio.value = null
+  seekToPosition(targets[e.key])
 }
 
 function seekByOffset(offsetSeconds) {
@@ -1262,6 +1299,7 @@ function seekToPosition(seekTime, fastSeek = false) {
   const nextTime = Math.min(Math.max(seekTime, 0), duration.value)
   isSeeking.value = true
 
+  currentTime.value = nextTime
   if (fastSeek && typeof audio.value.fastSeek === 'function') {
     audio.value.fastSeek(nextTime)
   } else {
@@ -1279,9 +1317,13 @@ function toggleMute() {
 }
 
 /* --- UI 邏輯（滑動、懸停、按鈕等） --- */
-function togglePlaylist() {
+async function togglePlaylist(event) {
+  const origin = event.currentTarget.getBoundingClientRect()
   isPlaylistVisible.value = !isPlaylistVisible.value
-  if (isPlaylistVisible.value) isVolumeVisible.value = false
+  if (!isPlaylistVisible.value) return
+  isVolumeVisible.value = false
+  await nextTick()
+  revealPanel(playlistItemsRef.value.parentElement, origin)
 }
 
 async function scrollActivePlaylistItem(smooth = true) {
@@ -1494,17 +1536,17 @@ function handleContainerClick(e) {
   e.stopPropagation()
 }
 
-function showMusicInfo() {
+async function showMusicInfo(event) {
+  const origin = event.currentTarget.getBoundingClientRect()
+  if (audio.value) currentTime.value = audio.value.currentTime
+  playerOpen.value = true
   musicInfoHidden.value = false
   isPlaylistVisible.value = false
   isVolumeVisible.value = false
   playerMinimized.value = false
   isClicked.value = false
-}
-
-function openPlayerFromSidebar() {
-  playerOpen.value = true
-  showMusicInfo()
+  await nextTick()
+  if (playerContainer.value) revealPanel(playerContainer.value, origin)
 }
 
 /* --- 歌曲 title toast --- */
@@ -1593,21 +1635,43 @@ function toggleRepeatOne() {
         @touchend="handleDragEnd"
         @mousedown="handleDragStart"
       >
-        <h2 class="title">
+        <h2 class="title" :key="currentSong.src" :aria-label="currentSong.title">
           <span class="title-text">{{ currentSong.title }} &nbsp;&nbsp;&nbsp; {{ currentSong.title }} &nbsp;&nbsp;&nbsp; {{ currentSong.title }}</span>
         </h2>
         <div class="time-info">
-          <span>{{ formatTime(currentTime) }}</span>
+          <span>{{ formatTime(displayedTime) }}</span>
           <span>{{ formatTime(duration) }}</span>
         </div>
-        <div class="progress-container" @click="setProgress">
-          <div class="progress" :style="{ transform: `scaleX(${progressPercent / 100})` }"></div>
+        <div
+          class="progress-container" role="slider" aria-label="播放進度"
+          :class="{ previewing: previewRatio !== null }"
+          :tabindex="duration && (playing || playerMinimized) && !musicInfoHidden && !isPlaylistVisible && !isVolumeVisible ? 0 : -1"
+          :aria-disabled="!duration"
+          :aria-valuemax="duration"
+          :aria-valuenow="displayedTime"
+          :aria-valuetext="formatTime(displayedTime) + ' / ' + formatTime(duration)"
+          @pointerdown="previewProgress"
+          @pointermove="previewProgress"
+          @pointerleave="scrubPointer === null && (previewRatio = null)"
+          @pointerup="finishScrub"
+          @lostpointercapture="finishScrub"
+          @pointercancel="finishScrub"
+          @keydown="handleProgressKey"
+          @mousedown.stop @touchstart.stop @touchmove.stop @touchend.stop @click.stop
+        >
+          <div class="bgm-track">
+            <div class="progress" :style="{ transform: 'scaleX(' + progressPercent / 100 + ')' }"></div>
+          </div>
+          <span v-if="duration" class="bgm-time-bubble" aria-hidden="true"
+            :style="{ left: 'clamp(24px, ' + (previewRatio === null ? progressPercent : previewRatio * 100) + '%, 100% - 24px)' }">
+            {{ formatTime(previewRatio === null ? displayedTime : previewRatio * duration) }}
+          </span>
         </div>
       </div>
 
       <!-- 控制按鈕 -->
       <div class="navigation">
-        <button class="action-btn" @click.stop="togglePlaylist" title="播放清單">
+        <button class="action-btn" @click.stop="togglePlaylist" :aria-expanded="isPlaylistVisible" title="播放清單">
           <ListMusic :size="19" aria-hidden="true" />
         </button>
 
@@ -1646,7 +1710,7 @@ function toggleRepeatOne() {
         </div>
       </transition>
 
-      <transition name="slide-up">
+      <transition leave-active-class="slide-up-leave-active" leave-to-class="slide-up-leave-to">
         <div v-if="isPlaylistVisible" v-glass class="playlist-panel">
           <h3 class="playlist-title">播放清單</h3>
           <button
@@ -1674,7 +1738,7 @@ function toggleRepeatOne() {
                   <Repeat1 :size="16" aria-hidden="true" :style="repeatOne ? 'color:#ff9800; filter:drop-shadow(0 0 2px #ff9800);' : 'color:#bbb;'" />
                 </button>
               </div>
-              <Volume2 v-if="index === currentIndex && playing" class="playing-icon" :size="16" aria-hidden="true" />
+              <span v-if="index === currentIndex && playing" class="playing-icon" aria-hidden="true"><i/><i/><i/><i/></span>
             </div>
 
             <transition name="toast-fade">
@@ -1693,7 +1757,7 @@ function toggleRepeatOne() {
   </transition>
 
   <transition name="sidebar-fade">
-    <button type="button" aria-label="開啟音樂播放器" v-if="showPlayerToggle" class="sidebar-toggle player-toggle" @click.stop.prevent="openPlayerFromSidebar" @touchend.stop.prevent="openPlayerFromSidebar">
+    <button type="button" aria-label="開啟音樂播放器" v-if="showPlayerToggle" class="sidebar-toggle player-toggle" @click.stop.prevent="showMusicInfo" @touchend.stop.prevent="showMusicInfo">
       <Music class="sidebar-icon" :size="19" aria-hidden="true" />
     </button>
   </transition>
@@ -1888,6 +1952,7 @@ html:not(.dark) .theme-music-prompt-actions .theme-music-accept:hover {
     color: #cbe2ee;
     font-size: 12px;
 }
+.theme-music-setting > span { display:inline-flex; align-items:center; gap:8px }
 
 .theme-music-setting.enabled {
     border-color: rgba(126, 240, 255, 0.48);
@@ -2224,42 +2289,59 @@ html:not(.dark) .theme-music-setting.enabled strong {
 
 /* ==================== 進度條 ==================== */
 .progress-container {
-    background-color: rgba(255, 255, 255, 0.16);
-    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    height: 36px;
+    margin: -15px 0;
+    touch-action: none;
     cursor: pointer;
-    height: 6px;
+    border-radius: 10px;
+}
+
+.progress-container:focus-visible {
+    outline: 2px solid var(--vp-c-brand);
+    outline-offset: 2px;
+}
+
+.bgm-track {
     width: 100%;
+    height: 6px;
+    border-radius: 8px;
     overflow: hidden;
-    position: relative;
-    box-shadow: inset 0 1px 2px rgba(0, 8, 20, 0.28), 0 0 0 1px rgba(186, 238, 255, 0.16) inset;
+    background: rgba(255, 255, 255, 0.2);
+    box-shadow: inset 0 1px 2px rgba(0, 8, 20, 0.28);
+    transition: height 160ms ease;
+}
+
+.progress-container:is(:focus-visible, .previewing) .bgm-track {
+    height: 10px;
 }
 
 .progress {
-    /* 使用品牌色漸層 */
-    background: linear-gradient(90deg, var(--vp-c-brand-darker) 0%, var(--vp-c-brand) 100%);
-    border-radius: 8px;
     height: 100%;
-  width: 100%;
-  transform-origin: left center;
-  will-change: transform;
-  transition: transform 0.25s linear;
-    position: relative;
-    box-shadow: 0 0 8px var(--vp-c-brand-dimm);
+    background: linear-gradient(90deg, var(--vp-c-brand-darker), var(--vp-c-brand));
+    border-radius: inherit;
+    transform-origin: left center;
 }
 
-.progress::after {
-    content: '';
+.bgm-time-bubble {
     position: absolute;
-    right: 0;
-    top: 50%;
-    transform: translateY(-50%);
-    width: 10px;
-    height: 10px;
-    background: rgba(255, 255, 255, 0.95);
-    border: 0px solid var(--vp-c-brand-dark);
-    border-radius: 50%;
-    box-shadow: 0 0 8px var(--vp-c-brand),
-                0 2px 4px rgba(0, 0, 0, 0.1);
+    bottom: calc(50% + 10px);
+    transform: translateX(-50%);
+    pointer-events: none;
+    padding: 3px 8px;
+    border-radius: 12px;
+    background: #102b3f;
+    color: white;
+    font: 600 12px/18px system-ui;
+    font-variant-numeric: tabular-nums;
+    box-shadow: 0 2px 8px #00142540;
+    opacity: 0;
+    transition: opacity 120ms ease;
+}
+
+.progress-container:is(:focus-visible, .previewing) .bgm-time-bubble {
+    opacity: 1;
 }
 
 /* ==================== 控制按鈕 ==================== */
@@ -2404,6 +2486,8 @@ html:not(.dark) .theme-music-setting.enabled strong {
 
 /* ==================== 播放清單面板 ==================== */
 .playlist-panel {
+    display: flex;
+    flex-direction: column;
     position: absolute;
     bottom: calc(75%);
     left: 50%;
@@ -2414,7 +2498,7 @@ html:not(.dark) .theme-music-setting.enabled strong {
     box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3),
           0 0 0 1px rgba(0, 255, 238, 0.06) inset;
     max-width: 350px;
-    max-height: 400px;
+    max-height: min(440px, calc(100dvh - 168px));
     z-index: 10;
   overflow: hidden;
   box-shadow: 0 22px 48px rgba(0, 0, 0, 0.28),
@@ -2432,6 +2516,7 @@ html:not(.dark) .theme-music-setting.enabled strong {
 }
 
 .playlist-items {
+    min-height: 0;
     max-height: 300px;
     overflow-y: auto;
     padding-right: 15px;
@@ -2492,14 +2577,21 @@ html:not(.dark) .theme-music-setting.enabled strong {
 }
 
 .playing-icon {
-    color: var(--vp-c-brand-dark);
-    animation: pulse 1.5s ease-in-out infinite;
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 2px;
+    height: 18px;
 }
-
-@keyframes pulse {
-    0%, 100% { opacity: 1; }
-    50% { opacity: 0.5; }
+.playing-icon i { width: 2px; height: 14px; background: currentColor; border-radius: 3px }
+.playing-icon i:nth-child(2) { height: 18px; animation-delay: -.31s }
+.playing-icon i:nth-child(3) { height: 10px; animation-delay: -.15s }
+.playing-icon i:last-child { animation-delay: -.45s }
+@media (prefers-reduced-motion: no-preference) {
+  .playing-icon i { animation: playing-bars .48s ease-in-out infinite alternate }
+  .music-info .title { animation: hb-reveal var(--hb-motion-base) var(--hb-ease-out) }
 }
+@keyframes playing-bars { from { scale: 1 .28 } to { scale: 1 1 } }
 
 /* ==================== 捲軸樣式 ==================== */
 .playlist-items::-webkit-scrollbar {
@@ -2521,12 +2613,10 @@ html:not(.dark) .theme-music-setting.enabled strong {
 }
 
 /* ==================== 動畫效果 ==================== */
-.player-fade-enter-active,
 .player-fade-leave-active {
     transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-.player-fade-enter-from,
 .player-fade-leave-to {
     transform: translateX(120%);
 }
@@ -2642,7 +2732,7 @@ html:not(.dark) .theme-music-setting.enabled strong {
   text-shadow: 0 0 1px rgba(255, 255, 255, 0.94), 0 1px 5px rgba(255, 255, 255, 0.7);
 }
 
-:global(html:not(.dark) .progress-container),
+:global(html:not(.dark) .bgm-track),
 :global(html:not(.dark) .volume-slider-vertical) {
   background-color: rgba(7, 108, 133, 0.16);
   box-shadow: inset 0 1px 2px rgba(8, 52, 68, 0.16), 0 0 0 1px rgba(255, 255, 255, 0.48) inset;

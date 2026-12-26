@@ -11,6 +11,7 @@ import MapleTools from './MapleTools';
 import StatRadarChart from './StatRadarChart';
 import PresetSwitcher from './PresetSwitcher';
 import StatTooltip from './StatTooltip';
+import DetailedStats from './DetailedStats';
 import EquipmentGrid from './EquipmentGrid';
 import CashEquipmentGrid from './CashEquipmentGrid';
 import {
@@ -33,7 +34,7 @@ import {
 } from '../characterAppearance';
 import { getJobArtwork } from '../jobArtwork';
 import JobArtworkDecoration from './JobArtworkDecoration';
-import { formatMapleBigNumber } from '../services/shareCard';
+import PowerTicker from './PowerTicker';
 import { formatCharacterLiberationStage } from '../services/growthEventFormat';
 
 // Keep the calculator and its formula code out of the character result's first paint.
@@ -156,7 +157,7 @@ WeeklyGrowthValue.displayName = 'WeeklyGrowthValue';
 function CombatPowerDisplay({ characterName, apiKey, current }: {
   characterName: string;
   apiKey: string;
-  current: string;
+  current: string | number;
 }) {
   const [record, setRecord] = React.useState<{ date: string; combatPower: number } | null>(null);
   const [mode, setMode] = React.useState<'current' | 'loading' | 'best' | 'error'>('current');
@@ -192,10 +193,15 @@ function CombatPowerDisplay({ characterName, apiKey, current }: {
         </span>
       </span>
       <span className="maple-power-value block" aria-live="polite">
-        {best ? formatMapleBigNumber(best.combatPower) : current}
+        <PowerTicker value={best?.combatPower ?? current} />
       </span>
     </button>
   );
+}
+
+function allowMotion() {
+  return !document.documentElement.classList.contains('holy-bear-constrained-device') &&
+    !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
 const MainDashboard: React.FC<MainDashboardProps> = ({
@@ -229,6 +235,43 @@ const MainDashboard: React.FC<MainDashboardProps> = ({
     const toolsButtonRef = React.useRef<HTMLButtonElement>(null);
     const toolsDialog = React.useRef<HTMLDialogElement>(null);
     const [showTools, setShowTools] = React.useState(false);
+    const abilityList = React.useRef<HTMLDivElement>(null);
+    const previousPreset = React.useRef(abilityPreset);
+    React.useLayoutEffect(() => {
+      const from = previousPreset.current;
+      previousPreset.current = abilityPreset;
+      if (from === abilityPreset || !allowMotion()) return;
+      const animation = abilityList.current!.animate([
+        { opacity: .25, transform: `translateX(${abilityPreset > from ? 16 : -16}px)` },
+        { opacity: 1, transform: 'none' },
+      ], { duration: 230, easing: 'cubic-bezier(.2,.8,.2,1)' });
+      return () => animation.cancel();
+    }, [abilityPreset]);
+
+    function animateTools(closing: boolean) {
+      const panel = toolsDialog.current!;
+      if (!allowMotion()) {
+        if (closing) panel.close();
+        return;
+      }
+      const source = toolsButtonRef.current!.getBoundingClientRect();
+      const box = panel.getBoundingClientRect();
+      const dx = source.left + source.width / 2 - box.left - box.width / 2;
+      const dy = source.top + source.height / 2 - box.top - box.height / 2;
+      const motion = panel.animate([
+        { opacity: 0, transform: `translate(${dx}px,${dy}px) scale(${source.width / box.width},${source.height / box.height})` },
+        { opacity: 1, transform: 'none' },
+      ], {
+        duration: closing ? 190 : 320, direction: closing ? 'reverse' : 'normal',
+        easing: closing ? 'ease-in' : 'cubic-bezier(.2,.82,.24,1)',
+      });
+      if (closing) motion.onfinish = () => panel.close();
+    }
+    React.useLayoutEffect(() => {
+      if (!showTools) return;
+      toolsDialog.current!.showModal();
+      animateTools(false);
+    }, [showTools]);
     const characterCardButtonRef = React.useRef<HTMLButtonElement>(null);
     const aiCheckButtonRef = React.useRef<HTMLButtonElement>(null);
     const calculatorButtonRef = React.useRef<HTMLButtonElement>(null);
@@ -295,7 +338,7 @@ const MainDashboard: React.FC<MainDashboardProps> = ({
             <section className="maple-power-board maple-result-surface lg:col-span-12" aria-label="戰力總覽">
               <div className="maple-power-summary relative">
                  <CombatPowerDisplay key={data.basic.character_name} characterName={data.basic.character_name}
-                   apiKey={apiKey} current={formatMapleBigNumber(getStatVal('Combat Power'))} />
+                   apiKey={apiKey} current={getStatVal('Combat Power')} />
                  <div className="mt-2 text-xs" role="status">
                    <RecentPowerRankStatus
                      ref={recentPowerRankRef}
@@ -313,7 +356,18 @@ const MainDashboard: React.FC<MainDashboardProps> = ({
             </section>
             <div className="h-full space-y-4 lg:col-span-3" data-maple-side-ad-anchor="profile">
                <div className={`maple-result-surface relative h-full ${hasJobArtwork ? 'overflow-visible' : 'overflow-hidden'} rounded-xl border border-t-0 border-slate-800 bg-[#161b22] shadow-xl group`}>
-                  <div className={`maple-profile-banner relative -mt-px h-[calc(8rem+1px)] overflow-hidden bg-transparent ${hasJobArtwork ? 'maple-profile-banner--artwork' : ''}`}>
+                  <div className={`maple-profile-banner relative -mt-px h-[calc(8rem+1px)] overflow-hidden bg-transparent ${hasJobArtwork ? 'maple-profile-banner--artwork' : ''}`}
+                    onPointerMove={event => {
+                      if (event.pointerType !== 'mouse' || !allowMotion()) return;
+                      const banner = event.currentTarget;
+                      const box = banner.getBoundingClientRect();
+                      banner.style.setProperty('--portrait-x', String(event.clientX - box.left - box.width / 2));
+                      banner.style.setProperty('--portrait-y', String(event.clientY - box.top - box.height / 2));
+                    }}
+                    onPointerLeave={event => {
+                      event.currentTarget.style.removeProperty('--portrait-x');
+                      event.currentTarget.style.removeProperty('--portrait-y');
+                    }}>
                       <div className="maple-profile-scene absolute -inset-px overflow-hidden">
                         <img
                           key={profileMapId}
@@ -323,7 +377,7 @@ const MainDashboard: React.FC<MainDashboardProps> = ({
                           aria-hidden="true"
                           loading="eager"
                           decoding="async"
-                          className="maple-profile-city absolute inset-0 h-full w-full object-cover object-center opacity-[0.68] transition-all duration-700 group-hover:scale-110 group-hover:opacity-[0.82]"
+                          className="maple-profile-city absolute inset-0 h-full w-full object-cover object-center opacity-[0.68]"
                         />
                         <div className="maple-profile-shade absolute inset-0 bg-gradient-to-b from-transparent to-[#161b22]"></div>
                       </div>
@@ -336,7 +390,7 @@ const MainDashboard: React.FC<MainDashboardProps> = ({
                   <div className="px-5 relative z-10 -mt-16 flex flex-col items-center pb-5">
                       <button
                         type="button"
-                        className="maple-avatar-button relative z-10 mb-3 group-hover:scale-105 transition-transform duration-500"
+                        className="maple-avatar-button relative z-10 mb-3"
                         aria-label={`近7日登入狀態：${hasRecentLogin ? '有登入' : '未登入'}`}
                         onMouseEnter={() => setShowRecentLoginStatus(true)}
                         onMouseLeave={() => setShowRecentLoginStatus(false)}
@@ -404,7 +458,7 @@ const MainDashboard: React.FC<MainDashboardProps> = ({
                            <span className="text-indigo-400">{data.basic.world_name}</span>
                          </span>
                          <div className="maple-profile-actions">
-                         <button type="button" aria-label="收藏角色" aria-pressed={favorites.includes(data.basic.character_name)} onClick={(e) => toggleFavorite(e, data.basic.character_name)} className={`p-1 rounded-full ${favorites.includes(data.basic.character_name) ? 'text-yellow-400' : 'text-slate-400'}`}><Star className={`w-4 h-4 ${favorites.includes(data.basic.character_name) ? 'fill-yellow-400' : ''}`} /></button>
+                         <button type="button" aria-label="收藏角色" aria-pressed={favorites.includes(data.basic.character_name)} onClick={(e) => toggleFavorite(e, data.basic.character_name)} className={`maple-favorite p-1 rounded-full ${favorites.includes(data.basic.character_name) ? 'text-yellow-400' : 'text-slate-400'}`}><Star className={`w-4 h-4 ${favorites.includes(data.basic.character_name) ? 'fill-yellow-400' : ''}`} /></button>
                          <button type="button" aria-label="分享角色" onClick={() => setShowShareModal(true)} className="p-1 text-slate-400 hover:text-indigo-400"><Share2 className="w-4 h-4" /></button>
                          </div>
                       </div>
@@ -416,7 +470,7 @@ const MainDashboard: React.FC<MainDashboardProps> = ({
                          </div>
                          <div className="text-2xl font-mono font-bold text-white mb-2">LV. {data.basic.character_level}</div>
                          <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
-                            <div className="h-full bg-gradient-to-r from-indigo-500 to-cyan-400" style={{ width: `${Math.min(parseFloat(data.basic.character_exp_rate), 100)}%` }} />
+                            <div className="maple-exp-fill h-full bg-gradient-to-r from-indigo-500 to-cyan-400" style={{ transform: `scaleX(${Math.min(parseFloat(data.basic.character_exp_rate) || 0, 100) / 100})` }} />
                          </div>
                       </div>
 
@@ -455,7 +509,7 @@ const MainDashboard: React.FC<MainDashboardProps> = ({
 
                       <div className="maple-tool-grid">
                         <button type="button" ref={toolsButtonRef} className="maple-open-tools col-span-2 flex items-center justify-center font-bold"
-                          aria-haspopup="dialog" onClick={() => { setShowTools(true); toolsDialog.current!.showModal(); }}>
+                          aria-haspopup="dialog" onClick={() => setShowTools(true)}>
                           <LayoutGrid size={18} />角色工具
                         </button>
                       </div>
@@ -540,10 +594,11 @@ const MainDashboard: React.FC<MainDashboardProps> = ({
                       showBase={false} 
                     />
 
-                    <div className="space-y-2 mb-2 mt-2">
+                    <div key={abilityPreset} ref={abilityList} className="maple-ability-list space-y-2 mb-2 mt-2" aria-live="polite">
                       {currentAbilityInfo.map((a: any, i: number) => (
                         <div key={i} className={`p-2.5 rounded text-xs font-medium border ${getAbilityStyle(a.ability_grade)} shadow-sm`}>
-                          {a.ability_value}
+                          <span className="ability-grade">{a.ability_grade}</span>
+                          <span>{a.ability_value}</span>
                         </div>
                       ))}
                       {currentAbilityInfo.length === 0 && (
@@ -571,18 +626,7 @@ const MainDashboard: React.FC<MainDashboardProps> = ({
             </div>
             </div>
             <section className="maple-detail-panel maple-result-surface lg:col-span-12" aria-label="詳細屬性">
-              <h3>詳細屬性</h3>
-              <div className="maple-detail-grid">
-                {detailedStats.map(stat => (
-                  <StatTooltip
-                    key={stat.key}
-                    label={stat.label}
-                    value={stat.format ? stat.format(getStatVal(stat.key)) : getStatVal(stat.key)}
-                    suffix={stat.suffix}
-                    breakdown={getStatBreakdown(data, stat.key)}
-                  />
-                ))}
-              </div>
+              <DetailedStats data={data} detailedStats={detailedStats} getStatVal={getStatVal} />
               {/* Notice / Disclaimer */}
               <div className="maple-source-note text-slate-500">
                 <div className="flex gap-2 items-start">
@@ -602,10 +646,12 @@ const MainDashboard: React.FC<MainDashboardProps> = ({
               />
             </div>
             <dialog ref={toolsDialog} className="maple-tools-dialog" aria-labelledby="maple-tools-title"
-              onClose={() => setShowTools(false)} onClick={e => { if (e.target === e.currentTarget) toolsDialog.current!.close(); }}>
+              onClose={() => setShowTools(false)}
+              onCancel={e => { e.preventDefault(); animateTools(true); }}
+              onClick={e => { if (e.target === e.currentTarget) animateTools(true); }}>
               <header>
                 <h2 id="maple-tools-title"><LayoutGrid size={19} />角色工具 · {data.basic.character_name}</h2>
-                <button type="button" aria-label="關閉角色工具" onClick={() => toolsDialog.current!.close()}><X size={20} /></button>
+                <button type="button" aria-label="關閉角色工具" onClick={() => animateTools(true)}><X size={20} /></button>
               </header>
               {showTools && <MapleTools data={data} favorites={favorites} toolsOnly={false} />}
             </dialog>

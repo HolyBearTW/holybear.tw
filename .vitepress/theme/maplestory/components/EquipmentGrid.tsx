@@ -4,7 +4,7 @@ import EquipmentTooltip from './EquipmentTooltip';
 import PresetSwitcher from './PresetSwitcher';
 import CharacterAppearancePreviewModal from './CharacterAppearancePreviewModal';
 import ReliableEquipmentIcon from './ReliableEquipmentIcon';
-import { Eye, RotateCcw, Square, CheckSquare, X } from 'lucide-react';
+import { Eye, Pin, RotateCcw, Square, CheckSquare, X } from 'lucide-react';
 
 import type { AndroidEquipmentPreset } from '../types';
 import { mapleAsset, mapleAssetOrNull } from '../assets';
@@ -281,6 +281,8 @@ const Slot: React.FC<{ slotKey: string; item?: EquipmentItem; tooltipSide?: 'lef
   }, [isOpen]);
 
   const isPuzzleBoard = slotKey === 'Puzzle' && Boolean(puzzleItems?.length);
+  const canPin = Boolean(displayItem || isPuzzleBoard) && !disabled;
+  const isPinned = isOpen && canPin;
   const showTooltip = isOpen || (!isPuzzleBoard && isHovered);
 
   // Smart Tooltip Positioning
@@ -351,16 +353,20 @@ const Slot: React.FC<{ slotKey: string; item?: EquipmentItem; tooltipSide?: 'lef
     <div 
       ref={containerRef}
       data-maple-tooltip-open={showTooltip || undefined}
+      data-maple-tooltip-pinned={isPinned || undefined}
       className={`relative group ${showTooltip ? 'z-[100]' : 'z-0'} !transform-none !transition-none !translate-y-0 !m-0`}
     >
       <div 
-        className={`maple-equip-slot h-12 w-12 flex-shrink-0 border-2 ${borderColor} ${gradeClass} ${!disabled && item ? 'is-equipped' : ''} flex items-center justify-center relative overflow-hidden ${item ? 'cursor-pointer' : 'cursor-default'} ${disabled ? 'opacity-45 saturate-0' : ''}`}
-        role={isPuzzleBoard ? 'button' : undefined}
-        tabIndex={isPuzzleBoard ? 0 : undefined}
+        className={`maple-equip-slot maple-equip-gear-slot h-12 w-12 flex-shrink-0 border-2 ${borderColor} ${gradeClass} ${!disabled && item ? 'is-equipped' : ''} ${isPinned ? 'is-pinned' : ''} flex items-center justify-center relative overflow-hidden ${item ? 'cursor-pointer' : 'cursor-default'} ${disabled ? 'opacity-45 saturate-0' : ''}`}
+        role={canPin ? 'button' : undefined}
+        tabIndex={canPin ? 0 : undefined}
+        aria-pressed={canPin ? isPinned : undefined}
         aria-label={isPuzzleBoard ? '查看目前裝備的拼圖' : undefined}
-        onClick={(e) => { e.stopPropagation(); setIsOpen(!isOpen); }}
+        onClick={(e) => { e.stopPropagation(); if (canPin) setIsOpen(!isOpen); }}
+        onBlur={e => { if (!containerRef.current?.contains(e.relatedTarget)) setIsOpen(false); }}
         onKeyDown={(event) => {
-          if (isPuzzleBoard && (event.key === 'Enter' || event.key === ' ')) {
+          if (event.key === 'Escape') setIsOpen(false);
+          if (canPin && (event.key === 'Enter' || event.key === ' ')) {
             event.preventDefault();
             setIsOpen((current) => !current);
           }
@@ -385,6 +391,11 @@ const Slot: React.FC<{ slotKey: string; item?: EquipmentItem; tooltipSide?: 'lef
           <span className="maple-equip-slot-label text-[10px] select-none font-medium">{def?.label}</span>
         )}
       </div>
+      {isPinned && (
+        <span className="maple-equip-slot-pin" aria-hidden="true">
+          <Pin className="maple-equip-slot-pin-icon" strokeWidth={2.2} fill="currentColor" aria-hidden="true" />
+        </span>
+      )}
       {hasSoulWeapon && (
         <img
           src={windowAsset('soul-weapon.png')}

@@ -7,23 +7,11 @@ class: portfolio-page
 pageClass: custom-footer-layout
 ---
 
-<div class="portfolio-hero">
-  <div class="portfolio-hero__copy">
-    <p class="portfolio-eyebrow">BUILT, TUNED, SHARED</p>
-    <h1>把日常的不順手，<br><span>改成自己想要的樣子。</span></h1>
-    <p>從系統 App、Magisk 模組到字體與主題，這裡收錄我為 HyperOS 與 Android 使用體驗做過的調整。有些是小修正，有些是每天都在使用的完整工具。</p>
-    <div class="portfolio-actions">
-      <a class="portfolio-button portfolio-button--primary" href="https://t.me/HolyBearTW" target="_blank" rel="noopener">前往 Telegram 取得作品 <span aria-hidden="true">↗</span></a>
-      <a class="portfolio-button" href="https://github.com/HolyBearTW" target="_blank" rel="noopener">查看 GitHub <span aria-hidden="true">↗</span></a>
-    </div>
-  </div>
-  <div class="portfolio-hero__mark" aria-hidden="true">
-    <span class="portfolio-orbit portfolio-orbit--one"></span>
-    <span class="portfolio-orbit portfolio-orbit--two"></span>
-    <strong>HB</strong>
-    <small>ANDROID<br>MOD LAB</small>
-  </div>
-</div>
+<script setup>
+import PortfolioShowcase from './.vitepress/components/PortfolioShowcase.vue'
+</script>
+
+<PortfolioShowcase />
 
 <div class="portfolio-stats" aria-label="作品集摘要">
   <div><strong>22</strong><span>項公開作品</span></div>
@@ -34,7 +22,7 @@ pageClass: custom-footer-layout
 
 <section class="portfolio-intro">
   <div>
-    <p class="portfolio-section-label">SELECTED WORK</p>
+    <p class="portfolio-section-label">PROJECT INDEX</p>
     <h2>不只是一份清單，而是我怎麼使用 Android</h2>
   </div>
   <p>我喜歡從「為什麼這裡不能更好？」開始。作品集按解決的問題分類，而不是把所有檔名堆在一起。標有 <strong>★ 協作</strong> 的項目，是與其他開發者一起完成。</p>
@@ -48,7 +36,7 @@ pageClass: custom-footer-layout
     <ul class="project-list">
       <li><span>Miui 相機</span></li><li><span>小米相簿—編輯</span></li><li><span>小米相簿</span></li>
       <li><span>HyperOS 系統桌面</span></li><li><span>HyperOS 手機管家</span></li><li><span>HyperOS 系統介面模組</span></li>
-      <li><span>HyperOS 全域搜尋</span><em>★ 協作</em></li><li><span>ASUS 錄音程式（通話錄音）</span><em>★ 協作</em></li><li><span>WhosCall</span></li>
+      <li id="project-search" tabindex="-1"><span>HyperOS 全域搜尋</span><em>★ 協作</em></li><li><span>ASUS 錄音程式（通話錄音）</span><em>★ 協作</em></li><li><span>WhosCall</span></li>
     </ul>
   </section>
 
@@ -58,7 +46,7 @@ pageClass: custom-footer-layout
     <p>從流暢度、國際版體驗到自動化，調整那些長期使用才會感受到的細節。</p>
     <ul class="project-list">
       <li><span>HyperOS Monet 項目</span><em>★ 協作</em></li><li><span>HyperOS 系統流暢度優化</span></li>
-      <li><span>HyperOS 國際版體驗優化</span></li><li><span>HyperOS FBO 自動執行</span></li><li><span>HyperOS 門禁卡</span></li>
+      <li><span>HyperOS 國際版體驗優化</span></li><li id="project-fbo" tabindex="-1"><span>HyperOS FBO 自動執行</span></li><li><span>HyperOS 門禁卡</span></li>
     </ul>
   </section>
 
@@ -66,14 +54,14 @@ pageClass: custom-footer-layout
     <div class="project-group__top"><span>03</span><small>4 PROJECTS</small></div>
     <h2>繁體中文化與字體</h2>
     <p>翻譯不只是換字，還要讓詞彙、字型與界面在繁體中文環境中自然工作。</p>
-    <ul class="project-list"><li><span>InstallerX 繁體中文化</span></li><li><span>仲恩字體</span></li><li><span>初音字體</span></li><li><span>原神字體</span></li></ul>
+    <ul class="project-list"><li id="project-installerx" tabindex="-1"><span>InstallerX 繁體中文化</span></li><li><span>仲恩字體</span></li><li><span>初音字體</span></li><li><span>原神字體</span></li></ul>
   </section>
 
   <section class="project-group project-group--rose">
     <div class="project-group__top"><span>04</span><small>4 PROJECTS</small></div>
     <h2>主題與開機視覺</h2>
     <p>把喜歡的角色與世界觀放進手機，從每次解鎖到開機都有自己的樣子。</p>
-    <ul class="project-list"><li><span>HyperOS 鋼鐵人主題</span></li><li><span>HyperOS 哈利波特主題</span></li><li><span>HyperOS 初音主題</span></li><li><span>HyperOS 開機動畫</span></li></ul>
+    <ul class="project-list"><li><span>HyperOS 鋼鐵人主題</span></li><li><span>HyperOS 哈利波特主題</span></li><li><span>HyperOS 初音主題</span></li><li id="project-boot" tabindex="-1"><span>HyperOS 開機動畫</span></li></ul>
   </section>
 </div>
 
@@ -100,25 +88,12 @@ pageClass: custom-footer-layout
 .portfolio-page .vp-doc > h1 { display: none; }
 .portfolio-page .vp-doc h2, .portfolio-page .vp-doc h3, .portfolio-page .vp-doc p { margin-top: 0; }
 .portfolio-page .vp-doc :is(.portfolio-intro, .project-group, .collab-section, .portfolio-note) h2 { padding-top: 0 !important; border-top: 0 !important; }
-.portfolio-hero { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(250px, .55fr); gap: clamp(1.5rem, 4vw, 4rem); position: relative; overflow: hidden; padding: clamp(1.6rem, 5vw, 3.8rem); border: 1px solid color-mix(in srgb, var(--vp-c-brand-1) 30%, var(--vp-c-divider)); border-radius: 28px; background: linear-gradient(135deg, rgba(5, 28, 42, .96), rgba(7, 49, 62, .88)); box-shadow: 0 22px 60px rgba(2, 16, 28, .25); color: #f3fbff; isolation: isolate; }
-.portfolio-hero::before { position: absolute; inset: 0; background: linear-gradient(90deg, transparent 49%, rgba(61, 236, 246, .035) 50%); background-size: 28px 100%; content: ''; opacity: .65; pointer-events: none; }
-.portfolio-hero__copy { position: relative; z-index: 1; }
-.portfolio-eyebrow, .portfolio-section-label { margin-bottom: .65rem !important; color: #35e8ee; font-size: .76rem; font-weight: 800; letter-spacing: .15em; }
-.portfolio-hero h1 { margin: 0 0 1.2rem; border: 0; color: #f4fbff; font-size: clamp(2.25rem, 5.7vw, 4.2rem); line-height: 1.08; letter-spacing: -.035em; }
-.portfolio-hero h1 span { color: #71edf0; }
-.portfolio-hero__copy > p:not(.portfolio-eyebrow) { max-width: 720px; margin-bottom: 1.45rem; color: #b9ced7; font-size: 1.02rem; line-height: 1.85; }
+.portfolio-section-label { margin-bottom: .65rem !important; color: #35e8ee; font-size: .76rem; font-weight: 800; letter-spacing: .15em; }
 .portfolio-actions { display: flex; flex-wrap: wrap; gap: .7rem; }
 .portfolio-page .vp-doc a.portfolio-button { display: inline-flex; align-items: center; gap: .45rem; padding: .68rem 1rem; border: 1px solid rgba(169, 226, 233, .3); border-radius: 12px; color: #dcf8fb !important; background: rgba(6, 18, 29, .38); font-size: .9rem; font-weight: 750; text-decoration: none !important; transition: transform .18s ease, border-color .18s ease, background .18s ease; }
 .portfolio-button:hover { transform: translateY(-2px); border-color: #53e8ed; background: rgba(38, 139, 153, .2); }
 .portfolio-page .vp-doc a.portfolio-button--primary { border-color: #32dfe5; color: #03242c !important; background: #55e8eb; }
 .portfolio-button--primary:hover { background: #7ef1f2; }
-.portfolio-hero__mark { display: grid; place-content: center; place-items: center; position: relative; min-height: 260px; border-radius: 50%; }
-.portfolio-hero__mark strong { color: #e9fdff; font-size: clamp(4rem, 8vw, 6.2rem); line-height: .85; letter-spacing: -.08em; text-shadow: 0 0 34px rgba(73, 233, 240, .38); }
-.portfolio-hero__mark small { margin-top: 1rem; color: #7edce1; font-size: .68rem; font-weight: 800; line-height: 1.45; letter-spacing: .28em; text-align: center; }
-.portfolio-orbit { position: absolute; border: 1px solid rgba(84, 232, 238, .35); border-radius: 50%; }
-.portfolio-orbit--one { inset: 12%; }
-.portfolio-orbit--two { inset: 24%; border-color: rgba(183, 102, 255, .4); transform: rotate(18deg); }
-.portfolio-orbit--one::after { position: absolute; top: 14%; right: 7%; width: 9px; height: 9px; border-radius: 50%; background: #55edf0; box-shadow: 0 0 16px #55edf0; content: ''; }
 .portfolio-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: .8rem; margin: 1rem 0 3.5rem; }
 .portfolio-stats > div { padding: 1rem 1.15rem; border: 1px solid var(--vp-c-divider); border-radius: 16px; background: color-mix(in srgb, var(--vp-c-bg-soft) 88%, transparent); }
 .portfolio-stats strong, .portfolio-stats span { display: block; }
@@ -150,25 +125,16 @@ pageClass: custom-footer-layout
 html:not(.dark) .portfolio-page .portfolio-stats > div, html:not(.dark) .portfolio-page .collab-grid article { border-color: rgba(45, 104, 120, .18); background: rgba(250, 253, 254, .9); box-shadow: 0 8px 22px rgba(42, 91, 107, .06); }
 html:not(.dark) .portfolio-page .project-group { background: linear-gradient(150deg, color-mix(in srgb, var(--project-accent) 10%, #fff), rgba(249, 252, 253, .96)); }
 html:not(.dark) .portfolio-page .vp-doc a:not(.portfolio-button) { color: #006b7c; }
-html:not(.dark) .portfolio-page .portfolio-hero { border-color: rgba(34, 126, 145, .24); color: #173747; background: linear-gradient(135deg, rgba(244, 252, 253, .97), rgba(224, 242, 247, .91)); box-shadow: 0 20px 52px rgba(36, 93, 112, .14); }
-html:not(.dark) .portfolio-page .portfolio-hero::before { background: linear-gradient(90deg, transparent 49%, rgba(22, 104, 122, .035) 50%); }
-html:not(.dark) .portfolio-page .portfolio-eyebrow, html:not(.dark) .portfolio-page .portfolio-section-label { color: #007f91; }
-html:not(.dark) .portfolio-page .portfolio-hero h1 { color: #173747 !important; text-shadow: none !important; }
-html:not(.dark) .portfolio-page .portfolio-hero h1 span { color: #007f91 !important; text-shadow: none !important; }
-html:not(.dark) .portfolio-page .portfolio-hero__copy > p:not(.portfolio-eyebrow) { color: #3c5968 !important; text-shadow: none !important; }
+html:not(.dark) .portfolio-page .portfolio-section-label { color: #007f91; }
 html:not(.dark) .portfolio-page .vp-doc a.portfolio-button { border-color: rgba(30, 101, 117, .28); color: #195466 !important; background: rgba(255, 255, 255, .74); }
 html:not(.dark) .portfolio-page .portfolio-button:hover { border-color: #007f91; background: #fff; }
 html:not(.dark) .portfolio-page .vp-doc a.portfolio-button--primary { border-color: #006e7e; color: #fff !important; background: #007f91; }
 html:not(.dark) .portfolio-page .portfolio-button--primary:hover { background: #006775; }
-html:not(.dark) .portfolio-page .portfolio-hero__mark strong { color: #18495a; text-shadow: 0 0 28px rgba(30, 143, 158, .18); }
-html:not(.dark) .portfolio-page .portfolio-hero__mark small { color: #007f91; }
-html:not(.dark) .portfolio-page .portfolio-orbit { border-color: rgba(0, 127, 145, .34); }
-html:not(.dark) .portfolio-page .portfolio-orbit--two { border-color: rgba(112, 77, 190, .34); }
 html:not(.dark) .portfolio-page .portfolio-stats strong { color: #007f91; }
 html:not(.dark) .portfolio-page .portfolio-note { border-color: rgba(43, 104, 120, .2); background: rgba(246, 251, 252, .92); box-shadow: 0 10px 26px rgba(42, 91, 107, .07); }
 html:not(.dark) .portfolio-page .portfolio-note > div:first-child { color: #006b7c; background: rgba(0, 127, 145, .1); }
 html:not(.dark) .portfolio-page .portfolio-note h2 { color: #173747; }
 html:not(.dark) .portfolio-page .portfolio-note p { color: #425e6b; }
-@media (max-width: 820px) { .portfolio-hero { grid-template-columns: 1fr; } .portfolio-hero__mark { min-height: 190px; } .portfolio-intro, .collab-section { grid-template-columns: 1fr; gap: 1rem; } }
-@media (max-width: 680px) { .portfolio-hero { padding: 1.4rem; border-radius: 20px; } .portfolio-hero__mark { display: none; } .portfolio-actions { align-items: stretch; flex-direction: column; } .portfolio-button { justify-content: center; } .portfolio-stats { grid-template-columns: repeat(2, 1fr); margin-bottom: 2.6rem; } .portfolio-grid, .collab-grid { grid-template-columns: 1fr; } .project-group > p { min-height: 0; } .project-list li { align-items: flex-start; } }
+@media (max-width: 820px) { .portfolio-intro, .collab-section { grid-template-columns: 1fr; gap: 1rem; } }
+@media (max-width: 680px) { .portfolio-actions { align-items: stretch; flex-direction: column; } .portfolio-button { justify-content: center; } .portfolio-stats { grid-template-columns: repeat(2, 1fr); margin-bottom: 2.6rem; } .portfolio-grid, .collab-grid { grid-template-columns: 1fr; } .project-group > p { min-height: 0; } .project-list li { align-items: flex-start; } }
 </style>

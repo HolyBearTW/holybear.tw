@@ -6,6 +6,9 @@
   inherits: false;
 }
 
+/* Suspend even active lenses during a theme switch. Keep their inline maps
+   intact so removing the marker restores the interactive state immediately. */
+html.hb-switching [data-lg-refract],
 /* The library labels buttons and input fields as surfaces too. */
 [data-lg-refract="surface"]:not(button, .lg-button, .lg-input__field),
 [data-lg-refract]:not(:hover, :focus-visible, :active, [data-hb-touch], .lg-input__field:focus-within,

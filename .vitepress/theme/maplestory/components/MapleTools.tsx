@@ -1,3 +1,4 @@
+import PowerTicker from './PowerTicker';
 import MapleTabs from './MapleTabs';
 import React, { useEffect, useState } from 'react';
 import { fetchHexaSkills } from '../services/nexonService';
@@ -163,14 +164,14 @@ export default function MapleTools({ data, favorites, toggleFavorite, toolsOnly,
       </div>}
       <div className="mt-name"><strong className="flex items-center gap-2">{basic.character_name}
         {toggleFavorite && <button type="button" aria-label="收藏角色" aria-pressed={favorites.includes(basic.character_name)}
-          className="mt-fav-btn p-1" onClick={e => toggleFavorite(e, basic.character_name)}>
+          className="mt-fav-btn maple-favorite p-1" onClick={e => toggleFavorite(e, basic.character_name)}>
           <Star size={20} fill={favorites.includes(basic.character_name) ? 'currentColor' : 'none'} />
         </button>}
       </strong>
         <span>Lv.{basic.character_level} · {basic.character_class} · {basic.world_name}</span>
       </div>
       <div className="mt-power"><span><Flame size={16} /> 戰鬥力</span>
-        <strong>{power ? Number(String(power).replaceAll(',', '')).toLocaleString('zh-TW') : '—'}</strong>
+        <strong>{power ? <PowerTicker value={power} grouped /> : '—'}</strong>
       </div>
       <div className="mt-detail">
         {onFull && <button type="button" onClick={onFull}>完整分析 <ArrowUpRight size={16} /></button>}

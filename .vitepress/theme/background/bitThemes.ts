@@ -3,7 +3,7 @@ import { defineAsyncComponent, type Component } from 'vue'
 // Use component defaults unless the React Bits demo selects a different preset.
 // https://github.com/DavidHDev/react-bits/tree/cce4edecaebd447b2c44f79d9678b1b0967fd6b3/src/demo/Backgrounds
 function scene(load: () => Promise<{ default: Component }>, options: (lightMode: boolean) => Record<string, unknown> = () => ({})) {
-  return { component: defineAsyncComponent(load), options }
+  return { component: defineAsyncComponent(load), preload: load, options }
 }
 
 export const bitThemes = {

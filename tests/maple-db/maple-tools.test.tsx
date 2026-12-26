@@ -16,6 +16,14 @@ afterEach(() => {
 
 it('uses only the tool endpoints, reuses the result and anchors history to the selected day', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  // jsdom does not calculate element geometry or intersections.
+  class LayoutObserver {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+  vi.stubGlobal('IntersectionObserver', LayoutObserver);
+  vi.stubGlobal('ResizeObserver', LayoutObserver);
   vi.useFakeTimers();
   const urls: URL[] = [];
   vi.stubGlobal('fetch', async (input: string) => {
@@ -95,7 +103,8 @@ it('uses only the tool endpoints, reuses the result and anchors history to the s
   expect(container.textContent).toContain('剩 4 天');
   expect(container.textContent).toContain('神器 AP42');
   const click = async (label: string) => {
-    await act(async () => Array.from(container.querySelectorAll('button')).find(b => b.textContent === label)!.click());
+    await act(async () => Array.from(container.querySelectorAll('button'))
+      .find(b => (b.querySelector('.maple-tab-full') ?? b).textContent === label)!.click());
   };
   expect(location.hash).toBe('#tools/' + encodeURIComponent('測試角'));
   expect(container.textContent).toContain('永久寵物小熊小鹿');
@@ -184,6 +193,9 @@ it('uses only the tool endpoints, reuses the result and anchors history to the s
   expect(container.querySelector('.mt-versus')!.textContent).toContain('平手');
   expect(container.querySelector('.mt-crown')).toBeNull();
   expect(container.querySelectorAll('tbody tr:first-child .mt-track span')).toHaveLength(2);
+  await act(async () => container.querySelector<HTMLElement>('[aria-label="只看差異"]')!.click());
+  expect(container.querySelector('tbody')!.textContent).toContain('沒有不同的項目');
+  expect(container.querySelector('.mt-versus')!.textContent).toContain('平手');
   await click('裝備比較');
   expect(container.querySelector('tbody')!.textContent).toContain('帽子');
   expect(container.querySelector('tbody th')!.textContent).toContain('2 : 1');
@@ -191,7 +203,9 @@ it('uses only the tool endpoints, reuses the result and anchors history to the s
   await click('能力差距');
   await act(async () => root.render(<TestApp other />));
   expect(container.querySelector('thead')!.textContent).toMatch(/分身.*測試角/);
+  await act(async () => container.querySelector<HTMLElement>('[aria-label="只看差異"]')!.click());
   expect(container.querySelector('tbody tr')!.textContent).toContain('+456');
+  expect(container.querySelectorAll('tbody tr')).toHaveLength(1);
   expect(container.querySelector('.mt-versus')!.textContent).toContain('0 : 1');
   expect(container.querySelector('thead th:last-child .mt-crown')).not.toBeNull();
   expect(container.querySelector('tbody tr:first-child td:last-child [aria-label="戰鬥力領先"]')).not.toBeNull();

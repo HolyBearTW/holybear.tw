@@ -115,7 +115,7 @@ html:not(.dark) .fuwari-main-grid .fuwari-card-base :is(h2, h3, p, span, a, butt
   text-shadow: none;
 }
 html:not(.dark) .fuwari-main-grid {
-  & .fuwari-archive__year h2 { font-weight: 750 }
+  & .fuwari-archive__year h3 { font-weight: 750 }
   & .fuwari-archive__year a { font-weight: 600; line-height: 1.55 }
   & .fuwari-archive__year time { font-size: 0.875rem; font-variant-numeric: tabular-nums }
   & :is(.fuwari-author-filter, .fuwari-category-list) button,
@@ -423,11 +423,32 @@ html body .fuwari-article-outline.fuwari-card-base .VPDocAsideOutline .outline-l
 .fuwari-category-list button:focus-visible,
 .fuwari-tag-list button:focus-visible { outline: 2px solid var(--fuwari-primary); outline-offset: 2px; }
 
-.fuwari-post-card { position: relative; display: grid; min-height: 13.5rem; grid-template-columns: minmax(0, 1fr) 28%; }
+.fuwari-index-heading {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.85rem 1.3rem;
+}
+.fuwari-index-heading h2 {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: clamp(1.15rem, 3.4cqi, 1.55rem);
+  font-weight: 800;
+  line-height: 1.35;
+}
+.fuwari-index-heading::before {
+  content: '';
+  order: 1;
+  flex: 1;
+  height: 2px;
+  background: linear-gradient(90deg, var(--fuwari-primary), var(--hb-b, var(--fuwari-card-border)) 35%, transparent);
+}
+.fuwari-index-heading span { order: 2; color: var(--fuwari-muted); font-weight: 650; font-variant-numeric: tabular-nums; }
+.fuwari-post-card { position: relative; display: grid; min-height: 13.5rem; grid-template-columns: 32% minmax(0, 1fr); }
 .fuwari-post-card:hover { border-color: color-mix(in oklch, var(--fuwari-primary) 34%, transparent); transform: translateY(-2px); }
-.fuwari-post-card__body { min-width: 0; padding: 1.7rem 1rem 1.45rem 2.2rem; }
-.fuwari-post-card__body::before { position: absolute; top: 2.15rem; left: 1.15rem; width: 0.25rem; height: 1.3rem; border-radius: 999px; background: var(--fuwari-primary); content: ''; }
-.fuwari-post-card__title { display: flex; align-items: center; gap: 0.2rem; width: fit-content; margin-bottom: 0.8rem; font-size: clamp(1.35rem, 2.6vw, 1.78rem); font-weight: 800; line-height: 1.3; transition: color 160ms ease; }
+.fuwari-post-card__body { min-width: 0; padding: clamp(1.1rem, 3cqi, 1.8rem); overflow-wrap: anywhere; }
+.fuwari-post-card__title { display: flex; align-items: center; gap: 0.2rem; width: fit-content; margin-bottom: 0.8rem; font-size: clamp(1.3rem, 3.7cqi, 1.9rem); font-weight: 800; line-height: 1.3; transition: color 160ms ease; }
 .fuwari-post-card__title:hover { color: var(--fuwari-primary); }
 .fuwari-post-card__arrow { flex: none; color: var(--fuwari-primary); opacity: 0; transform: translateX(-0.3rem); transition: opacity 160ms ease, transform 160ms ease; }
 .fuwari-post-card__title:hover .fuwari-post-card__arrow { opacity: 1; transform: translateX(0); }
@@ -454,14 +475,36 @@ html body .fuwari-article-outline.fuwari-card-base .VPDocAsideOutline .outline-l
 .fuwari-post-card__meta > .view-count { flex: 0 0 auto; white-space: nowrap; }
 .fuwari-post-card__meta .fuwari-post-meta__tags { min-width: 9rem; flex: 1 1 9rem; }
 .fuwari-post-card__meta .fuwari-post-meta__tags > span:last-child { overflow: hidden; min-width: 0; white-space: nowrap; text-overflow: ellipsis; }
-.fuwari-post-card__cover { position: relative; overflow: hidden; margin: 0.75rem; border-radius: 0.75rem; }
-.fuwari-post-card__cover::after { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.3); opacity: 0; content: ''; transition: opacity 180ms ease; }
-.fuwari-post-card__cover img { width: 100%; height: 100%; object-fit: cover; transition: transform 260ms ease; }
-.fuwari-post-card__cover-action { position: absolute; z-index: 2; inset: 0; display: grid; place-items: center; color: #fff; opacity: 0; transform: scale(0.65); transition: opacity 180ms ease, transform 180ms ease; }
-.fuwari-post-card__cover:hover::after,
-.fuwari-post-card__cover:hover .fuwari-post-card__cover-action { opacity: 1; }
-.fuwari-post-card__cover:hover img { transform: scale(1.045); }
-.fuwari-post-card__cover:hover .fuwari-post-card__cover-action { transform: scale(1); }
+.fuwari-post-card__cover { position: relative; grid-area: 1 / 1; overflow: hidden; }
+.fuwari-post-card__cover img {
+  position: absolute;
+  inset: -6% 0;
+  width: 100%;
+  height: 112%;
+  object-fit: cover;
+}
+.fuwari-post-card__cover-action {
+  position: absolute;
+  z-index: 2;
+  inset: auto 1rem 1rem auto;
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 50%;
+  color: var(--fuwari-text);
+  background: var(--fuwari-page-bg);
+  opacity: 0;
+  transform: translateX(-0.5rem);
+  transition: opacity 180ms ease, transform 180ms ease;
+}
+.fuwari-post-card:is(:hover, :focus-within) .fuwari-post-card__cover-action { opacity: 1; transform: none; }
+@container (max-width: 38rem) {
+  .fuwari-post-card { grid-template-columns: minmax(0, 1fr); }
+  .fuwari-post-card__body { grid-row: 2; padding: 1.1rem; }
+  .fuwari-post-card__cover { aspect-ratio: 2 / 1; }
+  .fuwari-post-card__title { font-size: 1.22rem; line-height: 1.45; }
+}
 
 .fuwari-toolbar { display: grid; grid-template-columns: auto minmax(12rem, 1fr) auto auto auto; align-items: center; gap: 0.55rem; padding: 0.7rem; }
 .fuwari-toolbar button:not(.pure-liquid-seg *),
@@ -486,16 +529,46 @@ html body .fuwari-article-outline.fuwari-card-base .VPDocAsideOutline .outline-l
 }
 
 .fuwari-pagination { display: flex; align-self: center; gap: 0.35rem; padding: 0.45rem; }
-.fuwari-pagination button { display: grid; min-width: 2.3rem; height: 2.3rem; place-items: center; border: 0; border-radius: 0.55rem; color: var(--fuwari-muted); background: transparent; cursor: pointer; }
+.fuwari-pagination button { display: grid; min-width: 2.3rem; height: 2.3rem; place-items: center; border: 0; border-radius: 999px; color: var(--fuwari-muted); background: transparent; cursor: pointer; }
 .fuwari-pagination button:hover:not(:disabled),
 .fuwari-pagination button.active { color: var(--fuwari-on-accent); background: var(--fuwari-accent-surface); }
 .fuwari-pagination button:disabled { opacity: 0.28; cursor: default; }
 
 .fuwari-archive { padding: clamp(1rem, 3vw, 2rem); }
 .fuwari-archive__year + .fuwari-archive__year { margin-top: 1.7rem; }
-.fuwari-archive__year h2 { margin-bottom: 0.6rem; padding: 0 0 0.55rem; border: 0; border-bottom: 1px dashed var(--fuwari-card-border); color: var(--fuwari-primary); font-size: 1.55rem; }
-.fuwari-archive__year a { display: grid; grid-template-columns: 3.5rem minmax(0, 1fr); gap: 0.75rem; padding: 0.65rem 0.55rem; border-radius: 0.55rem; }
-.fuwari-archive__year a:hover { color: var(--fuwari-primary); background: var(--fuwari-soft); }
+.fuwari-archive__year { display: grid; grid-template-columns: 22% minmax(0, 1fr); gap: 1rem; }
+.fuwari-archive__year h3 { margin: 0; padding: 0; border: 0; color: var(--fuwari-primary); }
+.fuwari-archive__entries { border-inline-start: 2px solid color-mix(in srgb, var(--fuwari-primary) 32%, transparent); }
+.fuwari-archive__year a {
+  position: relative;
+  display: grid;
+  grid-template-columns: 3rem minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0.65rem;
+  padding: 0.85rem 0.55rem 0.85rem 1.3rem;
+  border-bottom: 1px solid var(--fuwari-card-border);
+  overflow-wrap: anywhere;
+}
+.fuwari-archive__year a::before {
+  content: '';
+  position: absolute;
+  top: 1.6rem;
+  left: -1px;
+  transform: translate(-50%, -50%);
+  width: 0.65rem;
+  height: 0.65rem;
+  border-radius: 50%;
+  background: var(--fuwari-primary);
+  box-shadow: 0 0 0 4px var(--fuwari-page-bg);
+}
+.fuwari-archive__year svg { align-self: center; color: var(--fuwari-primary); }
+.fuwari-archive__year a:is(:hover, :focus-visible) { color: var(--fuwari-primary); background: var(--fuwari-soft); }
+.fuwari-archive__year a:is(:hover, :focus-visible)::before { box-shadow: 0 0 0 5px color-mix(in srgb, var(--fuwari-primary) 22%, transparent); }
+@container (max-width: 38rem) {
+  .fuwari-archive__year { grid-template-columns: minmax(0, 1fr); gap: 0.6rem; }
+  .fuwari-archive__entries { margin-inline-start: 0.4rem; }
+  .fuwari-archive__year a { padding-inline: 0.9rem 0.2rem; gap: 0.35rem; }
+}
 .fuwari-archive__year time { color: var(--fuwari-muted); font-size: 0.82rem; }
 
 .fuwari-article-column { min-width: 0; }
@@ -585,15 +658,8 @@ html body .fuwari-article-outline.fuwari-card-base .VPDocAsideOutline .outline-l
   .fuwari-sidebar { order: 2; }
   .fuwari-sidebar__sticky { position: static; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .fuwari-profile { display: grid; grid-template-columns: minmax(7rem, 35%) minmax(0, 1fr); align-items: center; }
-  .fuwari-post-card { min-height: 0; grid-template-columns: minmax(0, 1fr); }
-  .fuwari-post-card__body { position: relative; grid-row: 2; padding: 1rem 0.85rem 1.15rem 1.65rem; }
-  .fuwari-post-card__body::before { top: 1.45rem; left: 0.85rem; }
-  .fuwari-post-card__title { margin-bottom: 0.45rem; font-size: 1.08rem; }
-  .fuwari-post-card__description { margin-bottom: 0 !important; font-size: 0.85rem; -webkit-line-clamp: 1; }
-  .fuwari-post-card__meta { overflow: visible; flex-wrap: wrap; margin-bottom: 0.5rem; }
-  .fuwari-post-card__reading { gap: 0.45rem; margin-top: 0.5rem !important; font-size: 0.8rem; }
-  .fuwari-post-card__cover { grid-row: 1; margin: 0; border-radius: 0; }
-  .fuwari-post-card__cover img { display: block; height: auto; object-fit: contain; }
+  .fuwari-post-card__description { font-size: 0.95rem; }
+  .fuwari-post-card__meta { margin-bottom: 0.5rem; }
   .fuwari-post-meta__tags--mobile-hidden { display: none; }
   .fuwari-post-meta { gap: 0.35rem; font-size: 0.8rem; }
   .fuwari-meta-icon { width: 1.45rem; height: 1.45rem; }

@@ -25,6 +25,7 @@ type Category = Exclude<typeof themeCategories[number][0], 'all'> | 'none'
 // 中文名稱、英文名稱、主題 ID、圖示、選單分類
 export const backgroundThemes = [
   ['🌳 魔法森林世界', '🌳 Ellinia Forest', 'mapleforest', '🌳', 'world'],
+  ['🏹 弓箭手村世界', '🏹 Henesys World', 'henesys', '🏹', 'world'],
   ['🌇 夕陽天空之城', '🌇 Sunset Sky City', 'sunsetskycity', '🌇', 'world'],
   ['✈️ 往天空之城', '✈️ To the Sky City', 'uponthesky', '✈️', 'world'],
   ['🏙️ 核心塔', '🏙️ Core Tower', 'coretower', '🏙️', 'world'],
@@ -200,6 +201,11 @@ export const defaultTheme = resolveBackgroundThemeSelection(BACKGROUND_THEME_BOO
 
 // 主題切換事件名稱
 export const THEME_CHANGE_EVENT = 'theme-change'
+
+export function selectBackgroundTheme(theme: string, userInitiated = true) {
+  try { localStorage.setItem(THEME_STORAGE_KEY, theme) } catch {}
+  window.dispatchEvent(new CustomEvent(THEME_CHANGE_EVENT, { detail: { theme, userInitiated } }))
+}
 
 export function getInitialBackgroundTheme() {
   return getBackgroundThemeSelection().theme

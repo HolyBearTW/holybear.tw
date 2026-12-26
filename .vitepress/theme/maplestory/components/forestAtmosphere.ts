@@ -81,8 +81,8 @@ export interface ForestAtmosphere {
   updateEnvironmentFromSky(dayTex: Texture | null, nightTex?: Texture | null, yawOffset?: number): void
   updateEnvironmentFromSky(kind: 'day' | 'night', texture: Texture | null, yawOffset?: number): void
   compileMesh(mesh: Mesh): void
-  recordFrame(dtMs: number, exploring: boolean, paused: boolean): void
-  render(): void
+  downgradeTier(): void
+  render(dtMs: number): void
   dispose(): void
 }
 
@@ -140,11 +140,6 @@ const SOFTWARE_RENDERER_RE =
 const SUN_DIR = new Vector3(5, 12, 5).normalize()
 const SHADOW_MOVE_THRESHOLD = 8.5
 const SHADOW_NEAR = 2
-const WARMUP_FRAMES = 30
-const EXPLORE_WINDOW_FRAMES = 48
-const EXPLORE_DOWNGRADE_MS = 18.5
-const IDLE_WINDOW_FRAMES = 90
-const IDLE_DOWNGRADE_MS = 58
 const MAX_VALID_DT_MS = 250
 const MIN_BLOOM_DIM = 32
 const PMREM_SIZE = 256
@@ -1592,13 +1587,7 @@ export function createForestAtmosphere(
     }
   }
 
-  let warmupRemaining = WARMUP_FRAMES
-  let frameSumMs = 0
-  let frameCount = 0
-  let lastSampleExploring: boolean | null = null
-  let slowExploreWindow = false
-  let slowestExploreFrameMs = 0
-  let lastFrameDtMs = 0
+
 
   function rebuildSceneRT(samples: number, needDepth: boolean): void {
     if (!composer || !sceneRT || !postRT) return
@@ -1660,54 +1649,7 @@ export function createForestAtmosphere(
     }
   }
 
-  function recordFrame(dtMs: number, exploring: boolean, paused: boolean): void {
-    if (disposed || paused) return
-    if (typeof document !== 'undefined' && document.hidden) return
-    if (!Number.isFinite(dtMs) || dtMs <= 0 || dtMs > MAX_VALID_DT_MS) return
-
-    lastFrameDtMs = dtMs
-    if (tier === 'low') return
-
-    if (warmupRemaining > 0) {
-      warmupRemaining--
-      return
-    }
-
-    if (lastSampleExploring !== exploring) {
-      lastSampleExploring = exploring
-      slowExploreWindow = false
-      slowestExploreFrameMs = 0
-      frameSumMs = 0
-      frameCount = 0
-    }
-
-    frameSumMs += dtMs
-    if (exploring) slowestExploreFrameMs = Math.max(slowestExploreFrameMs, dtMs)
-    frameCount++
-
-    const windowFrames = exploring ? EXPLORE_WINDOW_FRAMES : IDLE_WINDOW_FRAMES
-    const thresholdMs = exploring ? EXPLORE_DOWNGRADE_MS : IDLE_DOWNGRADE_MS
-
-    if (frameCount >= windowFrames) {
-      // 漫遊時排除最慢的一幀，避免單次載入卡頓造成永久降階。
-      const avgMs = exploring
-        ? (frameSumMs - slowestExploreFrameMs) / (frameCount - 1)
-        : frameSumMs / frameCount
-      slowestExploreFrameMs = 0
-      frameSumMs = 0
-      frameCount = 0
-      if (exploring && !slowExploreWindow) {
-        slowExploreWindow = avgMs > thresholdMs
-        return
-      }
-      slowExploreWindow = false
-      if (avgMs > thresholdMs) {
-        downgradeTier()
-      }
-    }
-  }
-
-  function render(): void {
+  function render(lastFrameDtMs: number): void {
     if (disposed || hasZeroViewport) return
     if (usesComposer && composer && sceneRT && postRT && depthAtmoDofPass) {
       const pe = camera.projectionMatrix.elements
@@ -1816,7 +1758,7 @@ export function createForestAtmosphere(
         if (sceneRT) renderer.setRenderTarget(previous)
       }
     },
-    recordFrame,
+    downgradeTier,
     render,
     dispose,
   }

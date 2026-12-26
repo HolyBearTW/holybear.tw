@@ -1,173 +1,137 @@
-import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import { TextAction } from './TextAction';
+import React, { useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { StatBreakdown } from '../services/statCalculator';
+import { Pin, X } from 'lucide-react';
+import type { StatBreakdown } from '../services/statCalculator';
 import './statTooltip.css';
 
 interface StatTooltipProps {
   label: string;
-  value?: string;
+  value?: string | number;
   suffix?: string;
   breakdown?: StatBreakdown | null;
   children?: React.ReactNode;
 }
 
-const StatTooltip: React.FC<StatTooltipProps> = ({ label, value, suffix, breakdown, children }) => {
-  const [isHovered, setIsHovered] = useState(false);
-  const [isOpen, setIsOpen] = useState(false);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const tooltipRef = useRef<HTMLDivElement>(null);
-  const [tooltipStyle, setTooltipStyle] = useState<React.CSSProperties>({ visibility: 'hidden' });
-  const [placement, setPlacement] = useState<'top' | 'bottom'>('top');
-  const [arrowLeft, setArrowLeft] = useState(160);
+function StatSource({ label, children, breakdown }: StatTooltipProps & { breakdown: StatBreakdown }) {
+  const id = useId();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const card = useRef<HTMLDivElement>(null);
+  const [mode, setMode] = useState<'closed' | 'preview' | 'pinned'>('closed');
+  const pinned = mode === 'pinned';
+  const visible = mode !== 'closed';
 
-  // 處理點擊外部關閉
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node) && !tooltipRef.current?.contains(event.target as Node)) {
-        setIsOpen(false);
-      }
-    };
-
-    if (isOpen) {
-      document.addEventListener('mousedown', handleClickOutside);
-    }
-    
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-    };
-  }, [isOpen]);
-
-  const showTooltip = (isHovered || isOpen) && breakdown;
+  function dismiss() {
+    setMode('closed');
+    trigger.current?.focus({ preventScroll: true });
+  }
 
   useLayoutEffect(() => {
-    if (!showTooltip) return;
-    const updatePosition = () => {
-      const trigger = containerRef.current;
-      const tooltip = tooltipRef.current;
-      if (!trigger || !tooltip) return;
+    const anchor = trigger.current;
+    const popup = card.current;
+    if (!visible || !anchor || !popup) return;
 
-      const padding = 10;
-      const gap = 8;
-      const rect = trigger.getBoundingClientRect();
-      const width = Math.min(320, window.innerWidth - padding * 2);
-      const height = tooltip.offsetHeight;
+    const position = () => {
+      const rect = anchor.getBoundingClientRect();
+      const { innerWidth: width, innerHeight: height } = window;
+      if (rect.bottom < 0 || rect.top > height || rect.right < 0 || rect.left > width) {
+        setMode('closed');
+        return;
+      }
+      const margin = 12;
+      const gap = 9;
+      const above = rect.top - margin - gap;
+      const below = height - rect.bottom - margin - gap;
+      const top = above >= popup.scrollHeight + 2 || above > below;
       const center = rect.left + rect.width / 2;
-      const left = Math.max(padding, Math.min(center - width / 2, window.innerWidth - width - padding));
-      const above = rect.top - height - gap;
-      const fitsBelow = rect.bottom + gap + height <= window.innerHeight - padding;
-      const nextPlacement = above >= padding || !fitsBelow ? 'top' : 'bottom';
-      const top = nextPlacement === 'top' ? above : rect.bottom + gap;
-
-      setPlacement(nextPlacement);
-      setArrowLeft(Math.max(12, Math.min(center - left, width - 12)));
-      setTooltipStyle({
-        top: Math.max(padding, Math.min(top, window.innerHeight - height - padding)),
-        left,
-        width,
-        visibility: 'visible',
+      const left = Math.max(margin, Math.min(center - popup.offsetWidth / 2, width - popup.offsetWidth - margin));
+      popup.dataset.side = top ? 'top' : 'bottom';
+      popup.style.setProperty('--anchor', Math.max(16, Math.min(center - left, popup.offsetWidth - 16)) + 'px');
+      Object.assign(popup.style, {
+        left: left + 'px',
+        top: top ? 'auto' : rect.bottom + gap + 'px',
+        bottom: top ? height - rect.top + gap + 'px' : 'auto',
+        maxHeight: Math.max(0, top ? above : below) + 'px',
       });
     };
 
-    updatePosition();
-    const observer = new ResizeObserver(updatePosition);
-    if (tooltipRef.current) observer.observe(tooltipRef.current);
-    window.addEventListener('resize', updatePosition);
-    window.addEventListener('scroll', updatePosition, true);
+    const outside = (event: Event) => {
+      const target = event.target as Node;
+      if (!anchor.contains(target) && !popup.contains(target)) setMode('closed');
+    };
+    const keydown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      if (popup.contains(document.activeElement)) dismiss();
+      else setMode('closed');
+    };
+    function scroll(event: Event) {
+      if (event.target !== popup) position();
+    }
+
+    position();
+    const observer = new ResizeObserver(position);
+    observer.observe(anchor);
+    observer.observe(popup);
+    document.addEventListener('pointerdown', outside, true);
+    document.addEventListener('focusin', outside);
+    document.addEventListener('keydown', keydown);
+    window.addEventListener('resize', position);
+    window.addEventListener('scroll', scroll, true);
     return () => {
       observer.disconnect();
-      window.removeEventListener('resize', updatePosition);
-      window.removeEventListener('scroll', updatePosition, true);
+      document.removeEventListener('pointerdown', outside, true);
+      document.removeEventListener('focusin', outside);
+      document.removeEventListener('keydown', keydown);
+      window.removeEventListener('resize', position);
+      window.removeEventListener('scroll', scroll, true);
     };
-  }, [showTooltip]);
-  
-  const tooltipContent = showTooltip && (
-    <div ref={tooltipRef} style={tooltipStyle} role="tooltip" onClick={(event) => event.stopPropagation()} className={`maple-stat-tooltip fixed w-80 font-sans border border-slate-700/80 rounded-lg shadow-2xl p-3 z-[20000] text-[11px] ${isOpen ? 'pointer-events-auto' : 'pointer-events-none'} animate-in fade-in duration-150`}>
-       <div style={{ left: arrowLeft }} className={`maple-stat-tooltip-arrow absolute ${placement === 'top' ? '-bottom-1 border-r border-b' : '-top-1 border-l border-t'} -translate-x-1/2 w-2 h-2 border-slate-700/80 rotate-45`}></div>
-       <h4 className="font-bold text-white mb-2 pb-1 border-b border-slate-700/50 text-center flex items-center justify-center gap-2">
-           {label}
-           <div className="ml-auto maple-stat-tooltip-tag text-[10px] font-normal px-1.5 py-0.5 rounded">來源分析</div>
-       </h4>
-       <div className="space-y-4">
-          {breakdown!.sections.map((section, idx) => (
-              <div key={idx}>
-                  {section.title && <div className="font-bold text-yellow-500 mb-1.5 flex items-center gap-1">
-                       <span className="w-1 h-3 bg-yellow-500 rounded-full inline-block"></span>
-                       {section.title}
-                  </div>}
-                  <div className="space-y-1 pl-1">
-                      {section.items.map((item, i) => (
-                          <div key={i} className="flex justify-between items-center">
-                              <span className="text-slate-400">{item.label}</span>
-                              <span className="font-mono text-slate-200">{item.value}</span>
-                          </div>
-                      ))}
-                  </div>
-                  {section.summary && (
-                      <div className="mt-1 pt-1 border-t border-slate-800 text-right text-yellow-500/80 italic text-[10px] whitespace-pre-wrap">
-                          {section.summary}
-                      </div>
-                  )}
-              </div>
-          ))}
-       </div>
-    </div>
-  );
+  }, [visible]);
 
-  // Escape card and layout stacking contexts, including seasonal decorations.
-  // The popup stylesheet preserves its light/dark palette outside the tool root.
-  const tooltipPortal = tooltipContent && typeof document !== 'undefined'
-    ? createPortal(tooltipContent, document.body)
-    : null;
+  useLayoutEffect(() => {
+    if (pinned) card.current?.focus({ preventScroll: true });
+  }, [pinned]);
 
-  const triggerClass = breakdown 
-    ? "cursor-help decoration-slate-500 decoration-dashed underline underline-offset-4" 
-    : "";
-
-  if (children) {
-      if (breakdown) {
-        return (
-            <div 
-                ref={containerRef}
-                className="relative inline-block"
-                onMouseEnter={() => setIsHovered(true)}
-                onMouseLeave={() => setIsHovered(false)}
-                onClick={() => setIsOpen(!isOpen)}
-            >
-                <span className={triggerClass}>{children}</span>
-                {tooltipPortal}
-            </div>
-          );
-      }
-      return <>{children}</>;
-  }
-
-  // If no breakdown, render simple row without handlers
-  if (!breakdown) {
-      return (
-        <div className="flex justify-between items-center text-xs border-b border-slate-800/30 pb-1 last:border-0 px-1 -mx-1">
-            <span className="text-slate-500">{label}</span>
-            <span className="text-slate-300 font-mono">
-                {value}{suffix || ''}
-            </span>
+  return <>
+    <TextAction ref={trigger} className="maple-stat-trigger"
+      aria-label={label + ' ' + React.Children.toArray(children).join('') + ' 來源分析'}
+      aria-haspopup="dialog" aria-expanded={pinned} aria-controls={visible ? id : undefined}
+      aria-describedby={mode === 'preview' ? id : undefined}
+      onPointerEnter={event => {
+        if (event.pointerType === 'mouse' && !document.querySelector('.maple-stat-tooltip[role="dialog"]')) setMode('preview');
+      }}
+      onPointerLeave={() => { if (!pinned) setMode('closed'); }}
+      onClick={() => setMode(pinned ? 'closed' : 'pinned')}>
+      {children}
+    </TextAction>
+    {visible && createPortal(
+      <div ref={card} id={id} role={pinned ? 'dialog' : 'tooltip'} tabIndex={-1}
+        aria-label={label + '來源分析'} className="maple-stat-tooltip">
+        <div className="maple-stat-heading">
+          <div><strong>{label}</strong><b>{children}</b></div>
+          {pinned ? <button type="button" aria-label="關閉來源分析" onClick={dismiss}><X size={17} /></button>
+            : <span><Pin size={12} />點擊固定</span>}
         </div>
-      );
-  }
+        {breakdown.sections.map((section, index) => (
+          <div className="maple-stat-section" key={index}>
+            {section.title && <strong>{section.title}</strong>}
+            {section.items.map((item, i) => (
+              <div key={i}><span>{item.label}</span><b>{item.value}</b></div>
+            ))}
+            {section.summary && <aside>{section.summary}</aside>}
+          </div>
+        ))}
+      </div>, document.body)}
+  </>;
+}
 
-  return (
-    <div 
-      ref={containerRef}
-      className={`relative flex justify-between items-center text-xs border-b border-slate-800/30 pb-1 last:border-0 hover:bg-white/5 transition-colors px-1 -mx-1 rounded group cursor-pointer ${isOpen ? 'bg-white/5' : ''}`}
-      onMouseEnter={() => setIsHovered(true)}
-      onMouseLeave={() => setIsHovered(false)}
-      onClick={() => setIsOpen(!isOpen)}
-    >
-        <span className="text-slate-500 decoration-slate-500 decoration-dashed underline underline-offset-4 cursor-help">{label}</span>
-        <span className="text-slate-300 font-mono group-hover:text-white transition-colors">
-            {value}{suffix || ''}
-        </span>
-        {tooltipPortal}
-    </div>
-  );
-};
-
-export default StatTooltip;
+export default function StatTooltip({ label, value, suffix, breakdown, children }: StatTooltipProps) {
+  const content = children ?? String(value ?? '') + (suffix ?? '');
+  const output = breakdown
+    ? <StatSource label={label} breakdown={breakdown}>{content}</StatSource>
+    : content;
+  if (children != null) return <>{output}</>;
+  return <div className="flex justify-between items-center">
+    <span className="text-slate-500">{label}</span>
+    <span className="text-slate-300 font-mono">{output}</span>
+  </div>;
+}

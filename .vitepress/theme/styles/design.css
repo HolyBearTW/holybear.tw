@@ -1,0 +1,45 @@
+:root {
+  --hb-space-2: .5rem;
+  --hb-space-4: 1rem;
+  --hb-space-6: 1.5rem;
+  --hb-type-caption: .875rem;
+  --hb-type-section: clamp(1.35rem, 2.5vw, 1.7rem);
+  --hb-radius-control: 12px;
+  --hb-radius-panel: 22px;
+  --hb-motion-fast: 160ms;
+  --hb-motion-base: 260ms;
+  --hb-ease-out: cubic-bezier(.2,.8,.2,1);
+  --hb-success: #006448;
+  --hb-error: #a21c39;
+}
+html.dark {
+  --hb-success: #79efc3;
+  --hb-error: #ffafbd;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { --hb-motion-fast: 0ms; --hb-motion-base: 0ms }
+}
+
+@keyframes hb-reveal {
+  from { opacity: 0; translate: 0 .35rem }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .astra .guide :is(strong, .description),
+  .blog-post-header-injected .blog-post-title,
+  .fuwari-index-heading h2,
+  .fuwari-index-heading b,
+  .docs-showcase article,
+  .fuwari-archive,
+  .maple-tools .mt-content > :first-child,
+  .mt-equipment-detail:popover-open,
+  .fuwari-search-panel__results > button {
+    animation: hb-reveal var(--hb-motion-base) var(--hb-ease-out);
+  }
+  .docs-showcase article:nth-child(2) { animation-delay: 60ms; animation-fill-mode: backwards }
+  .docs-showcase article:nth-child(3) { animation-delay: 120ms; animation-fill-mode: backwards }
+  .mp-radar-svg :is(polygon[fill^="var"], circle) {
+    transform-origin: center;
+    animation: hb-radar .55s var(--hb-ease-out);
+  }
+}
+@keyframes hb-radar { from { transform: scale(.12); opacity: 0 } }

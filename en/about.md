@@ -14,63 +14,20 @@ pageClass: custom-footer-layout
 ---
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
-import halloweenTechIslandAvatarUrl from '../.vitepress/theme/background/assets/halloween/halloween-tech-island-character.png?url'
-import { THEME_CHANGE_EVENT, THEME_STORAGE_KEY } from '../.vitepress/theme/background/themes'
-
-const isHalloweenSelected = () => {
-  if (typeof document === 'undefined') return false
-  if (
-    document.body.classList.contains('theme-halloween') ||
-    document.documentElement.dataset.backgroundTheme === 'halloween'
-  ) {
-    return true
-  }
-  try {
-    return window.localStorage.getItem(THEME_STORAGE_KEY) === 'halloween'
-  } catch {
-    return false
-  }
-}
-
-const isHalloweenTheme = ref(isHalloweenSelected())
-
-const updateSeasonalAvatar = (event: Event) => {
-  isHalloweenTheme.value = (event as CustomEvent<{ theme?: string }>).detail?.theme === 'halloween'
-}
-
-onMounted(() => {
-  isHalloweenTheme.value = isHalloweenSelected()
-  window.addEventListener(THEME_CHANGE_EVENT, updateSeasonalAvatar)
-})
-
-onBeforeUnmount(() => {
-  window.removeEventListener(THEME_CHANGE_EVENT, updateSeasonalAvatar)
-})
+import AboutPortrait from '../.vitepress/components/AboutPortrait.vue'
 </script>
 
-<figure class="about-visual" :class="{ 'is-halloween-visual': isHalloweenTheme }">
-  <img class="about-visual__backdrop no-zoom" :src="isHalloweenTheme ? halloweenTechIslandAvatarUrl : '/holybear.png'" alt="" aria-hidden="true" />
-  <img class="about-visual__image no-zoom" :src="isHalloweenTheme ? halloweenTechIslandAvatarUrl : '/holybear.png'" alt="HolyBear character artwork" width="2528" height="1684" />
-  <figcaption class="about-visual__meta">
-    <span>HOLYBEAR / CHARACTER VISUAL</span>
-    <span>HolyBearTW · TAIWAN</span>
-  </figcaption>
-</figure>
+<AboutPortrait en />
 
-<section class="about-lead">
+<section id="story" class="about-lead">
   <div class="about-lead__title">
     <p class="about-kicker">HELLO, I’M HOLYBEAR</p>
-    <h1>I like turning the things I love into <span>things that truly work.</span></h1>
+    <h2>I like turning the things I love into <span>things that truly work.</span></h2>
   </div>
   <div class="about-lead__copy">
     <p>I’m HolyBear. Instead of defining myself with one fixed label, I usually begin with something that feels awkward in everyday use. I take the problem apart, test it from different angles, then turn the answer into a module, a tool, a website, or a note that someone else can follow.</p>
     <p>Technology is more than a list of specifications to me. It is how I bring the systems, games, and creative ideas I care about closer to the way I believe they should feel.</p>
     <p>I founded <a href="/en/company">HolyBearTW</a> in 2025. We build web tools and interactive experiences that help players explore game data and understand their characters through AI-assisted analysis.</p>
-    <div class="about-actions">
-      <a class="about-button about-button--primary" href="/en/mod">Explore my work <span aria-hidden="true">→</span></a>
-      <a class="about-button" href="https://github.com/HolyBearTW" target="_blank" rel="noopener">GitHub <span aria-hidden="true">↗</span></a>
-    </div>
   </div>
 </section>
 
@@ -92,7 +49,7 @@ onBeforeUnmount(() => {
   </article>
 </div>
 
-<section class="about-section about-section--work">
+<section id="work" class="about-section about-section--work">
   <header class="about-section__heading">
     <div>
       <p class="about-kicker">WHAT I BUILD</p>
@@ -107,42 +64,46 @@ onBeforeUnmount(() => {
       <h3>Make the phone feel better every day</h3>
       <p>From system apps and Magisk modules to performance tuning and Traditional Chinese localization, I care about the details people touch every day—not merely whether a feature launches.</p>
       <ul><li>System experience and interface tuning</li><li>Modules, themes, and fonts</li><li>Traditional Chinese adaptation</li></ul>
+      <a class="chapter-link" href="/en/mod">Explore Android projects <span aria-hidden="true">↗</span></a>
     </article>
     <article class="about-work-card about-work-card--cyan">
       <div class="about-work-card__top"><span>02</span><small>WEB / INTERFACE</small></div>
       <h3>Give content and tools a useful home</h3>
       <p>I maintain this site with VitePress, Vue, and React, shaping complex information into interfaces that are clear, usable, and worth exploring.</p>
       <ul><li>Personal sites and content systems</li><li>Interactive tools and data presentation</li><li>Desktop, mobile, light, and dark experiences</li></ul>
+      <a class="chapter-link" href="/converter">Try the text converter <span aria-hidden="true">↗</span></a>
     </article>
     <article class="about-work-card about-work-card--rose">
       <div class="about-work-card__top"><span>03</span><small>GAME / DATA</small></div>
       <h3>Turn game data into answers players can use</h3>
       <p>My MapleStory character and combat analysis tools go beyond looking up numbers. They translate calculations, equipment, and growth options into information that helps players decide what to do next.</p>
       <ul><li>Character and equipment data</li><li>Combat analysis and scenario estimates</li><li>Player-first language and design</li></ul>
+      <a class="chapter-link" href="/maplestory">Explore combat analysis <span aria-hidden="true">↗</span></a>
     </article>
     <article class="about-work-card about-work-card--amber">
       <div class="about-work-card__top"><span>04</span><small>NOTES / OPEN SOURCE</small></div>
       <h3>Leave the path for the next person</h3>
       <p>Technical notes, release details, and open-source work are the other half of a project. Readers should know what it does, why it works this way, and where its limits remain.</p>
       <ul><li>Implementation and troubleshooting notes</li><li>Release and usage documentation</li><li>Open work that others can continue</li></ul>
+      <a class="chapter-link" href="/docs/">Read the guides <span aria-hidden="true">↗</span></a>
     </article>
   </div>
 </section>
 
-<section class="about-section about-process">
+<section id="process" class="about-section about-process">
   <div class="about-process__statement">
     <p class="about-kicker">HOW I WORK</p>
     <h2>I’m less interested in looking impressive.<br><span>I care whether the result holds up.</span></h2>
     <p>I like keeping the playful, slightly dramatic side of a project alive. But when it comes to features, data, and explanations, the work needs to be honest and specific. Those two sides are not opposites—they are what make the work feel like mine.</p>
   </div>
-  <ol class="about-process__list">
+  <ol class="about-process__list hb-timeline" aria-label="Development process">
     <li><span>01</span><div><strong>Find the real problem first</strong><p>Before adding features, I work out where people are actually stuck and whether the problem is worth solving.</p></div></li>
     <li><span>02</span><div><strong>Build something I would use every day</strong><p>I keep refining the interaction, speed, and visual details instead of treating “it runs” as the finish line.</p></div></li>
     <li><span>03</span><div><strong>Record the outcome honestly</strong><p>I separate what worked, what failed, and what remains unverified so the work still makes sense when I revisit it later.</p></div></li>
   </ol>
 </section>
 
-<section class="about-contact">
+<section id="contact" class="about-contact">
   <div class="about-contact__copy">
     <p class="about-kicker">KEEP IN TOUCH</p>
     <h2>My work is the quickest way to know me.</h2>
@@ -163,16 +124,10 @@ onBeforeUnmount(() => {
 .about-page .vp-doc :is(h1, h2, h3, p) { margin-top: 0; }
 .about-page .vp-doc :is(.about-section, .about-lead, .about-contact) h2 { padding-top: 0 !important; border-top: 0 !important; }
 .about-page .vp-doc a { text-decoration: none; }
-.about-visual { position: relative; isolation: isolate; overflow: hidden; margin: 0 0 1rem !important; border: 1px solid rgba(180, 103, 255, .3); border-radius: 28px; clip-path: inset(0 round 28px); background: var(--hb-card-light), rgba(10, 8, 22, .34); box-shadow: var(--hb-card-shadow); }
-.about-visual__backdrop { position: absolute; inset: 0; z-index: 0; width: 100%; height: 100%; max-width: none !important; margin: 0 !important; object-fit: cover; object-position: center; filter: blur(36px) saturate(130%) brightness(.45); transform: scale(1.24); opacity: .95; pointer-events: none; user-select: none; }
-.about-visual__image { position: relative; z-index: 1; display: block; width: auto; max-width: 100%; height: auto; margin: 0 auto !important; object-fit: contain; -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 11%, #000 89%, transparent 100%); mask-image: linear-gradient(90deg, transparent 0%, #000 11%, #000 89%, transparent 100%); }
-.about-visual.is-halloween-visual { background: radial-gradient(circle at 50% 54%, rgba(44, 12, 62, .42), rgba(10, 8, 22, .36) 74%); }
-.about-visual.is-halloween-visual .about-visual__image { aspect-ratio: 2528 / 1684; object-fit: contain; object-position: center bottom; }
-.about-visual__meta { position: relative; z-index: 2; display: flex; justify-content: space-between; gap: 1rem; padding: .72rem 1rem; border-top: 1px solid rgba(194, 129, 255, .24); color: rgba(244, 234, 255, .86); background: rgba(12, 8, 26, .44); -webkit-backdrop-filter: blur(8px) saturate(140%); backdrop-filter: blur(8px) saturate(140%); text-shadow: 0 1px 2px rgba(0, 6, 16, .8); font-size: .7rem; font-weight: 750; letter-spacing: .13em; }
 .about-lead { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(300px, .92fr); gap: clamp(2rem, 5vw, 4.5rem); padding: clamp(2rem, 6vw, 4.5rem) clamp(.2rem, 2vw, 1.25rem); align-items: start; }
 .about-kicker { margin-bottom: .7rem !important; color: #a76bec; font-size: .76rem; font-weight: 850; letter-spacing: .16em; }
-.about-lead h1 { margin: 0; border: 0; color: var(--vp-c-text-1); font-size: clamp(2.35rem, 5.8vw, 4.5rem); line-height: 1.08; letter-spacing: -.04em; text-wrap: balance; }
-.about-lead h1 span, .about-process__statement h2 span { color: #b57aff; }
+.about-lead h2 { margin: 0; border: 0; color: var(--vp-c-text-1); font-size: clamp(2.35rem, 5.8vw, 4.5rem); line-height: 1.08; letter-spacing: -.04em; text-wrap: balance; }
+.about-lead h2 span, .about-process__statement h2 span { color: #b57aff; }
 .about-lead__copy > p { color: var(--vp-c-text-2); font-size: 1rem; line-height: 1.9; }
 .about-actions { display: flex; flex-wrap: wrap; gap: .7rem; margin-top: 1.5rem; }
 .about-page .vp-doc a.about-button { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; padding: .72rem 1rem; border: 1px solid color-mix(in srgb, #a873ed 30%, var(--vp-c-divider)); border-radius: 12px; color: var(--vp-c-text-1); background: var(--hb-card-light), color-mix(in srgb, var(--vp-c-bg-soft) 30%, transparent); box-shadow: var(--hb-button-edge); font-size: .9rem; font-weight: 750; transition: transform .18s ease, border-color .18s ease, background .18s ease; }
@@ -241,10 +196,8 @@ html:not(.dark) .about-page .about-contact__qr span { color: #66536f; }
   .about-section__heading { align-items: start; gap: 1rem; }
 }
 @media (max-width: 680px) {
-  .about-visual { border-radius: 20px; clip-path: inset(0 round 20px); }
-  .about-visual__meta { align-items: flex-start; flex-direction: column; gap: .25rem; font-size: .62rem; }
   .about-lead { padding: 1.8rem .1rem 2.7rem; }
-  .about-lead h1 { font-size: clamp(2.15rem, 11vw, 3.15rem); }
+  .about-lead h2 { font-size: clamp(2.15rem, 11vw, 3.15rem); }
   .about-actions { align-items: stretch; flex-direction: column; }
   .about-signals, .about-work-grid { grid-template-columns: 1fr; }
   .about-signals { margin-bottom: 3.2rem; }

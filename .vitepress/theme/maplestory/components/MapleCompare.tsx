@@ -40,6 +40,19 @@ function snapshot(data: DashboardData) {
 let pinned: ReturnType<typeof snapshot>[] = [];
 const numberFormat = new Intl.NumberFormat('zh-TW', { maximumFractionDigits: 6 });
 const difference = new Intl.NumberFormat('zh-TW', { maximumFractionDigits: 6, signDisplay: 'exceptZero' });
+const optionKeys = Object.keys(optionLabels) as (keyof typeof optionLabels)[];
+const gearFields = [
+  'item_name', 'starforce', 'potential_option_grade', 'additional_potential_option_grade',
+  'potential_option_1', 'potential_option_2', 'potential_option_3',
+  'additional_potential_option_1', 'additional_potential_option_2', 'additional_potential_option_3',
+  'special_ring_level', 'soul_name', 'soul_option', 'soul_weapon_grade', 'soul_weapon_level',
+  'soul_weapon_power_increase', 'soul_weapon_option',
+] as const;
+
+function optionValue(item: EquipmentItem, field: keyof typeof optionSources, key: keyof typeof optionLabels) {
+  const raw = item[field]?.[key];
+  return raw == null || raw === '' ? null : Number(raw);
+}
 const sections = new WeakMap<DashboardData, Map<ExtraSection, Promise<Map<string, Metric>>>>();
 const advancedSections = new WeakMap<DashboardData, Promise<Map<string, Metric>>>();
 
@@ -117,6 +130,7 @@ export default function MapleCompare({ data, favorites }: { data: DashboardData;
   const [own, setOwn] = React.useState(false);
   const [source, setSource] = React.useState<keyof typeof optionSources>('item_total_option');
   const [showStats, setShowStats] = React.useState(false);
+  const [onlyChanges, setOnlyChanges] = React.useState(false);
   const tooltip = React.useRef<HTMLDivElement>(null);
   const [detail, setDetail] = React.useState<{ item: EquipmentItem; job: string; side: number; pinned: boolean }>();
   const [opponentId, setOpponentId] = React.useState('');
@@ -180,6 +194,17 @@ export default function MapleCompare({ data, favorites }: { data: DashboardData;
     compared++;
     if (left !== right) scores[left > right ? 0 : 1]++;
   });
+  const visibleRows = onlyChanges ? rows.filter(({ cells: [a, b] }) =>
+    (a?.value ?? null) !== (b?.value ?? null) || (a?.note ?? '') !== (b?.note ?? '')
+  ) : rows;
+  const slots = gear ? [...new Set(gearPair.flatMap(items => [...items.keys()]))] : [];
+  const visibleSlots = onlyChanges ? slots.filter(slot => {
+    const [a, b] = gearPair.map(pair => pair.get(slot));
+    if (!a || !b || gearFields.some(key => (a[key] ?? '') !== (b[key] ?? ''))) return true;
+    return optionKeys.some(key => optionValue(a, 'item_total_option', key) !== optionValue(b, 'item_total_option', key)
+      || (showStats && source !== 'item_total_option' && optionValue(a, source, key) !== optionValue(b, source, key)));
+  }) : slots;
+  const count = gear ? visibleSlots.length : visibleRows.length;
   const columns = [current, ...opponents];
   const update = (next: typeof pinned) => {
     pinned = next;
@@ -280,12 +305,14 @@ export default function MapleCompare({ data, favorites }: { data: DashboardData;
           : advanced
             ? '每列數值較高的一方獲得皇冠並得 1 分。平手或資料不全時，雙方都不計分。武陵道場以最高層數比較，紀錄時間只作附註；同層時較短較快。'
             : '每列數值較高的一方獲得皇冠並得 1 分。平手或資料不全時，雙方都不計分。'}</p>
-        {gear && <div className="mt-gear-options">
-          <label><GlassSwitch aria-label="顯示屬性差異" checked={showStats} onChange={setShowStats} /> 顯示屬性差異</label>
-          {showStats && <label>比較來源 <select value={source} onChange={e => setSource(e.target.value as keyof typeof optionSources)}>
+        <div className="mt-gear-options">
+          <label><GlassSwitch aria-label="只看差異" checked={onlyChanges} onChange={setOnlyChanges} /> 只看差異</label>
+          {gear && <label><GlassSwitch aria-label="顯示屬性差異" checked={showStats} onChange={setShowStats} /> 顯示屬性差異</label>}
+          {gear && showStats && <label>比較來源 <select value={source} onChange={e => setSource(e.target.value as keyof typeof optionSources)}>
             {Object.entries(optionSources).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
           </select></label>}
-        </div>}
+          {(!metricTab || metrics) && <span role="status">顯示 {count} / {gear ? slots.length : rows.length} 項</span>}
+        </div>
         {metricTab && (failed || metrics?.some(m => !m.size)) && <p role="status">部分角色沒有可比較的資料。 <button type="button" onClick={() => setRetry(retry + 1)}>重新載入</button></p>}
         {metricTab && !failed && !metrics && <p role="status">正在讀取{comparisonTabs[tab]}…</p>}
         <table className="mt-duel" aria-label={comparisonTabs[tab]}>
@@ -316,14 +343,17 @@ export default function MapleCompare({ data, favorites }: { data: DashboardData;
             </React.Fragment>)}
           </tr></thead>
           <tbody>
-            {!gear && rows.map(({ label, unit, cells }) => {
+            {onlyChanges && !count && (!metricTab || metrics?.every(m => m.size)) &&
+              <tr><td colSpan={3} className="mt-no-diff">{!gear && !compared ? '沒有可比較的數值' : '沒有不同的項目'}</td></tr>}
+            {!gear && visibleRows.map(({ label, unit, cells }) => {
               const [left, right] = cells.map(c => c?.value);
               const delta = left == null || right == null ? null : right - left;
               const max = delta == null ? 0 : Math.max(Math.abs(left!), Math.abs(right!));
               return <tr key={label}>
                 {[left, right].map((value, i) => <React.Fragment key={i}>
                   {i === 1 && <th scope="row">{label}
-                    <small>{delta == null ? '資料不全' : delta === 0 ? '平手' : difference.format(delta) + (unit ? ' 百分點' : '')}</small>
+                    <small>{delta == null ? '資料不全' : delta !== 0 ? difference.format(delta) + (unit ? ' 百分點' : '')
+                      : cells[0]?.note !== cells[1]?.note ? '數值相同，明細不同' : '平手'}</small>
                   </th>}
                   <td title={cells[i]?.description}>
                     {cells[i]?.icon && <img className="mt-metric-icon" src={cells[i]?.icon} alt="" />}
@@ -334,13 +364,13 @@ export default function MapleCompare({ data, favorites }: { data: DashboardData;
                     </b>
                     {cells[i]?.note && <small>{cells[i]?.note}</small>}
                     {(!metricTab || delta != null) && <div className="mt-track" aria-hidden="true">
-                      <span style={{ width: max && value != null ? Math.abs(value) / max * 100 + '%' : 0 }} />
+                      <span style={{ transform: `scaleX(${max && value != null ? Math.abs(value) / max : 0})` }} />
                     </div>}
                   </td>
                 </React.Fragment>)}
               </tr>;
             })}
-            {gear && [...new Set(gearPair.flatMap(items => [...items.keys()]))].map(slot => {
+            {gear && visibleSlots.map(slot => {
               const items = gearPair.map(pair => pair.get(slot));
               const [left, right] = items.map(enhancements);
               const margins = left.map((value, index) => value - right[index]).filter(Number.isFinite);
@@ -376,14 +406,14 @@ export default function MapleCompare({ data, favorites }: { data: DashboardData;
                   </React.Fragment>;
                 })}
               </tr>
-              {showStats && (Object.keys(optionLabels) as (keyof typeof optionLabels)[]).map(key => {
-                const [a, b] = items.map(item => {
-                  const raw = item?.[source]?.[key];
-                  return raw === undefined || raw === null || raw === '' ? NaN : Number(raw);
-                });
-                if (a === b || !Number.isFinite(a) || !Number.isFinite(b)) return null;
+              {showStats && items[0] && items[1] && optionKeys.map(key => {
+                const a = optionValue(items[0]!, source, key);
+                const b = optionValue(items[1]!, source, key);
+                if (a === b) return null;
                 return <tr key={key} className="mt-option-row">
-                  <td className="tabular-nums">{numberFormat.format(a)}</td><th scope="row">{optionLabels[key]}<small>{difference.format(b - a)}</small></th><td className="tabular-nums">{numberFormat.format(b)}</td>
+                  <td className="tabular-nums">{a == null ? '—' : numberFormat.format(a)}</td>
+                  <th scope="row">{optionLabels[key]}<small>{a == null || b == null ? '資料不全' : difference.format(b - a)}</small></th>
+                  <td className="tabular-nums">{b == null ? '—' : numberFormat.format(b)}</td>
                 </tr>;
               })}
               </React.Fragment>;

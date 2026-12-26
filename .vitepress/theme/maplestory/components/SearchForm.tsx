@@ -48,6 +48,13 @@ const SearchForm: React.FC<SearchFormProps> = ({
     const [showHistory, setShowHistory] = useState(false);
     const [showUtilityTools, setShowUtilityTools] = useState(false);
     const searchInputRef = useRef<HTMLInputElement>(null);
+    const historyPanelRef = useRef<HTMLDivElement>(null);
+    const [activeRow, setActiveRow] = useState<{ key: string; keyboard: boolean } | null>(null);
+    const favoriteRows = favorites.map(name => ({ key: 'favorite:' + name, name }));
+    const historyRows = searchHistory.map(name => ({ key: 'history:' + name, name }));
+    const rows = [...favoriteRows, ...historyRows];
+    const historyOpen = showHistory && rows.length > 0;
+    const activeIndex = historyOpen ? rows.findIndex(row => row.key === activeRow?.key) : -1;
     const [draft, setDraft] = useState(characterName);
     const lastLocallyEditedName = useRef(characterName);
     const deferredNameTimer = useRef<number | null>(null);
@@ -182,6 +189,7 @@ const SearchForm: React.FC<SearchFormProps> = ({
 
     const updateDraftName = (name: string) => {
         setDraft(name);
+        setActiveRow(null);
         setShowHistory(false);
         lastLocallyEditedName.current = name;
         if (deferredNameTimer.current !== null) window.clearTimeout(deferredNameTimer.current);
@@ -201,6 +209,52 @@ const SearchForm: React.FC<SearchFormProps> = ({
         handleSearch(undefined, name);
     };
 
+    React.useLayoutEffect(() => {
+        if (!activeRow?.keyboard || activeIndex < 0) return;
+        const panel = historyPanelRef.current;
+        const item = panel?.querySelector('.maple-query-item.is-active');
+        if (!panel || !item) return;
+        // 只捲動清單，避免連帶移動整個頁面。
+        const bounds = panel.getBoundingClientRect();
+        const rect = item.getBoundingClientRect();
+        if (rect.top < bounds.top + 8) panel.scrollTop += rect.top - bounds.top - 8;
+        else if (rect.bottom > bounds.bottom - 8) panel.scrollTop += rect.bottom - bounds.bottom + 8;
+    }, [activeIndex, activeRow, loadRanks]);
+
+    const handleHistoryKey = (e: React.KeyboardEvent<HTMLFormElement>) => {
+        if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
+        if (e.key === 'Escape' && historyOpen) {
+            e.preventDefault();
+            searchInputRef.current?.focus();
+            setActiveRow(null);
+            setShowHistory(false);
+            return;
+        }
+        if (e.target !== searchInputRef.current || !rows.length || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            const step = e.key === 'ArrowDown' ? 1 : -1;
+            const next = activeIndex < 0 && step < 0 ? rows.length - 1 : (activeIndex + step + rows.length) % rows.length;
+            setShowHistory(true);
+            setActiveRow({ key: rows[next].key, keyboard: true });
+        } else if (e.key === 'Enter' && activeIndex >= 0) {
+            e.preventDefault();
+            if (!loading && !isScanningBest) selectHistoryName(rows[activeIndex].name);
+        }
+    };
+
+    const rowProps = (key: string) => ({
+        className: 'maple-query-item group/item' + (activeRow?.key === key ? ' is-active' : ''),
+        onPointerMove: (e: React.PointerEvent) => {
+            if (e.pointerType === 'mouse' && (activeRow?.key !== key || activeRow.keyboard)) {
+                setActiveRow({ key, keyboard: false });
+            }
+        },
+        onPointerLeave: () => {
+            if (activeRow?.key === key && !activeRow.keyboard) setActiveRow(null);
+        },
+    });
+
     const quickNames = Array.from(new Set([...favorites, ...searchHistory])).slice(0, 8);
 
     return (
@@ -211,13 +265,12 @@ const SearchForm: React.FC<SearchFormProps> = ({
                 onSubmit={submitSearch}
                 onBlur={(e) => {
                     if (e.currentTarget.contains(e.relatedTarget)) return;
-                    setTimeout(() => setShowHistory(false), 200);
+                    const form = e.currentTarget;
+                    setTimeout(() => {
+                        if (!form.contains(document.activeElement)) setShowHistory(false);
+                    }, 200);
                 }}
-                onKeyDown={(e) => {
-                    if (e.key !== 'Escape' || !showHistory) return;
-                    searchInputRef.current?.focus();
-                    setShowHistory(false);
-                }}
+                onKeyDown={handleHistoryKey}
             >
                 <div className="maple-query-heading">
                     <label htmlFor="maple-character-name">角色名稱</label>
@@ -235,8 +288,10 @@ const SearchForm: React.FC<SearchFormProps> = ({
                             ref={searchInputRef}
                             value={draft}
                             onChange={(e) => updateDraftName(e.target.value)}
-                            onFocus={() => React.startTransition(() => setShowHistory(true))}
+                            aria-controls={historyOpen ? 'maple-search-history' : undefined}
+                            onFocus={() => setShowHistory(true)}
                             onBlur={() => {
+                                setActiveRow(null);
                                 const name = (searchInputRef.current?.value ?? characterName).trim();
                                 if (name) safeSetStorage('maple_last_search_name', name);
                             }}
@@ -245,17 +300,20 @@ const SearchForm: React.FC<SearchFormProps> = ({
                             enterKeyHint="search"
                             className="maple-character-search-input"
                         />
-                        {(showHistory && (searchHistory.length > 0 || favorites.length > 0)) && (
+                        {historyOpen && (
                             // 保留輸入框焦點，避免捲動或點選清單時因 blur 提前關閉。
-                            <div onMouseDown={(e) => e.preventDefault()} className="maple-search-history-panel animate-in fade-in slide-in-from-top-2">
+                            <div id="maple-search-history" ref={historyPanelRef} role="group" aria-label="收藏與搜尋紀錄" onMouseDown={(e) => e.preventDefault()} className="maple-search-history-panel animate-in fade-in slide-in-from-top-2">
+                                <span className="sr-only" role="status">
+                                    {activeRow?.keyboard && activeIndex >= 0 && `${activeIndex < favorites.length ? '收藏角色' : '搜尋紀錄'} ${rows[activeIndex].name}，第 ${activeIndex + 1} 筆，共 ${rows.length} 筆`}
+                                </span>
                                 {!loadRanks && <button type="button" className="px-3 py-2 text-sm" onClick={() => setLoadRanks(true)}>載入收藏與紀錄的近期排名</button>}
                                 {favorites.length > 0 && (
                                     <div className="maple-query-group">
                                         <div className="maple-query-group-title">
                                             <span><Star className="maple-query-star w-3.5 h-3.5" aria-hidden="true" /> 收藏角色</span>
                                         </div>
-                                        {favorites.map((name) => (
-                                            <div key={name} className="maple-query-item group/item">
+                                        {favoriteRows.map(({ name, key }) => (
+                                            <div key={key} {...rowProps(key)}>
                                                 <button type="button" onClick={() => selectHistoryName(name)} className="maple-query-item-main">{renderCharacterMeta(name)}</button>
                                                 <button type="button" onClick={(e) => { searchInputRef.current?.focus(); toggleFavorite(e, name); }} className="maple-query-item-action" aria-label={`取消收藏 ${name}`}>
                                                     <Star className="maple-query-star w-4 h-4" />
@@ -270,8 +328,8 @@ const SearchForm: React.FC<SearchFormProps> = ({
                                             <span><History className="w-3.5 h-3.5" aria-hidden="true" /> 搜尋紀錄</span>
                                             <button type="button" onClick={() => { searchInputRef.current?.focus(); setSearchHistory([]); safeRemoveStorage('maple_search_history'); }} className="maple-query-clear">清除全部</button>
                                         </div>
-                                        {searchHistory.map((name) => (
-                                            <div key={name} className="maple-query-item group/item">
+                                        {historyRows.map(({ name, key }) => (
+                                            <div key={key} {...rowProps(key)}>
                                                 <button type="button" onClick={() => selectHistoryName(name)} className="maple-query-item-main">{renderCharacterMeta(name)}</button>
                                                 <button type="button" onClick={() => removeFromHistory(name)} className="maple-query-item-action" aria-label={`移除搜尋紀錄 ${name}`}><X className="w-4 h-4" /></button>
                                             </div>
@@ -366,7 +424,7 @@ export const SearchStatus: React.FC<SearchStatusProps> = ({
       <GlassCard className="maple-stage" padding="0" radius="18px" role="status">
         <div className="maple-stage-inner">
           <span className="maple-stage-spinner" aria-hidden="true" />
-          <span>{isScanningBest ? '正在比對近七日的戰力…' : '正在讀取角色資料…'}</span>
+          <span className="maple-loading-text">{isScanningBest ? '正在比對近七日的戰力…' : '正在讀取角色資料…'}</span>
         </div>
       </GlassCard>
     );

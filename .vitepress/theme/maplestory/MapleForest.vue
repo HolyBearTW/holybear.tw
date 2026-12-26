@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import { FOREST_FPS } from './components/forestGovernor'
+import { selectBackgroundTheme } from '../background/themes'
 import { LOFT_BED, NIGHTSTAND } from './components/forestLoftLayout'
 import { computed, inject, onMounted, onUnmounted, ref, shallowReactive, watch, type Ref } from 'vue'
 import { useData, useRoute } from 'vitepress'
-import { ArrowBigUpDash, Footprints, RotateCcw, ArrowDown, ArrowLeft, ArrowLeftRight, ArrowRight, ArrowUp, CloudSun, Compass, Eye, EyeOff, Heart, Maximize2, Pause, Play, Volume2, VolumeX, X } from 'lucide-vue-next'
+import { ArrowBigUpDash, ChevronRight, Footprints, RotateCcw, ArrowDown, ArrowLeft, ArrowLeftRight, ArrowRight, ArrowUp, CloudSun, Compass, Eye, EyeOff, Heart, Maximize2, Pause, Play, Volume2, VolumeX, X } from 'lucide-vue-next'
 import type { Backdrop, Weather, NearbyNpcInfo, NearbyMonsterInfo, ActiveBossInfo } from './components/forestScene'
 import type { BossSkillSpec } from './components/forestBoss'
 import { canopyPoint, lowerPoint } from './components/forestBridges'
@@ -18,6 +20,10 @@ const viewer = ref<HTMLDialogElement>()
 const viewTools = ref<HTMLElement>()
 const exploring = ref(false)
 const cleanView = ref(false)
+const toolbarOpen = ref(false)
+const toolbarLabel = computed(() => toolbarOpen.value
+  ? (en.value ? 'Collapse scene controls' : '收合場景控制')
+  : (en.value ? 'Expand scene controls' : '展開場景控制'))
 const thunderEnabled = ref(false)
 let thunderAudio: AudioContext | undefined
 let rumble: AudioBufferSourceNode | undefined
@@ -61,7 +67,9 @@ function playThunder() {
   rumble = source
 }
 const weather = ref<Weather>('auto')
-const backdrop = ref<Backdrop>('forest')
+const props = defineProps<{ henesys: boolean }>()
+const backdrop = computed<Backdrop>(() => props.henesys ? 'henesys' : 'forest')
+const walkLabel = computed(() => props.henesys ? (en.value ? 'Henesys walk' : '弓箭手村漫遊') : (en.value ? 'Forest walk' : '森林漫遊'))
 const destination = ref(0)
 const encounter = ref('')
 const choosing = ref(false)
@@ -196,6 +204,8 @@ const speedBuffUntil = ref(0)
 const jumpBuffUntil = ref(0)
 const fmDividendCooldown = ref(0)
 const shopMode = ref<'none' | 'weapon' | 'potion'>('none')
+const qualityNotice = ref('')
+let noticeTimer: ReturnType<typeof setTimeout> | undefined
 const toastText = ref('')
 let toastTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -1678,7 +1688,7 @@ let nextDraw = 0
 function draw(now: number) {
   frame = 0
   const elapsed = now-last
-  const interval = 1000 / (exploring.value ? 60 : 30)
+  const interval = 1000 / FOREST_FPS
   if (!last || now + 0.5 >= nextDraw) {
     nextDraw = !last || now - nextDraw >= interval ? now + interval : nextDraw + interval
     const dt = last ? Math.min(80, elapsed) : 0
@@ -1732,10 +1742,10 @@ function draw(now: number) {
       }
     }
     last = now
-    const follow = exploring.value ? (paused.value ? 1 : 1 - Math.exp(-dt / (drag ? 48 : turning ? 65 : 150))) : .09
+    const follow = exploring.value ? (paused.value ? 1 : 1 - Math.exp(-dt / (drag ? 48 : turning ? 65 : 150))) : 1 - Math.pow(.91, dt * .03)
     x += (targetX - x) * follow
     y += (targetY-y)*follow
-    const boss = scene!.draw(time,x,y,exploring.value,walk,weather.value,paused.value,backdrop.value,walkState.value === 'drowning' || walkState.value === 'drowned' ? drownProgress.value : 0)
+    const boss = scene!.draw(time,x,y,exploring.value,walk,weather.value,paused.value,backdrop.value,walkState.value === 'drowning' || walkState.value === 'drowned' ? drownProgress.value : 0, dt ? elapsed : 0)
     if (!available.value) {
       available.value = true
       emit('ready')
@@ -1810,7 +1820,10 @@ function focusViewer(event: Event) {
 function setMotion() { paused.value = motion.matches }
 
 watch([weather, paused], stopThunder)
-watch([isDark,paused,exploring,weather,backdrop], refresh)
+watch([paused,exploring,weather,backdrop], refresh)
+watch(isDark, () => {
+  if (['rain', 'snow', 'blizzard'].includes(weather.value)) refresh()
+})
 const announceWalk = (walking: boolean) => window.dispatchEvent(new CustomEvent('holybear-forest-walk', { detail: walking }))
 const announceTreehouse = (inside: boolean) => window.dispatchEvent(new CustomEvent('holybear-treehouse', { detail: inside }))
 const announceHenesys = (inside: boolean) => window.dispatchEvent(new CustomEvent('holybear-henesys', { detail: inside }))
@@ -1838,9 +1851,8 @@ function onCleanKey(event: KeyboardEvent) {
 watch(inTreeHollow, announceTreehouse)
 watch(inBossBattleMusic, announceBossBattle)
 watch(() => route.path, () => viewer.value?.close())
-// 部分頁面間是整頁重載，天氣與背景視角存在分頁裡才能延續。
+// 部分頁面間是整頁重載，天氣存在分頁裡才能延續。
 watch(weather, value => sessionStorage.setItem('hb-forest-weather',value))
-watch(backdrop, value => sessionStorage.setItem('hb-forest-backdrop',value))
 watch(() => walk.henesysRoom, (room) => {
   if (!exploring.value || !room) return
   const rewardKey = `discover-${room}`
@@ -1857,22 +1869,32 @@ onMounted(async () => {
   setMotion()
   const savedWeather = sessionStorage.getItem('hb-forest-weather')
   weather.value = savedWeather === 'sunny' || savedWeather === 'sunset' || savedWeather === 'starry' || savedWeather === 'clear' || savedWeather === 'rain' || savedWeather === 'snow' || savedWeather === 'blizzard' ? savedWeather : 'auto' // 預設自動天氣；舊/壞值一律回 auto
-  const savedBackdrop = sessionStorage.getItem('hb-forest-backdrop')
-  if (savedBackdrop === 'forest' || savedBackdrop === 'henesys') backdrop.value = savedBackdrop
   if (inHenesysMusic.value) announceHenesys(true)
   watch(inHenesysMusic, announceHenesys)
   const surface = canvas.value!
-  context = surface.getContext('webgl2', { antialias: true, alpha: false })
-  if (!context) return emit('unavailable')
   const { buildForest } = await import('./components/forestScene')
   if (!surface.isConnected) return
+  context = surface.getContext('webgl2', { antialias: true, alpha: false })
+  if (!context) return emit('unavailable')
   // Texture completions can arrive in bursts. The running loop will pick them
   // up automatically. A paused view needs at most one outstanding redraw.
   scene = buildForest(surface, context, () => {
     if (!scene || frame || document.hidden) return
     last = 0
     frame = requestAnimationFrame(draw)
-  }, playThunder)
+  }, playThunder, (fps, change, scale) => {
+    const label = {
+      particles: ['已減少環境粒子', 'Reduced particles'],
+      distance: ['已減少遠景細節', 'Reduced distant detail'],
+      mid: ['陰影與後製調至中等', 'Medium shadows and effects'],
+      low: ['陰影與後製調至低', 'Low shadows and effects'],
+      resolution: ['渲染比例降至 ', 'Render scale lowered to '],
+    }[change][en.value ? 1 : 0]
+    qualityNotice.value = fps.toFixed(1) + ' FPS · ' + label +
+      (change === 'resolution' ? Math.round(scale * 100) + '%' : '')
+    clearTimeout(noticeTimer)
+    noticeTimer = setTimeout(() => { qualityNotice.value = '' }, 2600)
+  })
   resize()
   window.addEventListener('resize',resize)
   window.addEventListener('blur',stop)
@@ -1885,6 +1907,8 @@ onMounted(async () => {
   motion.addEventListener('change',setMotion)
 })
 onUnmounted(() => {
+  clearTimeout(noticeTimer)
+  clearTimeout(toastTimer)
   stopThunder()
   void thunderAudio?.close()
   clearTimeout(walkTimer)
@@ -1910,7 +1934,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <dialog ref="viewer" tabindex="-1" @click="focusViewer" class="forest-viewer" :class="{ 'boss-near': encounter && !telescopeOpen, 'scope-active': telescopeOpen }" :aria-label="en ? 'Forest walk' : '森林漫遊'"
+  <dialog ref="viewer" tabindex="-1" @click="focusViewer" class="forest-viewer" :class="{ 'boss-near': encounter && !telescopeOpen, 'scope-active': telescopeOpen }" :aria-label="walkLabel"
     @pointerdown.self="startLook" @lostpointercapture.self="drag = null" @dblclick.self="resetLook"
     @wheel="onScopeWheel"
     @cancel="dismissNpc" @close="endWalk">
@@ -2226,14 +2250,22 @@ onUnmounted(() => {
     <canvas v-show="available" ref="canvas" class="forest-world" aria-hidden="true"></canvas>
   </Teleport>
   <Teleport :to="controlsSlot" :disabled="!controlsSlot || cleanView">
-  <div v-if="available" class="forest-controls" :class="{ 'global-forest': !controlsSlot || cleanView, 'is-clean-view': cleanView }">
+  <div v-if="available" class="forest-controls forest-toolbar" role="group" :aria-label="en ? 'Scene controls' : '場景控制'" :class="{ 'global-forest': !controlsSlot || cleanView, 'is-clean-view': cleanView }">
     <template v-if="!cleanView">
-    <button @click="x = y = targetX = targetY = 0; exploring = true; viewer?.showModal()"><Maximize2 :size="15" />{{ en ? 'Forest walk' : '森林漫遊' }}</button>
-    <button :aria-label="backdrop === 'henesys' ? (en ? 'Switch backdrop to Ellinia' : '目前：弓箭手村，點擊切換為魔法森林') : (en ? 'Switch backdrop to Henesys' : '目前：魔法森林，點擊切換為弓箭手村')"
+    <button type="button" data-no-glass class="forest-enter" :aria-label="walkLabel" @click="x = y = targetX = targetY = 0; exploring = true; if (henesys) visit(4); viewer?.showModal()"><Maximize2 :size="15" />{{ walkLabel }}</button>
+    <button type="button" data-no-glass class="forest-toggle" :aria-expanded="toolbarOpen"
+      :aria-label="toolbarLabel" :title="toolbarLabel" @click="toolbarOpen = !toolbarOpen">
+      <ChevronRight :size="16" aria-hidden="true" />
+    </button>
+    <button v-if="toolbarOpen" type="button" data-no-glass :aria-label="backdrop === 'henesys' ? (en ? 'Switch backdrop to Ellinia' : '目前：弓箭手村，點擊切換為魔法森林') : (en ? 'Switch backdrop to Henesys' : '目前：魔法森林，點擊切換為弓箭手村')"
       :title="backdrop === 'henesys' ? (en ? 'Current: Henesys · Switch to Ellinia' : '目前：弓箭手村 · 點擊切至魔法森林') : (en ? 'Current: Ellinia · Switch to Henesys' : '目前：魔法森林 · 點擊切至弓箭手村')"
-      @click="backdrop = backdrop === 'henesys' ? 'forest' : 'henesys'"><ArrowLeftRight :size="15" />{{ backdrop === 'henesys' ? (en ? 'To Ellinia' : '切至魔法森林') : (en ? 'To Henesys' : '切至弓箭手村') }}</button>
+      @click="selectBackgroundTheme(henesys ? 'mapleforest' : 'henesys')"><ArrowLeftRight :size="15" />{{ backdrop === 'henesys' ? (en ? 'To Ellinia' : '切至魔法森林') : (en ? 'To Henesys' : '切至弓箭手村') }}</button>
     <Teleport :to="viewTools!" :disabled="!exploring">
-      <label class="forest-weather">
+      <span v-if="qualityNotice" class="forest-quality-notice" role="status">
+        <span class="forest-quality-full">{{ qualityNotice }}</span>
+        <span class="forest-quality-short" aria-hidden="true">{{ en ? 'Effects reduced' : '特效已調低' }}</span>
+      </span>
+      <label v-if="toolbarOpen || exploring" class="forest-weather">
         <CloudSun :size="17" aria-hidden="true" />
         <select v-model="weather" :aria-label="en ? 'Weather' : '天氣'"
           @change="focusViewer" @blur="focusViewer" @keydown.esc="exploring && ($event.preventDefault(), focusViewer($event))">
@@ -2247,13 +2279,13 @@ onUnmounted(() => {
           <option value="blizzard">{{ en ? 'Blizzard' : '暴風雪' }}</option>
         </select>
       </label>
-      <button v-if="weather === 'auto' || weather === 'rain'" :aria-pressed="thunderEnabled"
+      <button type="button" data-no-glass v-if="(toolbarOpen || exploring) && (weather === 'auto' || weather === 'rain')" :aria-pressed="thunderEnabled"
         :aria-label="en ? 'Thunder sound' : '雷聲'" :title="thunderEnabled ? (en ? 'Mute thunder' : '關閉雷聲') : (en ? 'Enable thunder' : '開啟雷聲')"
         @click="toggleThunder"><component :is="thunderEnabled ? Volume2 : VolumeX" :size="16" /></button>
     </Teleport>
-    <button :aria-label="paused ? (en ? 'Play animation' : '播放場景動畫') : (en ? 'Pause animation' : '暫停場景動畫')" @click="paused = !paused"><component :is="paused ? Play : Pause" :size="16" /></button>
+    <button v-if="toolbarOpen" type="button" data-no-glass :aria-pressed="paused" :aria-label="paused ? (en ? 'Play animation' : '播放場景動畫') : (en ? 'Pause animation' : '暫停場景動畫')" @click="paused = !paused"><component :is="paused ? Play : Pause" :size="16" /></button>
     </template>
-    <button :aria-pressed="cleanView"
+    <button v-if="toolbarOpen || cleanView" type="button" data-no-glass :aria-pressed="cleanView"
       :aria-label="cleanView ? (en ? 'Show page UI (Esc)' : '顯示畫面文字 (Esc)') : (en ? 'Hide page text (pure view)' : '隱藏畫面文字（純景模式）')"
       :title="cleanView ? (en ? 'Show page UI (Esc)' : '顯示畫面文字 (Esc)') : (en ? 'Hide page text (pure view)' : '隱藏畫面文字（純景模式）')"
       @click="cleanView = !cleanView"><component :is="cleanView ? Eye : EyeOff" :size="16" /></button>
@@ -2262,6 +2294,40 @@ onUnmounted(() => {
 </template>
 
 <style>
+.forest-quality-notice {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 5px);
+  width: max-content;
+  max-width: calc(100vw - 36px);
+  padding: 4px 10px;
+  border-radius: 10px;
+  pointer-events: none;
+  user-select: none;
+  color: #e4faff;
+  background: #102836ed;
+  font: 500 12px/1.45 system-ui;
+  font-variant-numeric: tabular-nums;
+}
+.forest-quality-short { display: none }
+.forest-controls-slot > .forest-toolbar:not(.global-forest) { position: relative }
+.global-forest .forest-quality-notice { top: auto; bottom: calc(100% + 5px); left: 0; right: auto }
+.forest-view-tools .forest-quality-notice { left: 0; right: auto }
+@media (max-width: 1199px) {
+  .global-forest .forest-quality-notice,
+  body:has([data-maple-result="true"]) .forest-toolbar .forest-quality-notice {
+    left: calc(100% + 6px); right: auto; top: auto; bottom: 46px;
+  }
+}
+@media (max-width: 800px), (max-height: 500px), (pointer: coarse) {
+  .forest-quality-short { display: inline }
+  .forest-quality-full { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden }
+  .forest-view-tools .forest-quality-notice {
+    position: fixed;
+    top: 45%;
+    left: max(6px, env(safe-area-inset-left));
+  }
+}
 .forest-viewer .forest-controls .forest-talk { background: #ffcf72; color: #452600; font-weight: 750 }
 .forest-viewer .forest-controls .forest-hunt { background: #ff7e67; color: #fff; font-weight: 750 }
 .forest-wallet-pill { display: inline-flex; align-items: center; gap: 4px; padding: 0 10px; font-size: 13px; font-weight: 700; color: #6c4300; white-space: nowrap }
@@ -2493,6 +2559,48 @@ body:has(.forest-viewer[open]) { overflow: hidden }
   background: #0d222ce8;
   color: #e4ffff;
   box-shadow: 0 8px 24px #021a2540;
+}
+
+.forest-toolbar {
+  --forest-hover: #00768c14;
+  --forest-primary: #066778;
+  --forest-on-primary: white;
+  align-items: center;
+}
+.forest-toggle[aria-expanded="true"] svg { transform: rotate(180deg) }
+@media (max-width: 1199px) {
+  .global-forest .forest-toggle svg,
+  body:has([data-maple-result="true"]) .forest-toolbar .forest-toggle svg { rotate: 90deg }
+}
+html.dark .forest-toolbar {
+  --forest-hover: #91eaf822;
+  --forest-primary: #82e0db;
+  --forest-on-primary: #092c36;
+}
+html body .forest-toolbar > :is(button, .forest-weather) {
+  border-radius: 12px;
+  min-height: 38px;
+  box-shadow: none;
+}
+html body #app .forest-toolbar > button.forest-enter {
+  background: var(--forest-primary);
+  color: var(--forest-on-primary) !important;
+  -webkit-text-fill-color: currentColor;
+  text-shadow: none;
+}
+html body .forest-toolbar > :is(button:focus-visible, .forest-weather:has(select:focus-visible)) {
+  outline: 2px solid var(--forest-primary);
+  outline-offset: 1px;
+}
+html body .forest-toolbar .forest-weather select:focus-visible { outline: none }
+@media (hover: hover) {
+  html body .forest-toolbar > :is(button:not(.forest-enter), .forest-weather):hover {
+    background: var(--forest-hover);
+    color: inherit;
+  }
+  html body #app .forest-toolbar > button.forest-enter:hover {
+    background: color-mix(in srgb, var(--forest-primary) 90%, var(--forest-on-primary));
+  }
 }
 .forest-controls.global-forest { position: fixed; bottom: max(12px, env(safe-area-inset-bottom)); left: 12px }
 .forest-controls.is-clean-view { opacity: .34; transition: opacity .25s ease; z-index: 60 }
@@ -2742,5 +2850,34 @@ html body:has(.forest-world) #app .VPNav .VPNavBar.top :is(.VPNavBarTitle .title
 html body:has(.forest-world) #app .VPNavBar.top .VPNavBarHamburger :is(.top,.middle,.bottom) {
   background: white !important;
   box-shadow: 0 1px 3px #021522;
+}
+/* Compact the inline toolbar only. Floating controls keep their vertical layout. */
+@media (max-width: 520px) {
+  body:not(:has([data-maple-result="true"])) .forest-controls-slot > .forest-toolbar {
+    & > button:not(.forest-enter) {
+      width: 40px;
+      padding: 0;
+      font-size: 0;
+      gap: 0;
+      justify-content: center;
+    }
+    & > .forest-weather { width: 40px; padding: 0 }
+    & > .forest-weather select {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+    }
+    & > .forest-enter { padding-inline: 8px; font-size: 12px }
+  }
+}
+@media (max-width: 400px) {
+  body:not(:has([data-maple-result="true"])) .forest-controls-slot > .forest-toolbar:has(.forest-toggle[aria-expanded="true"]) > .forest-enter {
+    font-size: 0;
+    gap: 0;
+    width: 40px;
+    justify-content: center;
+  }
 }
 </style>

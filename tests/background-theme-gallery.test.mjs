@@ -21,7 +21,7 @@ test('the 69 original Bits scenes remain registered with their demo interactions
   assert.match(bitThemes.griddistortion.options(false).imageSrc, /night-landscape\.webp$/)
 })
 
-test('every selectable scene has a unique ID and a real 16:9 preview', async () => {
+test('every selectable scene has a unique ID, a thumbnail and a high-resolution preview', async () => {
   const ids = backgroundThemes.map(([, , id]) => id)
   assert.equal(new Set(ids).size, ids.length)
   for (const id of ids) {
@@ -29,6 +29,9 @@ test('every selectable scene has a unique ID and a real 16:9 preview', async () 
     const preview = new URL('../public/theme-previews/' + id + '.webp', import.meta.url)
     const { width, height, format } = await sharp(readFileSync(preview)).metadata()
     assert.deepEqual([width, height, format], [384, 216, 'webp'], id)
+    const large = new URL('../public/theme-previews/large/' + id + '.webp', import.meta.url)
+    const image = await sharp(readFileSync(large)).metadata()
+    assert.deepEqual([image.width, image.height, image.format], [1152, 1152, 'webp'], id)
   }
 })
 
