@@ -1,5 +1,6 @@
 <!-- https://raw.githubusercontent.com/DavidHDev/vue-bits/bfc8d722163fd1dc4520bfde283ab5de9c38b02b/src/content/Backgrounds/AcidSquares/AcidSquares.vue | David Haz, see LICENSE.txt -->
 <script setup lang="ts">
+import { cancelBackdropFrame, requestBackdropFrame } from '../backdropThrottle';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
 type AcidSquaresShape = 'square' | 'round';
@@ -958,12 +959,12 @@ const setup = (): (() => void) | undefined => {
       Math.hypot(hover.vx, hover.vz) > 0.01 ||
       Math.abs(lookX - look.x) > 0.0002 ||
       Math.abs(lookY - look.y) > 0.0002;
-    if (moving || settling) raf = requestAnimationFrame(frame);
+    if (moving || settling) raf = requestBackdropFrame(frame);
     else last = 0;
   };
 
   const wake = () => {
-    if (!raf && alive && visible && !document.hidden) raf = requestAnimationFrame(frame);
+    if (!raf && alive && visible && !document.hidden) raf = requestBackdropFrame(frame);
   };
 
   const onPointerMove = (event: PointerEvent) => {
@@ -1027,7 +1028,7 @@ const setup = (): (() => void) | undefined => {
 
   return () => {
     alive = false;
-    cancelAnimationFrame(raf);
+    cancelBackdropFrame(raf);
     wakeHandler = null;
     resizeObserver.disconnect();
     intersection.disconnect();

@@ -34,8 +34,14 @@ import {
   getEffBuffIgnoreFactor,
   type BuffComputeContext,
 } from '@maplecombat/core/buffs/delta'
+import {
+  calculateWeightedSummary,
+  prepareWeightedMetrics,
+  prepareWeightedSlots,
+  weightMetrics,
+} from '@maplecombat/core/weightedStates'
 import { normalizeSavedData, type SaveDataV1 } from '@maplecombat/services/saveData'
-import { useStateSlotsStore, type WorkspaceSlotId } from './stateSlots'
+import { isWeightedField, useStateSlotsStore, type WorkspaceSlotId } from './stateSlots'
 
 // 戰鬥力資料 ↔ 實戰資料 欄位對應
 const combatToEffFieldMap: Record<string, string> = {
@@ -73,6 +79,12 @@ const fieldsAddedAfterLegacySaveFormats = new Set([
   'soulWeaponOptionStat',
   'soulWeaponOptionValue',
 ])
+
+// 換算偏好、塔戒與換裝欄位不參與角色本身的戰力或實戰公式。
+const formulaFields = fieldDefs.filter(({ kind, id }) =>
+  kind !== 'checkbox' && !isWeightedField(id) && !id.startsWith('towerRing'),
+)
+const equipmentFields = fieldDefs.filter(({ id }) => id.startsWith('eqOld') || id.startsWith('eqNew'))
 
 export const useCharacterStore = defineStore('character', () => {
   const buffs = useBuffsStore()
@@ -128,10 +140,7 @@ export const useCharacterStore = defineStore('character', () => {
   // ── 計算輸入（欄位數值 + 衍生的 adjWeaponAtk/baseAtk） ──
   const numericFields = computed<FieldValues>(() => {
     const out: FieldValues = {}
-    for (const def of fieldDefs) {
-      if (def.kind === 'checkbox') continue
-      out[def.id] = +String(fields[def.id] ?? '') || 0
-    }
+    for (const { id } of formulaFields) out[id] = num(id)
     out.adjWeaponAtk = weaponCorrection.value.correction
     out.baseAtk = weaponCorrection.value.baseAtk
     return applySoulWeaponBonuses(out, fields, statLabels.value, selectedJob.value)
@@ -239,8 +248,13 @@ export const useCharacterStore = defineStore('character', () => {
     old: parseFamSources(str('eqOldFamFinalSources')),
     new: parseFamSources(str('eqNewFamFinalSources')),
   }))
+  const equipmentInputs = computed(() => {
+    const out = { ...numericFields.value }
+    for (const { id } of equipmentFields) out[id] = num(id)
+    return out
+  })
   const equipmentDelta = computed(() =>
-    getEquipmentDelta(numericFields.value, selectedJob.value, equipmentCombatFamSources.value),
+    getEquipmentDelta(equipmentInputs.value, selectedJob.value, equipmentCombatFamSources.value),
   )
   // 換裝前後必須沿用相同的 Buff 情境，否則上方已勾選 Buff，
   // 換裝後戰力卻仍會停在未套用 Buff 的數值。
@@ -251,7 +265,7 @@ export const useCharacterStore = defineStore('character', () => {
     const changedOutput = computeEffOutput(
       true,
       getEquipmentActualDelta(
-        numericFields.value,
+        equipmentInputs.value,
         selectedJob.value,
         equipmentActualFamSources.value,
       ),
@@ -260,14 +274,38 @@ export const useCharacterStore = defineStore('character', () => {
     return ((changedOutput - baseOutput) / baseOutput) * 100
   })
 
+  // 摘要與換算共用五情境。權重只在最後一步讀取，調整占比時沿用各情境結果。
+  const weightedSlots = computed(() => prepareWeightedSlots(slots.workspace, buffs.table))
+  const weightedSummary = computed(() =>
+    calculateWeightedSummary(slots.workspace, buffs.table, weightedSlots.value),
+  )
+  const metricGains = computed(() =>
+    prepareWeightedMetrics(slots.workspace, weightedSlots.value, fields.effShowCombatGain === true),
+  )
+  const weightedMetrics = computed(() =>
+    weightMetrics(metricGains.value, weightedSummary.value.effectiveWeights),
+  )
+
   // ── 欄位操作 ──
-  function setField(id: string, value: string | boolean): void {
-    const def = fieldDefById[id]
-    if (!def) return
+  function updateField(id: string, value: string | boolean, batch: boolean): boolean {
+    if (!fieldDefById[id] || fields[id] === value) return false
     fields[id] = value
     persistField(id, value)
-    slots.saveField(id, value)
+    slots.saveField(id, value, batch)
     if (id === 'weaponSet') handleWeaponChange(true)
+    return true
+  }
+
+  function setField(id: string, value: string | boolean): void {
+    updateField(id, value, false)
+  }
+
+  function setFieldsBatch(values: Record<string, string | boolean>): void {
+    let changed = false
+    for (const [id, value] of Object.entries(values)) {
+      if (updateField(id, value, true)) changed = true
+    }
+    if (changed) slots.persist()
   }
 
   /** weaponSet 連動：回填卷軸/星力預設、同步創世終傷勾選 */
@@ -282,14 +320,8 @@ export const useCharacterStore = defineStore('character', () => {
     }
     const setData = db[setKey as WeaponSetKey]
     if (shouldResetDefaults) {
-      fields.scrollAtk = String(setData.defaultScroll)
-      persistField('scrollAtk', fields.scrollAtk)
-      slots.saveField('scrollAtk', fields.scrollAtk)
-      if (setData.hideSubFields) {
-        fields.starCount = '22'
-        persistField('starCount', '22')
-        slots.saveField('starCount', '22')
-      }
+      setField('scrollAtk', String(setData.defaultScroll))
+      if (setData.hideSubFields) setField('starCount', '22')
     }
     syncGenesisFinalFromWeaponSet()
   }
@@ -297,20 +329,23 @@ export const useCharacterStore = defineStore('character', () => {
   function syncGenesisFinalFromWeaponSet(): void {
     const setKey = str('weaponSet')
     const shouldApply = setKey === 'fortune' || setKey === 'fortune2' || setKey === 'genesis'
-    fields.genesisFinalCheck = shouldApply
-    persistField('genesisFinalCheck', shouldApply)
-    slots.saveField('genesisFinalCheck', shouldApply)
+    setField('genesisFinalCheck', shouldApply)
   }
 
   // ── 職業切換 ──
+  function persistJob(name: string, category: string): void {
+    const keys = { selectedJob: category, selectedJobName: name, effSelectedJob: category }
+    for (const [id, value] of Object.entries(keys)) {
+      if (mapleCombatStorage.getItem(id) !== value) mapleCombatStorage.setItem(id, value)
+    }
+  }
+
   function selectJobByName(jobName: string, options: { category?: string } = {}): void {
     const job = getJobByName(jobName) || getDefaultJobByCategory(options.category || 'normal')
     selectedJob.value = job.category
     selectedJobName.value = job.name
     effSelectedJob.value = job.category
-    mapleCombatStorage.setItem('selectedJob', job.category)
-    mapleCombatStorage.setItem('selectedJobName', job.name)
-    mapleCombatStorage.setItem('effSelectedJob', job.category)
+    persistJob(job.name, job.category)
     slots.saveSharedJob({
       selectedJob: job.category,
       selectedJobName: job.name,
@@ -321,12 +356,9 @@ export const useCharacterStore = defineStore('character', () => {
 
   // ── 跨模式複製 ──
   function copyMappedFields(fieldMap: Record<string, string>): void {
-    Object.entries(fieldMap).forEach(([srcId, destId]) => {
-      if (!(srcId in fields) || !(destId in fields)) return
-      fields[destId] = fields[srcId]
-      persistField(destId, fields[destId])
-      slots.saveField(destId, fields[destId])
-    })
+    setFieldsBatch(Object.fromEntries(
+      Object.entries(fieldMap).map(([srcId, destId]) => [destId, fields[srcId]]),
+    ))
   }
 
   function copyCombatDataToEff(): void {
@@ -431,7 +463,8 @@ export const useCharacterStore = defineStore('character', () => {
   function applyWorkspaceSlot(slot: WorkspaceSlotId): void {
     const values = slots.snapshotValues(slot)
     fieldDefs.forEach((def) => {
-      const value = coerceWorkspaceField(def.id, values[def.id] ?? slots.fieldDefault(def.id))
+      const value = coerceWorkspaceField(def.id, values[def.id] ?? def.default)
+      if (fields[def.id] === value) return
       fields[def.id] = value
       persistField(def.id, value)
     })
@@ -442,9 +475,7 @@ export const useCharacterStore = defineStore('character', () => {
     selectedJob.value = job.category
     selectedJobName.value = job.name
     effSelectedJob.value = job.category
-    mapleCombatStorage.setItem('selectedJob', job.category)
-    mapleCombatStorage.setItem('selectedJobName', job.name)
-    mapleCombatStorage.setItem('effSelectedJob', job.category)
+    persistJob(job.name, job.category)
 
     if (slot !== 'weighted') {
       const state = slots.workspace.states.find((entry) => entry.id === slot)
@@ -459,6 +490,10 @@ export const useCharacterStore = defineStore('character', () => {
   }
 
   function activateWorkspaceSlot(slot: WorkspaceSlotId): void {
+    if (slot === slots.workspace.activeSlot) {
+      slots.flush()
+      return
+    }
     slots.saveRuntimeSnapshot(
       fields,
       {
@@ -470,6 +505,7 @@ export const useCharacterStore = defineStore('character', () => {
     )
     slots.setActiveSlot(slot)
     applyWorkspaceSlot(slot)
+    slots.flush()
   }
 
   function reloadWorkspaceSlot(slot: WorkspaceSlotId = slots.workspace.activeSlot): void {
@@ -514,9 +550,12 @@ export const useCharacterStore = defineStore('character', () => {
     equipmentDelta,
     equipmentChangedPower,
     equipmentActualGain,
+    weightedSummary,
+    weightedMetrics,
     computePower,
     computeEffOutput,
     setField,
+    setFieldsBatch,
     selectJobByName,
     copyCombatDataToEff,
     copyEffDataToCombat,

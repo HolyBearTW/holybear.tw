@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useData } from 'vitepress'
+import { cancelBackdropFrame, requestBackdropFrame, useBackdropActivity, getBackdropActivity } from './backdropThrottle'
+
+useBackdropActivity()
 
 interface Point {
   x: number
@@ -208,6 +211,10 @@ const REDUCED_MOTION_FRAME_INTERVAL_MS = 1000 / 15
 const BACKGROUND_PRELOAD_DELAY_MS = 12000
 const GRASSY_SOIL_CLOUD_ASSET = '/themes/upon-the-sky/back/grassySoil-1.png'
 const GRASSY_SOIL_NIGHT_ASSET = '/themes/upon-the-sky/back/grassySoil-1-night.png'
+const ISLAND_ASSETS = {
+  light: '/themes/upon-the-sky/floating-islands-day.webp',
+  dark: '/themes/upon-the-sky/floating-islands-night.webp',
+}
 
 // Dark-mode PoC assets from Map 326090010 (nightDesert). These are kept
 // separate from the daytime manifest so light mode continues to execute the
@@ -412,6 +419,7 @@ const loadImage = (url: string): Promise<HTMLImageElement> => {
       if (!image.complete || image.naturalWidth === 0) throw error
     }
 
+    if (disposed) return image
     images.set(url, image)
     // Only invalidate the cache that is currently visible. Deferred assets
     // from the opposite mode may finish decoding during a toggle; allowing
@@ -443,6 +451,7 @@ const getModeAssetUrls = (mode: SkyMode) => {
   const urls = new Set(mode === 'dark'
     ? [...NIGHT_SKY_ASSETS, GRASSY_SOIL_NIGHT_ASSET]
     : SUN_FRONT_LAYERS.map(({ asset }) => asset))
+  urls.add(ISLAND_ASSETS[mode])
 
   // The daytime base is omitted from the dark critical path, but is fetched
   // on demand if the visitor later returns to light mode.
@@ -492,6 +501,7 @@ const collectInitialAssetUrls = (data: MapManifest, mode: SkyMode) => {
     const firstSunLayer = SUN_FRONT_LAYERS[0]
     if (firstSunLayer) urls.add(firstSunLayer.asset)
   }
+  urls.add(ISLAND_ASSETS[mode])
   return [...urls]
 }
 
@@ -502,7 +512,7 @@ const preloadImageSet = async (urls: string[], label: string, concurrency = 2) =
   let nextIndex = 0
   let failed = 0
   const worker = async () => {
-    while (nextIndex < uniqueUrls.length) {
+    while (!disposed && nextIndex < uniqueUrls.length) {
       const currentIndex = nextIndex
       nextIndex += 1
       const url = uniqueUrls[currentIndex]
@@ -551,7 +561,7 @@ const scheduleProgressivePreload = (urls: string[], label: string) => {
 
 const requestRender = () => {
   if (!disposed && !isPaused && !animationFrame) {
-    animationFrame = window.requestAnimationFrame(render)
+    animationFrame = requestBackdropFrame(render)
   }
 }
 
@@ -1711,6 +1721,29 @@ const getResponsiveShipGroupOffset = (
   return { x: baseOffset.x + worldShiftX, y: baseOffset.y }
 }
 
+const drawFloatingIslands = (elapsedMs: number) => {
+  const image = getImage(ISLAND_ASSETS[renderDarkMode ? 'dark' : 'light'])
+  if (!context || !image) return
+
+  // Keep the tree and the small islands at opposite edges, clear of the ship.
+  const span = viewportWidth * 0.94
+  const portrait = viewportWidth <= viewportHeight
+  const width = portrait ? span * 1.65 : span
+  const height = width * image.naturalHeight / image.naturalWidth
+  const drift = prefersReducedMotion ? 0 : Math.cos(Math.PI * elapsedMs / 36000) * span * 0.015
+  const x = (viewportWidth - span) / 2 + drift
+  // On phones the centred ship's bow reaches the right-hand tree at 58%.
+  const y = viewportHeight * (portrait ? 0.45 : 0.58) - height / 2
+  if (portrait) {
+    // Only the outer portions of the transparent strip contain large islands.
+    const crop = image.naturalWidth * (span / 2) / width
+    context.drawImage(image, 0, 0, crop, image.naturalHeight, x, y, span / 2, height)
+    context.drawImage(image, image.naturalWidth - crop, 0, crop, image.naturalHeight, x + span / 2, y, span / 2, height)
+  } else {
+    context.drawImage(image, x, y, width, height)
+  }
+}
+
 const drawScene = (time: number) => {
   const canvas = canvasRef.value
   if (!canvas || !context || !manifest || !viewportWidth || !viewportHeight) return
@@ -1758,6 +1791,8 @@ const drawScene = (time: number) => {
     DAY_SKY_BASE_LAYER_INDICES,
   )
 
+  drawFloatingIslands(elapsedMs)
+
   // Draw the original Ossyria object parts as one composition group. The
   // separate shipObj 97 (Balrog/skeleton ship) is intentionally omitted.
   drawObjects(
@@ -1787,6 +1822,7 @@ const drawScene = (time: number) => {
 
 const getFrameIntervalMs = () => {
   if (prefersReducedMotion) return REDUCED_MOTION_FRAME_INTERVAL_MS
+  if (getBackdropActivity().resultPage) return 0 // Already limited to 30 fps by the shared scheduler.
   return isMobileOrTabletViewport() ? MOBILE_FRAME_INTERVAL_MS : 0
 }
 
@@ -1802,19 +1838,19 @@ function render(time: number) {
   // than slowing any WZ scroll, frame animation or ship phase.
   const frameIntervalMs = getFrameIntervalMs()
   if (frameIntervalMs > 0 && lastRenderedAt > 0 && time - lastRenderedAt < frameIntervalMs) {
-    animationFrame = window.requestAnimationFrame(render)
+    animationFrame = requestBackdropFrame(render)
     return
   }
 
   lastRenderedAt = time
   drawScene(time)
-  animationFrame = window.requestAnimationFrame(render)
+  animationFrame = requestBackdropFrame(render)
 }
 
 const handleVisibilityChange = () => {
   isPaused = document.hidden
   if (!isPaused && !animationFrame) {
-    animationFrame = window.requestAnimationFrame(render)
+    animationFrame = requestBackdropFrame(render)
   }
 }
 
@@ -1883,7 +1919,7 @@ watch(isDark, (dark) => {
 
 onBeforeUnmount(() => {
   disposed = true
-  if (animationFrame) window.cancelAnimationFrame(animationFrame)
+  if (animationFrame) cancelBackdropFrame(animationFrame)
   animationFrame = 0
   if (backgroundPreloadHandle !== undefined) {
     window.clearTimeout(backgroundPreloadHandle)
@@ -1905,6 +1941,7 @@ onBeforeUnmount(() => {
   context = null
   images.clear()
   imagePromises.clear()
+  modeAssetPromises.clear()
   nightPatterns.clear()
   mobileCloudPatterns.clear()
   staticSceneCanvas = null

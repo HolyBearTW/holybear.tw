@@ -4,6 +4,7 @@
 </template>
 
 <script setup lang="ts">
+import { cancelBackdropFrame, requestBackdropFrame } from '../backdropThrottle';
 import { computed, onBeforeUnmount, onMounted, ref, watch, type CSSProperties } from 'vue';
 import { Renderer, Program, Mesh, Triangle, RenderTarget, Texture } from 'ogl';
 
@@ -906,13 +907,13 @@ const setup = () => {
     renderer.render({ scene: slatMesh });
 
     const moving = (!s.paused && !reducedMotion && s.speed !== 0) || introClock < 1;
-    if (visible && (moving || fluidActive || fluidDirty)) raf = requestAnimationFrame(frame);
+    if (visible && (moving || fluidActive || fluidDirty)) raf = requestBackdropFrame(frame);
   };
 
   const start = () => {
     if (raf || !visible || !alive) return;
     last = performance.now();
-    raf = requestAnimationFrame(frame);
+    raf = requestBackdropFrame(frame);
   };
 
   const locate = (e: PointerEvent) => {
@@ -987,7 +988,7 @@ const setup = () => {
   return () => {
     alive = false;
     visible = false;
-    cancelAnimationFrame(raf);
+    cancelBackdropFrame(raf);
     resizeObserver.disconnect();
     intersectionObserver.disconnect();
     window.removeEventListener('pointermove', onPointerMove);

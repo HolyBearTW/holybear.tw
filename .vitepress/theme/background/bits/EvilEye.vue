@@ -1,5 +1,6 @@
 <!-- https://raw.githubusercontent.com/DavidHDev/vue-bits/bfc8d722163fd1dc4520bfde283ab5de9c38b02b/src/content/Backgrounds/EvilEye/EvilEye.vue | David Haz, see LICENSE.txt -->
 <script setup lang="ts">
+import { cancelBackdropFrame, requestBackdropFrame } from '../backdropThrottle';
 import { Mesh, Program, Renderer, Texture, Triangle } from 'ogl';
 import { onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue';
 
@@ -252,17 +253,17 @@ const setup = () => {
   let animationFrameId: number;
 
   function update(time: number) {
-    animationFrameId = requestAnimationFrame(update);
+    animationFrameId = requestBackdropFrame(update);
     mouse.x += (mouse.tx - mouse.x) * 0.05;
     mouse.y += (mouse.ty - mouse.y) * 0.05;
     program.uniforms.uMouse.value = [mouse.x, mouse.y];
     program.uniforms.uTime.value = time * 0.001;
     renderer.render({ scene: mesh });
   }
-  animationFrameId = requestAnimationFrame(update);
+  animationFrameId = requestBackdropFrame(update);
 
   cleanup = () => {
-    cancelAnimationFrame(animationFrameId);
+    cancelBackdropFrame(animationFrameId);
     window.removeEventListener('resize', resize);
     window.removeEventListener('mousemove', onMouseMove);
     document.documentElement.removeEventListener('mouseleave', onMouseLeave);

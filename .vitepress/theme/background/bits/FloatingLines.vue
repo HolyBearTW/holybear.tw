@@ -1,5 +1,6 @@
 <!-- https://raw.githubusercontent.com/DavidHDev/vue-bits/bfc8d722163fd1dc4520bfde283ab5de9c38b02b/src/content/Backgrounds/FloatingLines/FloatingLines.vue | David Haz, see LICENSE.txt -->
 <script setup lang="ts">
+import { cancelBackdropFrame, requestBackdropFrame } from '../backdropThrottle';
 import { computed, onMounted, onUnmounted, ref, watch, type CSSProperties } from 'vue';
 
 type WaveName = 'top' | 'middle' | 'bottom';
@@ -564,7 +565,7 @@ const setup = () => {
     if (!program) {
       if (!linking || !parallel) return;
       if (!gl.getProgramParameter(linking, parallel.COMPLETION_STATUS_KHR)) {
-        raf = requestAnimationFrame(frame);
+        raf = requestBackdropFrame(frame);
         return;
       }
       program = finish(gl, linking);
@@ -596,11 +597,11 @@ const setup = () => {
     }
 
     render();
-    raf = requestAnimationFrame(frame);
+    raf = requestBackdropFrame(frame);
   };
 
   const wake = () => {
-    if (!raf && visible && !document.hidden) raf = requestAnimationFrame(frame);
+    if (!raf && visible && !document.hidden) raf = requestBackdropFrame(frame);
   };
 
   const resize = () => {
@@ -692,7 +693,7 @@ const setup = () => {
   };
 
   teardown = () => {
-    cancelAnimationFrame(raf);
+    cancelBackdropFrame(raf);
     wakeHandler = null;
     resizeObserver.disconnect();
     intersection.disconnect();

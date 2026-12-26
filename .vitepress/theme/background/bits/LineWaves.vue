@@ -1,5 +1,6 @@
 <!-- https://raw.githubusercontent.com/DavidHDev/vue-bits/bfc8d722163fd1dc4520bfde283ab5de9c38b02b/src/content/Backgrounds/LineWaves/LineWaves.vue | David Haz, see LICENSE.txt -->
 <script setup lang="ts">
+import { cancelBackdropFrame, requestBackdropFrame } from '../backdropThrottle';
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch, type CSSProperties } from 'vue';
 
 interface LineWavesProps {
@@ -463,13 +464,13 @@ const setup = () => {
 
     const settling = Math.abs(presence - lens.presence) > 0.002;
     const busy = (s.speed > 0 && !reduced) || reveal < 1 || settling || ripples.length > 0 || tracking;
-    if (busy && visible && pageVisible) raf = requestAnimationFrame(frame);
+    if (busy && visible && pageVisible) raf = requestBackdropFrame(frame);
   };
 
   const wake = () => {
     if (raf || lost || !visible || !pageVisible) return;
     last = performance.now();
-    raf = requestAnimationFrame(frame);
+    raf = requestBackdropFrame(frame);
   };
   wakeHandler = () => {
     resize();
@@ -521,7 +522,7 @@ const setup = () => {
   const onLost = (event: Event) => {
     event.preventDefault();
     lost = true;
-    cancelAnimationFrame(raf);
+    cancelBackdropFrame(raf);
     raf = 0;
   };
   const onRestored = () => restart();
@@ -550,7 +551,7 @@ const setup = () => {
   wake();
 
   teardown = () => {
-    cancelAnimationFrame(raf);
+    cancelBackdropFrame(raf);
     wakeHandler = null;
     resizeObserver.disconnect();
     intersection.disconnect();

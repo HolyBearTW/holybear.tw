@@ -10,6 +10,7 @@
 </template>
 
 <script setup lang="ts">
+import { cancelBackdropFrame, requestBackdropFrame } from '../backdropThrottle';
 import { computed, onMounted, onUnmounted, ref, watch, type CSSProperties } from 'vue';
 
 type BallpitMaterial = 'satin' | 'matte' | 'gloss' | 'frosted' | 'metal';
@@ -1148,14 +1149,14 @@ onMounted(() => {
       cursor.r > 0.01 ||
       (s.drift > 0 && !reduce);
     quiet = busy ? 0 : quiet + dt;
-    if (quiet < 0.8) raf = requestAnimationFrame(frame);
+    if (quiet < 0.8) raf = requestBackdropFrame(frame);
   };
 
   function wake() {
     quiet = 0;
     if (!raf && visible && !document.hidden) {
       last = 0;
-      raf = requestAnimationFrame(frame);
+      raf = requestBackdropFrame(frame);
     }
   }
 
@@ -1273,7 +1274,7 @@ onMounted(() => {
   wakeHandler = wake;
 
   teardown = () => {
-    cancelAnimationFrame(raf);
+    cancelBackdropFrame(raf);
     wakeHandler = null;
     resizeObserver.disconnect();
     intersection.disconnect();

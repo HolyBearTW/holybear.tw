@@ -12,10 +12,33 @@ function getSideWidth() {
 }
 
 export default function MapleSideAdsOverlay() {
+  const [sideWidth, setSideWidth] = React.useState(0)
+
+  React.useEffect(() => {
+    const media = window.matchMedia(`(min-width: ${MAPLE_SIDE_AD_LAYOUT.minViewportWidth}px)`)
+    const updateSideWidth = () => setSideWidth(getSideWidth())
+    const syncViewport = () => {
+      if (media.matches) {
+        window.addEventListener('resize', updateSideWidth, { passive: true })
+        updateSideWidth()
+      } else {
+        window.removeEventListener('resize', updateSideWidth)
+        setSideWidth(0)
+      }
+    }
+    media.addEventListener('change', syncViewport)
+    syncViewport()
+    return () => {
+      media.removeEventListener('change', syncViewport)
+      window.removeEventListener('resize', updateSideWidth)
+    }
+  }, [])
+
+  return sideWidth >= MAPLE_SIDE_AD_LAYOUT.fixedAdWidth ? <SideAds sideWidth={sideWidth} /> : null
+}
+
+function SideAds({ sideWidth }: { sideWidth: number }) {
   const [portalContainer, setPortalContainer] = React.useState<HTMLElement | null>(null)
-  const [sideWidth, setSideWidth] = React.useState(() =>
-    typeof window === 'undefined' ? 0 : getSideWidth()
-  )
   const [anchorTops, setAnchorTops] = React.useState<{ left: number | null; right: number | null }>({
     left: null,
     right: null,
@@ -30,18 +53,13 @@ export default function MapleSideAdsOverlay() {
     return () => container.remove()
   }, [])
 
-  React.useEffect(() => {
-    const updateSideWidth = () => setSideWidth(getSideWidth())
-    window.addEventListener('resize', updateSideWidth, { passive: true })
-    updateSideWidth()
-    return () => window.removeEventListener('resize', updateSideWidth)
-  }, [])
-
-  React.useEffect(() => {
-    let animationFrame = 0
+  React.useLayoutEffect(() => {
+    let animationFrame: number | null = null
 
     const updateAnchorTops = () => {
-      animationFrame = 0
+      animationFrame = null
+      // A resize can cross the breakpoint before React unmounts the overlay.
+      if (window.innerWidth < MAPLE_SIDE_AD_LAYOUT.minViewportWidth) return
       const navBottom = document.querySelector('.VPNav')?.getBoundingClientRect().bottom ?? 0
       const minimumTop = Math.ceil(navBottom + 16)
       const readTop = (name: 'profile' | 'equipment') => {
@@ -55,7 +73,7 @@ export default function MapleSideAdsOverlay() {
     }
 
     const scheduleUpdate = () => {
-      if (!animationFrame) animationFrame = window.requestAnimationFrame(updateAnchorTops)
+      if (animationFrame === null) animationFrame = window.requestAnimationFrame(updateAnchorTops)
     }
 
     const mutationObserver = new MutationObserver(scheduleUpdate)
@@ -69,11 +87,11 @@ export default function MapleSideAdsOverlay() {
       mutationObserver.disconnect()
       window.removeEventListener('scroll', scheduleUpdate)
       window.removeEventListener('resize', scheduleUpdate)
-      if (animationFrame) window.cancelAnimationFrame(animationFrame)
+      if (animationFrame !== null) window.cancelAnimationFrame(animationFrame)
     }
   }, [])
 
-  if (!portalContainer || sideWidth < MAPLE_SIDE_AD_LAYOUT.fixedAdWidth) return null
+  if (!portalContainer) return null
 
   const alignmentStyle = (top: number | null): React.CSSProperties => ({
     top: top === null ? '50%' : `${top}px`,

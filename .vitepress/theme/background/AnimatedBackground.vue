@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted } from 'vue'
 import { useData } from 'vitepress'
+import { cancelBackdropFrame, requestBackdropFrame, useBackdropActivity } from './backdropThrottle'
+
+useBackdropActivity()
 
 const { isDark } = useData()
 const canvas = ref<HTMLCanvasElement | null>(null)
@@ -139,18 +142,18 @@ const animate = (now: number) => {
   // 繪製緩慢移動的抽象波浪形狀
   drawAbstractWaves(ctx, width, height, frameScale)
   
-  animationId = requestAnimationFrame(animate)
+  animationId = requestBackdropFrame(animate)
 }
 
 const startAnimation = () => {
   if (animationId !== null || document.hidden) return
   previousFrameTime = 0
-  animationId = requestAnimationFrame(animate)
+  animationId = requestBackdropFrame(animate)
 }
 
 const handleVisibilityChange = () => {
   if (document.hidden) {
-    if (animationId !== null) cancelAnimationFrame(animationId)
+    if (animationId !== null) cancelBackdropFrame(animationId)
     animationId = null
   } else {
     startAnimation()
@@ -246,7 +249,7 @@ onMounted(() => {
 // 組件卸載時清理
 onUnmounted(() => {
   if (animationId !== null) {
-    cancelAnimationFrame(animationId)
+    cancelBackdropFrame(animationId)
   }
   animationId = null
   canvasContext = null

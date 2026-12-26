@@ -70,78 +70,96 @@ export default function MapleTools({ data, favorites, toggleFavorite, toolsOnly,
   const [common, setCommon] = useState({ JANUS: true, HECATE: true });
   const [custom, setCustom] = useState(false);
   const [planning, setPlanning] = useState(false);
-  const [targets, setTargets] = useState<Record<string, number>>(() => readSavedTargets(data.ocid));
+  const hexaActive = active === 'HEXA 資源';
+  const [editedTargets, setEditedTargets] = useState<Record<string, number>>();
+  const targets = React.useMemo<Record<string, number>>(() => hexaActive ? editedTargets ?? readSavedTargets(data.ocid) : {},
+    [hexaActive, editedTargets, data.ocid]);
   const [loaded, setLoaded] = useState<{ data: DashboardData; skills: DashboardData['skill6'] }>();
 
   useEffect(() => {
-    setTargets(readSavedTargets(data.ocid));
+    setEditedTargets(undefined);
     setResources({});
     setCommon({ JANUS: true, HECATE: true });
     setPlanning(false);
     setCustom(false);
   }, [data.ocid]);
 
-  useEffect(() => {
+  const setTargets = (next: Record<string, number>) => {
+    setEditedTargets(next);
     if (typeof localStorage === 'undefined' || !data.ocid) return;
     try {
-      const cleaned = Object.fromEntries(Object.entries(targets).filter(([, lv]) => Number.isInteger(lv) && lv >= 1 && lv <= 30));
+      const cleaned = Object.fromEntries(Object.entries(next).filter(([, lv]) => Number.isInteger(lv) && lv >= 1 && lv <= 30));
       if (Object.keys(cleaned).length > 0) localStorage.setItem('maple:hexa-plan:' + data.ocid, JSON.stringify(cleaned));
       else localStorage.removeItem('maple:hexa-plan:' + data.ocid);
     } catch { /* ignore storage errors */ }
-  }, [data.ocid, targets]);
+  };
 
   useEffect(() => {
-    if (active !== 'HEXA 資源' || !toolsOnly || !cores?.length || data.skill6 || loaded?.data === data) return;
+    if (!hexaActive || !toolsOnly || !cores?.length || data.skill6 || loaded?.data === data) return;
     let current = true;
     fetchHexaSkills(data).then(skills => {
       if (current) setLoaded({ data, skills });
     }).catch(() => { /* 核心名稱和等級仍可使用 */ });
     return () => { current = false; };
-  }, [active, toolsOnly, cores, data, loaded]);
+  }, [hexaActive, toolsOnly, cores, data, loaded]);
 
   const skills = data.skill6 ?? (loaded?.data === data ? loaded.skills : undefined);
-  const icons = new Map(skills?.character_skill?.map(skill => [skill.skill_name, skill.skill_icon]));
-  const getCoreIcon = (coreName: string) => {
-    const base = coreName.split('/')[0].trim();
-    return icons.get(base) ?? icons.get('強化' + base) ?? data.skill5?.character_skill?.find(skill => skill.skill_name === base)?.skill_icon;
-  };
+  const icons = React.useMemo(() => {
+    if (!hexaActive || !cores?.length) return null;
+    const sixth = new Map(skills?.character_skill?.map(skill => [skill.skill_name, skill.skill_icon]));
+    const fifth = new Map<string, string>();
+    for (const skill of data.skill5?.character_skill ?? []) {
+      if (!fifth.has(skill.skill_name)) fifth.set(skill.skill_name, skill.skill_icon);
+    }
+    return new Map(cores.map(core => {
+      const base = core.hexa_core_name.split('/')[0].trim();
+      return [core.hexa_core_name, sixth.get(base) ?? sixth.get('強化' + base) ?? fifth.get(base)];
+    }));
+  }, [hexaActive, cores, skills, data.skill5]);
 
-  const plan = cores?.flatMap(core => {
-    const setting = getHexaSetting(core);
-    const level = Number(core.hexa_core_level);
-    if (!setting || !Number.isInteger(level) || level < 1 || level >= 30) return [];
-    const target = Math.max(level, Math.min(30, targets[core.hexa_core_name] ?? level));
-    return [{
-      name: core.hexa_core_name,
-      type: core.hexa_core_type,
-      level,
-      target,
-      fragments: setting.costs.slice(level, target).reduce((a, b) => a + b, 0),
-      erda: setting.erdaCosts.slice(level, target).reduce((a, b) => a + b, 0),
-    }];
-  }) ?? [];
-  const plannedCount = plan.filter(row => row.target > row.level).length;
+  const plan = React.useMemo(() => {
+    if (!hexaActive || !cores?.length) return [];
+    return cores.flatMap(core => {
+      const setting = getHexaSetting(core);
+      const level = Number(core.hexa_core_level);
+      if (!setting || !Number.isInteger(level) || level < 1 || level >= 30) return [];
+      const target = Math.max(level, Math.min(30, targets[core.hexa_core_name] ?? level));
+      return [{
+        name: core.hexa_core_name,
+        type: core.hexa_core_type,
+        level,
+        target,
+        fragments: setting.costs.slice(level, target).reduce((a, b) => a + b, 0),
+        erda: setting.erdaCosts.slice(level, target).reduce((a, b) => a + b, 0),
+      }];
+    });
+  }, [hexaActive, cores, targets]);
+  const plannedCount = React.useMemo(() => plan.filter(row => row.target > row.level).length, [plan]);
   const stockFragments = Number.isFinite(resources['靈魂艾爾達碎片已有']) && resources['靈魂艾爾達碎片已有'] >= 0 ? resources['靈魂艾爾達碎片已有'] : null;
   const stockErda = Number.isFinite(resources['靈魂艾爾達已有']) && resources['靈魂艾爾達已有'] >= 0 ? resources['靈魂艾爾達已有'] : null;
-  let runningFragments = stockFragments ?? 0;
-  let runningErda = stockErda ?? 0;
-  const planStatus = plan.map(row => {
-    if (row.target <= row.level) return '';
-    if (stockFragments === null && stockErda === null) return '';
-    const needFrag = stockFragments !== null ? Math.max(0, row.fragments - runningFragments) : 0;
-    const needErda = stockErda !== null ? Math.max(0, row.erda - runningErda) : 0;
-    if (needFrag === 0 && needErda === 0) {
-      if (stockFragments !== null) runningFragments -= row.fragments;
-      if (stockErda !== null) runningErda -= row.erda;
-      return '庫存可完成';
-    }
-    const lacks = [];
-    if (needFrag > 0) lacks.push(`缺 ${needFrag.toLocaleString()} 碎片`);
-    if (needErda > 0) lacks.push(`缺 ${needErda.toLocaleString()} 艾爾達`);
-    return lacks.join(' · ');
-  });
+  const planStatus = React.useMemo(() => {
+    if (!hexaActive || !planning) return [];
+    let runningFragments = stockFragments ?? 0;
+    let runningErda = stockErda ?? 0;
+    return plan.map(row => {
+      if (row.target <= row.level) return '';
+      if (stockFragments === null && stockErda === null) return '';
+      const needFrag = stockFragments !== null ? Math.max(0, row.fragments - runningFragments) : 0;
+      const needErda = stockErda !== null ? Math.max(0, row.erda - runningErda) : 0;
+      if (needFrag === 0 && needErda === 0) {
+        if (stockFragments !== null) runningFragments -= row.fragments;
+        if (stockErda !== null) runningErda -= row.erda;
+        return '庫存可完成';
+      }
+      const lacks = [];
+      if (needFrag > 0) lacks.push(`缺 ${needFrag.toLocaleString()} 碎片`);
+      if (needErda > 0) lacks.push(`缺 ${needErda.toLocaleString()} 艾爾達`);
+      return lacks.join(' · ');
+    });
+  }, [hexaActive, planning, plan, stockFragments, stockErda]);
 
-  const progress = active === 'HEXA 資源' && cores?.length ? calculateHexaProgress(data.hexaMatrix, common) : null;
+  const progress = React.useMemo(() => hexaActive && cores?.length ? calculateHexaProgress(data.hexaMatrix, common) : null,
+    [hexaActive, cores, data.hexaMatrix, common]);
   const auto = progress !== null && !custom;
   const complete = auto && !planning && progress.remainingFragments === 0 && progress.remainingErda === 0;
   const { basic } = data;
@@ -207,7 +225,7 @@ export default function MapleTools({ data, favorites, toggleFavorite, toolsOnly,
           <SkillSearchPanel key={data.ocid + ':' + data.lastUpdated + ':skill-search'} data={data} />
         </div>
       </div>}
-      {active === 'HEXA 資源' && <div className="space-y-3 text-sm">
+      {hexaActive && <div className="space-y-3 text-sm">
         {progress && <section className="mt-hexa-summary">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <strong>技能進度 {progress.percent.toFixed(1)}% · {progress.current.toLocaleString()} / {progress.total.toLocaleString()} 碎片</strong>
@@ -241,7 +259,7 @@ export default function MapleTools({ data, favorites, toggleFavorite, toolsOnly,
           <p className="text-xs text-[var(--dash-muted)]">消耗依台服官方 HEXA 分級消耗表計算，規劃保存在本機瀏覽器。填寫下方「已有」庫存後，依列表順序標記是否足夠。</p>
           <div className="space-y-2">
             {plan.map((row, index) => {
-              const icon = getCoreIcon(row.name);
+              const icon = icons?.get(row.name);
               const status = planStatus[index];
               return <div className="mt-plan-row" key={row.name}>
                 <div className="flex min-w-0 flex-1 items-center gap-2.5">
@@ -296,7 +314,7 @@ export default function MapleTools({ data, favorites, toggleFavorite, toolsOnly,
         <h3><Hexagon size={18} />已裝備核心（{cores?.length ?? 0}）</h3>
         <div className="mt-cores">
           {cores?.length ? cores.map(core => {
-            const icon = getCoreIcon(core.hexa_core_name);
+            const icon = icons?.get(core.hexa_core_name);
             return <span key={core.hexa_core_name} className="flex items-center gap-3">
               {icon ? <img src={icon} alt="" width="32" height="32" className="shrink-0" /> : <Hexagon size={32} className="shrink-0 text-[var(--dash-muted)]" />}
               <span className="flex-1">{core.hexa_core_name}<small className="block text-[var(--dash-muted)]">{core.hexa_core_type}</small></span>

@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { FOREST_FPS } from './components/forestGovernor'
+import { FOREST_FPS, FOREST_RESULT_FPS, forestSampleMs } from './components/forestGovernor'
 import { selectBackgroundTheme } from '../background/themes'
 import { LOFT_BED, NIGHTSTAND } from './components/forestLoftLayout'
-import { computed, inject, onMounted, onUnmounted, ref, shallowReactive, watch, type Ref } from 'vue'
+import { computed, inject, onMounted, onUnmounted, ref, shallowReactive, useId, watch, type Ref } from 'vue'
+import { forestGlassLens } from './forestGlassLens'
 import { useData, useRoute } from 'vitepress'
-import { ArrowBigUpDash, ChevronRight, Footprints, RotateCcw, ArrowDown, ArrowLeft, ArrowLeftRight, ArrowRight, ArrowUp, CloudSun, Compass, Eye, EyeOff, Heart, Maximize2, Pause, Play, Volume2, VolumeX, X } from 'lucide-vue-next'
+import { ArrowBigUpDash, ChevronRight, Footprints, RotateCcw, ArrowDown, ArrowLeft, ArrowLeftRight, ArrowRight, ArrowUp, CloudSun, Compass, Eye, EyeOff, Heart, Maximize2, Pause, Play, Save, Volume2, VolumeX, X } from 'lucide-vue-next'
+import { decodeForestSaveCode, encodeForestSaveCode } from './forestSaveCode'
 import type { Backdrop, Weather, NearbyNpcInfo, NearbyMonsterInfo, ActiveBossInfo } from './components/forestScene'
 import type { BossSkillSpec } from './components/forestBoss'
 import { canopyPoint, lowerPoint } from './components/forestBridges'
@@ -76,6 +78,17 @@ function playThunder() {
   rumble = source
 }
 const weather = ref<Weather>('auto')
+const fixedNight = computed(() => {
+  if (weather.value === 'starry') return true
+  if (['sunny', 'sunset', 'clear'].includes(weather.value)) return false
+  return null
+})
+const darkScene = computed(() => fixedNight.value ?? isDark.value)
+function onAutoAppearance() { weather.value = 'auto' }
+function onManualAppearance(event: Event) {
+  const dark = (event as CustomEvent<boolean>).detail
+  if (fixedNight.value !== null && fixedNight.value !== dark) weather.value = 'auto'
+}
 const props = defineProps<{ henesys: boolean }>()
 const backdrop = computed<Backdrop>(() => props.henesys ? 'henesys' : 'forest')
 const walkLabel = computed(() => props.henesys ? (en.value ? 'Henesys walk' : '弓箭手村漫遊') : (en.value ? 'Forest walk' : '森林漫遊'))
@@ -96,17 +109,20 @@ const telescopeOpen = ref(false)
 const scopeZoomIdx = ref(0)
 const scopeAzimuth = ref(0)
 const scopeElevation = ref(0)
+const SCOPE_PITCH_LIMIT = 1.45
 const SCOPE_ZOOMS = [
+  { get label() { return en.value ? 'Wide' : '全景' }, fov: 54 },
   { label: '2×', fov: 34 },
   { label: '4×', fov: 18 },
   { label: '8×', fov: 9.5 },
 ] as const
 const SCOPE_TARGETS = [
-  { zh: '✨ 星象天幕', en: '✨ Starry Sky', pos: [-2, 34, -55] as const, zoom: 0 },
-  { zh: '🏘️ 弓箭手村', en: '🏘️ Henesys', pos: [-4, 1.2, 16] as const, zoom: 0 },
-  { zh: '🎪 自由市場', en: '🎪 Free Market', pos: [-12.5, 2.2, 34.8] as const, zoom: 1 },
-  { zh: '🌳 樹屋村落', en: '🌳 Treehouses', pos: [0, 0.5, 0] as const, zoom: 0 },
-  { zh: '🔥 深林霧境', en: '🔥 Deep Forest', pos: [0, 2.5, -52] as const, zoom: 1 },
+  { zh: '🏘️ 弓箭手村', en: '🏘️ Henesys', pos: [4, 2.5, 25], zoom: 0 },
+  { zh: '🏠 聖小熊小屋', en: '🏠 HolyBear Cabin', pos: [0, 5.5, 5.55], zoom: 2 },
+  { zh: '🎪 自由市場', en: '🎪 Free Market', pos: [-12.5, 2.2, 34.8], zoom: 2 },
+  { zh: '🌳 樹屋村落', en: '🌳 Treehouses', pos: [0.6, 2.3, 0.6], zoom: 1 },
+  { zh: '🔥 深林霧境', en: '🔥 Deep Forest', pos: [0, 2.5, -50], zoom: 2 },
+  { zh: '✨ 星象天幕', en: '✨ Starry Sky', get pos() { return [-2, scene!.MAGIC_LIBRARY_TELESCOPE_VIEW.y + 24, -55] as const }, zoom: 1 },
 ] as const
 let savedScopeLook: { x: number; y: number } | null = null
 const nearbyMonster = ref<NearbyMonsterInfo | null>(null)
@@ -116,10 +132,11 @@ const bossHp = ref(0)
 const bossMaxHp = ref(0)
 const bossIndex = ref(-1)
 const bossWindup = ref(0) // > 0 表示 BOSS 正在詠唱必殺技（倒數秒數）
-const bossCooldown = ref(3.0)
+const bossWindupMax = ref(2.1)
+const bossCooldown = ref(3.4)
 const currentSkill = ref<BossSkillSpec | null>(null)
 const bossPhase2 = computed(() => activeBoss.value !== null && bossMaxHp.value > 0 && bossHp.value <= bossMaxHp.value * 0.4)
-const defeatedBy = ref<{ zh: string; en: string; skillZh?: string; skillEn?: string }>({ zh: '黑魔法師', en: 'the Black Mage' })
+const defeatedBy = ref<{ zh: string; en: string; skillZh?: string; skillEn?: string; skillKind?: BossSkillSpec['kind'] | 'lethal' | 'mob' }>({ zh: '黑魔法師', en: 'the Black Mage' })
 let lastAttackMs = 0
 let lastBossHitMs = 0
 let lastPotionMs = 0
@@ -179,7 +196,7 @@ const WEAPON_SHOP_ITEMS: readonly ShopGearItem[] = [
 const POTION_SHOP_ITEMS: readonly ShopPotionItem[] = [
   {
     id: 'redPotion', icon: '🧪', zh: '紅色藥水', en: 'Red Potion',
-    descZh: '存進背包・受傷可隨時按 H 補滿心（戰鬥 4 秒冷卻）', descEn: 'Stored in bag · Press H to full heal (4s boss CD)', price: 80,
+    descZh: '存進背包・受傷可隨時按 H 補滿心（戰鬥 3 秒冷卻）', descEn: 'Stored in bag · Press H to full heal (3s boss CD)', price: 80,
     buyLine: ['紅色藥水收好囉！在外面不小心受傷時，按 H 或點愛心旁的按鈕就能滿血復活！', 'Red Potion packed! Press H anytime you get hurt!'],
   },
   {
@@ -213,6 +230,83 @@ const speedBuffUntil = ref(0)
 const jumpBuffUntil = ref(0)
 const fmDividendCooldown = ref(0)
 const shopMode = ref<'none' | 'weapon' | 'potion'>('none')
+const saveModalOpen = ref(false)
+const importCodeInput = ref('')
+const saveFeedback = ref<{ ok: boolean; text: string } | null>(null)
+const exportSaveCode = computed(() => {
+  if (!saveModalOpen.value) return ''
+  return encodeForestSaveCode({
+    mesos: mesos.value,
+    ownedGear: ownedGear.value,
+    equippedWeapon: equippedWeapon.value,
+    equippedArmor: equippedArmor.value,
+    redPotions: redPotions.value,
+    bonusHearts: bonusHearts.value,
+    shopHeartsBought: shopHeartsBought.value,
+    defeatedBossKeys: defeatedBossKeys.value,
+    claimedRewards: claimedRewards.value,
+    passThroughMobs: passThroughMobs.value,
+  })
+})
+function openSaveModal() {
+  stop()
+  saveFeedback.value = null
+  importCodeInput.value = ''
+  saveModalOpen.value = true
+}
+function closeSaveModal() {
+  saveModalOpen.value = false
+  saveFeedback.value = null
+}
+async function copySaveCode() {
+  const code = exportSaveCode.value
+  if (!code) return
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(code)
+    } else {
+      const ta = document.createElement('textarea')
+      ta.value = code
+      ta.style.position = 'fixed'
+      ta.style.opacity = '0'
+      document.body.appendChild(ta)
+      ta.select()
+      document.execCommand('copy')
+      ta.remove()
+    }
+    saveFeedback.value = { ok: true, text: en.value ? 'Copied save code! Paste it on another device to restore.' : '已複製存檔碼！貼到其他裝置或瀏覽器即可還原進度。' }
+    showToast(en.value ? '📋 Save code copied!' : '📋 已複製存檔碼！')
+  } catch {
+    saveFeedback.value = { ok: false, text: en.value ? 'Auto-copy blocked—please select and copy the code above.' : '瀏覽器阻擋自動複製，請直接點選上方存檔碼手動複製。' }
+  }
+}
+function applyImportSaveCode() {
+  const res = decodeForestSaveCode(importCodeInput.value)
+  if (!res.ok) {
+    const msg = res.reason === 'empty'
+      ? (en.value ? 'Please paste a save code first.' : '請先貼上 HB1-... 存檔碼。')
+      : res.reason === 'checksum'
+      ? (en.value ? 'Save code checksum mismatch—make sure nothing was cut off or edited.' : '存檔碼校驗失敗：可能漏字或被修改，請確認完整貼上。')
+      : (en.value ? 'Invalid save code format (must start with HB1-).' : '存檔碼格式無效（須以 HB1- 開頭）。')
+    saveFeedback.value = { ok: false, text: msg }
+    return
+  }
+  const d = res.data
+  mesos.value = d.mesos
+  ownedGear.value = d.ownedGear
+  equippedWeapon.value = d.equippedWeapon
+  equippedArmor.value = d.equippedArmor
+  redPotions.value = d.redPotions
+  bonusHearts.value = d.bonusHearts
+  shopHeartsBought.value = d.shopHeartsBought
+  defeatedBossKeys.value = d.defeatedBossKeys
+  claimedRewards.value = d.claimedRewards
+  passThroughMobs.value = d.passThroughMobs
+  injuries.value = 0
+  saveRpg()
+  closeSaveModal()
+  showToast(en.value ? `✅ Save restored! 💰 ${d.mesos.toLocaleString()} Mesos` : `✅ 存檔匯入成功！💰 ${d.mesos.toLocaleString()} 楓幣`)
+}
 const qualityNotice = ref('')
 let noticeTimer: ReturnType<typeof setTimeout> | undefined
 const toastText = ref('')
@@ -300,8 +394,8 @@ function lootMultiplier() {
 function drinkRedPotion() {
   if (redPotions.value <= 0 || injuries.value <= 0) return
   const now = performance.now()
-  if (activeBoss.value && now - lastPotionMs < 4000) {
-    const left = Math.ceil((4000 - (now - lastPotionMs)) / 1000)
+  if (activeBoss.value && now - lastPotionMs < 3000) {
+    const left = Math.ceil((3000 - (now - lastPotionMs)) / 1000)
     showToast(en.value ? `⏳ Potion cooldown (${left}s)!` : `⏳ 戰鬥中喝藥冷卻中（剩 ${left} 秒）！`)
     return
   }
@@ -312,22 +406,118 @@ function drinkRedPotion() {
   showToast(en.value ? '🧪 Drank Red Potion! Full hearts restored!' : '🧪 喝下紅色藥水！愛心全部補滿啦！')
 }
 function weaponCombatStats() {
-  if (equippedWeapon.value === 'workGlove') return { dmg: 66, crit: 0.32, critMul: 1.8, range: 13.5 }
+  if (equippedWeapon.value === 'workGlove') return { dmg: 66, crit: 0.32, critMul: 1.8, range: 14.0 }
   if (equippedWeapon.value === 'elvenBow') return { dmg: 38, crit: 0.22, critMul: 1.6, range: 16.5 }
-  if (equippedWeapon.value === 'mapleSword') return { dmg: 28, crit: 0.16, critMul: 1.6, range: 12.0 }
-  return { dmg: 8, crit: 0.05, critMul: 1.4, range: 10.0 }
+  if (equippedWeapon.value === 'mapleSword') return { dmg: 28, crit: 0.16, critMul: 1.6, range: 12.5 }
+  return { dmg: 8, crit: 0.05, critMul: 1.4, range: 10.5 }
+}
+const BOSS_RETREAT_DIST = 13.5
+const BOSS_LANE_X = 0.45
+function isBossDodgeSafe(skill: BossSkillSpec, dist: number): boolean {
+  if (skill.kind === 'jump') return walk.airborne
+  if (skill.kind === 'retreat') return !walk.airborne && dist > BOSS_RETREAT_DIST
+  if (skill.kind === 'left') return !walk.airborne && walk.x < -BOSS_LANE_X
+  return !walk.airborne && walk.x > BOSS_LANE_X
 }
 function skillHintText(skill: BossSkillSpec) {
-  if (skill.kind === 'jump') return en.value ? 'Jump (Space) to dodge ground shockwave!' : '按 Space 起跳躲避地裂震波！'
-  if (skill.kind === 'retreat') return en.value ? 'DO NOT JUMP! Stay grounded & retreat >14.5m!' : '嚴禁起跳（空中雙倍傷）！雙腳踩地快後退 >14.5m！'
-  if (skill.kind === 'left') return en.value ? 'Move LEFT (x < -0.5m)! Jumping will NOT save you!' : '快往棧道左側閃避！站中間或起跳必中！'
-  return en.value ? 'Move RIGHT (x > +0.5m)! Jumping will NOT save you!' : '快往棧道右側閃避！站中間或起跳必中！'
+  if (skill.kind === 'jump') return en.value ? '⬆️ JUMP NOW (Space / Jump button)!' : '⬆️ 快起跳（按 Space 或跳躍鈕）躲地裂！'
+  if (skill.kind === 'retreat') return en.value ? `⬇️ DO NOT JUMP! Retreat >${BOSS_RETREAT_DIST}m!` : `⬇️ 勿跳！快往後退至 >${BOSS_RETREAT_DIST}m！`
+  if (skill.kind === 'left') return en.value ? '⬅️ Move LEFT & stay grounded!' : '⬅️ 快往棧道左側走！（勿跳）'
+  return en.value ? '➡️ Move RIGHT & stay grounded!' : '➡️ 快往棧道右側走！（勿跳）'
 }
+const bossDodgeStatus = computed(() => {
+  const b = activeBoss.value
+  const sk = currentSkill.value
+  if (!b || !sk || bossWindup.value <= 0) return null
+  const safe = isBossDodgeSafe(sk, b.dist)
+  if (safe) {
+    return {
+      safe: true,
+      text: sk.kind === 'jump'
+        ? (en.value ? '✅ Airborne — SAFE!' : '✅ 已起跳！完美閃避區')
+        : (en.value ? '✅ SAFE POSITION — Hold steady!' : '✅ 站位安全！保持踩地'),
+    }
+  }
+  if (sk.kind === 'retreat') {
+    return {
+      safe: false,
+      text: walk.airborne
+        ? (en.value ? '⚠️ LAND NOW & retreat further!' : '⚠️ 快落地勿跳！繼續往後退！')
+        : (en.value ? `⬇️ Step back! (${b.dist.toFixed(1)}m / ${BOSS_RETREAT_DIST}m)` : `⬇️ 繼續後退！（目前 ${b.dist.toFixed(1)}m，需 >${BOSS_RETREAT_DIST}m）`),
+    }
+  }
+  if (sk.kind === 'left' || sk.kind === 'right') {
+    return {
+      safe: false,
+      text: walk.airborne
+        ? (en.value ? '⚠️ Stay grounded while dodging!' : '⚠️ 勿跳！雙腳踩地往側邊走！')
+        : skillHintText(sk),
+    }
+  }
+  return { safe: false, text: skillHintText(sk) }
+})
+const bossGuideLine = computed(() => {
+  const b = activeBoss.value
+  if (!b) return null
+  const stats = weaponCombatStats()
+  const distText = b.dist.toFixed(1)
+  if (b.isBlackMage && b.dist < 6.8) {
+    return {
+      urgent: true,
+      text: en.value
+        ? `🚨 Too close (${distText}m)! Step back — touching Black Mage is instant KO!`
+        : `🚨 太近了（${distText}m）！快往後退，貼身黑魔法師會直接即死！`,
+    }
+  }
+  if (b.dist > stats.range) {
+    return {
+      urgent: false,
+      text: en.value
+        ? `📏 Distance ${distText}m (range ${stats.range}m) — step closer & press X / tap Attack`
+        : `📏 距離 ${distText}m（武器射程 ${stats.range}m）→ 往前靠近一點按 X 或點下方決戰鈕攻擊`,
+    }
+  }
+  if (stats.dmg <= b.def + 2) {
+    return {
+      urgent: false,
+      text: en.value
+        ? `🛡️ Armor too tough (DEF ${b.def}) — upgrade your weapon at Weapon Shop to pierce!`
+        : `🛡️ 護甲太厚打不動（防 ${b.def}）！請先回弓箭手村武器商店買神兵破防！`,
+    }
+  }
+  return {
+    urgent: false,
+    text: en.value
+      ? `⚔️ In range (${distText}m)! Tap X to attack · Follow alerts to dodge · H to heal`
+      : `⚔️ 可攻擊（距離 ${distText}m）！連按 X 輸出 · 看準黃色提示閃招 · 受傷按 H 喝紅水`,
+  }
+})
+const bossSkillsSummary = computed(() => {
+  const b = activeBoss.value
+  if (!b) return ''
+  const kinds = new Set(b.skills.map(s => s.kind))
+  const parts: string[] = []
+  if (kinds.has('jump')) parts.push(en.value ? '⬆️ Jump quake' : '⬆️起跳躲地裂')
+  if (kinds.has('retreat')) parts.push(en.value ? `⬇️ Back >${BOSS_RETREAT_DIST}m (no jump)` : `⬇️後退>${BOSS_RETREAT_DIST}m(勿跳)`)
+  if (kinds.has('left') || kinds.has('right')) parts.push(en.value ? '⬅️/➡️ Sidestep' : '⬅️/➡️左右閃柱')
+  return (en.value ? 'Guide: ' : '📖 閃招攻略：') + parts.join(' · ')
+})
+const defeatedTip = computed(() => {
+  if (walkState.value !== 'defeated') return ''
+  const k = defeatedBy.value.skillKind
+  if (k === 'jump') return en.value ? '💡 Tip: Press Space or the Jump button right before the shockwave hits!' : '💡 攻略提示：看到地裂提示時，按 Space 或右下跳躍鈕起跳即可完全閃避！'
+  if (k === 'retreat') return en.value ? `💡 Tip: Do NOT jump! Stay grounded and walk backward past ${BOSS_RETREAT_DIST}m.` : `💡 攻略提示：這招千萬別跳！雙腳踩地直接往後退超過 ${BOSS_RETREAT_DIST}m 就安全！`
+  if (k === 'left') return en.value ? '💡 Tip: Move to the LEFT edge of the deck and stay grounded!' : '💡 攻略提示：這招攻擊右側，雙腳踩地往棧道左側走即可無傷閃過！'
+  if (k === 'right') return en.value ? '💡 Tip: Move to the RIGHT edge of the deck and stay grounded!' : '💡 攻略提示：這招攻擊左側，雙腳踩地往棧道右側走即可無傷閃過！'
+  if (k === 'lethal') return en.value ? '💡 Tip: Keep at least 6m away from the Black Mage — touching him is fatal!' : '💡 攻略提示：請與黑魔法師保持 6m 以上距離，不要靠太近貼身！'
+  if (k === 'mob') return en.value ? '💡 Tip: Enable Safe Walk on top-right or stock up on Red Potions (H)!' : '💡 攻略提示：可點上方「🕊️ 略過怪」和平漫步，或到藥水店買紅水隨時按 H 補血！'
+  return en.value ? '💡 Tip: Upgrade weapons at Weapon Shop & press H to drink Red Potions!' : '💡 攻略提示：可先在村裡打小怪賺楓幣、到武器商店買神兵／鎧甲並多帶紅水（按 H 補血）！'
+})
 function strikeActiveBoss() {
   const b = activeBoss.value
   if (!available.value || !b || locked.value || activeNpc.value) return
   const now = performance.now()
-  if (now - lastAttackMs < 360) return
+  if (now - lastAttackMs < 310) return
   const stats = weaponCombatStats()
   if (b.dist > stats.range) {
     showToast(en.value ? `📏 Too far! Move within ${stats.range}m (or equip Elven Longbow)` : `📏 距離太遠！請靠近至 ${stats.range}m 內（或換精靈長弓遠程輸出）`)
@@ -337,7 +527,7 @@ function strikeActiveBoss() {
   lastBossHitMs = now
   const isCrit = Math.random() < stats.crit
   const rawAtk = stats.dmg * (isCrit ? stats.critMul : 1) * (0.92 + Math.random() * 0.16)
-  // 真實防禦力減傷：空手打高防王只會刮出 1 點傷害，逼玩家回村升級神裝破防！
+  // 真實防禦力減傷：空手打高防王只會刮出 1 點傷害，保留回村升級神裝破防的成長樂趣！
   const dmg = Math.max(1, Math.round(rawAtk - b.def))
   scene!.hitBoss(b.index)
   bossHp.value = Math.max(0, bossHp.value - dmg)
@@ -388,39 +578,29 @@ function updateBossEncounter(dtSec: number) {
     bossHp.value = b.maxHp
     bossWindup.value = 0
     currentSkill.value = null
-    bossCooldown.value = Math.max(1.8, b.interval * 0.65)
+    bossCooldown.value = Math.max(2.4, b.interval * 0.72)
     lastBossHitMs = performance.now()
   }
-  // 脫戰或超過 5 秒沒攻擊時 BOSS 會開始自我再生，防止拉遠龜著磨死王
+  // 脫戰過遠（>20m）或超過 10 秒沒攻擊時 BOSS 才會緩慢回復，避免後退閃招時把血回滿
   const now = performance.now()
-  if (bossHp.value < bossMaxHp.value && (b.dist > 16.8 || now - lastBossHitMs > 5500)) {
-    bossHp.value = Math.min(bossMaxHp.value, Math.round(bossHp.value + bossMaxHp.value * 0.04 * dtSec))
+  if (bossHp.value < bossMaxHp.value && (b.dist > 20.0 || now - lastBossHitMs > 10000)) {
+    bossHp.value = Math.min(bossMaxHp.value, Math.round(bossHp.value + bossMaxHp.value * 0.02 * dtSec))
   }
   const p2 = bossHp.value <= bossMaxHp.value * 0.4
   if (bossWindup.value > 0 && currentSkill.value) {
     bossWindup.value = Math.max(0, bossWindup.value - dtSec)
     if (bossWindup.value <= 0) {
       const sk = currentSkill.value
-      let dodged = false
-      let airPunish = false
-      if (sk.kind === 'jump') {
-        dodged = walk.airborne
-      } else if (sk.kind === 'retreat') {
-        airPunish = walk.airborne // 高空轟炸反跳躍制裁：跳在空中必吃雙倍傷害！
-        dodged = !walk.airborne && b.dist > 14.5
-      } else if (sk.kind === 'left') {
-        dodged = !walk.airborne && walk.x < -0.55
-      } else {
-        dodged = !walk.airborne && walk.x > 0.55
-      }
+      const airPunish = sk.kind === 'retreat' && walk.airborne
+      const dodged = isBossDodgeSafe(sk, b.dist)
       if (dodged) {
         showToast(en.value ? `✨ MISS! Dodged ${b.en}’s ${sk.en}!` : `✨ MISS！完美拆招閃過【${sk.zh}】！`)
       } else {
-        const rawDmg = airPunish ? sk.dmg * 2 : sk.dmg
-        const finalDmg = Math.max(1, rawDmg - (equippedArmor.value === 'paladinPlate' ? 1 : 0))
+        const rawDmg = airPunish ? sk.dmg + 1 : sk.dmg
+        const finalDmg = Math.max(0.5, rawDmg - (equippedArmor.value === 'paladinPlate' ? 1 : 0))
         injuries.value = Math.round((injuries.value + finalDmg) * 4) / 4
         if (injuries.value >= maxHearts.value) {
-          bossStrike({ ...b, skillZh: sk.zh, skillEn: sk.en })
+          bossStrike({ ...b, skillZh: sk.zh, skillEn: sk.en, skillKind: sk.kind })
           return
         }
         lightHurt.value = false
@@ -428,19 +608,20 @@ function updateBossEncounter(dtSec: number) {
         clearTimeout(walkTimer)
         walkTimer = setTimeout(() => { if (walkState.value === 'hurt') walkState.value = 'ready' }, 1200)
         showToast(airPunish
-          ? (en.value ? `⚡ ANTI-AIR CRIT! Jumped into ${sk.en} (-${finalDmg} ♥)!` : `⚡ 空中遭狙擊！跳進【${sk.zh}】重傷（-${finalDmg} ♥）！`)
+          ? (en.value ? `⚡ ANTI-AIR HIT! Jumped into ${sk.en} (-${finalDmg} ♥)! Stay grounded & retreat!` : `⚡ 空中遭狙擊【${sk.zh}】（-${finalDmg} ♥）！這招千萬別跳，踩地後退就安全！`)
           : (en.value ? `🔥 Hit by ${sk.en} (-${finalDmg} ♥)! Press H to heal!` : `🔥 中了【${sk.zh}】（-${finalDmg} ♥）！快按 H 喝紅水！`))
       }
       currentSkill.value = null
-      bossCooldown.value = p2 ? b.interval * 0.72 : b.interval
+      bossCooldown.value = p2 ? b.interval * 0.80 : b.interval
     }
   } else if (b.dist <= 16.8) {
     bossCooldown.value -= dtSec
     if (bossCooldown.value <= 0) {
-      // 輪換不同招式類型（地裂跳／高空勿跳退／左閃／右閃），無法靠單一按鍵逃課！
+      // 輪換不同招式類型（地裂跳／高空勿跳退／左閃／右閃），給足 2.1s（狂暴 1.65s）讓玩家看懂攻略閃避
       const pick = b.skills[skillSeq++ % b.skills.length]
       currentSkill.value = pick
-      bossWindup.value = p2 ? 1.05 : 1.32
+      bossWindupMax.value = p2 ? 1.65 : 2.1
+      bossWindup.value = bossWindupMax.value
     }
   }
 }
@@ -733,9 +914,14 @@ function travel(i: number) {
 let npcDismissedAt = 0
 function dismissNpc(event: Event) {
   const recent = performance.now() - npcDismissedAt < 350
-  if (!activeNpc.value && !telescopeOpen.value && !recent) return
+  if (!saveModalOpen.value && !activeNpc.value && !telescopeOpen.value && !recent) return
   event.preventDefault()
   event.stopPropagation()
+  if (saveModalOpen.value) {
+    closeSaveModal()
+    npcDismissedAt = performance.now()
+    return
+  }
   if (telescopeOpen.value) {
     closeTelescope()
     npcDismissedAt = performance.now()
@@ -755,7 +941,7 @@ function aimTelescopeAt(targetPos: readonly [number, number, number], zoomIdx?: 
   const dz = targetPos[2] - view.z
   const horiz = Math.hypot(dx, dz)
   targetX = Math.atan2(dx, -dz)
-  targetY = Math.max(-1.32, Math.min(1.32, -Math.atan2(dy, Math.max(0.001, horiz))))
+  targetY = Math.max(-SCOPE_PITCH_LIMIT, Math.min(SCOPE_PITCH_LIMIT, -Math.atan2(dy, horiz)))
   if (typeof zoomIdx === 'number') setScopeZoom(zoomIdx)
   if (paused.value) { x = targetX; y = targetY; refresh() }
 }
@@ -770,8 +956,8 @@ function openTelescope() {
   stop()
   savedScopeLook = { x: targetX, y: targetY }
   telescopeOpen.value = true
-  setScopeZoom(0)
-  aimTelescopeAt(SCOPE_TARGETS[1].pos, 0) // 預設先瞄準弓箭手村全景，一眼震撼！
+  const village = SCOPE_TARGETS[0]
+  aimTelescopeAt(village.pos, village.zoom)
   x = targetX
   y = targetY
   if (paused.value) refresh()
@@ -913,16 +1099,19 @@ let turning = false
 let stopLookBias = false
 let requireForwardRelease = false
 
+function isKeyActive(code: string) {
+  return held.has(code) || dpadKeys.has(code)
+}
 function step(seconds: number) {
-  const turn = Number(held.has('ArrowRight') || held.has('KeyD') || held.has('Numpad6'))
-    - Number(held.has('ArrowLeft') || held.has('KeyA') || held.has('Numpad4'))
-  const forward = Number(held.has('ArrowUp') || held.has('KeyW') || held.has('Numpad8'))
-    - Number(held.has('ArrowDown') || held.has('KeyS') || held.has('Numpad2'))
+  const turn = Number(isKeyActive('ArrowRight') || isKeyActive('KeyD') || isKeyActive('Numpad6'))
+    - Number(isKeyActive('ArrowLeft') || isKeyActive('KeyA') || isKeyActive('Numpad4'))
+  const forward = Number(isKeyActive('ArrowUp') || isKeyActive('KeyW') || isKeyActive('Numpad8'))
+    - Number(isKeyActive('ArrowDown') || isKeyActive('KeyS') || isKeyActive('Numpad2'))
   if (telescopeOpen.value) {
     const zoomScale = (walk.telescopeFov || 34) / 65
     turning = turn !== 0 || forward !== 0
     if (turn !== 0) targetX += turn * 1.45 * zoomScale * seconds
-    if (forward !== 0) targetY = Math.max(-1.32, Math.min(1.32, targetY - forward * 1.15 * zoomScale * seconds))
+    if (forward !== 0) targetY = Math.max(-SCOPE_PITCH_LIMIT, Math.min(SCOPE_PITCH_LIMIT, targetY - forward * 1.15 * zoomScale * seconds))
     walk.vx = walk.vz = walk.bob = walk.sway = 0
     return
   }
@@ -1322,10 +1511,10 @@ function finishWalk(reason: 'lost' | 'fatal' | 'defeated' | 'drowned') {
   walkState.value = reason
   clearTimeout(walkTimer)
 }
-function bossStrike(killer?: { zh: string; en: string; skillZh?: string; skillEn?: string }) {
+function bossStrike(killer?: { zh: string; en: string; skillZh?: string; skillEn?: string; skillKind?: BossSkillSpec['kind'] | 'lethal' | 'mob' }) {
   defeatedBy.value = killer
-    ? { zh: killer.zh, en: killer.en, skillZh: killer.skillZh, skillEn: killer.skillEn }
-    : { zh: '黑魔法師', en: 'the Black Mage' }
+    ? { zh: killer.zh, en: killer.en, skillZh: killer.skillZh, skillEn: killer.skillEn, skillKind: killer.skillKind }
+    : { zh: '黑魔法師', en: 'the Black Mage', skillKind: 'lethal' }
   stop()
   drag = null
   walk.vx = walk.vz = 0
@@ -1363,6 +1552,7 @@ function retryWalk() {
 }
 function endWalk() {
   autoRun.value = false
+  saveModalOpen.value = false
   activeNpc.value = nearbyNpc.value = null
   closeTelescope()
   nearTelescope.value = false
@@ -1379,8 +1569,12 @@ function endWalk() {
   exploring.value = false
   visit(0)
 }
-function walking() { return exploring.value && (walk.airborne || walkState.value === 'drowning' || doorwayDirection.value !== 0 || climbing.value !== 0 || held.size > 0 || Math.hypot(walk.vx,walk.vz) > .02 || Math.abs(targetX - x) > .002 || Math.abs(targetY - y) > .002) }
+function walking() { return exploring.value && (walk.airborne || walkState.value === 'drowning' || doorwayDirection.value !== 0 || climbing.value !== 0 || held.size > 0 || dpadKeys.size > 0 || Math.hypot(walk.vx,walk.vz) > .02 || Math.abs(targetX - x) > .002 || Math.abs(targetY - y) > .002) }
 function press(event: KeyboardEvent) {
+  if (saveModalOpen.value) {
+    if (event.code === 'Escape') dismissNpc(event)
+    return
+  }
   if (activeNpc.value) {
     if (movementKey(event)) event.preventDefault()
     if (event.code === 'Escape') dismissNpc(event)
@@ -1457,18 +1651,17 @@ function go(key: string) {
   if (idle) refresh()
 }
 function setDpadKeys(next: Set<string>) {
+  const idle = paused.value && !walking()
   for (const key of dpadKeys) {
-    if (!next.has(key)) {
-      held.delete(key)
-      dpadPressed[key] = false
-    }
+    if (!next.has(key)) dpadPressed[key] = false
   }
   dpadKeys.clear()
   for (const key of next) {
+    if (key === 'ArrowUp' || key === 'ArrowDown') climbing.value = 0
     dpadKeys.add(key)
     dpadPressed[key] = true
-    if (!held.has(key)) go(key)
   }
+  if (idle && dpadKeys.size > 0) refresh()
 }
 function clearDpad(pointerId?: number) {
   if (pointerId !== undefined && dpadPointerId !== pointerId) return
@@ -1519,8 +1712,10 @@ function onDpadUp(event: PointerEvent) {
 }
 function onDpadKeyClick(key: string, event: MouseEvent) {
   if (event.detail !== 0) return
-  if (held.has(key)) held.delete(key)
-  else go(key)
+  const next = new Set(dpadKeys)
+  if (next.has(key)) next.delete(key)
+  else next.add(key)
+  setDpadKeys(next)
 }
 function stop() {
   clearDpad()
@@ -1596,7 +1791,7 @@ function exitLadderToOpenWorld() {
   walk.height = Math.max(0, outFeetY + 1.73)
   if (paused.value) refresh()
 }
-function teleportHenesysStop(idx: number) {
+function teleportHenesysStop(idx: number, shouldRefresh = true) {
   if (!available.value) return
   stop()
   nearbyNpc.value = null
@@ -1626,7 +1821,7 @@ function teleportHenesysStop(idx: number) {
   x = targetX = pose.yaw
   y = targetY = pose.pitch
   stopLookBias = false
-  if (paused.value) refresh()
+  if (shouldRefresh && paused.value) refresh()
 }
 function stepHenesys(dir: -1 | 1) {
   const list = henesysStops.value
@@ -1715,7 +1910,7 @@ function enterPath(path: typeof walk.path, walkingIn = false) {
     walk.across = LEFT_LADDER_STOP
   }
 }
-function visit(index: number) {
+function visit(index: number, shouldRefresh = true) {
   if ((index === 4 || index === 6 || index === 7 || index === 8) && !available.value) return
   activeNpc.value = null
   closeTelescope()
@@ -1756,18 +1951,37 @@ function visit(index: number) {
     walk.feetY = walk.fallStartY = -1.73
     walk.eyeOffset = 1.4
   } else if (index === 4) {
-    teleportHenesysStop(1)
+    teleportHenesysStop(1, false)
   } else if (index === 7) {
     const fmIdx = henesysStops.value.findIndex(s => s.key === 'freeMarket')
-    teleportHenesysStop(fmIdx >= 0 ? fmIdx : 1)
+    teleportHenesysStop(fmIdx >= 0 ? fmIdx : 1, false)
   } else if (index === 8) {
-    teleportHenesysStop(henesysStops.value.findIndex(s => s.key === 'bowmanSchool'))
+    teleportHenesysStop(henesysStops.value.findIndex(s => s.key === 'bowmanSchool'), false)
   } else {
     enterPath(index === 1 ? 0 : 2)
     walk.feetY = walk.fallStartY = -1.73
     if (index !== 1) walk.height = -.8
   }
-  refresh()
+  if (shouldRefresh) refresh()
+}
+
+let pageObserver: MutationObserver | undefined
+let resultPage = false
+// The native tools dialog stays mounted on the dashboard even when closed.
+const modalSelector = 'dialog[open]:not(.forest-viewer), :is(.maple-ui-modal, .maple-tools-dialog, .maple-calculator-modal):not(dialog), [role="dialog"][aria-modal="true"]:not(.forest-viewer, .fuwari-search-panel, [hidden], [aria-hidden="true"])'
+let openModal: Element | null = null
+let needsResize = true
+function backgroundSuspended() {
+  return !exploring.value && openModal !== null
+}
+function syncPage() {
+  const modal = document.documentElement.classList.contains('hb-modal-open')
+    ? document.documentElement : document.querySelector(modalSelector)
+  const result = !!document.querySelector('[data-maple-result="true"]')
+  if (modal === openModal && result === resultPage) return
+  openModal = modal
+  resultPage = result
+  if (!exploring.value) refresh()
 }
 
 // Keep the target clock separate from simulation time. A late refresh must not
@@ -1775,11 +1989,12 @@ function visit(index: number) {
 let nextDraw = 0
 function draw(now: number) {
   frame = 0
-  const elapsed = now-last
-  const interval = 1000 / FOREST_FPS
+  const elapsed = last ? now - last : 0
+  const targetFps = resultPage && !exploring.value ? FOREST_RESULT_FPS : FOREST_FPS
+  const interval = 1000 / targetFps
   if (!last || now + 0.5 >= nextDraw) {
     nextDraw = !last || now - nextDraw >= interval ? now + interval : nextDraw + interval
-    const dt = last ? Math.min(80, elapsed) : 0
+    const dt = Math.min(80, elapsed)
     if (dt && !paused.value) time += dt / 1000
     if (dt && exploring.value) {
       if (walkState.value === 'drowning') {
@@ -1817,7 +2032,7 @@ function draw(now: number) {
           const mobDmg = equippedArmor.value === 'paladinPlate' ? 0.25 : baseMobDmg
           injuries.value = Math.round((injuries.value + mobDmg) * 4) / 4
           if (injuries.value >= maxHearts.value) {
-            bossStrike({ zh: mob.zh, en: mob.en, skillZh: '野蠻衝撞', skillEn: 'Body Slam' })
+            bossStrike({ zh: mob.zh, en: mob.en, skillZh: '野蠻衝撞', skillEn: 'Body Slam', skillKind: 'mob' })
           } else {
             lightHurt.value = true
             walkState.value = 'hurt'
@@ -1833,7 +2048,7 @@ function draw(now: number) {
     const follow = exploring.value ? (paused.value ? 1 : 1 - Math.exp(-dt / (drag ? 48 : turning ? 65 : 150))) : 1 - Math.pow(.91, dt * .03)
     x += (targetX - x) * follow
     y += (targetY-y)*follow
-    const boss = scene!.draw(time,x,y,exploring.value,walk,weather.value,paused.value,backdrop.value,walkState.value === 'drowning' || walkState.value === 'drowned' ? drownProgress.value : 0, dt ? elapsed : 0)
+    const boss = scene!.draw(time,x,y,exploring.value,walk,weather.value,paused.value,backdrop.value,walkState.value === 'drowning' || walkState.value === 'drowned' ? drownProgress.value : 0, forestSampleMs(elapsed, targetFps))
     if (!available.value) {
       available.value = true
       emit('ready')
@@ -1842,25 +2057,22 @@ function draw(now: number) {
   }
   if (!paused.value || walking()) frame = requestAnimationFrame(draw)
 }
-function isClockNight() {
-  const now = new Date()
-  const h = now.getHours() + now.getMinutes() / 60
-  return h < 6 || h >= 18.5
-}
 function refresh() {
   if (document.hidden) stopThunder()
   cancelAnimationFrame(frame)
   frame = 0
   last = 0
-  if (!scene || document.hidden) return
-  const darkScene = weather.value === 'starry'
-    || (weather.value === 'auto' ? isClockNight()
-      : (isDark.value && weather.value !== 'sunny' && weather.value !== 'sunset' && weather.value !== 'clear'))
-  scene.palette(darkScene)
+  if (!scene || document.hidden || backgroundSuspended()) return
+  // Resizing clears the WebGL buffer. Defer it until we can repaint.
+  if (needsResize) {
+    scene.resize(innerWidth, innerHeight)
+    needsResize = false
+  }
+  scene.palette(darkScene.value)
   draw(performance.now())
 }
 function resize() {
-  scene?.resize(innerWidth,innerHeight)
+  needsResize = true
   refresh()
 }
 function resetLook() {
@@ -1875,6 +2087,184 @@ function turnAround() {
   targetX = x + Math.PI
   if (paused.value) { x = targetX; refresh() }
 }
+const places = ref<HTMLElement>()
+const placeFilterId = `forest-lens-${useId()}`
+
+// The track only exists while walking. Its watcher also disposes on component unmount.
+watch(places, (element, _, onCleanup) => {
+  if (!element) return
+  const track = element
+  const lens = track.querySelector<HTMLElement>('.place-lens')!
+  const image = track.querySelector('feImage')!
+  const displacement = track.querySelector('feDisplacementMap')!
+  const buttons = Array.from(track.querySelectorAll<HTMLButtonElement>('button[aria-pressed]'))
+  const maps = new Map<string, ReturnType<typeof forestGlassLens>>()
+  let slots: { x: number, y: number, width: number, height: number }[] = []
+  let columns = 0
+  let pointer: number | null = null
+  let index = -1
+  let raf = 0
+  let lastTime = 0
+  const current = { x: 0, y: 0, width: 0, height: 0, lift: 0 }
+  const target = { ...current }
+  const velocity = { ...current }
+  const axes = ['x', 'y', 'width', 'height', 'lift'] as const
+
+  function paint() {
+    const { x, y, width, height, lift } = current
+    const sx = Math.min(.16, Math.abs(velocity.x) / 4500) * lift
+    const sy = Math.min(.16, Math.abs(velocity.y) / 4500) * lift
+    const slot = slots[index]
+    const scaleX = (width + 18 * lift) / (slot.width + 18) + sx - sy / 2
+    const scaleY = (height + 18 * lift) / (slot.height + 18) + sy - sx / 2
+    lens.style.transform = `translate3d(${x}px,${y}px,0) translate(-50%,-50%) scale(${scaleX},${scaleY})`
+    lens.style.setProperty('--lift', String(lift))
+    lens.style.setProperty('--glint', (24 + 52 * x / slots[columns - 1].x) + '%')
+    slots.forEach((s, i) => {
+      const coverage = Math.max(0, 1 - Math.hypot((s.x - x) / s.width, (s.y - y) / s.height))
+      buttons[i].style.setProperty('--magnify', String(1 + .08 * lift * coverage))
+    })
+  }
+
+  function tick(now: number) {
+    const dt = Math.min(.032, (now - lastTime) / 1000)
+    lastTime = now
+    let moving = false
+    for (const axis of axes) {
+      const delta = target[axis] - current[axis]
+      velocity[axis] += (520 * delta - 36 * velocity[axis]) * dt
+      current[axis] += velocity[axis] * dt
+      if (Math.abs(delta) < .001 && Math.abs(velocity[axis]) < .01) {
+        current[axis] = target[axis]
+        velocity[axis] = 0
+      } else moving = true
+    }
+    paint()
+    if (pointer === null && current.lift < .02) track.classList.remove('is-lifted')
+    raf = moving ? requestAnimationFrame(tick) : 0
+  }
+
+  function aim(next: number, snap = false) {
+    const slot = slots[next]
+    lens.hidden = !slot
+    const lifted = pointer !== null && !motion.matches
+    if (slot && (next !== index || snap)) {
+      const width = slot.width + 18
+      const height = slot.height + 18
+      lens.style.width = width + 'px'
+      lens.style.height = height + 'px'
+      if (!motion.matches) {
+        const key = width + 'x' + height
+        if (!maps.has(key)) maps.set(key, forestGlassLens(width, height))
+        const map = maps.get(key)!
+        image.setAttribute('href', map.href)
+        displacement.setAttribute('scale', String(map.scale))
+      }
+    }
+    if (lifted) track.classList.add('is-lifted')
+    Object.assign(target, slot, { lift: lifted ? 1 : 0 })
+    if (snap || !slot || motion.matches || index < 0) {
+      cancelAnimationFrame(raf)
+      raf = 0
+      for (const axis of axes) velocity[axis] = 0
+      Object.assign(current, target, { lift: 0 })
+      if (!lifted) track.classList.remove('is-lifted')
+    }
+    index = next
+    if (!slot) {
+      buttons.forEach(button => button.style.removeProperty('--magnify'))
+      return
+    }
+    if (!raf) {
+      paint()
+      if (lifted || (!snap && !motion.matches)) {
+        lastTime = performance.now()
+        raf = requestAnimationFrame(tick)
+      }
+    }
+  }
+
+  function measure() {
+    if (!track.offsetWidth) return
+    maps.clear()
+    slots = buttons.map(button => ({
+      x: button.offsetLeft + button.offsetWidth / 2, y: button.offsetTop + button.offsetHeight / 2,
+      width: button.offsetWidth, height: button.offsetHeight,
+    }))
+    columns = slots.filter(s => s.y === slots[0].y).length
+    aim(pointer === null ? destination.value : index, true)
+  }
+  const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null
+  if (observer) {
+    observer.observe(track)
+    buttons.forEach(button => observer.observe(button))
+  }
+  measure()
+  const stopSelection = watch(destination, next => {
+    if (pointer === null) aim(next)
+  })
+
+  const events = new AbortController()
+  const options = { signal: events.signal }
+  motion.addEventListener('change', measure, options)
+  track.addEventListener('pointerdown', event => {
+    if (pointer !== null || (event.pointerType === 'mouse' && event.button !== 0)) return
+    const button = event.target as HTMLButtonElement
+    const next = buttons.indexOf(button)
+    if (next < 0) return
+    button.setPointerCapture(event.pointerId)
+    pointer = event.pointerId
+    aim(next)
+  }, options)
+  function hit(event: PointerEvent) {
+    const rect = track.getBoundingClientRect()
+    const x = event.clientX - rect.left - track.clientLeft
+    const y = event.clientY - rect.top - track.clientTop
+    const next = slots.findIndex(s => Math.abs(x - s.x) <= s.width / 2 + 1 && Math.abs(y - s.y) <= s.height / 2 + 1)
+    return { x, y, next }
+  }
+  track.addEventListener('pointermove', event => {
+    if (event.pointerId !== pointer) return
+    const { x, y, next } = hit(event)
+    if (next < 0) return
+    aim(next)
+    if (!motion.matches) {
+      target.x = Math.max(slots[0].x, Math.min(x, slots[columns - 1].x))
+      target.y = Math.max(slots[0].y, Math.min(y, slots[slots.length - 1].y))
+    }
+  }, options)
+  function finish(event: PointerEvent) {
+    if (event.pointerId !== pointer) return
+    pointer = null
+    if (event.type === 'pointerup') {
+      const { next } = hit(event)
+      if (next >= 0) visit(next)
+    }
+    aim(destination.value)
+  }
+  track.addEventListener('pointerup', finish, options)
+  track.addEventListener('pointercancel', finish, options)
+  track.addEventListener('lostpointercapture', finish, options)
+  track.addEventListener('keydown', event => {
+    const i = buttons.indexOf(event.target as HTMLButtonElement)
+    if (i < 0 || !event.key.startsWith('Arrow')) return
+    event.preventDefault()
+    event.stopPropagation()
+    const step = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1
+      : event.key === 'ArrowUp' ? -columns : columns
+    const next = Math.abs(step) === 1 ? (i + step + buttons.length) % buttons.length : i + step
+    if (!buttons[next]) return
+    buttons[next].focus()
+    visit(next)
+  }, options)
+  onCleanup(() => {
+    events.abort()
+    observer?.disconnect()
+    stopSelection()
+    cancelAnimationFrame(raf)
+  })
+}, { flush: 'post' })
+
 function startLook(event: PointerEvent) {
   // 另一手按著方向鍵時，拖曳的手指不是主要指標。
   if (activeNpc.value || drag || event.button !== 0) return
@@ -1887,7 +2277,8 @@ function move(event: PointerEvent) {
     if (drag?.id !== event.pointerId) return
     const zoomScale = telescopeOpen.value ? (walk.telescopeFov || 34) / 65 : 1
     targetX += (event.clientX-drag.x)*Math.PI*2/innerWidth * zoomScale
-    targetY = Math.max(-1.35,Math.min(1.35,targetY+(event.clientY-drag.y)*Math.PI/innerHeight * zoomScale))
+    const pitchLimit = telescopeOpen.value ? SCOPE_PITCH_LIMIT : 1.35
+    targetY = Math.max(-pitchLimit, Math.min(pitchLimit, targetY + (event.clientY - drag.y) * Math.PI / innerHeight * zoomScale))
     drag.x = event.clientX
     drag.y = event.clientY
     if (paused.value && !frame) refresh()
@@ -1908,10 +2299,8 @@ function focusViewer(event: Event) {
 function setMotion() { paused.value = motion.matches }
 
 watch([weather, paused], stopThunder)
-watch([paused,exploring,weather,backdrop], refresh)
-watch(isDark, () => {
-  if (['rain', 'snow', 'blizzard'].includes(weather.value)) refresh()
-})
+// 同一次操作可能同時改變天氣與深淺色，合併為一次重繪。
+watch([paused, exploring, weather, backdrop, darkScene], refresh)
 const announceWalk = (walking: boolean) => window.dispatchEvent(new CustomEvent('holybear-forest-walk', { detail: walking }))
 const announceTreehouse = (inside: boolean) => window.dispatchEvent(new CustomEvent('holybear-treehouse', { detail: inside }))
 const announceHenesys = (inside: boolean) => window.dispatchEvent(new CustomEvent('holybear-henesys', { detail: inside }))
@@ -1939,8 +2328,6 @@ function onCleanKey(event: KeyboardEvent) {
 watch(inTreeHollow, announceTreehouse)
 watch(inBossBattleMusic, announceBossBattle)
 watch(() => route.path, () => viewer.value?.close())
-// 部分頁面間是整頁重載，天氣存在分頁裡才能延續。
-watch(weather, value => sessionStorage.setItem('hb-forest-weather',value))
 watch(() => walk.henesysRoom, (room) => {
   if (!exploring.value || !room) return
   const rewardKey = `discover-${room}`
@@ -1955,19 +2342,42 @@ onMounted(async () => {
   loadRpg()
   motion = window.matchMedia('(prefers-reduced-motion: reduce)')
   setMotion()
-  const savedWeather = sessionStorage.getItem('hb-forest-weather')
+  let savedWeather: string | null = null
+  try { savedWeather = sessionStorage.getItem('hb-forest-weather') } catch {}
   weather.value = savedWeather === 'sunny' || savedWeather === 'sunset' || savedWeather === 'starry' || savedWeather === 'clear' || savedWeather === 'rain' || savedWeather === 'snow' || savedWeather === 'blizzard' ? savedWeather : 'auto' // 預設自動天氣；舊/壞值一律回 auto
+  // 整頁重載時沿用分頁天氣，還原與後續變更各通知一次。
+  window.addEventListener('holybear-forest-appearance', onManualAppearance)
+  window.addEventListener('holybear-forest-auto', onAutoAppearance)
+  watch(weather, (value, previous) => {
+    if (previous !== undefined) {
+      try { sessionStorage.setItem('hb-forest-weather', value) } catch {}
+    }
+    window.dispatchEvent(new CustomEvent('holybear-forest-weather', { detail: value }))
+  }, { immediate: true })
   if (inHenesysMusic.value) announceHenesys(true)
   watch(inHenesysMusic, announceHenesys)
   const surface = canvas.value!
+  // Leave the first paint to the page before evaluating the scene module.
+  await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+  if (!surface.isConnected) return
   const { buildForest } = await import('./components/forestScene')
   if (!surface.isConnected) return
   context = surface.getContext('webgl2', { antialias: true, alpha: false })
   if (!context) return emit('unavailable')
+  syncPage()
+  pageObserver = new MutationObserver(records => {
+    // Ignore HUD updates and unrelated class changes such as hover effects.
+    if (records.some(({ target, attributeName }) => !viewer.value?.contains(target) &&
+      (attributeName === null || attributeName === 'open' || attributeName === 'data-maple-result' ||
+        target === document.documentElement || target === openModal ||
+        (target as Element).matches(modalSelector)))) syncPage()
+  })
+  pageObserver.observe(document.body, { subtree: true, childList: true, attributeFilter: ['open', 'hidden', 'aria-hidden', 'aria-modal', 'class', 'data-maple-result'] })
+  pageObserver.observe(document.documentElement, { attributeFilter: ['class'] })
   // Texture completions can arrive in bursts. The running loop will pick them
   // up automatically. A paused view needs at most one outstanding redraw.
   scene = buildForest(surface, context, () => {
-    if (!scene || frame || document.hidden) return
+    if (!scene || frame || document.hidden || backgroundSuspended()) return
     last = 0
     frame = requestAnimationFrame(draw)
   }, playThunder, (fps, change, scale) => {
@@ -1983,7 +2393,7 @@ onMounted(async () => {
     clearTimeout(noticeTimer)
     noticeTimer = setTimeout(() => { qualityNotice.value = '' }, 2600)
   })
-  resize()
+  refresh()
   window.addEventListener('resize',resize)
   window.addEventListener('blur',stop)
   // 岔路按鈕會隨位置卸載，按住方向鍵經過時仍要收到放開事件。
@@ -1995,6 +2405,9 @@ onMounted(async () => {
   motion.addEventListener('change',setMotion)
 })
 onUnmounted(() => {
+  window.removeEventListener('holybear-forest-appearance', onManualAppearance)
+  window.removeEventListener('holybear-forest-auto', onAutoAppearance)
+  pageObserver?.disconnect()
   clearTimeout(noticeTimer)
   clearTimeout(toastTimer)
   stopThunder()
@@ -2042,9 +2455,10 @@ onUnmounted(() => {
           : walkState === 'drowned' ? (en ? 'Drowned in the river' : '掉入河流溺水')
           : walkState === 'lost' ? (en ? 'Fell into the valley' : '墜入谷底')
           : (en ? 'Fatal hard landing' : '從高處重摔身亡') }}</span>
+        <p v-if="defeatedTip" class="forest-fall-tip">{{ defeatedTip }}</p>
         <div class="forest-fall-actions">
-          <button @click="retryWalk">{{ en ? 'Retry' : '重新出發' }}</button>
-          <button @click="viewer?.close()">{{ en ? 'Exit walk' : '結束漫遊' }}</button>
+          <button data-no-glass @click="retryWalk">{{ en ? 'Retry' : '重新出發' }}</button>
+          <button data-no-glass @click="viewer?.close()">{{ en ? 'Exit walk' : '結束漫遊' }}</button>
         </div>
       </template>
     </div>
@@ -2059,11 +2473,11 @@ onUnmounted(() => {
         <Heart :size="14" fill="currentColor" aria-hidden="true" />{{ `${formatHearts(currentHearts)}/${maxHearts}` }}
       </span>
       <span v-if="injuries > 0" class="forest-hearts-count">{{ `${formatHearts(currentHearts)}/${maxHearts}` }}</span>
-      <button v-if="injuries > 0 && redPotions > 0" class="forest-pot-btn" :aria-label="en ? `Drink red potion (${redPotions})` : `喝紅水（剩 ${redPotions} 瓶）`" @pointerdown.stop @click="drinkRedPotion">
+      <button data-no-glass v-if="injuries > 0 && redPotions > 0" class="forest-pot-btn" :aria-label="en ? `Drink red potion (${redPotions})` : `喝紅水（剩 ${redPotions} 瓶）`" @pointerdown.stop @click="drinkRedPotion">
         <span class="forest-pot-full">{{ en ? '🧪 Heal' : '🧪 喝紅水' }}<span class="forest-key"> · H</span> ({{ redPotions }})</span>
         <span class="forest-pot-compact" aria-hidden="true">🧪{{ redPotions }}</span>
       </button>
-      <button
+      <button data-no-glass
         class="forest-pass-btn"
         :class="{ active: passThroughMobs }"
         :aria-pressed="passThroughMobs"
@@ -2076,15 +2490,22 @@ onUnmounted(() => {
         <span class="forest-pass-compact" aria-hidden="true">{{ passThroughMobs ? (en ? '🕊️ Safe' : '🕊️ 略過') : (en ? '⚔️ DMG' : '⚔️ 碰傷') }}</span>
       </button>
     </div>
-    <div v-if="activeBoss && !locked && !activeNpc" class="forest-boss-hud" :class="{ danger: bossWindup > 0, phase2: bossPhase2 }" role="status">
+    <div v-if="activeBoss && !locked && !activeNpc" class="forest-boss-hud" :class="{ danger: bossWindup > 0 && !bossDodgeStatus?.safe, safe: bossWindup > 0 && bossDodgeStatus?.safe, phase2: bossPhase2 }" role="status">
       <div class="forest-boss-head">
         <strong>🔥 {{ en ? activeBoss.en : activeBoss.zh }}<em v-if="bossPhase2"> {{ en ? '· ENRAGED' : '· 狂暴' }}</em></strong>
         <span>DEF {{ activeBoss.def }} · HP {{ bossHp.toLocaleString() }} / {{ bossMaxHp.toLocaleString() }}</span>
       </div>
       <div class="forest-boss-bar"><i :style="{ width: `${Math.max(0, (bossHp / Math.max(1, bossMaxHp)) * 100)}%` }"></i></div>
-      <p v-if="bossWindup > 0 && currentSkill" class="forest-boss-warn">
-        ⚠️ 【{{ en ? currentSkill.en : currentSkill.zh }}】{{ skillHintText(currentSkill) }}（{{ bossWindup.toFixed(1) }}s）
-      </p>
+      <div v-if="bossWindup > 0 && currentSkill && bossDodgeStatus" class="forest-boss-alert" :class="{ 'is-safe': bossDodgeStatus.safe }">
+        <p class="forest-boss-warn">
+          {{ bossDodgeStatus.safe ? '✅' : '⚠️' }} 【{{ en ? currentSkill.en : currentSkill.zh }}】{{ bossDodgeStatus.text }}（{{ bossWindup.toFixed(1) }}s）
+        </p>
+        <div class="forest-boss-castbar"><i :style="{ width: `${Math.max(0, Math.min(100, (bossWindup / Math.max(0.1, bossWindupMax)) * 100))}%` }"></i></div>
+      </div>
+      <template v-else-if="bossGuideLine">
+        <p class="forest-boss-guide" :class="{ urgent: bossGuideLine.urgent }">{{ bossGuideLine.text }}</p>
+        <p class="forest-boss-summary">{{ bossSkillsSummary }}</p>
+      </template>
     </div>
     <div v-if="telescopeOpen" class="forest-scope-overlay" aria-hidden="true">
       <div class="forest-scope-ring"></div>
@@ -2094,12 +2515,12 @@ onUnmounted(() => {
       <div class="forest-scope-row">
         <span class="forest-scope-readout">🔭 {{ compassDir(scopeAzimuth) }} {{ scopeAzimuth }}° · {{ scopeElevation >= 0 ? `+${scopeElevation}°` : `${scopeElevation}°` }}</span>
         <div class="forest-scope-zooms">
-          <button v-for="(z, zi) in SCOPE_ZOOMS" :key="z.label" :class="{ active: scopeZoomIdx === zi }" @click="setScopeZoom(zi)">{{ z.label }}</button>
+          <button data-no-glass v-for="(z, zi) in SCOPE_ZOOMS" :key="z.label" :class="{ active: scopeZoomIdx === zi }" @click="setScopeZoom(zi)">{{ z.label }}</button>
         </div>
-        <button class="forest-scope-exit" @click="closeTelescope">{{ en ? 'Exit' : '退出望遠鏡' }}<span class="forest-key">· E</span></button>
+        <button data-no-glass class="forest-scope-exit" @click="closeTelescope">{{ en ? 'Exit' : '退出望遠鏡' }}<span class="forest-key">· E</span></button>
       </div>
       <div class="forest-scope-targets">
-        <button v-for="t in SCOPE_TARGETS" :key="t.zh" @click="aimTelescopeAt(t.pos, t.zoom)">{{ en ? t.en : t.zh }}</button>
+        <button data-no-glass v-for="t in SCOPE_TARGETS" :key="t.zh" @click="aimTelescopeAt(t.pos, t.zoom)">{{ en ? t.en : t.zh }}</button>
       </div>
       <p class="forest-scope-tip">{{ en ? 'Drag or WASD to pan · Scroll or +/- to zoom · Esc/E to exit' : '拖曳或 WASD 巡天眺望 · 滾輪或 +/- 變焦 · E／Esc 退出' }}</p>
     </div>
@@ -2122,73 +2543,99 @@ onUnmounted(() => {
           <div class="forest-shop-list">
             <div v-for="item in WEAPON_SHOP_ITEMS" :key="item.id" class="forest-shop-row">
               <span><strong>{{ item.icon }} {{ en ? item.en : item.zh }}</strong><small>{{ en ? item.descEn : item.descZh }}</small></span>
-              <button @click="buyOrEquipGear(item)">
+              <button data-no-glass @click="buyOrEquipGear(item)">
                 <template v-if="equippedWeapon === item.id || equippedArmor === item.id">{{ en ? 'Equipped ✓' : '裝備中 ✓' }}</template>
                 <template v-else-if="ownedGear.includes(item.id)">{{ en ? 'Equip' : '裝備' }}</template>
                 <template v-else>💰 {{ item.price.toLocaleString() }}</template>
               </button>
             </div>
           </div>
-          <button @click="shopMode = 'none'">{{ en ? '← Back' : '← 返回對話' }}</button>
+          <button data-no-glass @click="shopMode = 'none'">{{ en ? '← Back' : '← 返回對話' }}</button>
         </template>
         <template v-else-if="shopMode === 'potion'">
           <div class="forest-shop-list">
             <div v-for="item in POTION_SHOP_ITEMS" :key="item.id" class="forest-shop-row">
               <span><strong>{{ item.icon }} {{ en ? item.en : item.zh }}</strong><small>{{ en ? item.descEn : item.descZh }}</small></span>
-              <button @click="buyPotion(item)">
+              <button data-no-glass @click="buyPotion(item)">
                 <template v-if="item.id === 'heartContainer' && shopHeartsBought >= 2">{{ en ? 'Sold Out ✓' : '已購滿 ✓' }}</template>
                 <template v-else>💰 {{ item.price.toLocaleString() }}</template>
               </button>
             </div>
           </div>
-          <button @click="shopMode = 'none'">{{ en ? '← Back' : '← 返回對話' }}</button>
+          <button data-no-glass @click="shopMode = 'none'">{{ en ? '← Back' : '← 返回對話' }}</button>
         </template>
         <template v-else-if="portalOpen">
-          <button v-for="(place,i) in portals" :key="place[0]" @click="travel(i)">{{ place[en ? 1 : 0] }}</button>
+          <button data-no-glass v-for="(place,i) in portals" :key="place[0]" @click="travel(i)">{{ place[en ? 1 : 0] }}</button>
         </template>
         <template v-else>
-          <button v-for="topic in dialogues[activeNpc.kind].topics" :key="topic[0][0]" @click="chooseTopic(topic)">{{ topic[0][en ? 1 : 0] }}</button>
+          <button data-no-glass v-for="topic in dialogues[activeNpc.kind].topics" :key="topic[0][0]" @click="chooseTopic(topic)">{{ topic[0][en ? 1 : 0] }}</button>
         </template>
-        <button @click="activeNpc = null; shopMode = 'none'">{{ en ? 'Leave' : '離開' }}<span class="forest-key"> · Esc</span></button>
+        <button data-no-glass @click="activeNpc = null; shopMode = 'none'">{{ en ? 'Leave' : '離開' }}<span class="forest-key"> · Esc</span></button>
       </div>
     </section>
-    <div :inert="locked || !!activeNpc" :style="{ display: locked || activeNpc ? 'none' : 'contents' }">
+    <div v-if="saveModalOpen" class="forest-save-backdrop" @pointerdown.stop @click.self="closeSaveModal">
+      <section class="forest-save-panel" role="dialog" :aria-label="en ? 'Save code export and import' : '存檔碼匯出與匯入'" @pointerdown.stop @click.stop>
+        <header class="forest-save-head">
+          <strong>💾 {{ en ? 'Save Code (Export / Import)' : '存檔碼（匯出／匯入）' }}</strong>
+          <button data-no-glass type="button" class="forest-save-close" :aria-label="en ? 'Close' : '關閉'" @click="closeSaveModal"><X :size="16" /></button>
+        </header>
+        <div class="forest-save-stats">
+          <span>💰 {{ mesos.toLocaleString() }}</span>
+          <span>❤️ {{ maxHearts }}</span>
+          <span>🧪 ×{{ redPotions }}</span>
+          <span>🏆 {{ defeatedBossKeys.length }}/6</span>
+        </div>
+        <label class="forest-save-block">
+          <span>{{ en ? 'Current Save Code (copy to back up or transfer)' : '目前存檔碼（複製即可備份或移轉到其他裝置）' }}</span>
+          <textarea :value="exportSaveCode" readonly rows="3" @focus="($event.target as HTMLTextAreaElement).select()"></textarea>
+          <button data-no-glass type="button" class="forest-save-primary" @click="copySaveCode">📋 {{ en ? 'Copy Save Code' : '一鍵複製存檔碼' }}</button>
+        </label>
+        <label class="forest-save-block">
+          <span>{{ en ? 'Import Save Code (replaces current progress)' : '匯入存檔碼（貼上並覆蓋目前進度）' }}</span>
+          <textarea v-model="importCodeInput" rows="3" :placeholder="en ? 'Paste HB1-... code here' : '在此貼上 HB1-... 存檔碼'"></textarea>
+          <button data-no-glass type="button" class="forest-save-import" @click="applyImportSaveCode">📥 {{ en ? 'Import & Restore' : '匯入並還原存檔' }}</button>
+        </label>
+        <p v-if="saveFeedback" class="forest-save-msg" :class="{ ok: saveFeedback.ok }">{{ saveFeedback.text }}</p>
+      </section>
+    </div>
+    <div :inert="locked || !!activeNpc || saveModalOpen" :style="{ display: locked || activeNpc ? 'none' : 'contents' }">
     <div ref="viewTools" class="forest-controls forest-view-tools">
-      <button :aria-label="en ? 'Reset view' : '視角回正'" title="R" @click="resetLook"><Compass :size="18" /><span class="forest-mobile">{{ en ? 'Reset' : '回正' }}</span></button>
-      <button class="forest-mobile" aria-keyshortcuts="Q" @click="turnAround"><RotateCcw :size="17" />{{ en ? 'Turn back' : '回頭' }}</button>
+      <button data-no-glass :aria-label="en ? 'Reset view' : '視角回正'" title="R" @click="resetLook"><Compass :size="18" /><span class="forest-mobile">{{ en ? 'Reset' : '回正' }}</span></button>
+      <button data-no-glass class="forest-mobile" aria-keyshortcuts="Q" @click="turnAround"><RotateCcw :size="17" />{{ en ? 'Turn back' : '回頭' }}</button>
       <span class="forest-wallet-pill" :title="en ? 'Mesos & Equipped Gear (Press X near monsters to hunt!)' : '楓幣與裝備（走近怪物按 X 可打怪賺楓幣！）'">💰 {{ mesos.toLocaleString() }}<template v-if="weaponBadge || armorBadge"> {{ weaponBadge }}{{ armorBadge }}</template></span>
+      <button data-no-glass type="button" class="forest-save-trigger" :aria-label="en ? 'Save code export / import' : '存檔碼匯出／匯入'" :title="en ? 'Export / Import Save Code' : '匯出／匯入存檔碼'" @click="openSaveModal"><Save :size="16" /></button>
     </div>
     <div v-if="hasRouteBar" class="forest-controls forest-routes" :class="{ 'is-henesys-bar': walk.path === 'henesys' && walk.room < 0 }">
       <template v-if="walk.path === null">
         <span v-if="walk.henesysRoom" class="forest-route-label">{{ en ? walk.henesysRoomLabelEn : walk.henesysRoomLabel }}</span>
         <template v-if="junction === 'porch'">
-          <button @click="teleportHenesysStop(1)">← {{ en ? 'Clock · Park' : '菇菇鐘・公園' }}</button>
-          <button @click="teleportHenesysStop(8)">{{ en ? 'Weapon Shop' : '武器商店' }} →</button>
+          <button data-no-glass @click="teleportHenesysStop(1)">← {{ en ? 'Clock · Park' : '菇菇鐘・公園' }}</button>
+          <button data-no-glass @click="teleportHenesysStop(8)">{{ en ? 'Weapon Shop' : '武器商店' }} →</button>
         </template>
         <template v-else-if="junction === 'bridge'">
           <span class="forest-route-label">{{ walk.x > .95 ? (en ? '→ Keep going · E' : '→ 續走上梯 · E')
             : nearLeftDeckEntry ? (en ? '← Left ladder · Right deck →' : '← 左繩梯 · 右支平台 →')
             : walk.z <= -9.76 && walk.z >= -11.8 ? (en ? 'Right to side deck → · E' : '往右走上支平台 → · E')
             : (en ? 'Side deck ahead →' : '前方右轉支平台 →') }}</span>
-          <button v-if="nearLeftDeckEntry" class="forest-climb-cta" @click="enterLeftLadder">{{ en ? '← Left ladder' : '← 攀左繩梯' }}</button>
-          <button @click="enterPath('bridge')">{{ en ? 'Rope ladder' : '攀繩梯' }}</button>
+          <button data-no-glass v-if="nearLeftDeckEntry" class="forest-climb-cta" @click="enterLeftLadder">{{ en ? '← Left ladder' : '← 攀左繩梯' }}</button>
+          <button data-no-glass @click="enterPath('bridge')">{{ en ? 'Rope ladder' : '攀繩梯' }}</button>
         </template>
         <template v-else-if="junction === 'village'">
           <span v-if="!choosing" class="forest-route-label">← {{ en ? 'Left house' : '左樹屋' }} · {{ en ? 'Right house' : '右樹屋' }} →</span>
-          <button :aria-expanded="choosing" @click="choosing = !choosing">{{ en ? 'Climb a treehouse' : '爬樹屋梯' }} {{ choosing ? '−' : '+' }}</button>
-          <button v-for="(ladder,i) in choosing ? ladders : []" :key="ladder.zh" @click="enterPath(i)">{{ en ? ladder.en : ladder.zh }}</button>
+          <button data-no-glass :aria-expanded="choosing" @click="choosing = !choosing">{{ en ? 'Climb a treehouse' : '爬樹屋梯' }} {{ choosing ? '−' : '+' }}</button>
+          <button data-no-glass v-for="(ladder,i) in choosing ? ladders : []" :key="ladder.zh" @click="enterPath(i)">{{ en ? ladder.en : ladder.zh }}</button>
         </template>
       </template>
       <template v-else>
         <span v-if="walk.room >= 0" class="forest-route-label">{{ en ? 'Treehouse' : '樹屋內' }}</span>
         <template v-else-if="walk.path === 'henesys'">
-          <button class="forest-stop-nav" :aria-label="en ? 'Previous stop' : '上一站'" @click="stepHenesys(-1)">←<span class="forest-stop-nav-text"> {{ en ? 'Prev' : '上一站' }}</span></button>
+          <button data-no-glass class="forest-stop-nav" :aria-label="en ? 'Previous stop' : '上一站'" @click="stepHenesys(-1)">←<span class="forest-stop-nav-text"> {{ en ? 'Prev' : '上一站' }}</span></button>
           <span class="forest-stop-name">{{ walk.henesysRoom ? (en ? walk.henesysRoomLabelEn : walk.henesysRoomLabel) : currentHenesysStop ? (en ? currentHenesysStop.en : currentHenesysStop.zh) : (en ? 'Henesys' : '弓箭手村') }}</span>
-          <button class="forest-stop-nav" :aria-label="en ? 'Next stop' : '下一站'" @click="stepHenesys(1)"><span class="forest-stop-nav-text">{{ en ? 'Next' : '下一站' }} </span>→</button>
+          <button data-no-glass class="forest-stop-nav" :aria-label="en ? 'Next stop' : '下一站'" @click="stepHenesys(1)"><span class="forest-stop-nav-text">{{ en ? 'Next' : '下一站' }} </span>→</button>
         </template>
         <template v-else-if="walk.path === 'westLink'">
           <span class="forest-route-label">{{ en ? 'Village steps' : '弓箭手村木階' }}</span>
-          <button v-if="nearLeftLadder" class="forest-climb-cta" @click="climb(1)">{{ en ? '↑ Left ladder' : '↑ 左樹屋梯' }}</button>
+          <button data-no-glass v-if="nearLeftLadder" class="forest-climb-cta" @click="climb(1)">{{ en ? '↑ Left ladder' : '↑ 左樹屋梯' }}</button>
         </template>
         <span v-else-if="walk.path === 'eastLink'" class="forest-route-label">{{ en ? 'Weapon shop stairs' : '武器店木階' }}</span>
         <template v-else-if="walk.path === 'shortBridge' || walk.path === 'ropeBridge'">
@@ -2196,116 +2643,124 @@ onUnmounted(() => {
         </template>
         <template v-else-if="level === 'upper' && nearBridgeLeft">
           <span class="forest-route-label">{{ en ? 'Canopy left' : '橫橋左端' }}</span>
-          <button class="forest-climb-cta" :aria-pressed="climbing === -1" @click="climb(-1)">{{ en ? '↓ Left ladder' : '↓ 爬下左繩梯' }}</button>
+          <button data-no-glass class="forest-climb-cta" :aria-pressed="climbing === -1" @click="climb(-1)">{{ en ? '↓ Left ladder' : '↓ 爬下左繩梯' }}</button>
         </template>
         <template v-else-if="level === 'upper' && nearBridgeRight">
           <span class="forest-route-label">{{ en ? 'Canopy' : '橫橋' }}</span>
-          <button class="forest-climb-cta" :aria-pressed="climbing === -1" @click="climb(-1)">{{ en ? '↓ Climb to trail' : '↓ 爬回主路' }}</button>
+          <button data-no-glass class="forest-climb-cta" :aria-pressed="climbing === -1" @click="climb(-1)">{{ en ? '↓ Climb to trail' : '↓ 爬回主路' }}</button>
         </template>
         <template v-else-if="level === 'lower' && nearBridgeLeft">
           <span class="forest-route-label">{{ en ? 'Lower left' : '下層左端' }}</span>
-          <button class="forest-climb-cta" :aria-pressed="climbing === 1" @click="climb(1)">{{ en ? '↑ Canopy' : '↑ 爬上橫橋' }}</button>
+          <button data-no-glass class="forest-climb-cta" :aria-pressed="climbing === 1" @click="climb(1)">{{ en ? '↑ Canopy' : '↑ 爬上橫橋' }}</button>
         </template>
         <template v-else-if="level === 'lower' && nearBridgeRight">
           <span class="forest-route-label">{{ en ? 'Lower deck' : '下層棧道' }}</span>
-          <button class="forest-climb-cta" :aria-pressed="climbing === 1" @click="climb(1)">{{ en ? '↑ Climb to trail' : '↑ 爬回主路' }}</button>
+          <button data-no-glass class="forest-climb-cta" :aria-pressed="climbing === 1" @click="climb(1)">{{ en ? '↑ Climb to trail' : '↑ 爬回主路' }}</button>
         </template>
         <span v-else-if="level" class="forest-route-label">{{ level === 'upper' ? (en ? 'Canopy · Look & walk' : '橫橋 · 轉向後前進') : (en ? 'Lower deck · Look & walk' : '下層棧道 · 轉向後前進') }}</span>
         <template v-else-if="walk.path === 'bridge' && !walk.height && !walk.across">
           <span class="forest-route-label">{{ en ? 'Rope ladder' : '林間繩梯' }}</span>
-          <button class="forest-climb-cta" :aria-pressed="climbing === 1" @click="climb(1)">{{ en ? '↑ Canopy' : '↑ 橫橋' }}</button>
-          <button class="forest-climb-cta" :aria-pressed="climbing === -1" @click="climb(-1)">{{ en ? '↓ Lower' : '↓ 下層' }}</button>
+          <button data-no-glass class="forest-climb-cta" :aria-pressed="climbing === 1" @click="climb(1)">{{ en ? '↑ Canopy' : '↑ 橫橋' }}</button>
+          <button data-no-glass class="forest-climb-cta" :aria-pressed="climbing === -1" @click="climb(-1)">{{ en ? '↓ Lower' : '↓ 下層' }}</button>
         </template>
         <template v-else-if="atLeftDeck">
           <span class="forest-route-label">{{ en ? 'Left ladder · Trail' : '左繩梯 · 橋面' }}</span>
-          <button class="forest-climb-cta" @click="exitLadderToOpenWorld">{{ en ? '→ Step to trail' : '→ 下到橋面' }}</button>
-          <button class="forest-climb-cta" :aria-pressed="climbing === 1" @click="climb(1)">{{ en ? '↑ Canopy' : '↑ 橫橋' }}</button>
-          <button class="forest-climb-cta" :aria-pressed="climbing === -1" @click="climb(-1)">{{ en ? '↓ Lower' : '↓ 下層' }}</button>
+          <button data-no-glass class="forest-climb-cta" @click="exitLadderToOpenWorld">{{ en ? '→ Step to trail' : '→ 下到橋面' }}</button>
+          <button data-no-glass class="forest-climb-cta" :aria-pressed="climbing === 1" @click="climb(1)">{{ en ? '↑ Canopy' : '↑ 橫橋' }}</button>
+          <button data-no-glass class="forest-climb-cta" :aria-pressed="climbing === -1" @click="climb(-1)">{{ en ? '↓ Lower' : '↓ 下層' }}</button>
         </template>
         <span v-else-if="walk.path === 'bridge' && nearBridgeLeft" class="forest-route-label">{{ en ? 'Left rope ladder · Canopy / lower' : '左繩梯 · 往橫橋或下層' }}</span>
         <span v-else-if="walk.path === 'bridge'" class="forest-route-label">{{ en ? 'Rope ladder · Canopy / lower' : '林間繩梯 · 往橫橋或下層' }}</span>
         <template v-else-if="walk.path === 4 && walk.height === 1">
           <span class="forest-route-label">{{ en ? 'Canopy logs' : '高空圓木道' }}</span>
-          <button class="forest-jump" aria-keyshortcuts="Space" @click="triggerJump">{{ en ? 'Jump ↓' : '往下跳 ↓' }}</button>
-          <button v-if="nearHighLogLadder" class="forest-climb-cta" :aria-pressed="climbing === -1" @click="climb(-1)">{{ en ? '↓ Descend' : '↓ 爬下' }}</button>
+          <button data-no-glass class="forest-jump" aria-keyshortcuts="Space" @click="triggerJump">{{ en ? 'Jump ↓' : '往下跳 ↓' }}</button>
+          <button data-no-glass v-if="nearHighLogLadder" class="forest-climb-cta" :aria-pressed="climbing === -1" @click="climb(-1)">{{ en ? '↓ Descend' : '↓ 爬下' }}</button>
         </template>
         <template v-else-if="walk.path === 4 && !walk.height">
           <span class="forest-route-label">{{ en ? 'Canopy log ladder' : '高空圓木梯' }}</span>
-          <button class="forest-climb-cta" :aria-pressed="climbing === 1" @click="climb(1)">{{ en ? '↑ Climb up' : '↑ 爬上圓木道' }}</button>
+          <button data-no-glass class="forest-climb-cta" :aria-pressed="climbing === 1" @click="climb(1)">{{ en ? '↑ Climb up' : '↑ 爬上圓木道' }}</button>
         </template>
         <span v-else-if="walk.path === 0 && walk.height === 1 && walk.across > 0" class="forest-route-label">{{ en ? 'Upper-left balcony · Toward log ladder' : '左上陽台 · 往高空圓木梯' }}</span>
         <template v-else-if="walk.path === 0 && walk.height === 1">
           <span class="forest-route-label">{{ en ? 'Left balcony' : '左樹屋陽台' }}</span>
-          <button class="forest-climb-cta" :aria-pressed="climbing === -1" @click="climb(-1)">{{ en ? '↓ Descend' : '↓ 爬下左梯' }}</button>
+          <button data-no-glass class="forest-climb-cta" :aria-pressed="climbing === -1" @click="climb(-1)">{{ en ? '↓ Descend' : '↓ 爬下左梯' }}</button>
         </template>
         <template v-else-if="walk.path === 0 && walk.height < 0 && Math.abs(walk.across - LEFT_FORK) < .09">
-          <button class="forest-climb-cta" @click="enterConnector('westLink', 0)">{{ en ? '← Henesys' : '← 弓箭手村' }}</button>
+          <button data-no-glass class="forest-climb-cta" @click="enterConnector('westLink', 0)">{{ en ? '← Henesys' : '← 弓箭手村' }}</button>
           <span class="forest-route-label">{{ en ? 'Garnet path' : '石榴紅樹屋步道' }}</span>
-          <button v-if="nearLeftLadder" @click="climb(1)">{{ en ? '↑ Left ladder' : '↑ 左樹屋梯' }}</button>
+          <button data-no-glass v-if="nearLeftLadder" @click="climb(1)">{{ en ? '↑ Left ladder' : '↑ 左樹屋梯' }}</button>
         </template>
         <template v-else-if="nearLeftLadder">
           <span class="forest-route-label">{{ en ? 'Left bridge' : '左橋頭' }}</span>
-          <button class="forest-climb-cta" :aria-pressed="climbing === 1" @click="climb(1)">{{ en ? '↑ Left ladder' : '↑ 左樹屋梯' }}</button>
+          <button data-no-glass class="forest-climb-cta" :aria-pressed="climbing === 1" @click="climb(1)">{{ en ? '↑ Left ladder' : '↑ 左樹屋梯' }}</button>
         </template>
         <span v-else-if="walk.path === 0 && walk.height < 0" class="forest-route-label">{{ walk.across >= .99 ? (en ? 'Garnet balcony' : '石榴紅樹屋陽台') : (en ? 'Garnet path' : '石榴紅樹屋步道') }}</span>
         <template v-else-if="walk.path === 3 && walk.height === 1">
           <span class="forest-route-label">{{ en ? 'Rope ladder top' : '長繩梯頂' }}</span>
-          <button class="forest-climb-cta" :aria-pressed="climbing === -1" @click="climb(-1)">{{ en ? '↓ Descend' : '↓ 爬下' }}</button>
+          <button data-no-glass class="forest-climb-cta" :aria-pressed="climbing === -1" @click="climb(-1)">{{ en ? '↓ Descend' : '↓ 爬下' }}</button>
         </template>
         <span v-else-if="walk.path === 2 && walk.across > 0" class="forest-route-label">{{ en ? 'Upper-right balcony · Between ladders' : '右上陽台 · 連通兩梯' }}</span>
         <template v-else-if="walk.path === 2 && walk.height === 1">
           <span class="forest-route-label">{{ en ? 'Sky ladder top' : '空中木梯頂' }}</span>
-          <button class="forest-climb-cta" :aria-pressed="climbing === -1" @click="climb(-1)">{{ en ? '↓ Descend' : '↓ 爬下' }}</button>
+          <button data-no-glass class="forest-climb-cta" :aria-pressed="climbing === -1" @click="climb(-1)">{{ en ? '↓ Descend' : '↓ 爬下' }}</button>
         </template>
         <template v-else-if="nearShortLadder">
-          <button class="forest-climb-cta" @click="enterConnector('eastLink', 0)">{{ en ? 'Henesys' : '往弓箭手村' }}</button>
-          <button class="forest-climb-cta" :aria-pressed="climbing === 1" @click="climb(1)">{{ en ? '↑ Sky ladder' : '↑ 空中木梯' }}</button>
-          <button class="forest-climb-cta" :aria-pressed="climbing === -1" @click="climb(-1)">{{ en ? '↓ Short ladder' : '↓ 右短梯' }}</button>
+          <button data-no-glass class="forest-climb-cta" @click="enterConnector('eastLink', 0)">{{ en ? 'Henesys' : '往弓箭手村' }}</button>
+          <button data-no-glass class="forest-climb-cta" :aria-pressed="climbing === 1" @click="climb(1)">{{ en ? '↑ Sky ladder' : '↑ 空中木梯' }}</button>
+          <button data-no-glass class="forest-climb-cta" :aria-pressed="climbing === -1" @click="climb(-1)">{{ en ? '↓ Short ladder' : '↓ 右短梯' }}</button>
         </template>
         <template v-else-if="walk.path === 2 && walk.height < 0">
           <span class="forest-route-label">{{ en ? 'Sky ladder path' : '空中木梯步道' }}</span>
-          <button v-if="walk.height > -.1" @click="enterConnector('eastLink', 0)">{{ en ? 'Henesys' : '往弓箭手村' }}</button>
+          <button data-no-glass v-if="walk.height > -.1" @click="enterConnector('eastLink', 0)">{{ en ? 'Henesys' : '往弓箭手村' }}</button>
         </template>
         <template v-else-if="(walk.path === 1 || walk.path === 3) && !walk.height">
           <span class="forest-route-label">{{ en ? ladders[walk.path].en : ladders[walk.path].zh }}</span>
-          <button class="forest-climb-cta" :aria-pressed="climbing === 1" @click="climb(1)">{{ en ? '↑ Balcony' : '↑ 爬上陽台' }}</button>
-          <button class="forest-climb-cta" @click="enterConnector(walk.path === 1 ? 'shortBridge' : 'ropeBridge', 0)">{{ en ? '→ Henesys bridge' : '→ 弓箭手村石橋' }}</button>
+          <button data-no-glass class="forest-climb-cta" :aria-pressed="climbing === 1" @click="climb(1)">{{ en ? '↑ Balcony' : '↑ 爬上陽台' }}</button>
+          <button data-no-glass class="forest-climb-cta" @click="enterConnector(walk.path === 1 ? 'shortBridge' : 'ropeBridge', 0)">{{ en ? '→ Henesys bridge' : '→ 弓箭手村石橋' }}</button>
         </template>
         <span v-else-if="walk.path === 1 || walk.path === 3" class="forest-route-label">{{ en ? `${ladders[walk.path].en} · Climbing` : `${ladders[walk.path].zh} · 攀爬中` }}</span>
         <span v-else class="forest-route-label">{{ typeof walk.path === 'number' && ladders[walk.path] ? (en ? `${ladders[walk.path].en} · Climbing` : `${ladders[walk.path].zh} · 攀爬中`) : (en ? 'Climbing ladder' : '攀爬梯子') }}</span>
-        <button v-if="!atLeftDeck" class="forest-stop-exit" :aria-label="walk.path === 'henesys' ? (en ? 'Back to porch' : '回門廊') : (en ? 'Step off' : '自由漫步')" @click="walk.path === 'henesys' ? enterPath(null) : exitLadderToOpenWorld()">
+        <button data-no-glass v-if="!atLeftDeck" class="forest-stop-exit" :aria-label="walk.path === 'henesys' ? (en ? 'Back to porch' : '回門廊') : (en ? 'Step off' : '自由漫步')" @click="walk.path === 'henesys' ? enterPath(null) : exitLadderToOpenWorld()">
           <span class="forest-stop-exit-full">{{ walk.path === 'henesys' ? (en ? 'Back to porch' : '回門廊') : (en ? 'Step off · E' : '自由漫步 · E') }}</span>
           <span class="forest-stop-exit-compact" aria-hidden="true">{{ walk.path === 'henesys' ? (en ? 'Porch' : '門廊') : (en ? 'Exit' : '下梯') }}</span>
         </button>
       </template>
     </div>
     <div v-if="hasActionBar" class="forest-controls forest-actions" role="group" :aria-label="en ? 'Nearby actions' : '附近互動'">
-      <button v-if="nearTelescope" class="forest-scope-btn" aria-keyshortcuts="E" @click="toggleTelescope">{{ en ? '🔭 Telescope' : '🔭 觀測望遠鏡' }}<span class="forest-key"> · E</span></button>
-      <button v-if="nearbyNpc" class="forest-talk" aria-keyshortcuts="F" @click="talk">{{ en ? `Talk · ${nearbyNpc.nameEn}` : `交談 · ${nearbyNpc.nameZh}` }}<span class="forest-key"> · F</span></button>
-      <button v-if="activeBoss" class="forest-hunt" aria-keyshortcuts="X" @click="strikeActiveBoss">{{ en ? `⚔️ Attack ${activeBoss.en}` : `⚔️ 決戰 ${activeBoss.zh}` }}<span class="forest-key"> · X</span></button>
-      <button v-else-if="nearbyMonster" class="forest-hunt" aria-keyshortcuts="X" @click="huntNearby">{{ nearbyMonster.aggro ? (en ? `🔥 ${nearbyMonster.en} (${nearbyMonster.hp}/${nearbyMonster.maxHp})` : `🔥 反擊 ${nearbyMonster.zh} (${nearbyMonster.hp}/${nearbyMonster.maxHp})`) : (en ? `⚔️ ${nearbyMonster.en} (${nearbyMonster.hp}/${nearbyMonster.maxHp})` : `⚔️ 攻擊 ${nearbyMonster.zh} (${nearbyMonster.hp}/${nearbyMonster.maxHp})`) }}<span class="forest-key"> · X</span></button>
-      <button v-if="nearbyDoor >= 0" class="forest-climb-cta" aria-keyshortcuts="E" @click="toggleDoor">
+      <button data-no-glass v-if="nearTelescope" class="forest-scope-btn" aria-keyshortcuts="E" @click="toggleTelescope">{{ en ? '🔭 Telescope' : '🔭 觀測望遠鏡' }}<span class="forest-key"> · E</span></button>
+      <button data-no-glass v-if="nearbyNpc" class="forest-talk" aria-keyshortcuts="F" @click="talk">{{ en ? `Talk · ${nearbyNpc.nameEn}` : `交談 · ${nearbyNpc.nameZh}` }}<span class="forest-key"> · F</span></button>
+      <button data-no-glass v-if="activeBoss" class="forest-hunt" aria-keyshortcuts="X" @click="strikeActiveBoss">{{ en ? `⚔️ Attack ${activeBoss.en}` : `⚔️ 決戰 ${activeBoss.zh}` }}<span class="forest-key"> · X</span></button>
+      <button data-no-glass v-else-if="nearbyMonster" class="forest-hunt" aria-keyshortcuts="X" @click="huntNearby">{{ nearbyMonster.aggro ? (en ? `🔥 ${nearbyMonster.en} (${nearbyMonster.hp}/${nearbyMonster.maxHp})` : `🔥 反擊 ${nearbyMonster.zh} (${nearbyMonster.hp}/${nearbyMonster.maxHp})`) : (en ? `⚔️ ${nearbyMonster.en} (${nearbyMonster.hp}/${nearbyMonster.maxHp})` : `⚔️ 攻擊 ${nearbyMonster.zh} (${nearbyMonster.hp}/${nearbyMonster.maxHp})`) }}<span class="forest-key"> · X</span></button>
+      <button data-no-glass v-if="nearbyDoor >= 0" class="forest-climb-cta" aria-keyshortcuts="E" @click="toggleDoor">
         {{ walk.room >= 0 ? (en ? 'Exit room' : '走出樹屋') : (en ? 'Open door' : '開門進屋') }}<span class="forest-key"> · E</span>
       </button>
-      <button v-if="walk.nearVillageDoor" class="forest-climb-cta" aria-keyshortcuts="E" @click="toggleVillageDoor">
+      <button data-no-glass v-if="walk.nearVillageDoor" class="forest-climb-cta" aria-keyshortcuts="E" @click="toggleVillageDoor">
         {{ en ? `Door (${walk.nearVillageDoorLabelEn})` : `開關${walk.nearVillageDoorLabel}` }}<span class="forest-key"> · E</span>
       </button>
-      <button v-if="walk.path === null && nearbyLadder" class="forest-climb-cta" aria-keyshortcuts="E" @click="grabNearbyLadder">
+      <button data-no-glass v-if="walk.path === null && nearbyLadder" class="forest-climb-cta" aria-keyshortcuts="E" @click="grabNearbyLadder">
         {{ en ? `Climb ${nearbyLadder.en}` : `攀爬${nearbyLadder.zh}` }}<span class="forest-key"> · E</span>
       </button>
       <template v-if="walk.path === 'henesys'">
-        <button v-if="walk.nearestConnector === 'westLink'" class="forest-climb-cta" @click="enterConnector('westLink', 1)">{{ en ? 'Left treehouse' : '往左樹屋' }}</button>
-        <button v-else-if="walk.nearestConnector === 'eastLink'" class="forest-climb-cta" @click="enterConnector('eastLink', 1)">{{ en ? 'Right treehouse' : '往右樹屋' }}</button>
-        <button v-else-if="walk.nearestConnector === 'shortBridge'" class="forest-climb-cta" @click="enterConnector('shortBridge', 1)">{{ en ? '← Short ladder' : '← 下往右短梯' }}</button>
-        <button v-else-if="walk.nearestConnector === 'ropeBridge'" class="forest-climb-cta" @click="enterConnector('ropeBridge', 1)">{{ en ? '← Rope ladder' : '← 下往長繩梯' }}</button>
+        <button data-no-glass v-if="walk.nearestConnector === 'westLink'" class="forest-climb-cta" @click="enterConnector('westLink', 1)">{{ en ? 'Left treehouse' : '往左樹屋' }}</button>
+        <button data-no-glass v-else-if="walk.nearestConnector === 'eastLink'" class="forest-climb-cta" @click="enterConnector('eastLink', 1)">{{ en ? 'Right treehouse' : '往右樹屋' }}</button>
+        <button data-no-glass v-else-if="walk.nearestConnector === 'shortBridge'" class="forest-climb-cta" @click="enterConnector('shortBridge', 1)">{{ en ? '← Short ladder' : '← 下往右短梯' }}</button>
+        <button data-no-glass v-else-if="walk.nearestConnector === 'ropeBridge'" class="forest-climb-cta" @click="enterConnector('ropeBridge', 1)">{{ en ? '← Rope ladder' : '← 下往長繩梯' }}</button>
       </template>
     </div>
     <p v-if="encounter" class="forest-guardian" role="status">
       <span>WARNING · BOSS</span>{{ encounter }}
     </p>
-    <div class="forest-controls places">
-      <button v-for="(place,i) in (en ? ['My cabin','Ladders','Bridge','Village','Henesys','Loft','Magic Library','Free Market','Bowman School'] : ['我的小屋','林間木梯','林間吊橋','樹屋村落','弓箭手村','二樓臥室','魔法圖書館','自由市場','弓箭手培訓中心'])" :key="place" :aria-pressed="destination === i" @click="visit(i)">{{ place }}</button>
-      <button :aria-label="en ? 'Close' : '返回頁面'" @click="viewer?.close()"><X :size="18" /></button>
+    <div v-if="exploring" ref="places" class="forest-controls places" role="group" :aria-label="en ? 'Destinations' : '傳送地點'"
+      @pointerdown.stop @pointermove.stop @pointerup.stop @pointercancel.stop @lostpointercapture.stop @keydown.space.stop>
+      <svg width="0" height="0" aria-hidden="true" style="position: absolute; pointer-events: none">
+        <filter :id="placeFilterId" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+          <feImage width="100%" height="100%" preserveAspectRatio="none" result="field" />
+          <feDisplacementMap in="SourceGraphic" in2="field" xChannelSelector="R" yChannelSelector="G" />
+        </filter>
+      </svg>
+      <span class="place-lens" aria-hidden="true" :style="{ '--place-filter': `url(#${placeFilterId})` }"></span>
+      <button data-no-glass v-for="(place,i) in (en ? ['My cabin','Ladders','Bridge','Village','Henesys','Loft','Magic Library','Free Market','Bowman School'] : ['我的小屋','林間木梯','林間吊橋','樹屋村落','弓箭手村','二樓臥室','魔法圖書館','自由市場','弓箭手培訓中心'])" :key="i" :aria-pressed="destination === i" @click="$event.detail === 0 && visit(i)"><span>{{ place }}</span></button>
+      <button data-no-glass class="forest-close" :aria-label="en ? 'Close' : '返回頁面'" @click="viewer?.close()"><X :size="18" /></button>
     </div>
     <p class="forest-hint keyboard">{{ walk.room >= 0
       ? (en ? 'A/D or ←/→ to turn · Face the door and press W/↑ or E to leave' : 'A/D 或 ←/→ 轉向 · 面向門按 W/↑ 或按 E 出屋')
@@ -2320,10 +2775,10 @@ onUnmounted(() => {
       ? (en ? 'Hold ↑/↓ on D-pad to climb · ←/→ to turn' : '按住十字鍵 ↑/↓ 爬梯 · ←/→ 轉向')
       : (en ? 'Hold D-pad to walk · Drag view to look' : '按住十字鍵移動並可滑動轉向 · 拖曳畫面環視') }}</p>
     <div v-if="atLadder" class="forest-controls forest-climb">
-      <button :disabled="!canClimbUp" :aria-pressed="climbing === 1" aria-keyshortcuts="PageUp" title="Page Up" @click="climb(1)">
+      <button data-no-glass :disabled="!canClimbUp" :aria-pressed="climbing === 1" aria-keyshortcuts="PageUp" title="Page Up" @click="climb(1)">
         <ArrowUp :size="17" />{{ en ? 'Climb up' : '爬上' }}
       </button>
-      <button :disabled="!canClimbDown" :aria-pressed="climbing === -1" aria-keyshortcuts="PageDown" title="Page Down" @click="climb(-1)">
+      <button data-no-glass :disabled="!canClimbDown" :aria-pressed="climbing === -1" aria-keyshortcuts="PageDown" title="Page Down" @click="climb(-1)">
         <ArrowDown :size="17" />{{ en ? 'Climb down' : '爬下' }}
       </button>
     </div>
@@ -2335,7 +2790,7 @@ onUnmounted(() => {
       @lostpointercapture="clearDpad($event.pointerId)"
       @contextmenu.prevent>
       <span class="forest-dpad-center" aria-hidden="true"></span>
-      <button v-for="[key,icon,zh,label] in arrows" :key="key" type="button"
+      <button data-no-glass v-for="[key,icon,zh,label] in arrows" :key="key" type="button"
         class="forest-dpad-key"
         :class="[`is-${key}`, { 'is-pressed': dpadPressed[key] }]"
         :aria-label="en ? label : zh"
@@ -2346,11 +2801,11 @@ onUnmounted(() => {
       </button>
     </div>
     <div v-if="!telescopeOpen" class="forest-controls forest-pad-actions" role="group" :aria-label="en ? 'Actions' : '動作控制'">
-      <button type="button" class="forest-pad-run" :aria-pressed="autoRun" aria-keyshortcuts="Shift" @click="autoRun = !autoRun">
+      <button data-no-glass type="button" class="forest-pad-run" :aria-pressed="autoRun" aria-keyshortcuts="Shift" @click="autoRun = !autoRun">
         <Footprints :size="18" aria-hidden="true" />
         <span>{{ en ? 'Run' : '跑步' }}</span>
       </button>
-      <button type="button" class="forest-pad-jump" aria-keyshortcuts="Space"
+      <button data-no-glass type="button" class="forest-pad-jump" aria-keyshortcuts="Space"
         :disabled="walk.airborne || walk.room >= 0 || walk.henesysRoom !== null || (!isOpenWorld && !(walk.path === 4 && walk.height === 1))"
         @pointerdown.prevent="triggerJump" @click="$event.detail === 0 && triggerJump()">
         <ArrowBigUpDash :size="22" aria-hidden="true" />
@@ -2365,7 +2820,7 @@ onUnmounted(() => {
   <Teleport :to="controlsSlot" :disabled="!controlsSlot || cleanView">
   <div v-if="available" class="forest-controls forest-toolbar" role="group" :aria-label="en ? 'Scene controls' : '場景控制'" :class="{ 'global-forest': !controlsSlot || cleanView, 'is-clean-view': cleanView }">
     <template v-if="!cleanView">
-    <button type="button" data-no-glass class="forest-enter" :aria-label="walkLabel" @click="x = y = targetX = targetY = 0; exploring = true; if (henesys) visit(4); viewer?.showModal()"><Maximize2 :size="15" />{{ walkLabel }}</button>
+    <button type="button" data-no-glass class="forest-enter" :aria-label="walkLabel" @click="x = y = targetX = targetY = 0; exploring = true; if (henesys) visit(4, false); viewer?.showModal()"><Maximize2 :size="15" />{{ walkLabel }}</button>
     <button type="button" data-no-glass class="forest-toggle" :aria-expanded="toolbarOpen"
       :aria-label="toolbarLabel" :title="toolbarLabel" @click="toolbarOpen = !toolbarOpen">
       <ChevronRight :size="16" aria-hidden="true" />
@@ -2373,11 +2828,13 @@ onUnmounted(() => {
     <button v-if="toolbarOpen" type="button" data-no-glass :aria-label="backdrop === 'henesys' ? (en ? 'Switch backdrop to Ellinia' : '目前：弓箭手村，點擊切換為魔法森林') : (en ? 'Switch backdrop to Henesys' : '目前：魔法森林，點擊切換為弓箭手村')"
       :title="backdrop === 'henesys' ? (en ? 'Current: Henesys · Switch to Ellinia' : '目前：弓箭手村 · 點擊切至魔法森林') : (en ? 'Current: Ellinia · Switch to Henesys' : '目前：魔法森林 · 點擊切至弓箭手村')"
       @click="selectBackgroundTheme(henesys ? 'mapleforest' : 'henesys')"><ArrowLeftRight :size="15" />{{ backdrop === 'henesys' ? (en ? 'To Ellinia' : '切至魔法森林') : (en ? 'To Henesys' : '切至弓箭手村') }}</button>
-    <Teleport :to="viewTools!" :disabled="!exploring">
+    <Teleport :to="viewer!" :disabled="!exploring">
       <span v-if="qualityNotice" class="forest-quality-notice" role="status">
         <span class="forest-quality-full">{{ qualityNotice }}</span>
         <span class="forest-quality-short" aria-hidden="true">{{ en ? 'Effects reduced' : '特效已調低' }}</span>
       </span>
+    </Teleport>
+    <Teleport :to="viewTools!" :disabled="!exploring">
       <label v-if="toolbarOpen || exploring" class="forest-weather">
         <CloudSun :size="17" aria-hidden="true" />
         <select v-model="weather" :aria-label="en ? 'Weather' : '天氣'"
@@ -2425,7 +2882,13 @@ onUnmounted(() => {
 .forest-quality-short { display: none }
 .forest-controls-slot > .forest-toolbar:not(.global-forest) { position: relative }
 .global-forest .forest-quality-notice { top: auto; bottom: calc(100% + 5px); left: 0; right: auto }
-.forest-view-tools .forest-quality-notice { left: 0; right: auto }
+.forest-viewer .forest-quality-notice {
+  position: fixed;
+  z-index: 32;
+  top: 45%;
+  left: max(12px, env(safe-area-inset-left));
+  right: auto;
+}
 @media (max-width: 1199px) {
   .global-forest .forest-quality-notice,
   body:has([data-maple-result="true"]) .forest-toolbar .forest-quality-notice {
@@ -2435,19 +2898,47 @@ onUnmounted(() => {
 @media (max-width: 800px), (max-height: 500px), (pointer: coarse) {
   .forest-quality-short { display: inline }
   .forest-quality-full { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden }
-  .forest-view-tools .forest-quality-notice {
-    position: fixed;
-    top: 45%;
-    left: max(6px, env(safe-area-inset-left));
-  }
 }
-.forest-viewer .forest-controls .forest-talk { background: #ffcf72; color: #452600; font-weight: 750 }
-.forest-viewer .forest-controls .forest-hunt { background: #ff7e67; color: #fff; font-weight: 750 }
-.forest-wallet-pill { display: inline-flex; align-items: center; gap: 4px; padding: 0 10px; font-size: 13px; font-weight: 700; color: #6c4300; white-space: nowrap }
-.forest-pot-btn { margin-left: 6px; padding: 2px 9px; border-radius: 999px; background: #ff6b6b; color: #fff; font-size: 12px; font-weight: 700; cursor: pointer }
-.forest-pass-btn { margin-left: 4px; padding: 2px 9px; border-radius: 999px; border: 1px solid #ffb07288; background: #5a2b1de0; color: #ffd9b8; font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap }
-.forest-pass-btn.active { border-color: #7ee3a899; background: #1e4d3ce0; color: #c9ffe0 }
-.forest-scope-btn { background: linear-gradient(135deg, #2b4c7e, #1b3158) !important; color: #ffe7a8 !important; border: 1px solid #ffd57a99 !important; font-weight: 700 !important }
+.forest-viewer {
+  color-scheme: dark;
+  --hud-hover: rgb(119 229 244 / 16%);
+  --hud-accent: #8eecf4;
+  --hud-tools-width: 378px;
+}
+.forest-viewer.scope-active .forest-view-tools,
+.forest-viewer.scope-active :is(.forest-routes, .forest-actions, .forest-boss-hud, .forest-dpad, .places, .forest-hint) { display: none !important }
+.forest-viewer .forest-controls:not(.forest-pad-actions),
+.forest-viewer .forest-hearts {
+  background-color: rgb(12 24 38 / 56%);
+  background-image:
+    linear-gradient(145deg, rgb(255 255 255 / 26%), transparent 26%, transparent 74%, rgb(150 220 255 / 16%)),
+    linear-gradient(178deg, rgb(226 248 255 / 13%), transparent 44%, rgb(73 139 180 / 8%));
+  color: #eef9fc;
+  border: 1px solid rgb(214 242 255 / 28%);
+  box-shadow:
+    inset 0 1.5px 1px rgb(255 255 255 / 60%),
+    inset 1px 0 1px rgb(255 255 255 / 24%),
+    inset 0 -1.5px 2px rgb(140 218 255 / 26%),
+    0 8px 22px -6px rgb(2 10 24 / 52%);
+  -webkit-backdrop-filter: blur(12px) saturate(175%);
+  backdrop-filter: blur(12px) saturate(175%);
+}
+.forest-viewer button:focus-visible,
+.forest-viewer .forest-weather:has(select:focus-visible) {
+  outline: 2px solid var(--hud-accent);
+  outline-offset: -2px;
+}
+.forest-wallet-pill {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 38px;
+  padding-inline: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #ffd97d;
+  white-space: nowrap;
+}
 .forest-scope-overlay {
   position: fixed; inset: 0; z-index: 28; pointer-events: none;
   background: radial-gradient(circle at 50% 50%, transparent 0%, transparent 39vmin, #070b1899 44vmin, #040711f0 52vmin, #02040af8 100%);
@@ -2492,14 +2983,29 @@ onUnmounted(() => {
 .forest-shop-row strong { display: block; font-size: 14px; color: #fff4d2 }
 .forest-shop-row small { display: block; font-size: 12px; color: #cfe2f5 }
 .forest-shop-row button, .forest-shop-row button:last-child { flex-shrink: 0; margin: 0; background: #ffd475; color: #402713 }
-.forest-boss-hud { position: fixed; top: 68px; left: 50%; transform: translateX(-50%); z-index: 35; width: min(460px, 88vw); padding: 10px 16px; border-radius: 16px; border: 1.5px solid #ff8c7a; background: linear-gradient(135deg, #250b16e8, #141932e8); color: #fff; box-shadow: 0 10px 30px #00000080; pointer-events: none }
+.forest-boss-hud { position: fixed; top: 68px; left: 50%; transform: translateX(-50%); z-index: 35; width: min(500px, 90vw); padding: 10px 16px; border-radius: 16px; border: 1.5px solid #ff8c7a; background: linear-gradient(135deg, #250b16e8, #141932e8); color: #fff; box-shadow: 0 10px 30px #00000080; pointer-events: none; transition: border-color .16s, box-shadow .16s }
 .forest-boss-hud.danger { border-color: #ffdf5d; box-shadow: 0 0 28px #ff334499 }
+.forest-boss-hud.safe { border-color: #6ef0a6; box-shadow: 0 0 22px #26c97888 }
 .forest-boss-hud.phase2 .forest-boss-bar i { background: linear-gradient(90deg, #ff1133, #ff44aa) }
 .forest-boss-head em { font-style: normal; color: #ff6b8b; font-size: 12px }
 .forest-boss-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 14px; margin-bottom: 6px; color: #ffe3b8 }
 .forest-boss-bar { height: 11px; border-radius: 999px; background: #ffffff22; overflow: hidden }
 .forest-boss-bar i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #ff3355, #ff9944); transition: width .16s ease-out }
-.forest-boss-warn { margin: 7px 0 0; font-size: 13px; font-weight: 800; color: #ffe96b; text-align: center }
+.forest-boss-alert { margin-top: 7px; padding: 6px 10px; border-radius: 10px; background: #ff2b442b; border: 1px solid #ffdf5d99 }
+.forest-boss-alert.is-safe { background: #19a86433; border-color: #79f2ad99 }
+.forest-boss-warn { margin: 0; font-size: 13.5px; font-weight: 800; color: #ffef78; text-align: center; line-height: 1.35 }
+.forest-boss-alert.is-safe .forest-boss-warn { color: #9effc7 }
+.forest-boss-castbar { height: 5px; margin-top: 5px; border-radius: 999px; background: #ffffff24; overflow: hidden }
+.forest-boss-castbar i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #ffdf5d, #ff4d4d) }
+.forest-boss-alert.is-safe .forest-boss-castbar i { background: linear-gradient(90deg, #6ef0a6, #32d5ff) }
+.forest-boss-guide { margin: 6px 0 0; font-size: 12.5px; font-weight: 700; color: #d8f4ff; text-align: center; line-height: 1.35 }
+.forest-boss-guide.urgent { color: #ff9c9c; font-weight: 800 }
+.forest-boss-summary { margin: 3px 0 0; font-size: 11.5px; color: #ffe2a8cc; text-align: center; line-height: 1.3 }
+.forest-fall-tip { margin: 0; max-width: min(460px, 88vw); padding: 8px 14px; border-radius: 12px; background: #ffffff14; border: 1px solid #ffe49c55; color: #ffebb0; font-size: 13.5px; line-height: 1.5; text-align: center }
+@media (min-width: 801px) and (max-width: 1199px) {
+  .forest-boss-hud { top: calc(max(12px, env(safe-area-inset-top)) + 114px) }
+  .forest-toast { top: calc(max(12px, env(safe-area-inset-top)) + 114px) }
+}
 .forest-chat {
   position: fixed; inset: auto 0 max(22px, env(safe-area-inset-bottom)); margin: auto;
   width: min(690px, 94vw); display: grid; grid-template-columns: 28% 1fr; align-items: end;
@@ -2518,6 +3024,57 @@ onUnmounted(() => {
 .forest-chat button { padding: 6px 12px; margin: 3px; border-radius: 12px; background: #ffe6a9; color: #402713; font-weight: 600 }
 .forest-chat button:last-child { background: #41566b; color: white }
 .forest-chat button:is(:hover,:focus-visible) { outline: 2px solid #fff; background: #fff; color: #193659 }
+.forest-save-backdrop {
+  position: fixed; inset: 0; z-index: 48; display: grid; place-items: center; padding: 14px;
+  background: rgb(4 12 22 / 56%); backdrop-filter: blur(4px); pointer-events: auto; cursor: default;
+}
+.forest-save-panel {
+  width: min(440px, 94vw); max-height: 86dvh; overflow: auto;
+  display: flex; flex-direction: column; gap: 11px; padding: 16px 18px; border-radius: 20px;
+  background-color: rgb(12 24 38 / 82%);
+  background-image:
+    linear-gradient(145deg, rgb(255 255 255 / 22%), transparent 26%, transparent 74%, rgb(150 220 255 / 14%)),
+    linear-gradient(178deg, rgb(226 248 255 / 10%), transparent 46%, rgb(73 139 180 / 8%));
+  border: 1px solid rgb(214 242 255 / 32%);
+  box-shadow: inset 0 1.5px 1px rgb(255 255 255 / 55%), 0 16px 40px rgb(2 10 24 / 68%);
+  -webkit-backdrop-filter: blur(14px) saturate(175%);
+  backdrop-filter: blur(14px) saturate(175%);
+  color: #eef9fc;
+}
+.forest-save-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 15px; color: #ffe7a8 }
+.forest-save-close {
+  display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 999px;
+  background: rgb(255 255 255 / 10%); color: #e4f7fc; cursor: pointer;
+}
+.forest-save-close:hover { background: rgb(197 77 91 / 65%); color: #fff }
+.forest-save-stats {
+  display: flex; flex-wrap: wrap; gap: 10px; padding: 6px 10px; border-radius: 12px;
+  background: rgb(0 12 24 / 36%); font-size: 12.5px; font-weight: 700; color: #ffd97d;
+}
+.forest-save-block { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; color: #cce6f0 }
+.forest-save-block textarea {
+  width: 100%; box-sizing: border-box; resize: none; padding: 8px 10px; border-radius: 12px;
+  border: 1px solid rgb(168 232 248 / 28%); background: rgb(4 14 24 / 66%); color: #f2fcff;
+  font: 500 12px/1.45 ui-monospace, SFMono-Regular, monospace; word-break: break-all; user-select: text;
+}
+.forest-save-block textarea:focus { outline: 2px solid #8eecf4; border-color: transparent }
+.forest-save-primary, .forest-save-import {
+  align-self: flex-start; min-height: 34px; padding: 0 14px; border-radius: 999px;
+  font: 700 12.5px/1 var(--vp-font-family-base); cursor: pointer;
+}
+.forest-save-primary {
+  border: 1px solid rgb(174 244 255 / 55%);
+  background: linear-gradient(160deg, rgb(255 255 255 / 32%), rgb(90 218 236 / 34%));
+  color: #f0ffff;
+}
+.forest-save-import {
+  border: 1px solid rgb(255 220 132 / 55%);
+  background: linear-gradient(160deg, rgb(255 255 255 / 26%), rgb(232 174 72 / 42%));
+  color: #fff6db;
+}
+.forest-save-primary:hover, .forest-save-import:hover { filter: brightness(1.14) }
+.forest-save-msg { margin: 0; font-size: 12.5px; font-weight: 600; color: #ffaaa8 }
+.forest-save-msg.ok { color: #9effc7 }
 .forest-world, .forest-viewer {
   position: fixed;
   inset: 0;
@@ -2594,24 +3151,46 @@ onUnmounted(() => {
 .forest-fall button { color: inherit; padding: 8px 22px; border: 1px solid #ffe6a58c; border-radius: 24px; cursor: pointer }
 .forest-hearts {
   position: fixed;
-  top: calc(max(12px, env(safe-area-inset-top)) + 48px);
+  top: calc(max(12px, env(safe-area-inset-top)) + 58px);
   left: max(12px, env(safe-area-inset-left));
   max-width: min(360px, 84vw);
-  z-index: 32; display: flex; flex-wrap: wrap; gap: 5px; align-items: center; padding: 6px 11px;
-  color: #ff6b6b; background: #1d1a2bd9; border: 1px solid #ffffff26; border-radius: 18px;
-  -webkit-backdrop-filter: blur(var(--hb-result-blur, 4px)) saturate(var(--hb-result-saturate, 160%));
-  backdrop-filter: blur(var(--hb-result-blur, 4px)) saturate(var(--hb-result-saturate, 160%)) var(--lg-filter, );
-  box-shadow: 0 6px 18px #08152248; pointer-events: auto;
+  z-index: 32; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 5px 8px;
+  border-radius: 18px;
+  font-size: 13px;
+  pointer-events: auto;
 }
-.forest-hearts span { color: #fff4d5; font-size: 13px }
-.forest-hearts-full { display: inline-flex; align-items: center; gap: 5px }
+.forest-hearts-full { display: inline-flex; align-items: center; gap: 4px; padding-inline: 3px; color: #ff8c95 }
+.forest-hearts button {
+  min-height: 28px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid rgb(255 184 124 / 44%);
+  background: linear-gradient(165deg, rgb(255 255 255 / 18%), transparent 48%), rgb(154 72 30 / 48%);
+  box-shadow: inset 0 1px 1px rgb(255 255 255 / 42%), inset 0 -1px 1px rgb(0 0 0 / 24%);
+  color: #ffdbb9;
+  font: 700 12px/1.2 var(--vp-font-family-base);
+  white-space: nowrap;
+}
+.forest-hearts .forest-pass-btn.active {
+  border-color: rgb(138 240 184 / 56%);
+  background: linear-gradient(165deg, rgb(255 255 255 / 20%), transparent 48%), rgb(22 92 66 / 68%);
+  color: #d6ffe8;
+}
+.forest-hearts .forest-pot-btn {
+  border-color: rgb(255 156 164 / 54%);
+  background: linear-gradient(165deg, rgb(255 255 255 / 20%), transparent 48%), rgb(152 44 64 / 62%);
+  color: #ffe4e7;
+}
+.forest-hearts button:active { filter: brightness(1.2) }
+@media (hover: hover) {
+  .forest-hearts button:hover { filter: brightness(1.2) }
+}
 .forest-hearts-compact, .forest-pot-compact, .forest-pass-compact, .forest-stop-exit-compact { display: none }
 .forest-heart { position: relative; display: inline-flex; width: 17px; height: 17px; flex: none; font-style: normal }
 .forest-heart-fill { position: absolute; inset: 0; pointer-events: none }
 .forest-impact { pointer-events: none; box-shadow: inset 0 0 12vmin #cc2020; animation: forest-impact .8s ease-out forwards }
 .forest-impact.light { box-shadow: inset 0 0 6vmin #e03a3a80; animation-duration: .42s }
 @keyframes forest-impact { to { opacity: 0 } }
-.forest-viewer .forest-routes .forest-jump { color: #fff; background: #a33a30; border-radius: 12px; font-weight: 700 }
 .forest-viewer[open] { touch-action: none; isolation: isolate; cursor: grab }
 .forest-viewer:active { cursor: grabbing }
 /* 暗角只蓋住場景，控制列維持清楚。 */
@@ -2687,6 +3266,15 @@ body:has(.forest-viewer[open]) { overflow: hidden }
   .global-forest .forest-toggle svg,
   body:has([data-maple-result="true"]) .forest-toolbar .forest-toggle svg { rotate: 90deg }
 }
+html:not(.dark) body #app .forest-controls.forest-toolbar:not(.forest-viewer *) {
+  background: var(--hb-vote-fill), rgb(226 249 255 / 34%) !important;
+  border-color: rgb(10 64 90 / 46%) !important;
+  box-shadow: var(--hb-vote-shadow) !important;
+  -webkit-backdrop-filter: blur(2.5px) saturate(155%) !important;
+  backdrop-filter: blur(2.5px) saturate(155%) !important;
+  color: #06192a;
+  text-shadow: var(--hb-control-halo);
+}
 html.dark .forest-toolbar {
   --forest-hover: #91eaf822;
   --forest-primary: #82e0db;
@@ -2746,6 +3334,16 @@ html.forest-clean-view body { overflow: hidden }
   width: min(440px, calc(100vw - 24px));
   justify-content: space-between;
 }
+/* 窄桌面把導覽置中於工具列右側的剩餘空間。手機改用下方 Grid。 */
+@media (max-width: 1199px) {
+  .forest-controls.forest-routes {
+    left: calc(12px + var(--hud-tools-width) + 10px);
+    right: 12px;
+    max-width: calc(100vw - var(--hud-tools-width) - 34px);
+    margin-inline: auto;
+    transform: none;
+  }
+}
 .forest-stop-name {
   flex: 1 1 auto;
   min-width: 0;
@@ -2772,7 +3370,7 @@ html.forest-clean-view body { overflow: hidden }
   transform: translateX(-50%);
   margin: 0;
   width: max-content;
-  max-width: calc(100vw - 24px);
+  max-width: calc(100vw - 280px);
   flex-wrap: wrap;
   justify-content: center;
   align-items: center;
@@ -2782,7 +3380,13 @@ html.forest-clean-view body { overflow: hidden }
 body:has(.VPNavScreen) .global-forest { visibility: hidden }
 .forest-controls.places {
   position: fixed; bottom: max(12px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
-  width: max-content; max-width: calc(100vw - 12px); overflow-x: auto; scrollbar-width: none
+  width: max-content; max-width: calc(100vw - 12px); overflow: visible;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  border-radius: 999px;
+  margin: 0;
 }
 .forest-controls button {
   display: inline-flex;
@@ -2795,11 +3399,83 @@ body:has(.VPNavScreen) .global-forest { visibility: hidden }
   white-space: nowrap;
   color: inherit;
 }
-.forest-controls button.forest-climb-cta { background: color-mix(in srgb, var(--vp-c-brand) 22%, transparent); border: 1px solid color-mix(in srgb, var(--vp-c-brand) 65%, transparent) }
-.forest-controls button:is(:active,:focus-visible,[aria-pressed="true"]) { background: var(--vp-c-brand); border-color: var(--vp-c-brand); color: #172c3b }
+.forest-toolbar button:is(:active,:focus-visible,[aria-pressed="true"]) { background: var(--vp-c-brand); border-color: var(--vp-c-brand); color: #172c3b }
+.forest-viewer .forest-controls button,
+.forest-view-tools .forest-weather {
+  background: transparent;
+  transition: background-color .15s, color .15s;
+}
+.forest-viewer .forest-climb-cta { border: 1px solid #84e8f552 }
+.forest-viewer .forest-controls :is(.forest-talk, .forest-scope-btn) { background: #87581980; color: #ffe2a4 }
+.forest-viewer .forest-controls :is(.forest-hunt, .forest-jump) { background: #9f383a80; color: #ffdad4 }
+.forest-viewer .forest-controls:not(.forest-pad-actions) :where(button:enabled, .forest-weather):active {
+  background: var(--hud-hover);
+  color: var(--hud-accent);
+}
 /* 觸控放開後 :hover 會殘留，只給滑鼠使用。 */
 @media (hover: hover) {
-  .forest-controls button:hover { background: var(--vp-c-brand); border-color: var(--vp-c-brand); color: #172c3b }
+  .forest-toolbar button:hover { background: var(--vp-c-brand); border-color: var(--vp-c-brand); color: #172c3b }
+  .forest-viewer .forest-controls:not(.forest-pad-actions) :where(button:enabled, .forest-weather):hover {
+    background: var(--hud-hover);
+    color: var(--hud-accent);
+  }
+}
+.forest-viewer :is(.forest-routes, .forest-climb) button[aria-pressed="true"]:enabled {
+  background: linear-gradient(160deg, rgb(255 255 255 / 38%), rgb(120 238 250 / 28%) 52%, rgb(72 204 224 / 24%));
+  border: 1px solid rgb(186 248 255 / 62%);
+  color: #f4ffff;
+  text-shadow: 0 1px 2px rgb(4 28 38 / 65%);
+  box-shadow: inset 0 1.5px 1px rgb(255 255 255 / 68%), inset 0 -1px 2px rgb(120 238 250 / 34%), 0 2px 8px rgb(0 28 42 / 28%);
+}
+.forest-viewer .places button {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  padding-inline: clamp(3px, 6vw - 46px, 10px);
+  border-radius: 999px;
+  text-shadow: 0 1px 2px #000612ed, 0 0 8px #000816a3;
+}
+.forest-viewer .places button span { transform: scale(var(--magnify, 1)); pointer-events: none }
+.forest-viewer .places.is-lifted button[aria-pressed] { background: transparent; color: white }
+.forest-viewer .places .place-lens {
+  --lift: 0;
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  border-radius: 999px;
+  background:
+    radial-gradient(ellipse 44% 24% at var(--glint) 10%, rgb(255 255 255 / calc(.26 + var(--lift) * .14)), transparent 72%),
+    radial-gradient(ellipse 64% 30% at 50% 94%, rgb(84 214 255 / calc(.16 + var(--lift) * .24)), transparent 76%),
+    rgb(112 232 255 / calc(.22 - var(--lift) * .14));
+  box-shadow:
+    0 calc(2px + var(--lift) * 8px) calc(8px + var(--lift) * 18px) -3px rgb(0 8 22 / calc(.32 + var(--lift) * .24)),
+    inset 0 1.5px 1px #ffffffa3, inset 0 -1.5px 2px #60d8ff70, inset 0 0 0 1px #bef0ff75;
+}
+.forest-viewer .places.is-lifted .place-lens {
+  -webkit-backdrop-filter: saturate(1.45);
+  backdrop-filter: var(--place-filter) saturate(1.45);
+}
+.forest-viewer .place-lens::after {
+  content: '';
+  position: absolute;
+  inset: 3px 5px;
+  border-radius: inherit;
+  opacity: var(--lift);
+  background:
+    radial-gradient(ellipse 24% 6% at var(--glint) 4%, white, transparent),
+    radial-gradient(ellipse 32% 9% at calc(100% - var(--glint)) 96%, #aff6ffca, transparent);
+  box-shadow: inset 1px 2px 3px #ffffff59, inset -1px -3px 4px #00517a33;
+}
+.forest-viewer .places .forest-close {
+  --hud-hover: #c54d5b9c;
+  --hud-accent: #fff0ee;
+  width: 38px;
+  padding: 0;
+  justify-content: center;
+  justify-self: center;
+  background: rgb(0 10 20 / 38%);
+  color: #d7edf4;
 }
 .forest-controls button:disabled { opacity: .42; cursor: default; background: transparent; color: inherit }
 .forest-controls button svg { pointer-events: none }
@@ -2807,10 +3483,17 @@ body:has(.VPNavScreen) .global-forest { visibility: hidden }
   position: fixed;
   top: max(12px, env(safe-area-inset-top));
   left: max(12px, env(safe-area-inset-left));
+  max-width: var(--hud-tools-width);
   margin: 0;
   align-items: center;
   cursor: auto;
 }
+.forest-view-tools > :is(button, .forest-wallet-pill, .forest-weather) {
+  height: 38px;
+  border-radius: 13px;
+}
+.forest-view-tools button { min-width: 38px; padding: 0; justify-content: center }
+.forest-view-tools button[aria-pressed="true"] { color: var(--hud-accent) }
 .forest-weather { display: flex; align-items: center; justify-content: center; padding-inline: 5px; position: relative }
 .forest-weather select {
   appearance: auto;
@@ -2823,13 +3506,15 @@ body:has(.VPNavScreen) .global-forest { visibility: hidden }
 }
 .forest-weather select:focus-visible { outline: 2px solid currentColor; border-radius: 10px }
 .forest-weather option { background: var(--vp-c-bg); color: var(--vp-c-text-1) }
+.forest-view-tools .forest-weather select:focus-visible { outline: none }
+.forest-view-tools .forest-weather option { background: #102836; color: #eaf8fc }
 .forest-hint {
   position: fixed;
   z-index: 31;
   bottom: calc(max(12px, env(safe-area-inset-bottom)) + 58px);
   left: 50%;
   width: max-content;
-  max-width: calc(100vw - 24px);
+  max-width: calc(100vw - 280px);
   margin: 0;
   transform: translateX(-50%);
   color: #fff;
@@ -2847,7 +3532,74 @@ body:has(.VPNavScreen) .global-forest { visibility: hidden }
   flex-direction: column;
   margin: 0;
 }
-.forest-dpad, .forest-controls.forest-pad-actions, .forest-hint.touch, .forest-view-tools .forest-mobile { display: none }
+.forest-controls.forest-pad-actions, .forest-hint.touch, .forest-view-tools .forest-mobile { display: none }
+.forest-viewer .forest-dpad {
+  position: fixed;
+  right: max(14px, env(safe-area-inset-right));
+  left: auto;
+  bottom: calc(max(12px, env(safe-area-inset-bottom)) + 66px);
+  z-index: 31;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  gap: 4px;
+  width: 112px;
+  height: 112px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  cursor: pointer;
+  opacity: 0.76;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  pointer-events: auto;
+  transition: opacity 150ms ease;
+}
+.forest-viewer .forest-dpad:is(:hover, :focus-within, :has(.is-pressed)) { opacity: 1 }
+.forest-viewer .forest-dpad-center {
+  grid-area: 2 / 2;
+  place-self: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: transparent;
+  pointer-events: none;
+}
+.forest-viewer .forest-dpad-key {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  background: transparent;
+  color: rgba(255, 255, 255, 0.88);
+  box-shadow: none;
+  pointer-events: none;
+  transition: background 90ms ease, border-color 90ms ease, transform 90ms ease;
+}
+.forest-viewer .forest-dpad-key svg {
+  filter: drop-shadow(0 1px 3px rgba(0, 12, 24, 0.78));
+}
+.forest-viewer .forest-dpad-key.is-ArrowUp { grid-area: 1 / 2 }
+.forest-viewer .forest-dpad-key.is-ArrowLeft { grid-area: 2 / 1 }
+.forest-viewer .forest-dpad-key.is-ArrowRight { grid-area: 2 / 3 }
+.forest-viewer .forest-dpad-key.is-ArrowDown { grid-area: 3 / 2 }
+.forest-viewer .forest-dpad-key.is-pressed {
+  background: rgba(98, 236, 255, 0.32);
+  border-color: rgba(220, 252, 255, 0.82);
+  color: #ffffff;
+  transform: scale(0.95);
+}
 @media (pointer: coarse), (max-width: 800px), (max-height: 500px) {
   .forest-hint.keyboard { display: none }
   .forest-hint.touch { display: block }
@@ -2870,7 +3622,6 @@ body:has(.VPNavScreen) .global-forest { visibility: hidden }
     border-radius: 999px;
     flex-wrap: nowrap;
     white-space: nowrap;
-    background: rgba(22, 20, 34, 0.56) !important;
   }
   .forest-viewer .forest-hearts-compact { color: #ff8e8e; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums }
   .forest-viewer .forest-hearts button {
@@ -2884,67 +3635,13 @@ body:has(.VPNavScreen) .global-forest { visibility: hidden }
   }
   .forest-viewer .forest-dpad {
     position: relative;
-    z-index: 31;
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    grid-template-rows: repeat(3, 1fr);
-    gap: 4px;
     width: 126px;
     height: 126px;
-    padding: 0;
-    margin: 0;
-    border: 0;
-    background: transparent;
-    box-shadow: none;
-    touch-action: none;
-    user-select: none;
-    -webkit-user-select: none;
-    -webkit-touch-callout: none;
-    pointer-events: auto;
-  }
-  .forest-viewer .forest-dpad-center {
-    grid-area: 2 / 2;
-    place-self: center;
-    width: 14px;
-    height: 14px;
-    border-radius: 50%;
-    border: 1px solid rgba(255, 255, 255, 0.24);
-    background: rgba(255, 255, 255, 0.06);
-    pointer-events: none;
-  }
-  .forest-viewer .forest-dpad-key {
-    display: grid;
-    place-items: center;
-    width: 100%;
-    height: 100%;
-    min-width: 0;
-    min-height: 0;
-    padding: 0;
-    margin: 0;
-    border-radius: 14px;
-    border: 1px solid rgba(255, 255, 255, 0.34);
-    background: rgba(10, 26, 38, 0.12);
-    color: rgba(255, 255, 255, 0.88);
-    box-shadow: none;
-    pointer-events: none;
-    transition: background 90ms ease, border-color 90ms ease, transform 90ms ease;
-  }
-  .forest-viewer .forest-dpad-key svg {
-    filter: drop-shadow(0 1px 3px rgba(0, 12, 24, 0.78));
-  }
-  .forest-viewer .forest-dpad-key.is-ArrowUp { grid-area: 1 / 2 }
-  .forest-viewer .forest-dpad-key.is-ArrowLeft { grid-area: 2 / 1 }
-  .forest-viewer .forest-dpad-key.is-ArrowRight { grid-area: 2 / 3 }
-  .forest-viewer .forest-dpad-key.is-ArrowDown { grid-area: 3 / 2 }
-  .forest-viewer .forest-dpad-key.is-pressed {
-    background: rgba(98, 236, 255, 0.32);
-    border-color: rgba(220, 252, 255, 0.82);
-    color: #ffffff;
-    transform: scale(0.95);
+    opacity: 1;
   }
   .forest-viewer .forest-controls.forest-pad-actions {
     display: flex;
-    flex-direction: row;
+    flex-direction: row-reverse;
     align-items: flex-end;
     gap: 8px;
     padding: 0;
@@ -2968,12 +3665,15 @@ body:has(.VPNavScreen) .global-forest { visibility: hidden }
     width: 48px;
     height: 48px;
     min-height: 48px;
-    border: 1px solid rgba(255, 255, 255, 0.36);
-    background: rgba(12, 30, 42, 0.34);
+    border: 1px solid rgba(214, 242, 255, 0.36);
+    background: linear-gradient(150deg, rgba(255, 255, 255, 0.2), transparent 50%), rgba(12, 28, 42, 0.44);
+    box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.48), 0 4px 12px rgba(0, 10, 20, 0.28);
+    -webkit-backdrop-filter: blur(10px) saturate(160%);
+    backdrop-filter: blur(10px) saturate(160%);
     color: #eefaff;
   }
   .forest-viewer .forest-pad-actions .forest-pad-run[aria-pressed="true"] {
-    background: rgba(88, 224, 240, 0.72);
+    background: linear-gradient(150deg, rgba(255, 255, 255, 0.36), rgba(88, 224, 240, 0.56));
     border-color: #d8fcff;
     color: #062834;
   }
@@ -2981,10 +3681,12 @@ body:has(.VPNavScreen) .global-forest { visibility: hidden }
     width: 60px;
     height: 60px;
     min-height: 60px;
-    border: 1px solid rgba(255, 230, 160, 0.62);
-    background: rgba(255, 207, 114, 0.56);
-    color: #361d00;
-    box-shadow: 0 4px 12px rgba(0, 10, 20, 0.24);
+    border: 1px solid rgba(255, 232, 168, 0.58);
+    background: linear-gradient(150deg, rgba(255, 255, 255, 0.28), transparent 48%), rgba(236, 184, 92, 0.52);
+    color: #2c1700;
+    box-shadow: inset 0 1.5px 1px rgba(255, 255, 255, 0.56), 0 6px 16px rgba(0, 10, 20, 0.32);
+    -webkit-backdrop-filter: blur(10px) saturate(160%);
+    backdrop-filter: blur(10px) saturate(160%);
   }
   .forest-viewer .forest-pad-actions .forest-pad-jump:disabled {
     background: rgba(14, 28, 38, 0.2);
@@ -3040,7 +3742,6 @@ body:has(.VPNavScreen) .global-forest { visibility: hidden }
     padding: 3px;
     border-radius: 999px;
     min-height: 34px;
-    background: rgba(13, 34, 44, 0.62);
   }
   .forest-viewer .forest-view-tools button {
     width: 28px;
@@ -3068,15 +3769,11 @@ body:has(.VPNavScreen) .global-forest { visibility: hidden }
     opacity: 0;
   }
   .forest-viewer .forest-view-tools .forest-wallet-pill {
+    height: 28px;
+    line-height: 28px;
     padding: 0 5px 0 3px;
     font-size: 11px;
-    color: #ffe39a;
-    font-variant-numeric: tabular-nums;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
-  .forest-viewer.scope-active .forest-view-tools { display: none }
   .forest-viewer .forest-hearts {
     grid-area: 1 / 2;
     justify-self: end;
@@ -3094,8 +3791,13 @@ body:has(.VPNavScreen) .global-forest { visibility: hidden }
   .forest-viewer .forest-routes:not(.is-henesys-bar) {
     justify-content: center;
   }
+  .forest-viewer .forest-routes:has([aria-expanded="true"]) {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
   .forest-viewer .forest-routes button { min-height: 28px; white-space: nowrap; max-width: 100% }
   .forest-viewer .forest-boss-hud { grid-area: 3 / 1 / 4 / -1; width: min(380px, 100%); padding: 6px 11px }
+  .forest-viewer .forest-boss-summary { display: none }
   .forest-viewer .forest-actions {
     grid-area: 5 / 1 / 6 / -1;
     width: auto;
@@ -3103,21 +3805,30 @@ body:has(.VPNavScreen) .global-forest { visibility: hidden }
     gap: 4px;
     padding: 3px 5px;
     border-radius: 999px;
-    background: rgba(13, 34, 44, 0.72);
   }
   .forest-viewer .forest-actions button { min-height: 30px; padding: 0 10px; font-size: 11.5px; border-radius: 999px }
   .forest-viewer .forest-hint { grid-area: 6 / 1 / 7 / -1; font-size: 11px }
-  .forest-viewer .forest-dpad { grid-area: 7 / 1; justify-self: start; align-self: end; margin: 0 0 2px 2px }
-  .forest-viewer .forest-pad-actions { grid-area: 7 / 2; justify-self: end; align-self: end; margin: 0 2px 4px 0 }
+  .forest-viewer .forest-climb {
+    position: static;
+    grid-area: 4 / 1 / 5 / -1;
+    place-self: center end;
+    transform: none;
+  }
+  .forest-viewer .forest-dpad { grid-area: 7 / 2; justify-self: end; align-self: end; margin: 0 2px 2px 0 }
+  .forest-viewer .forest-pad-actions { grid-area: 7 / 1; justify-self: start; align-self: end; margin: 0 0 4px 2px }
   .forest-viewer .forest-toast { top: 24%; max-width: 92%; white-space: normal; font-size: 13px; padding: 6px 14px }
   .forest-viewer .places {
     grid-area: 8 / 1 / 9 / -1;
+    position: relative;
+    inset: auto;
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
     width: min(100%, 620px);
     padding: 3px;
     gap: 2px;
+    border-radius: 20px;
   }
+  .forest-viewer .places .forest-close { width: 34px }
   .forest-viewer .places button {
     min-width: 0; min-height: 34px; padding: 2px;
     font-size: clamp(10.5px, 2.8vw, 12px); white-space: normal; text-wrap: balance;
@@ -3130,6 +3841,8 @@ body:has(.VPNavScreen) .global-forest { visibility: hidden }
 @media (max-height: 500px) {
   .forest-viewer[open] { gap: 3px }
   .forest-viewer .forest-hint { display: none }
+  .forest-viewer .forest-climb { grid-area: 7 / 1 / 8 / -1; justify-self: center }
+  .forest-viewer .forest-climb button { flex-direction: column; justify-content: center; padding-inline: 5px; gap: 1px; font-size: 11px }
   .forest-viewer .forest-dpad { width: 102px; height: 102px; gap: 3px }
   .forest-viewer .forest-dpad-key { border-radius: 11px }
   .forest-viewer .forest-pad-actions .forest-pad-run { width: 42px; height: 42px; min-height: 42px }
@@ -3137,6 +3850,7 @@ body:has(.VPNavScreen) .global-forest { visibility: hidden }
   .forest-viewer .forest-routes { min-height: 32px }
   .forest-viewer .forest-routes button { min-height: 26px }
   .forest-viewer .places button { min-height: 30px }
+  .forest-viewer .places .forest-close { width: 30px }
 }
 @media (min-width: 540px) and (max-height: 500px) {
   .forest-viewer .places { grid-template-columns: repeat(10, minmax(0, 1fr)); width: 100% }

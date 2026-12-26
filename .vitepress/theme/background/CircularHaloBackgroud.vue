@@ -1,3 +1,9 @@
+<script setup>
+import { useBackdropActivity } from './backdropThrottle'
+
+useBackdropActivity()
+</script>
+
 <template>
   <div class="animated-background">
     <div class="blob blob-1"></div>

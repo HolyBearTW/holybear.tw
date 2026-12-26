@@ -1514,7 +1514,7 @@ function addCustomMushroomMeshes(
     }
     // --- 地毯（水平面 ry 為任意擺角、尺寸小於底襯，無外露）---
     flat(1.22, 1.47, aMat(loftRugUrl), 0.31, 1.45 + 0.008, 6.96, 0, -Math.PI / 2) // 床東側走道地毯（平面，不擋路）
-    flat(2.10, 2.10, aMat(atlasRugUrl), -0.29, FLOOR_Y + 0.026, 6.61, -0.18, -Math.PI / 2)
+    flat(2.10, 2.10, aMat(atlasRugUrl), -0.29, FLOOR_Y + 0.030, 6.61, -0.18, -Math.PI / 2)
 
     // ===== 書桌區（-2.60,4.74 yaw-0.31，桌面中心 y=FLOOR_Y+0.75、面 y=+0.78）=====
     {
@@ -1908,7 +1908,7 @@ function addCustomMushroomMeshes(
           addMesh(new RoundedBoxGeometry(1.16, 0.014, 0.62, 2, 0.006), matTrimMat, 0, FLOOR_Y + 0.009, 2.12)
           const welcomeMat = aMat(loftRugUrl, 1, 1)
           welcomeMat.roughness = 0.95
-          flat(1.04, 0.52, welcomeMat, 0, FLOOR_Y + 0.0168, 2.12, 0, -Math.PI / 2)
+          flat(1.04, 0.52, welcomeMat, 0, FLOOR_Y + 0.023, 2.12, 0, -Math.PI / 2)
         }
         // 門檻不在門廊木板上貼人工黃光貼片，維持木板與迎賓踏墊自然質感。
         for (const side of [-1, 1]) {
@@ -2967,9 +2967,9 @@ function addFrontArchDoorAndCanopy(put: Put, timber: Put) {
     const cx = hingeX + dirX * (leafW / 2)
     const cz = hingeZ + dirZ * (leafW / 2)
     const yaw = Math.atan2(-dirZ, dirX)
-    // 橫向深木補強帶（正反各凸出主門板 5mm 防 Z-fighting，並與 BARK 門柱保持淨空）
+    // 橫向深木補強帶（正反各凸出主門板 7mm 防 Z-fighting，並與 BARK 門柱保持淨空）
     for (const dy of [-0.76, 0.0, 0.76]) {
-      put('box', DARK_WOOD, cx, doorMidY + dy, cz, leafW + 0.01, 0.095, 0.10, 0, yaw)
+      put('box', DARK_WOOD, cx, doorMidY + dy, cz, leafW + 0.01, 0.095, 0.108, 0, yaw)
     }
     // 豎向裝飾圓木條
     for (const t of [-0.28, 0, 0.28]) {

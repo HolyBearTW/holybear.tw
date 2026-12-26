@@ -4,6 +4,7 @@
 </template>
 
 <script setup lang="ts">
+import { cancelBackdropFrame, requestBackdropFrame } from '../backdropThrottle';
 import { onBeforeUnmount, onMounted, ref, watch, type CSSProperties } from 'vue';
 
 const MAX_BOLTS = 4;
@@ -529,13 +530,13 @@ onMounted(() => {
     const introducing = introStart !== null && now - introStart < 450;
     const moving = !s.paused && !reduced && s.speed > 0;
     const settling = Math.abs(goal - pointer.presence) > 0.002 || Math.abs(pointer.vx) + Math.abs(pointer.vy) > 0.5;
-    if (moving || striking || introducing || settling) raf = requestAnimationFrame(frame);
+    if (moving || striking || introducing || settling) raf = requestBackdropFrame(frame);
   };
 
   const wake = () => {
     if (raf || disposed || !visible || document.hidden) return;
     last = performance.now();
-    raf = requestAnimationFrame(frame);
+    raf = requestBackdropFrame(frame);
   };
 
   const locate = (event: PointerEvent): [number, number, boolean] => {
@@ -619,7 +620,7 @@ onMounted(() => {
 
   teardown = () => {
     disposed = true;
-    cancelAnimationFrame(raf);
+    cancelBackdropFrame(raf);
     resizeObserver.disconnect();
     visibilityObserver.disconnect();
     window.removeEventListener('pointermove', onMove);

@@ -6,6 +6,7 @@
 </template>
 
 <script setup lang="ts">
+import { cancelBackdropFrame, requestBackdropFrame } from '../backdropThrottle';
 import { computed, onMounted, onUnmounted, ref, watch, type CSSProperties } from 'vue';
 
 type Vec2 = [number, number];
@@ -848,14 +849,14 @@ onMounted(() => {
     busy = busy || Math.abs((pointer.inside ? 1 : 0) - hover) > 0.001;
     for (let k = 0; k < MAX_CLICKS; k++) busy = busy || clicks[k * 4 + 3] > 0;
     quiet = busy ? 0 : quiet + dt;
-    if (quiet < 2.5) raf = requestAnimationFrame(frame);
+    if (quiet < 2.5) raf = requestBackdropFrame(frame);
   };
 
   function wake() {
     quiet = 0;
     if (!raf && visible && !document.hidden) {
       last = 0;
-      raf = requestAnimationFrame(frame);
+      raf = requestBackdropFrame(frame);
     }
   }
 
@@ -912,7 +913,7 @@ onMounted(() => {
   wakeHandler = wake;
 
   return () => {
-    cancelAnimationFrame(raf);
+    cancelBackdropFrame(raf);
     wakeHandler = null;
     resizeObserver.disconnect();
     intersection.disconnect();

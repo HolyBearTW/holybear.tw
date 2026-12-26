@@ -6,6 +6,7 @@
 </template>
 
 <script setup lang="ts">
+import { cancelBackdropFrame, requestBackdropFrame } from '../backdropThrottle';
 import { computed, onMounted, onUnmounted, ref, watch, type CSSProperties } from 'vue';
 
 interface SlicedWavesProps {
@@ -611,12 +612,12 @@ onMounted(() => {
       Math.abs(state.focusVelocity) > 0.001 ||
       state.lift > 0.002 ||
       engaged;
-    if (moving || settling) raf = requestAnimationFrame(frame);
+    if (moving || settling) raf = requestBackdropFrame(frame);
     else last = 0;
   };
 
   const wake = () => {
-    if (!raf && alive && visible && !document.hidden) raf = requestAnimationFrame(frame);
+    if (!raf && alive && visible && !document.hidden) raf = requestBackdropFrame(frame);
   };
 
   const resize = () => {
@@ -674,7 +675,7 @@ onMounted(() => {
 
   teardown = () => {
     alive = false;
-    cancelAnimationFrame(raf);
+    cancelBackdropFrame(raf);
     wakeHandler = null;
     resizeObserver.disconnect();
     intersection.disconnect();

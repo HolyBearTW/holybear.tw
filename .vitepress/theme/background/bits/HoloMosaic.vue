@@ -6,6 +6,7 @@
 </template>
 
 <script setup lang="ts">
+import { cancelBackdropFrame, requestBackdropFrame } from '../backdropThrottle';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 
 const MAX_WAVES = 6;
@@ -747,7 +748,7 @@ const start = (): (() => void) | null => {
     raf = 0;
     if (!alive || !visible || document.hidden || lost) return;
     if (!ready()) {
-      if (job) raf = requestAnimationFrame(frame);
+      if (job) raf = requestBackdropFrame(frame);
       return;
     }
     const s = settings.value;
@@ -793,12 +794,12 @@ const start = (): (() => void) | null => {
       Math.hypot(goal.x - light.x, goal.y - light.y) > 0.0005 ||
       Math.hypot(hover.vx, hover.vy) > 0.0005;
     const animating = moving && (s.speed > 0 || state.intro < INTRO_SECONDS || state.waves.length > 0);
-    if (animating || settling) raf = requestAnimationFrame(frame);
+    if (animating || settling) raf = requestBackdropFrame(frame);
     else last = 0;
   };
 
   const wake = () => {
-    if (!raf && alive && visible && !document.hidden && !lost) raf = requestAnimationFrame(frame);
+    if (!raf && alive && visible && !document.hidden && !lost) raf = requestBackdropFrame(frame);
   };
 
   const locate = (event: PointerEvent) => {
@@ -845,7 +846,7 @@ const start = (): (() => void) | null => {
   const onLost = (event: Event) => {
     event.preventDefault();
     lost = true;
-    cancelAnimationFrame(raf);
+    cancelBackdropFrame(raf);
     raf = 0;
   };
 
@@ -876,7 +877,7 @@ const start = (): (() => void) | null => {
 
   return () => {
     alive = false;
-    cancelAnimationFrame(raf);
+    cancelBackdropFrame(raf);
     wakeHandler = null;
     resizeObserver.disconnect();
     intersection.disconnect();

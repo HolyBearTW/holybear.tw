@@ -1,5 +1,8 @@
 <script setup>
 import { onMounted, onUnmounted } from 'vue'
+import { useBackdropActivity } from './backdropThrottle'
+
+useBackdropActivity()
 
 // 掛載時加 class，卸載時移除
 onMounted(() => {

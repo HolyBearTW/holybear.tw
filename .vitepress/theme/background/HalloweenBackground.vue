@@ -6,6 +6,9 @@
 import { onMounted, onUnmounted } from 'vue'
 import halloweenBatUrl from './assets/halloween/halloween2.png?url'
 import halloweenPumpkinUrl from './assets/halloween/halloween1.png?url'
+import { useBackdropActivity } from './backdropThrottle'
+
+useBackdropActivity()
 
 // 萬聖節主題背景元件
 // 注意：不要在模組載入時就寫入 root 變數，會導致其他主題被覆蓋

@@ -237,6 +237,30 @@ const MainDashboard: React.FC<MainDashboardProps> = ({
     const [showTools, setShowTools] = React.useState(false);
     const abilityList = React.useRef<HTMLDivElement>(null);
     const previousPreset = React.useRef(abilityPreset);
+    const portraitFrame = React.useRef<number | null>(null);
+    const portraitPointer = React.useRef({ x: 0, y: 0 });
+    const cancelPortraitFrame = React.useCallback(() => {
+      if (portraitFrame.current !== null) window.cancelAnimationFrame(portraitFrame.current);
+      portraitFrame.current = null;
+    }, []);
+    React.useLayoutEffect(() => cancelPortraitFrame, [cancelPortraitFrame]);
+
+    function movePortrait(event: React.PointerEvent<HTMLDivElement>) {
+      if (event.pointerType !== 'mouse') return;
+      const pointer = portraitPointer.current;
+      pointer.x = event.clientX;
+      pointer.y = event.clientY;
+      if (portraitFrame.current !== null) return;
+      const banner = event.currentTarget;
+      portraitFrame.current = window.requestAnimationFrame(() => {
+        portraitFrame.current = null;
+        if (!allowMotion()) return;
+        const box = banner.getBoundingClientRect();
+        banner.style.setProperty('--portrait-x', String(pointer.x - box.left - box.width / 2));
+        banner.style.setProperty('--portrait-y', String(pointer.y - box.top - box.height / 2));
+      });
+    }
+
     React.useLayoutEffect(() => {
       const from = previousPreset.current;
       previousPreset.current = abilityPreset;
@@ -357,14 +381,9 @@ const MainDashboard: React.FC<MainDashboardProps> = ({
             <div className="h-full space-y-4 lg:col-span-3" data-maple-side-ad-anchor="profile">
                <div className={`maple-result-surface relative h-full ${hasJobArtwork ? 'overflow-visible' : 'overflow-hidden'} rounded-xl border border-t-0 border-slate-800 bg-[#161b22] shadow-xl group`}>
                   <div className={`maple-profile-banner relative -mt-px h-[calc(8rem+1px)] overflow-hidden bg-transparent ${hasJobArtwork ? 'maple-profile-banner--artwork' : ''}`}
-                    onPointerMove={event => {
-                      if (event.pointerType !== 'mouse' || !allowMotion()) return;
-                      const banner = event.currentTarget;
-                      const box = banner.getBoundingClientRect();
-                      banner.style.setProperty('--portrait-x', String(event.clientX - box.left - box.width / 2));
-                      banner.style.setProperty('--portrait-y', String(event.clientY - box.top - box.height / 2));
-                    }}
+                    onPointerMove={movePortrait}
                     onPointerLeave={event => {
+                      cancelPortraitFrame();
                       event.currentTarget.style.removeProperty('--portrait-x');
                       event.currentTarget.style.removeProperty('--portrait-y');
                     }}>

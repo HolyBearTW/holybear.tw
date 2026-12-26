@@ -1,5 +1,6 @@
 <!-- https://raw.githubusercontent.com/DavidHDev/vue-bits/bfc8d722163fd1dc4520bfde283ab5de9c38b02b/src/content/Backgrounds/FluxLines/FluxLines.vue | David Haz, see LICENSE.txt -->
 <script setup lang="ts">
+import { cancelBackdropFrame, requestBackdropFrame } from '../backdropThrottle';
 import { computed, onMounted, onUnmounted, ref, watch, type CSSProperties } from 'vue';
 
 type FluxLinesFlow = 'up' | 'down' | 'left' | 'right';
@@ -419,12 +420,12 @@ const setup = () => {
 
     render();
     const busy = motion > 0 || magnet.active !== target || reveal < 1 || swirl.age < 6;
-    if (busy) raf = requestAnimationFrame(frame);
+    if (busy) raf = requestBackdropFrame(frame);
     else last = 0;
   };
 
   const wake = () => {
-    if (!raf && visible && !document.hidden) raf = requestAnimationFrame(frame);
+    if (!raf && visible && !document.hidden) raf = requestBackdropFrame(frame);
   };
 
   const resize = () => {
@@ -511,7 +512,7 @@ const setup = () => {
   };
 
   teardown = () => {
-    cancelAnimationFrame(raf);
+    cancelBackdropFrame(raf);
     wakeHandler = null;
     resizeObserver.disconnect();
     intersection.disconnect();

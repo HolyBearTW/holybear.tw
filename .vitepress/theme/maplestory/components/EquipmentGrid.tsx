@@ -160,8 +160,7 @@ const PuzzleBoard: React.FC<{
 }> = ({ items, setEffect, characterJob, showSetEffect = false, onClose }) => {
   const [hoveredPiece, setHoveredPiece] = useState<EquipmentItem | null>(null);
   const [selectedPiece, setSelectedPiece] = useState<EquipmentItem | null>(null);
-  const sortedItems = [...items].sort((a, b) => getPuzzleSlotIndex(a) - getPuzzleSlotIndex(b));
-  const piecesBySlot = new Map(sortedItems.map((item) => [getPuzzleSlotIndex(item), item]));
+  const piecesBySlot = React.useMemo(() => new Map(items.map(item => [getPuzzleSlotIndex(item), item])), [items]);
   const activePiece = hoveredPiece || selectedPiece;
 
   return (
@@ -250,13 +249,30 @@ interface ZeroWeaponToggle {
   onToggle: () => void;
 }
 
-const Slot: React.FC<{ slotKey: string; item?: EquipmentItem; tooltipSide?: 'left' | 'right'; mobileDir?: 'up' | 'down'; setEffect?: CharacterSetEffect; characterJob?: string; showSetEffect?: boolean; disabled?: boolean; skillRingToggle?: SkillRingToggle; zeroWeaponToggle?: ZeroWeaponToggle; puzzleItems?: EquipmentItem[] }> = ({ slotKey, item, tooltipSide = 'left', mobileDir = 'down', setEffect, characterJob, showSetEffect, disabled = false, skillRingToggle, zeroWeaponToggle, puzzleItems }) => {
+interface SlotProps {
+  slotKey: string;
+  item?: EquipmentItem;
+  tooltipSide?: 'left' | 'right';
+  mobileDir?: 'up' | 'down';
+  setEffect?: CharacterSetEffect;
+  characterJob?: string;
+  showSetEffect?: boolean;
+  disabled?: boolean;
+  skillRingToggle?: SkillRingToggle;
+  zeroWeaponToggle?: ZeroWeaponToggle;
+  puzzleItems?: EquipmentItem[];
+}
+
+const Slot = React.memo(function Slot({
+  slotKey, item, tooltipSide = 'left', mobileDir = 'down', setEffect, characterJob,
+  showSetEffect, disabled = false, skillRingToggle, zeroWeaponToggle, puzzleItems,
+}: SlotProps) {
   const def = SLOT_DEFINITIONS[slotKey];
   const [isOpen, setIsOpen] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
   const tooltipRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
-  const [adjustStyle, setAdjustStyle] = useState<React.CSSProperties>({});
+  const [adjustStyle, setAdjustStyle] = useState<React.CSSProperties>();
 
   // Resolve Icon logic moved here to be shared with Tooltip
   const displayIcon = resolveItemIcon(item, slotKey);
@@ -295,7 +311,7 @@ const Slot: React.FC<{ slotKey: string; item?: EquipmentItem; tooltipSide?: 'lef
         // HOWEVER, if the user reports difference between clicl/hover, we must ensure logic runs consistently.
         const vw = Math.min(window.innerWidth, document.documentElement.clientWidth || window.innerWidth);
         if (vw >= 768) {
-             setAdjustStyle({});
+             setAdjustStyle(undefined);
              return;
         }
 
@@ -313,7 +329,7 @@ const Slot: React.FC<{ slotKey: string; item?: EquipmentItem; tooltipSide?: 'lef
             if (currentLeft < padding) shiftX = padding - currentLeft;
             else if (currentRight > vw - padding) shiftX = (vw - padding) - currentRight;
             if (shiftX !== 0) setAdjustStyle({ left: `calc(50% + ${shiftX}px)` });
-            else setAdjustStyle({});
+            else setAdjustStyle(undefined);
         }
     }
   }, [showTooltip]);
@@ -469,15 +485,120 @@ const Slot: React.FC<{ slotKey: string; item?: EquipmentItem; tooltipSide?: 'lef
       )}
     </div>
   );
-};
+});
+
+const normalize = (value: string) => (value || '').toLowerCase().replace(/\s+/g, '');
+const slotAliases = new Set<string>();
+const normalizedAliases = new Map<string, string>();
+for (const [key, definition] of Object.entries(SLOT_DEFINITIONS)) {
+  for (const alias of definition.match) {
+    slotAliases.add(alias);
+    normalizedAliases.set(normalize(alias), key);
+  }
+}
+
+function buildEquipmentIndex(
+  activeItems: EquipmentItem[], displayItems: EquipmentItem[], characterJob: string,
+  setEffect?: CharacterSetEffect, android?: AndroidEquipmentPreset,
+) {
+  const slots = new Map<string, EquipmentItem>();
+  const fallbacks = new Map<string, EquipmentItem>();
+  const puzzleItems: EquipmentItem[] = [];
+  const isZero = normalize(characterJob) === '神之子';
+  let zeroPrimaryWeapon: EquipmentItem | undefined;
+  let zeroAlternateWeapon: EquipmentItem | undefined;
+  let zeroAstraSecondary: EquipmentItem | undefined;
+  let auxiliarySkillRing: EquipmentItem | undefined;
+  let skillRing: EquipmentItem | undefined;
+  let preferredRing: EquipmentItem | undefined;
+  let hasOverall = false;
+
+  function addFirst(key: string, item: EquipmentItem) {
+    if (!slots.has(key)) slots.set(key, item);
+  }
+
+  // 寶玉與圖騰優先使用生效裝備，缺少時才從選取的預設補齊。
+  function addSharedItem(item: EquipmentItem, slot: string) {
+    const raw = item.item_equipment_slot;
+    if (item.item_name.includes('寶玉')) addFirst('Gem', item);
+    if (raw === '馴服的怪物' || slot === 'tamedmonster' || raw === 'Totem 1' || raw === '圖騰1') addFirst('Totem1', item);
+    if (raw === '馬鞍' || slot === 'saddle' || raw === 'Totem 2' || raw === '圖騰2') addFirst('Totem2', item);
+    if (raw === '怪物裝備' || slot === 'monsterequipment' || raw === 'Totem 3' || raw === '圖騰3') addFirst('Totem3', item);
+  }
+  for (const item of activeItems) {
+    const slot = normalize(item.item_equipment_slot);
+    addSharedItem(item, slot);
+    if (normalize(item.item_equipment_part) === '拼圖' && /^拼圖\d+$/.test(slot)) puzzleItems.push(item);
+  }
+
+  for (const item of displayItems) {
+    const slot = normalize(item.item_equipment_slot);
+    const part = normalize(item.item_equipment_part);
+    if (displayItems !== activeItems) addSharedItem(item, slot);
+    if (!item.item_name.includes('寶玉')) {
+      if (slot === '墜飾' || slot === 'pendant' || slot === '墜飾1') addFirst('Pendant', item);
+      if (slot === '墜飾2' || slot === 'pendant2') addFirst('Pendant2', item);
+    }
+
+    // 依 API 順序取第一件，完全符合的別名優先於去空白後才符合的別名。
+    for (const name of [slot, part]) {
+      const key = normalizedAliases.get(name);
+      if (!key || key === 'Pendant' || key === 'Pendant2' || key === 'Gem' || key.startsWith('Totem')) continue;
+      if (slotAliases.has(name)) addFirst(key, item);
+      else if (!fallbacks.has(key)) fallbacks.set(key, item);
+    }
+    if (slot === '套服' || slot === 'overall' || part === '套服' || part === 'overall') hasOverall = true;
+    if (isZero) {
+      const astra = slot === '阿斯特拉輔助武器神之子' || part === '阿斯特拉輔助武器神之子';
+      if (astra) zeroAstraSecondary ??= item;
+      if (slot === '武器' && !astra) zeroPrimaryWeapon ??= item;
+      if (slot === '輔助武器' && part === '琉') zeroAlternateWeapon ??= item;
+    }
+    if (slot === '輔助特殊技能戒指' || part === '輔助特殊技能戒指') {
+      auxiliarySkillRing ??= item;
+    } else if (Number(item.special_ring_level) > 0 && (part === '戒指' || slot.startsWith('戒指'))) {
+      skillRing ??= item;
+      if (/(規範|永續)戒指/.test(item.item_name)) preferredRing ??= item;
+    }
+  }
+  for (const [key, item] of fallbacks) addFirst(key, item);
+  if (zeroAstraSecondary) slots.set('Secondary', zeroAstraSecondary);
+  const equippedRing = preferredRing ?? skillRing;
+  const equippedSkillRingSlotKey = equippedRing && normalizedAliases.get(normalize(equippedRing.item_equipment_slot));
+
+  if (puzzleItems.length) {
+    slots.set('Puzzle', {
+      ...puzzleItems[0], item_equipment_part: 'puzzle', item_equipment_slot: 'Puzzle',
+      item_name: '拼圖盒', item_icon: characterAsset('puzzle.png'),
+    });
+  } else {
+    const puzzleSet = setEffect?.set_effect?.find(effect => effect.set_name.includes('拼圖'));
+    if (puzzleSet) slots.set('Puzzle', placeholderItem('puzzle', 'Puzzle', puzzleSet.set_name, characterAsset('puzzle.png'), '由套組效果判定的拼圖道具'));
+  }
+  if (android?.android_name) {
+    slots.set('Android', placeholderItem('android', 'android', android.android_name, android.android_icon ?? '', android.android_description ?? ''));
+  }
+  return { slots, puzzleItems, hasOverall, auxiliarySkillRing, equippedSkillRingSlotKey, zeroPrimaryWeapon, zeroAlternateWeapon };
+}
+
+function placeholderItem(part: string, slot: string, name: string, icon: string, description: string): EquipmentItem {
+  return {
+    item_equipment_part: part, item_equipment_slot: slot, item_name: name, item_icon: icon, item_description: description,
+    item_shape_name: '', item_shape_icon: '', item_gender: '',
+    item_total_option: {}, item_base_option: {}, item_add_option: {}, item_etc_option: {}, item_starforce_option: {},
+    potential_option_grade: '', additional_potential_option_grade: '',
+    potential_option_1: '', potential_option_2: '', potential_option_3: '',
+    additional_potential_option_1: '', additional_potential_option_2: '', additional_potential_option_3: '',
+    starforce: '', scroll_upgrade: '', starforce_scroll_flag: '', item_level: 0, special_ring_level: 0, date_expire: '',
+  } as EquipmentItem;
+}
 
 const EquipmentGrid: React.FC<EquipmentGridProps> = ({ equipment, setEffect, characterImage, androidEquipment, appearanceSettings, onAppearanceSettingsChange, selectedMapId, onSelectedMapIdChange, onResetMapScene }) => {
   if (!equipment) return null; 
   const characterJob = equipment.character_class;
-  const normalize = (s: string) => s.toLowerCase().replace(/\s+/g, '');
   
   // 使用 preset_no 或預設為 1
-  const activePresetNo = parseInt(equipment.preset_no || '1');
+  const activePresetNo = Number(equipment.preset_no) || 1;
   const [selectedPreset, setSelectedPreset] = useState<number>(activePresetNo);
   const [showSetEffect, setShowSetEffect] = useState(false);
   const [showAuxiliarySkillRing, setShowAuxiliarySkillRing] = useState(false);
@@ -530,71 +651,17 @@ const EquipmentGrid: React.FC<EquipmentGridProps> = ({ equipment, setEffect, cha
 
   useEffect(() => {
     if (equipment.preset_no) {
-      setSelectedPreset(parseInt(equipment.preset_no));
+      setSelectedPreset(Number(equipment.preset_no));
     }
   }, [equipment]);
 
-  // 取得顯示的裝備列表 (fallback 到 item_equipment 以防 preset 為空)
-  const getDisplayItems = () => {
-    const presetKey = `item_equipment_preset_${selectedPreset}`;
-    const presetItems = (equipment as any)[presetKey];
-    
-    // 如果選擇的預設就是當前生效的預設，優先使用 item_equipment (因為它最準確包含所有生效效果)
-    if (selectedPreset === activePresetNo && equipment.item_equipment && equipment.item_equipment.length > 0) {
-        return equipment.item_equipment;
-    }
-    
-    return presetItems && presetItems.length > 0 ? presetItems : (equipment.item_equipment || []);
-  };
-
-  const displayItems = getDisplayItems();
-  const puzzleItems = (equipment.item_equipment || []).filter((item: EquipmentItem) =>
-    normalize(item.item_equipment_part || '') === '拼圖'
-    && /^拼圖\d+$/.test(normalize(item.item_equipment_slot || ''))
-  );
-
-  const isZeroCharacter = normalize(characterJob || '') === '神之子';
-  const isZeroAstraSecondary = (item: EquipmentItem) => {
-    const slot = normalize(item.item_equipment_slot || '');
-    const part = normalize(item.item_equipment_part || '');
-    return slot === '阿斯特拉輔助武器神之子' || part === '阿斯特拉輔助武器神之子';
-  };
-  const zeroPrimaryWeapon = isZeroCharacter
-    ? displayItems.find((item: EquipmentItem) =>
-        normalize(item.item_equipment_slot || '') === '武器'
-        && !isZeroAstraSecondary(item)
-      )
-    : undefined;
-  const zeroAlternateWeapon = isZeroCharacter
-    ? displayItems.find((item: EquipmentItem) =>
-        normalize(item.item_equipment_slot || '') === '輔助武器'
-        && normalize(item.item_equipment_part || '') === '琉'
-      )
-    : undefined;
-  const zeroAstraSecondary = isZeroCharacter
-    ? displayItems.find(isZeroAstraSecondary)
-    : undefined;
-
-  const isAuxiliarySkillRing = (item: EquipmentItem) => {
-    const slot = normalize(item.item_equipment_slot || '');
-    const part = normalize(item.item_equipment_part || '');
-    return slot === '輔助特殊技能戒指' || part === '輔助特殊技能戒指';
-  };
-  const auxiliarySkillRing = displayItems.find(isAuxiliarySkillRing);
-  const isEquippedSkillRing = (item: EquipmentItem) =>
-    !isAuxiliarySkillRing(item)
-    && Number(item.special_ring_level || 0) > 0
-    && (normalize(item.item_equipment_part || '') === '戒指' || normalize(item.item_equipment_slot || '').startsWith('戒指'));
-  const equippedSkillRing = displayItems.find((item: EquipmentItem) =>
-    isEquippedSkillRing(item) && /(規範|永續)戒指/.test(item.item_name || '')
-  ) || displayItems.find(isEquippedSkillRing);
-  const equippedSkillRingSlotKey = equippedSkillRing
-    ? Object.keys(SLOT_DEFINITIONS).find((slotKey) => {
-        const definition = SLOT_DEFINITIONS[slotKey];
-        const slot = normalize(equippedSkillRing.item_equipment_slot || '');
-        return definition.match.some((match) => normalize(match) === slot);
-      })
-    : undefined;
+  const activeItems = equipment.item_equipment;
+  const presetItems = equipment[`item_equipment_preset_${selectedPreset}` as `item_equipment_preset_${1 | 2 | 3}`];
+  const displayItems = selectedPreset === activePresetNo && activeItems?.length
+    ? activeItems : presetItems?.length ? presetItems : activeItems;
+  const { slots, puzzleItems, hasOverall, auxiliarySkillRing, equippedSkillRingSlotKey, zeroPrimaryWeapon, zeroAlternateWeapon } =
+    React.useMemo(() => buildEquipmentIndex(activeItems ?? [], displayItems ?? [], characterJob, setEffect, androidEquipment),
+      [activeItems, displayItems, characterJob, setEffect, androidEquipment]);
 
   useEffect(() => {
     if (!auxiliarySkillRing || !equippedSkillRingSlotKey) {
@@ -608,146 +675,15 @@ const EquipmentGrid: React.FC<EquipmentGridProps> = ({ equipment, setEffect, cha
     }
   }, [zeroPrimaryWeapon, zeroAlternateWeapon]);
 
-  // ---------------------------------------------------------
-  // 核心邏輯修正：針對 TMS 特殊欄位進行強制配對
-  // ---------------------------------------------------------
   const findItem = (slotKey: string) => {
-    const def = SLOT_DEFINITIONS[slotKey];
-    if (!def) return undefined;
-
     if (showAuxiliarySkillRing && auxiliarySkillRing && slotKey === equippedSkillRingSlotKey) {
       return auxiliarySkillRing;
     }
-
-    if (isZeroCharacter && slotKey === 'Weapon' && zeroPrimaryWeapon && zeroAlternateWeapon) {
+    if (slotKey === 'Weapon' && zeroPrimaryWeapon && zeroAlternateWeapon) {
       return showZeroAlternateWeapon ? zeroAlternateWeapon : zeroPrimaryWeapon;
     }
-
-    if (isZeroCharacter && slotKey === 'Secondary' && zeroAstraSecondary) {
-      return zeroAstraSecondary;
-    }
-
-    const activeItems = equipment.item_equipment || [];
-
-    // 1. 特殊處理：寶玉 (Gem)
-    // 寶玉在 API 中 Slot 是 "墜飾"，所以不能只靠 Slot 找，必須檢查名稱包含 "寶玉"
-    if (slotKey === 'Gem') {
-        const predicate = (item: EquipmentItem) => item.item_name.includes('寶玉');
-        const activeItem = activeItems.find(predicate);
-        if (activeItem) return activeItem;
-
-        return displayItems.find(predicate);
-    }
-
-    // 2. 特殊處理：墜飾 (Pendant / Pendant2)
-    // 必須排除掉 "寶玉"，否則會顯示重複
-    if (slotKey === 'Pendant' || slotKey === 'Pendant2') {
-        // 先過濾掉寶玉
-        const pendants = displayItems.filter((item: EquipmentItem) => !item.item_name.includes('寶玉'));
-        
-        // Pendant2 (第二個墜飾) 通常 slot 叫 '墜飾2'
-        if (slotKey === 'Pendant2') {
-            return pendants.find((item: EquipmentItem) => normalize(item.item_equipment_slot) === '墜飾2' || normalize(item.item_equipment_slot) === 'pendant2');
-        }
-        
-        // Pendant (第一個墜飾)
-        return pendants.find((item: EquipmentItem) => {
-             const s = normalize(item.item_equipment_slot);
-             return s === '墜飾' || s === 'pendant' || s === '墜飾1';
-        });
-    }
-
-    // 3. 特殊處理：圖騰 (Totem 1/2/3) - 針對 TMS 的怪異 Slot 名稱
-    if (slotKey === 'Totem1') {
-        const predicate = (item: EquipmentItem) => item.item_equipment_slot === '馴服的怪物' || normalize(item.item_equipment_slot) === 'tamedmonster' || item.item_equipment_slot === 'Totem 1' || item.item_equipment_slot === '圖騰1';
-        const activeItem = activeItems.find(predicate);
-        if (activeItem) return activeItem;
-        return displayItems.find(predicate);
-    }
-    if (slotKey === 'Totem2') {
-        const predicate = (item: EquipmentItem) => item.item_equipment_slot === '馬鞍' || normalize(item.item_equipment_slot) === 'saddle' || item.item_equipment_slot === 'Totem 2' || item.item_equipment_slot === '圖騰2';
-        const activeItem = activeItems.find(predicate);
-        if (activeItem) return activeItem;
-        return displayItems.find(predicate);
-    }
-    if (slotKey === 'Totem3') {
-        const predicate = (item: EquipmentItem) => item.item_equipment_slot === '怪物裝備' || normalize(item.item_equipment_slot) === 'monsterequipment' || item.item_equipment_slot === 'Totem 3' || item.item_equipment_slot === '圖騰3';
-        const activeItem = activeItems.find(predicate);
-        if (activeItem) return activeItem;
-        return displayItems.find(predicate);
-    }
-
-    // 拼圖處理: 從 Set Effect 猜測
-    if (slotKey === 'Puzzle') {
-        if (puzzleItems.length > 0) {
-             return {
-                ...puzzleItems[0],
-                item_equipment_part: 'puzzle',
-                item_equipment_slot: 'Puzzle',
-                item_name: '拼圖盒',
-                item_icon: characterAsset('puzzle.png'),
-             };
-        }
-
-        const foundSet = setEffect?.set_effect?.find(s => s.set_name.includes('拼圖'));
-        if (foundSet) {
-             return {
-                item_equipment_part: 'puzzle',
-                item_equipment_slot: 'Puzzle',
-                item_name: foundSet.set_name,
-                item_icon: characterAsset('puzzle.png'),
-                item_description: '由套組效果判定的拼圖道具',
-                // Dummy values to satisfy type
-                item_shape_name: '', item_shape_icon: '', item_gender: '',
-                item_total_option: {} as any, item_base_option: {} as any, item_add_option: {} as any, item_etc_option: {} as any, item_starforce_option: {} as any,
-                potential_option_grade: '', additional_potential_option_grade: '',
-                potential_option_1: '', potential_option_2: '', potential_option_3: '',
-                additional_potential_option_1: '', additional_potential_option_2: '', additional_potential_option_3: '',
-                starforce: '', scroll_upgrade: '', starforce_scroll_flag: '', item_level: 0, special_ring_level: 0, date_expire: '',
-             } as EquipmentItem;
-        }
-    }
-
-    // 4. 一般裝備處理 (Android 特殊處理)
-    if (slotKey === 'Android' && androidEquipment && androidEquipment.android_name) {
-      return {
-        item_equipment_part: 'android',
-        item_equipment_slot: 'android',
-        item_name: androidEquipment.android_name,
-        item_icon: androidEquipment.android_icon ?? '',
-        item_description: androidEquipment.android_description ?? '',
-        // ... (補齊其他必要欄位以防 TS 報錯)
-        item_shape_name: '', item_shape_icon: '', item_gender: '',
-        item_total_option: {} as any, item_base_option: {} as any, item_add_option: {} as any, item_etc_option: {} as any, item_starforce_option: {} as any,
-        potential_option_grade: '', additional_potential_option_grade: '',
-        potential_option_1: '', potential_option_2: '', potential_option_3: '',
-        additional_potential_option_1: '', additional_potential_option_2: '', additional_potential_option_3: '',
-        starforce: '', scroll_upgrade: '', starforce_scroll_flag: '', item_level: 0, special_ring_level: 0, date_expire: '',
-      };
-    }
-    
-    // 5. 其他標準欄位：先精確比對，再模糊比對
-    const exact = displayItems.find((item: EquipmentItem) => {
-      const slot = normalize(item.item_equipment_slot);
-      const part = normalize(item.item_equipment_part);
-      return def.match.includes(slot) || def.match.includes(part);
-    });
-    if (exact) return exact;
-    
-    const fuzzy = displayItems.find((item: EquipmentItem) => {
-      const slot = normalize(item.item_equipment_slot);
-      const part = normalize(item.item_equipment_part);
-      return def.match.some(m => slot === normalize(m) || part === normalize(m));
-    });
-    return fuzzy;
+    return slots.get(slotKey);
   };
-
-  const visibleItems = getDisplayItems();
-  const hasOverall = visibleItems.some((item: EquipmentItem) => {
-    const slot = normalize(item.item_equipment_slot);
-    const part = normalize(item.item_equipment_part);
-    return slot === '套服' || slot === 'overall' || part === '套服' || part === 'overall';
-  });
 
   return (
     <div ref={cardRef} className="maple-result-surface maple-equip-panel bg-[#161b22]">

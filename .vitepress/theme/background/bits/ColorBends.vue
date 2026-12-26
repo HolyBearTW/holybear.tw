@@ -4,6 +4,7 @@
 </template>
 
 <script setup lang="ts">
+import { cancelBackdropFrame, requestBackdropFrame } from '../backdropThrottle';
 import * as THREE from 'three';
 import { onBeforeUnmount, onMounted, ref, watch, type CSSProperties } from 'vue';
 
@@ -305,13 +306,13 @@ onMounted(() => {
     pointerCurrent.lerp(pointerTarget, amt);
     (mat.uniforms.uPointer.value as THREE.Vector2).copy(pointerCurrent);
     gl.render(scene, camera);
-    rafId = requestAnimationFrame(loop);
+    rafId = requestBackdropFrame(loop);
   };
 
   const wake = () => {
     if (rafId !== null || !visible || document.hidden) return;
     resumed = true;
-    rafId = requestAnimationFrame(loop);
+    rafId = requestBackdropFrame(loop);
   };
 
   const handleVisibility = () => {
@@ -326,7 +327,7 @@ onMounted(() => {
   });
   visibility.observe(container);
   document.addEventListener('visibilitychange', handleVisibility);
-  rafId = requestAnimationFrame(loop);
+  rafId = requestBackdropFrame(loop);
 
   const handlePointerMove = (e: PointerEvent) => {
     const rect = container.getBoundingClientRect();
@@ -338,7 +339,7 @@ onMounted(() => {
   window.addEventListener('pointermove', handlePointerMove);
 
   cleanup = () => {
-    if (rafId !== null) cancelAnimationFrame(rafId);
+    if (rafId !== null) cancelBackdropFrame(rafId);
     rafId = null;
     visibility.disconnect();
     document.removeEventListener('visibilitychange', handleVisibility);

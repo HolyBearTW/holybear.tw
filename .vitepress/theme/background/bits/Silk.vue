@@ -6,6 +6,7 @@
 </template>
 
 <script setup lang="ts">
+import { cancelBackdropFrame, requestBackdropFrame } from '../backdropThrottle';
 import { computed, onMounted, onUnmounted, ref, watch, type CSSProperties } from 'vue';
 
 interface SilkProps {
@@ -543,12 +544,12 @@ onMounted(() => {
       Math.abs(state.dragX) + Math.abs(state.dragY) > 0.0002 ||
       Math.abs(pointer.x - state.x) + Math.abs(pointer.y - state.y) > 0.3 ||
       Math.abs(lightGoalX - state.lightX) + Math.abs(lightGoalY - state.lightY) > 0.001;
-    if (flowing || settling) raf = requestAnimationFrame(frame);
+    if (flowing || settling) raf = requestBackdropFrame(frame);
     else last = 0;
   };
 
   const wake = () => {
-    if (!raf && visible && !document.hidden) raf = requestAnimationFrame(frame);
+    if (!raf && visible && !document.hidden) raf = requestBackdropFrame(frame);
   };
 
   const resize = () => {
@@ -629,7 +630,7 @@ onMounted(() => {
   };
 
   teardown = () => {
-    cancelAnimationFrame(raf);
+    cancelBackdropFrame(raf);
     wakeHandler = null;
     resizeObserver.disconnect();
     intersection.disconnect();

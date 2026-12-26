@@ -11,6 +11,7 @@
 </template>
 
 <script setup lang="ts">
+import { cancelBackdropFrame, requestBackdropFrame } from '../backdropThrottle';
 import { computed, onMounted, onUnmounted, ref, watch, type CSSProperties } from 'vue';
 
 type PixelBlastVariant = 'square' | 'circle' | 'triangle' | 'diamond' | 'cross' | 'ring';
@@ -954,14 +955,14 @@ onMounted(() => {
     busy = busy || introClock < 1 || presence > 0.001;
     for (let k = 0; k < MAX_CLICKS; k++) busy = busy || (clickPos[k * 2] >= 0 && clickAge[k] < 8);
     quiet = busy ? 0 : quiet + dt;
-    if (quiet < 1.5) raf = requestAnimationFrame(frame);
+    if (quiet < 1.5) raf = requestBackdropFrame(frame);
   };
 
   function wake() {
     quiet = 0;
     if (!raf && (visible || !settings.value.autoPauseOffscreen) && !document.hidden) {
       last = 0;
-      raf = requestAnimationFrame(frame);
+      raf = requestBackdropFrame(frame);
     }
   }
 
@@ -1024,7 +1025,7 @@ onMounted(() => {
   wakeHandler = wake;
 
   teardown = () => {
-    cancelAnimationFrame(raf);
+    cancelBackdropFrame(raf);
     wakeHandler = null;
     resizeObserver.disconnect();
     intersection.disconnect();

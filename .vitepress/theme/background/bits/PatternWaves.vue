@@ -485,6 +485,7 @@ void main() {
 </script>
 
 <script setup lang="ts">
+import { cancelBackdropFrame, requestBackdropFrame } from '../backdropThrottle';
 import { onBeforeUnmount, onMounted, ref, watchEffect } from 'vue';
 
 const props = withDefaults(defineProps<PatternWavesProps>(), {
@@ -863,13 +864,13 @@ onMounted(() => {
     renderer.render({ scene: markMesh });
     dirty = false;
 
-    if (visible && (moving || introClock < 1 || rippleActive || dirty)) raf = requestAnimationFrame(frame);
+    if (visible && (moving || introClock < 1 || rippleActive || dirty)) raf = requestBackdropFrame(frame);
   };
 
   const start = () => {
     if (raf || !visible || !alive) return;
     last = performance.now();
-    raf = requestAnimationFrame(frame);
+    raf = requestBackdropFrame(frame);
   };
 
   const locate = (e: PointerEvent) => {
@@ -943,7 +944,7 @@ onMounted(() => {
   cleanup = () => {
     alive = false;
     visible = false;
-    cancelAnimationFrame(raf);
+    cancelBackdropFrame(raf);
     resizeObserver.disconnect();
     intersectionObserver.disconnect();
     window.removeEventListener('pointermove', onPointerMove);

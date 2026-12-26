@@ -1,5 +1,6 @@
 /* https://github.com/DavidHDev/react-bits/tree/cce4edecaebd447b2c44f79d9678b1b0967fd6b3/src/content/Backgrounds/Antigravity | David Haz, see LICENSE.txt */
 import { useEffect, useRef, useState } from 'react';
+import { cancelBackdropFrame, requestBackdropFrame } from '../../backdropThrottle';
 import './Antigravity.css';
 
 // Inspired by the particle field at https://antigravity.google/
@@ -573,7 +574,7 @@ const Antigravity = ({
         if (lost || !parallel || gl.isContextLost()) return;
         if (!gl.getProgramParameter(linking.program, parallel.COMPLETION_STATUS_KHR)) {
           last = Math.max(last, now);
-          if (visible && pageVisible) raf = requestAnimationFrame(frame);
+          if (visible && pageVisible) raf = requestBackdropFrame(frame);
           return;
         }
         shader = finish(gl, linking);
@@ -663,13 +664,13 @@ const Antigravity = ({
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, total);
       }
 
-      if (visible && pageVisible && !reduced) raf = requestAnimationFrame(frame);
+      if (visible && pageVisible && !reduced) raf = requestBackdropFrame(frame);
     };
 
     const wake = () => {
       if (raf || lost || !visible || !pageVisible) return;
       last = performance.now();
-      raf = requestAnimationFrame(frame);
+      raf = requestBackdropFrame(frame);
     };
     wakeRef.current = resize;
 
@@ -757,7 +758,7 @@ const Antigravity = ({
     const onLost = event => {
       event.preventDefault();
       lost = true;
-      cancelAnimationFrame(raf);
+      cancelBackdropFrame(raf);
       raf = 0;
     };
     const onRestored = () => setGeneration(value => value + 1);
@@ -782,7 +783,7 @@ const Antigravity = ({
     resize();
 
     return () => {
-      cancelAnimationFrame(raf);
+      cancelBackdropFrame(raf);
       wakeRef.current = null;
       motion.removeEventListener('change', onMotionChange);
       resizeObserver.disconnect();

@@ -6,6 +6,7 @@
 </template>
 
 <script setup lang="ts">
+import { cancelBackdropFrame, requestBackdropFrame } from '../backdropThrottle';
 import { computed, onMounted, onUnmounted, ref, watch, type CSSProperties } from 'vue';
 
 interface LiquidChromeProps {
@@ -567,13 +568,13 @@ const start = () => {
       Math.abs(view.vyaw) + Math.abs(view.vpitch) > 1e-4 ||
       Math.abs(targetYaw - view.yaw) + Math.abs(targetPitch - view.pitch) > 1e-4;
     const busy = s.speed > 0 || presence < 1 || settling || energy > 0.002 || strokes.length > 0;
-    if (busy && visible && pageVisible) raf = requestAnimationFrame(frame);
+    if (busy && visible && pageVisible) raf = requestBackdropFrame(frame);
   };
 
   const wake = () => {
     if (raf || lost || !visible || !pageVisible) return;
     last = performance.now();
-    raf = requestAnimationFrame(frame);
+    raf = requestBackdropFrame(frame);
   };
   wakeHandler = () => {
     resize();
@@ -657,7 +658,7 @@ const start = () => {
   const onLost = (event: Event) => {
     event.preventDefault();
     lost = true;
-    cancelAnimationFrame(raf);
+    cancelBackdropFrame(raf);
     raf = 0;
   };
   const onRestored = () => restart();
@@ -687,7 +688,7 @@ const start = () => {
   wake();
 
   teardown = () => {
-    cancelAnimationFrame(raf);
+    cancelBackdropFrame(raf);
     wakeHandler = null;
     resizeObserver.disconnect();
     intersection.disconnect();

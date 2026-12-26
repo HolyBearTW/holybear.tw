@@ -14,7 +14,9 @@ const formatScore = (value: number) => Math.round(value).toLocaleString('zh-TW')
 
 const StatRadarChart: React.FC<StatRadarChartProps> = ({ data }) => {
   const [hoveredIndex, setHoveredIndex] = React.useState<number | null>(null);
-  const [overallHoverPoint, setOverallHoverPoint] = React.useState<{ x: number; y: number } | null>(null);
+  const overallTooltip = React.useRef<SVGGElement>(null);
+  const hoverFrame = React.useRef<number | null>(null);
+  const pointer = React.useRef({ x: 0, y: 0 });
   const radar = React.useMemo(() => createRadarEquivalentProfile(data), [data]);
   const referenceDate = React.useMemo(() => new Intl.DateTimeFormat('zh-TW', {
     timeZone: 'Asia/Taipei', year: 'numeric', month: 'numeric', day: 'numeric',
@@ -33,6 +35,40 @@ const StatRadarChart: React.FC<StatRadarChartProps> = ({ data }) => {
   const centerY = viewHeight / 2;
   const radius = 80;
   const sides = 6;
+  const overallWidth = 152;
+  const overallHeight = 38;
+  const hideOverallTooltip = React.useCallback(() => {
+    if (hoverFrame.current !== null) window.cancelAnimationFrame(hoverFrame.current);
+    hoverFrame.current = null;
+    overallTooltip.current?.setAttribute('visibility', 'hidden');
+  }, []);
+  React.useLayoutEffect(() => hideOverallTooltip, [hideOverallTooltip]);
+
+  // Moving along the reference line changes only the tooltip position, not the chart data.
+  function moveOverallTooltip(event: React.MouseEvent<SVGPolygonElement>) {
+    const position = pointer.current;
+    position.x = event.clientX;
+    position.y = event.clientY;
+    if (hoverFrame.current !== null) return;
+    const svg = event.currentTarget.ownerSVGElement;
+    if (!svg) return;
+    hoverFrame.current = window.requestAnimationFrame(() => {
+      hoverFrame.current = null;
+      const tooltip = overallTooltip.current;
+      if (!tooltip) return;
+      const bounds = svg.getBoundingClientRect();
+      if (!bounds.width || !bounds.height) return;
+      const x = (position.x - bounds.left) * viewWidth / bounds.width;
+      const y = (position.y - bounds.top) * viewHeight / bounds.height;
+      const tooltipX = Math.max(overallWidth / 2 + 4, Math.min(viewWidth - overallWidth / 2 - 4, x));
+      const tooltipY = y < centerY
+        ? Math.min(viewHeight - overallHeight - 4, y + 12)
+        : Math.max(4, y - overallHeight - 12);
+      const transform = `translate(${tooltipX} ${tooltipY})`;
+      if (tooltip.getAttribute('transform') !== transform) tooltip.setAttribute('transform', transform);
+      if (tooltip.getAttribute('visibility') !== 'visible') tooltip.setAttribute('visibility', 'visible');
+    });
+  }
   const getPoint = (index: number, normalized: number) => {
     const angle = (Math.PI * 2 * index) / sides - Math.PI / 2;
     const r = radius * Math.max(0, Math.min(1, normalized));
@@ -108,16 +144,8 @@ const StatRadarChart: React.FC<StatRadarChartProps> = ({ data }) => {
               strokeWidth="12"
               pointerEvents="stroke"
               onMouseEnter={() => setHoveredIndex(null)}
-              onMouseMove={(event) => {
-                const svg = event.currentTarget.ownerSVGElement;
-                if (!svg) return;
-                const bounds = svg.getBoundingClientRect();
-                setOverallHoverPoint({
-                  x: (event.clientX - bounds.left) * viewWidth / bounds.width,
-                  y: (event.clientY - bounds.top) * viewHeight / bounds.height,
-                });
-              }}
-              onMouseLeave={() => setOverallHoverPoint(null)}
+              onMouseMove={moveOverallTooltip}
+              onMouseLeave={hideOverallTooltip}
               style={{ cursor: 'help' }}
             />
 
@@ -125,7 +153,7 @@ const StatRadarChart: React.FC<StatRadarChartProps> = ({ data }) => {
               <g
                 key={stats[index].key}
                 onMouseEnter={() => {
-                  setOverallHoverPoint(null);
+                  hideOverallTooltip();
                   setHoveredIndex(index);
                 }}
                 onMouseLeave={() => setHoveredIndex(null)}
@@ -199,22 +227,12 @@ const StatRadarChart: React.FC<StatRadarChartProps> = ({ data }) => {
             );
           })()}
 
-          {overallHoverPoint !== null && (() => {
-            const tooltipWidth = 152;
-            const tooltipHeight = 38;
-            const tooltipX = Math.max(tooltipWidth / 2 + 4, Math.min(viewWidth - tooltipWidth / 2 - 4, overallHoverPoint.x));
-            const tooltipY = overallHoverPoint.y < centerY
-              ? Math.min(viewHeight - tooltipHeight - 4, overallHoverPoint.y + 12)
-              : Math.max(4, overallHoverPoint.y - tooltipHeight - 12);
-            return (
-              <g pointerEvents="none">
-                <rect x={tooltipX - tooltipWidth / 2} y={tooltipY} width={tooltipWidth} height={tooltipHeight} rx="8" fill="var(--rs-tooltip-bg)" stroke="var(--rs-radar-ref)" strokeWidth="1" />
-                <text x={tooltipX} y={tooltipY + 23} textAnchor="middle" fill="var(--rs-cyan)" fontSize="11.5" fontWeight="800">
-                  整體等價 {formatScore(radar.overallEquivalentMain)}
-                </text>
-              </g>
-            );
-          })()}
+          <g ref={overallTooltip} pointerEvents="none" visibility="hidden">
+            <rect x={-overallWidth / 2} y={0} width={overallWidth} height={overallHeight} rx="8" fill="var(--rs-tooltip-bg)" stroke="var(--rs-radar-ref)" strokeWidth="1" />
+            <text x={0} y={23} textAnchor="middle" fill="var(--rs-cyan)" fontSize="11.5" fontWeight="800">
+              整體等價 {formatScore(radar.overallEquivalentMain)}
+            </text>
+          </g>
         </svg>
       </div>
 

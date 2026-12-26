@@ -1,5 +1,6 @@
 <!-- https://raw.githubusercontent.com/DavidHDev/vue-bits/bfc8d722163fd1dc4520bfde283ab5de9c38b02b/src/content/Backgrounds/GradientASCII/GradientASCII.vue | David Haz, see LICENSE.txt -->
 <script setup lang="ts">
+import { cancelBackdropFrame, requestBackdropFrame } from '../backdropThrottle';
 import { computed, onMounted, onUnmounted, ref, watch, type CSSProperties } from 'vue';
 
 export type GradientASCIIShape = 'horizon' | 'pinch' | 'rise' | 'eclipse';
@@ -815,7 +816,7 @@ const setup = () => {
     if (disposed || !visible || document.hidden) return;
     if (!ready) {
       if (!gl.isContextLost() && !linked()) {
-        raf = requestAnimationFrame(frame);
+        raf = requestBackdropFrame(frame);
         return;
       }
       if (!programs.every(item => resolve(gl, item))) {
@@ -840,12 +841,12 @@ const setup = () => {
     updateInput(dt);
     draw();
     const busy = !reduce || introClock < 1 || clicks.length > 0 || trail.length > 0;
-    if (busy) raf = requestAnimationFrame(frame);
+    if (busy) raf = requestBackdropFrame(frame);
     else last = 0;
   };
 
   function wake() {
-    if (!raf && !disposed && visible && !document.hidden) raf = requestAnimationFrame(frame);
+    if (!raf && !disposed && visible && !document.hidden) raf = requestBackdropFrame(frame);
   }
 
   const locate = (event: PointerEvent) => {
@@ -910,7 +911,7 @@ const setup = () => {
   const dispose = () => {
     if (disposed) return;
     disposed = true;
-    cancelAnimationFrame(raf);
+    cancelBackdropFrame(raf);
     wakeHandler = null;
     resizeObserver.disconnect();
     intersection.disconnect();

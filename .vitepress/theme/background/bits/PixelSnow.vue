@@ -6,6 +6,7 @@
 </template>
 
 <script setup lang="ts">
+import { cancelBackdropFrame, requestBackdropFrame } from '../backdropThrottle';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 
 type PixelSnowVariant = 'snowflake' | 'square' | 'round';
@@ -807,12 +808,12 @@ onMounted(() => {
       settlePile(s, dt);
     }
     render();
-    if (moving || Math.abs(goal - state.push) > 0.001) raf = requestAnimationFrame(frame);
+    if (moving || Math.abs(goal - state.push) > 0.001) raf = requestBackdropFrame(frame);
     else last = 0;
   };
 
   const wake = () => {
-    if (!raf && visible && !document.hidden) raf = requestAnimationFrame(frame);
+    if (!raf && visible && !document.hidden) raf = requestBackdropFrame(frame);
   };
 
   const resize = () => {
@@ -892,7 +893,7 @@ onMounted(() => {
   };
 
   teardown = () => {
-    cancelAnimationFrame(raf);
+    cancelBackdropFrame(raf);
     wakeHandler = null;
     resizeObserver.disconnect();
     intersection.disconnect();

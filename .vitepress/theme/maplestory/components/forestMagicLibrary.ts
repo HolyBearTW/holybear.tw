@@ -5,7 +5,6 @@ import libraryDomeSkyUrl from '../assets/library-dome-sky.webp?url'
 import libraryStainedGlassUrl from '../assets/library-stained-glass.webp?url'
 import libraryGrimoireCoverUrl from '../assets/library-grimoire-cover.webp?url'
 import libraryGrimoirePagesUrl from '../assets/library-grimoire-pages.webp?url'
-import npcGrendelUrl from '../assets/npc-grendel.webp?url'
 import barkGreenUrl from '../assets/trees-bark-green.webp?url'
 import lanternWarmGlassUrl from '../assets/lantern-warm-glass.webp?url'
 import cabinPotionGlowUrl from '../assets/cabin-potion-glow.webp?url'
@@ -40,7 +39,6 @@ import {
   NoColorSpace,
   OctahedronGeometry,
   PlaneGeometry,
-  PointLight,
   Quaternion,
   RepeatWrapping,
   RGBAFormat,
@@ -61,6 +59,8 @@ import {
   type Texture,
 } from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { createNpc3DModel } from './forestNpcModels'
+import type { InteriorLight } from './forestScene'
 
 const PI = Math.PI
 const TAU = PI * 2
@@ -90,10 +90,10 @@ export const MAGIC_LIBRARY_STAND_POSE = {
   eyeOffset: 1.40,
 } as const
 
-/** 二樓黃銅天文望遠鏡高空天文台觀測點（高出精靈尖塔頂端，360° 俯瞰弓箭手村、魔法森林與星河零遮擋）。 */
+/** 二樓望遠鏡連接樹冠上方的魔法星象視點，實體鏡筒與互動位置仍在二樓。 */
 export const MAGIC_LIBRARY_TELESCOPE_VIEW = {
-  x: 13.0,
-  y: 20.8,
+  x: 13,
+  y: 72,
   z: -20.2,
 } as const
 
@@ -111,16 +111,20 @@ const DOOR_WIDTH = 1.80
 const DOOR_HALF_W = DOOR_WIDTH / 2 // 0.90 m
 const DOOR_HEIGHT = 2.65
 const DOOR_SPRING_Y = DOOR_HEIGHT - DOOR_HALF_W // 1.75 m，上方接半徑 0.90 m 圓拱至 2.65 m
-const DOOR_OPEN_ANGLE = 1.62 // ~93° 向室內（+X）推開
-const DOOR_PASS_THRESHOLD = 0.45
+const DOOR_OPEN_ANGLE = PI / 2
+const DOOR_PASS_THRESHOLD = 0.61 // 此時門扇碰撞膠囊間的淨寬為 0.563 m，可容納直徑 0.56 m 的玩家
 const DOOR_LOCAL_X = -OUTER_R // -5.85 m
-const DOOR_PLANE_X = -INNER_R - 0.14 // -5.59 m，設於門洞內半深處，實體門板與線段碰撞共用
+const DOOR_HINGE_X = -5.31 // 樞軸設在門板室內面，較黃銅框末端 (-5.32) 凸出 1 cm
 const DOOR_LEAF_THICKNESS = 0.08
-const DOOR_LEAF_LEN = DOOR_HALF_W - 0.015 // 0.885 m
+const DOOR_BEVEL = 0.012
+const DOOR_LEAF_HALF_T = DOOR_LEAF_THICKNESS * 0.5 + DOOR_BEVEL
+const DOOR_LEAF_HINGE_HALF_W = DOOR_HALF_W - 0.04 // 0.86 m，略內縮於黃銅門套內壁（0.876 m）
+const DOOR_LEAF_LEN = DOOR_LEAF_HINGE_HALF_W - DOOR_BEVEL - 0.006 // 倒角後中縫 12 mm，容納開門初段的掃掠
 
 // 星輝魔導木橋局部 X 範圍（世界 1.66..7.15 → 局部 -11.34..-5.85）
 const BRIDGE_LOCAL_START_X = MAGIC_LIBRARY_BRIDGE.startX - MAGIC_LIBRARY_CENTER.x // -11.34
 const BRIDGE_LOCAL_END_X = MAGIC_LIBRARY_BRIDGE.endX - MAGIC_LIBRARY_CENTER.x // -5.85
+const BRIDGE_DECK_JOIN_X = -6.74 // 視覺橋板止於圓弧露台外緣（z=±1.20 處弧緣 x=-6.795），杜絕與露台共面閃爍
 const BRIDGE_HALF_W = MAGIC_LIBRARY_BRIDGE.halfWidth // 1.20
 
 // 旋轉橡木樓梯（沿南側弧牆內側：極角 theta = atan2(lz, lx)，從 128° 順時針爬升至 13°，跨度 115°）
@@ -262,10 +266,12 @@ export interface MagicLibraryPbrLike {
 export interface MagicLibraryOpts {
   pbr?: MagicLibraryPbrLike | null
   onTextureLoad?: () => void
+  onTextureReady?: (texture: Texture) => void
 }
 
 export interface MagicLibraryHandle {
   group: Group
+  interiorLight: InteriorLight
   getFloorHits(wx: number, wz: number, feetY?: number): MagicLibraryFloorHit[]
   resolveCollision(
     prevWx: number,
@@ -490,7 +496,9 @@ function createArchFrameGeometry(
   innerHalfW: number,
   innerSpringY: number,
   depth: number,
-  curveSegments = 24
+  curveSegments = 24,
+  bevelThickness = 0.025,
+  bevelSize = 0.022
 ): ExtrudeGeometry {
   const outer = new Shape()
   outer.moveTo(-outerHalfW, 0)
@@ -505,8 +513,8 @@ function createArchFrameGeometry(
   const geo = new ExtrudeGeometry(outer, {
     depth,
     bevelEnabled: true,
-    bevelThickness: 0.025,
-    bevelSize: 0.022,
+    bevelThickness,
+    bevelSize,
     bevelSegments: 2,
     curveSegments,
   })
@@ -515,54 +523,32 @@ function createArchFrameGeometry(
 }
 
 /**
- * 單扇對開圓拱門板幾何（半個圓拱，寬度 = halfW，高度 = springY + halfW）。
- * `side = -1` 表示左扇（樞軸在 x = 0，門板往 +x 伸展至 halfW，圓拱在右上角）；
- * `side = +1` 表示右扇（樞軸在 x = 0，門板往 -x 伸展至 -halfW，圓拱在左上角）。
+ * 左右門扇共用同一條圓拱，從樞軸直邊起拱，於中縫截斷。
+ * 左扇（side = -1）往 +x 伸展，右扇（side = 1）往 -x 伸展。
  */
-function createHalfArchDoorLeafGeometry(
-  halfW: number,
-  springY: number,
-  thickness: number,
-  side: -1 | 1,
-  curveSegments = 18
-): ExtrudeGeometry {
-  const w = halfW - 0.015 // 留 1.5cm 中縫防 Z-fighting
+function createHalfArchDoorLeafGeometry(side: -1 | 1): ExtrudeGeometry {
+  const halfW = DOOR_LEAF_HINGE_HALF_W
+  const bottom = 0.042 // 倒角後底面 0.030，淨高於門檻 6 mm
+  const curveSegments = 18
   const s = new Shape()
-  if (side === -1) {
-    // 樞軸在 x = 0（門左外緣），門中縫在 x = +w，拱心位於 (halfW, springY)
-    s.moveTo(0, 0.01)
-    s.lineTo(w, 0.01)
-    s.lineTo(w, springY + halfW - 0.01)
-    for (let i = 0; i <= curveSegments; i++) {
-      const a = lerp(PI / 2, PI, i / curveSegments)
-      const px = clamp(halfW + Math.cos(a) * (halfW - 0.01), 0, w)
-      const py = springY + Math.sin(a) * (halfW - 0.01)
-      s.lineTo(px, py)
-    }
-    s.lineTo(0, 0.01)
-  } else {
-    // 樞軸在 x = 0（門右外緣），門中縫在 x = -w，拱心位於 (-halfW, springY)
-    s.moveTo(0, 0.01)
-    s.lineTo(0, springY)
-    for (let i = 0; i <= curveSegments; i++) {
-      const a = lerp(0, PI / 2, i / curveSegments)
-      const px = clamp(-halfW + Math.cos(a) * (halfW - 0.01), -w, 0)
-      const py = springY + Math.sin(a) * (halfW - 0.01)
-      s.lineTo(px, py)
-    }
-    s.lineTo(-w, 0.01)
-    s.lineTo(0, 0.01)
+  s.moveTo(0, bottom)
+  s.lineTo(0, DOOR_SPRING_Y)
+  const endAngle = Math.acos(1 - DOOR_LEAF_LEN / halfW)
+  for (let i = 1; i <= curveSegments; i++) {
+    const a = endAngle * i / curveSegments
+    s.lineTo(-side * halfW * (1 - Math.cos(a)), DOOR_SPRING_Y + halfW * Math.sin(a))
   }
+  s.lineTo(-side * DOOR_LEAF_LEN, bottom)
   s.closePath()
   const geo = new ExtrudeGeometry(s, {
-    depth: thickness,
+    depth: DOOR_LEAF_THICKNESS,
     bevelEnabled: true,
-    bevelThickness: 0.012,
-    bevelSize: 0.012,
+    bevelThickness: DOOR_BEVEL,
+    bevelSize: DOOR_BEVEL,
     bevelSegments: 2,
     curveSegments,
   })
-  geo.translate(0, 0, -thickness * 0.5)
+  geo.translate(0, 0, -DOOR_LEAF_THICKNESS * 0.5)
   return geo
 }
 
@@ -985,6 +971,7 @@ export function addForestMagicLibrary(
           if (loaded !== tex) loaded.dispose()
           return
         }
+        opts.onTextureReady?.(loaded)
         onTextureLoad?.()
       },
       undefined,
@@ -1009,7 +996,6 @@ export function addForestMagicLibrary(
   const texStainedGlass = loadTex(libraryStainedGlassUrl, 1, 1, true, true)
   const texGrimoireCover = loadTex(libraryGrimoireCoverUrl, 1, 1, true, true)
   const texGrimoirePages = loadTex(libraryGrimoirePagesUrl, 1, 1, true, true)
-  const texGrendel = loadTex(npcGrendelUrl, 1, 1, true, true)
   const texBarkGreen = loadTex(barkGreenUrl, 1.4, 3.2, false, true)
   const texLanternGlass = loadTex(lanternWarmGlassUrl, 1, 1, true, true)
   const texPotionGlow = loadTex(cabinPotionGlowUrl, 1, 1, true, true)
@@ -1236,19 +1222,6 @@ export function addForestMagicLibrary(
       side: DoubleSide,
     })
   )
-  const matGrendel = trackMat(
-    new MeshStandardMaterial({
-      map: texGrendel,
-      color: 0xffffff,
-      roughness: 0.72,
-      metalness: 0.02,
-      emissive: 0x241d3c,
-      emissiveIntensity: 0.14,
-      alphaTest: 0.35,
-      transparent: false,
-      side: DoubleSide,
-    })
-  )
   const matNameplate = trackMat(
     new MeshBasicMaterial({
       map: texNameplate,
@@ -1411,7 +1384,7 @@ export function addForestMagicLibrary(
   interiorStructuralGroup.name = 'library_interior_structure'
   root.add(interiorStructuralGroup)
 
-  // 遠距 > 24m 可一鍵隱藏的細節室內群組（書櫃細節、桌椅、浮空書、望遠鏡、漢斯看板等）
+  // 遠距 > 24m 可一鍵隱藏的細節室內群組（書櫃細節、桌椅、浮空書、望遠鏡、漢斯等）
   const interiorDetailGroup = new Group()
   interiorDetailGroup.name = 'library_interior_details'
   root.add(interiorDetailGroup)
@@ -1420,19 +1393,20 @@ export function addForestMagicLibrary(
   // 1. 寬敞星輝魔導木橋（局部 lx = -11.34..-5.85, lz = 0, 寬 2.40m）
   // =========================================================================
   const buildBridge = () => {
-    const bridgeLen = BRIDGE_LOCAL_END_X - BRIDGE_LOCAL_START_X // 5.49 m
-    const plankCount = 20
-    const plankGeo = trackGeo(new RoundedBoxGeometry(bridgeLen / plankCount - 0.025, 0.11, BRIDGE_HALF_W * 2, 2, 0.015))
+    // 視覺木橋鋪至圓弧露台外緣 BRIDGE_DECK_JOIN_X (-6.74)，並將板面略抬 +0.022m 搭接露台，徹底杜絕門前地面共面閃爍
+    const bridgeVisualLen = BRIDGE_DECK_JOIN_X - BRIDGE_LOCAL_START_X // 4.60 m
+    const plankCount = 17
+    const plankGeo = trackGeo(new RoundedBoxGeometry(bridgeVisualLen / plankCount - 0.025, 0.11, BRIDGE_HALF_W * 2, 2, 0.015))
     const plankInst = trackInst(new InstancedMesh(plankGeo, matBridgePlank, plankCount))
     const m4 = new Matrix4()
     const q = new Quaternion()
     const vPos = new Vector3()
     const vScl = new Vector3(1, 1, 1)
     for (let i = 0; i < plankCount; i++) {
-      const lx = BRIDGE_LOCAL_START_X + ((i + 0.5) * bridgeLen) / plankCount
-      const jitterY = Math.sin(i * 3.7) * 0.008
+      const lx = BRIDGE_LOCAL_START_X + ((i + 0.5) * bridgeVisualLen) / plankCount
+      const jitterY = Math.sin(i * 3.7) * 0.004
       const jitterZ = Math.cos(i * 2.3) * 0.02
-      vPos.set(lx, -0.055 + jitterY, jitterZ)
+      vPos.set(lx, -0.033 + jitterY, jitterZ)
       q.setFromEuler(new Euler(0, Math.sin(i * 5.1) * 0.012, 0))
       m4.compose(vPos, q, vScl)
       plankInst.setMatrixAt(i, m4)
@@ -1440,15 +1414,15 @@ export function addForestMagicLibrary(
     plankInst.instanceMatrix.needsUpdate = true
     bridgeGroup.add(plankInst)
 
-    // 橋底雙縱梁＋三橫梁
-    const stringerGeo = trackGeo(new BoxGeometry(bridgeLen + 0.6, 0.24, 0.22))
+    // 縱樑頂面 y = -0.082，嵌入高低錯落的橋板底面 2–10 mm。
+    const stringerGeo = trackGeo(new BoxGeometry(bridgeVisualLen + 0.35, 0.24, 0.22))
     for (const sz of [-0.92, 0.92]) {
       const beam = new Mesh(stringerGeo, matDarkOak)
-      beam.position.set((BRIDGE_LOCAL_START_X + BRIDGE_LOCAL_END_X) * 0.5, -0.22, sz)
+      beam.position.set((BRIDGE_LOCAL_START_X + BRIDGE_DECK_JOIN_X) * 0.5, -0.202, sz)
       bridgeGroup.add(beam)
     }
     const crossGeo = trackGeo(new BoxGeometry(0.24, 0.26, BRIDGE_HALF_W * 2 + 0.5))
-    const supportXs = [BRIDGE_LOCAL_START_X + 0.55, (BRIDGE_LOCAL_START_X + BRIDGE_LOCAL_END_X) * 0.5, BRIDGE_LOCAL_END_X - 0.55]
+    const supportXs = [BRIDGE_LOCAL_START_X + 0.55, (BRIDGE_LOCAL_START_X + BRIDGE_DECK_JOIN_X) * 0.5, BRIDGE_DECK_JOIN_X - 0.35]
     for (const sx of supportXs) {
       const cross = new Mesh(crossGeo, matDarkOak)
       cross.position.set(sx, -0.38, 0)
@@ -1615,7 +1589,9 @@ export function addForestMagicLibrary(
     const innerWallGeo = trackGeo(
       createWestArchedCylinderWallGeometry(innerProfile, DOOR_HALF_W, DOOR_SPRING_Y, true, 56, 24)
     )
-    interiorStructuralGroup.add(new Mesh(innerWallGeo, matInnerWall))
+    const innerWall = new Mesh(innerWallGeo, matInnerWall)
+    innerWall.name = 'library_inner_wall'
+    interiorStructuralGroup.add(innerWall)
 
     // 牆面水平木腰線與頂部挑簷木環（低處避開西向門洞缺口，高處完整環繞）
     for (const ringY of [0.18, 3.95, WALL_H - 0.12]) {
@@ -1626,77 +1602,82 @@ export function addForestMagicLibrary(
         fullBelt.position.y = ringY
         exteriorGroup.add(fullBelt)
       } else {
-        const beltGeo = trackGeo(new TorusGeometry(OUTER_R + 0.12, 0.14, 10, 52, TAU - 0.36))
+        // 先將環放平，再繞 Y 軸讓缺口朝西。半徑內收 1 cm，讓斷口外緣藏進木門框。
+        const halfGap = 0.18
+        const beltGeo = trackGeo(new TorusGeometry(OUTER_R + 0.11, 0.14, 10, 52, TAU - 2 * halfGap))
         const belt = new Mesh(beltGeo, matWalnut)
-        belt.rotation.x = PI / 2
-        belt.rotation.y = PI - 0.18
+        belt.rotation.set(PI / 2, PI - halfGap, 0, 'YXZ')
         belt.position.y = ringY
         exteriorGroup.add(belt)
       }
     }
 
     // 2c. 西向正門：貫穿內外牆雙層圓拱精靈雕花門框＋向內自動推開雙扇大門（triplanar: false）
+    // 外層胡桃木框內徑退至 DOOR_HALF_W + 0.05，內層黃銅飾框嚴格包覆最內緣並前後微凸 1.5cm，徹底消除雙框共面 Z-fighting
     const outerArchFrameGeo = trackGeo(
-      createArchFrameGeometry(DOOR_HALF_W + 0.24, DOOR_SPRING_Y, DOOR_HALF_W - 0.02, DOOR_SPRING_Y, 0.62, 24)
+      createArchFrameGeometry(DOOR_HALF_W + 0.24, DOOR_SPRING_Y, DOOR_HALF_W + 0.05, DOOR_SPRING_Y, 0.62, 24, 0.025, 0.022)
     )
     const outerArchFrame = new Mesh(outerArchFrameGeo, matWalnut)
+    outerArchFrame.name = 'library_door_wood_frame'
     outerArchFrame.rotation.y = -PI / 2 // 原 XY 平面拱洞旋轉朝向 -X
     outerArchFrame.position.set(-(INNER_R + OUTER_R) * 0.5 - 0.02, 0, 0)
     exteriorGroup.add(outerArchFrame)
 
     const brassArchTrimGeo = trackGeo(
-      createArchFrameGeometry(DOOR_HALF_W + 0.08, DOOR_SPRING_Y, DOOR_HALF_W - 0.02, DOOR_SPRING_Y, 0.68, 22)
+      createArchFrameGeometry(DOOR_HALF_W + 0.07, DOOR_SPRING_Y, DOOR_HALF_W - 0.01, DOOR_SPRING_Y, 0.66, 24, 0.020, 0.014)
     )
     const brassArchTrim = new Mesh(brassArchTrimGeo, matBrassStatic)
+    brassArchTrim.name = 'library_door_brass_trim'
     brassArchTrim.rotation.y = -PI / 2
-    brassArchTrim.position.set(-(INNER_R + OUTER_R) * 0.5 - 0.02, 0, 0)
+    brassArchTrim.position.set(-(INNER_R + OUTER_R) * 0.5 - 0.02, 0.004, 0)
     exteriorGroup.add(brassArchTrim)
 
-    // 門檻石板（齊平地面 y = 0.01 防絆腳）
-    const thresholdGeo = trackGeo(new BoxGeometry(0.75, 0.03, DOOR_WIDTH + 0.24))
+    // 門檻石板（精準鑲於兩側黃銅門框內柱之間，高出露台 2.4cm 防共面閃爍）
+    const thresholdGeo = trackGeo(new BoxGeometry(0.76, 0.032, DOOR_WIDTH - 0.06))
     const threshold = new Mesh(thresholdGeo, matCarvedStone)
-    threshold.position.set(-(INNER_R + OUTER_R) * 0.5, 0.005, 0)
+    threshold.name = 'library_door_threshold'
+    threshold.position.set(-(INNER_R + OUTER_R) * 0.5 - 0.01, 0.008, 0)
     exteriorGroup.add(threshold)
 
     // 雙扇對開圓拱木門（左門在 -Z 側、右門在 +Z 側，向室內 +X 推開）
     // 站在橋上面向 +X 看大門：左手邊是 -Z，右手邊是 +Z
-    const leftLeafGeo = trackGeo(createHalfArchDoorLeafGeometry(DOOR_HALF_W, DOOR_SPRING_Y, DOOR_LEAF_THICKNESS, -1))
-    const rightLeafGeo = trackGeo(createHalfArchDoorLeafGeometry(DOOR_HALF_W, DOOR_SPRING_Y, DOOR_LEAF_THICKNESS, 1))
+    const leftLeafGeo = trackGeo(createHalfArchDoorLeafGeometry(-1))
+    const rightLeafGeo = trackGeo(createHalfArchDoorLeafGeometry(1))
 
-    // 左門樞軸位於 (DOOR_PLANE_X, 0, -DOOR_HALF_W)，旋轉 -PI/2 使 +x 軸朝向 +Z（橫跨至 z = 0）
-    leftDoorHinge.position.set(DOOR_PLANE_X, 0, -DOOR_HALF_W)
+    leftDoorHinge.position.set(DOOR_HINGE_X, 0, -DOOR_LEAF_HINGE_HALF_W)
     const leftLeafMesh = new Mesh(leftLeafGeo, matWalnutDynamic)
+    leftLeafMesh.position.x = -DOOR_LEAF_HALF_T
     leftLeafMesh.rotation.y = -PI / 2
     leftDoorHinge.add(leftLeafMesh)
 
     // 左門黃銅拉環與星紋飾件（同屬動態門扇，嚴格不使用 triplanar）
     const handleRingGeo = trackGeo(new TorusGeometry(0.075, 0.016, 8, 16))
     const handlePlateGeo = trackGeo(new CylinderGeometry(0.055, 0.055, 0.02, 12))
-    for (const faceX of [-0.052, 0.052]) {
+    for (const faceX of [-DOOR_LEAF_HALF_T, DOOR_LEAF_HALF_T]) {
       const plateL = new Mesh(handlePlateGeo, matBrassDynamic)
       plateL.rotation.z = PI / 2
-      plateL.position.set(faceX, 1.12, DOOR_HALF_W - 0.16)
+      plateL.position.set(faceX - DOOR_LEAF_HALF_T, 1.12, DOOR_LEAF_HINGE_HALF_W - 0.16)
       leftDoorHinge.add(plateL)
       const ringL = new Mesh(handleRingGeo, matBrassDynamic)
       ringL.rotation.y = PI / 2
-      ringL.position.set(faceX + Math.sign(faceX) * 0.02, 1.04, DOOR_HALF_W - 0.16)
+      ringL.position.set(plateL.position.x + Math.sign(faceX) * 0.02, 1.04, DOOR_LEAF_HINGE_HALF_W - 0.16)
       leftDoorHinge.add(ringL)
     }
     root.add(leftDoorHinge)
 
-    // 右門樞軸位於 (DOOR_PLANE_X, 0, +DOOR_HALF_W)，旋轉 -PI/2 使 -x 軸朝向 -Z（橫跨至 z = 0）
-    rightDoorHinge.position.set(DOOR_PLANE_X, 0, DOOR_HALF_W)
+    rightDoorHinge.position.set(DOOR_HINGE_X, 0, DOOR_LEAF_HINGE_HALF_W)
     const rightLeafMesh = new Mesh(rightLeafGeo, matWalnutDynamic)
+    rightLeafMesh.position.x = -DOOR_LEAF_HALF_T
     rightLeafMesh.rotation.y = -PI / 2
     rightDoorHinge.add(rightLeafMesh)
-    for (const faceX of [-0.052, 0.052]) {
+    for (const faceX of [-DOOR_LEAF_HALF_T, DOOR_LEAF_HALF_T]) {
       const plateR = new Mesh(handlePlateGeo, matBrassDynamic)
       plateR.rotation.z = PI / 2
-      plateR.position.set(faceX, 1.12, -(DOOR_HALF_W - 0.16))
+      plateR.position.set(faceX - DOOR_LEAF_HALF_T, 1.12, -(DOOR_LEAF_HINGE_HALF_W - 0.16))
       rightDoorHinge.add(plateR)
       const ringR = new Mesh(handleRingGeo, matBrassDynamic)
       ringR.rotation.y = PI / 2
-      ringR.position.set(faceX + Math.sign(faceX) * 0.02, 1.04, -(DOOR_HALF_W - 0.16))
+      ringR.position.set(plateR.position.x + Math.sign(faceX) * 0.02, 1.04, -(DOOR_LEAF_HINGE_HALF_W - 0.16))
       rightDoorHinge.add(ringR)
     }
     root.add(rightDoorHinge)
@@ -1712,7 +1693,7 @@ export function addForestMagicLibrary(
     const signFaceGeo = trackGeo(new PlaneGeometry(signW, signH))
     const signFace = new Mesh(signFaceGeo, matSignFront)
     signFace.rotation.y = -PI / 2
-    signFace.position.x = -0.075
+    signFace.position.x = -0.084
     signGroup.add(signFace)
 
     // 門廊雨棚挑檐與兩側吊鍊
@@ -1725,7 +1706,7 @@ export function addForestMagicLibrary(
     // 招牌左右兩盞青紫魔法星燈
     const starLanternCageGeo = trackGeo(new OctahedronGeometry(0.24, 0))
     const starLanternCapGeo = trackGeo(new ConeGeometry(0.26, 0.22, 6))
-    for (const sz of [-1.48, 1.48]) {
+    for (const sz of [-1.54, 1.54]) {
       const bracket = new Mesh(trackGeo(new BoxGeometry(0.55, 0.08, 0.08)), matBrassStatic)
       bracket.position.set(0.12, 0.15, sz)
       signGroup.add(bracket)
@@ -2125,7 +2106,9 @@ export function addForestMagicLibrary(
   const arcaneRingMesh = new Mesh(trackGeo(new PlaneGeometry(6.55, 6.55)), matArcaneRing)
   const grendelPivot = new Group()
   grendelPivot.name = 'npc_grendel_pivot'
-  const grendelBodyGroup = new Group()
+  const grendelModel = createNpc3DModel('grendel', { height: 1.85 })
+  const nameplateMesh = new Mesh(trackGeo(new PlaneGeometry(1.38, 0.30)), matNameplate)
+  nameplateMesh.name = 'npc_grendel_nameplate'
   const chandelierGroup = new Group()
   chandelierGroup.name = 'library_armillary_chandelier'
   const armillaryRingA = new Group()
@@ -2169,20 +2152,20 @@ export function addForestMagicLibrary(
     const carpetGeo = trackGeo(new CircleGeometry(3.15, 64))
     const carpetMesh = new Mesh(carpetGeo, matMagicCarpet)
     carpetMesh.rotation.x = -PI / 2
-    carpetMesh.position.y = 0.012
+    carpetMesh.position.y = 0.014
     interiorStructuralGroup.add(carpetMesh)
 
-    const carpetRimGeo = trackGeo(new RingGeometry(3.12, 3.24, 64))
+    const carpetRimGeo = trackGeo(new RingGeometry(3.145, 3.27, 64))
     const carpetRim = new Mesh(carpetRimGeo, matBrassStatic)
     carpetRim.rotation.x = -PI / 2
-    carpetRim.position.y = 0.014
+    carpetRim.position.y = 0.020
     interiorStructuralGroup.add(carpetRim)
 
     arcaneRingMesh.rotation.x = -PI / 2
-    arcaneRingMesh.position.y = 0.022
+    arcaneRingMesh.position.y = 0.028
     interiorDetailGroup.add(arcaneRingMesh)
 
-    // 4b. 大廳正東側（局部 x = +3.35, z = 0）— 大魔法師・漢斯坐鎮講台＋大魔導師書案＋NPC 看板＋名牌
+    // 4b. 大廳正東側（局部 x = +3.35, z = 0）— 大魔法師・漢斯坐鎮講台＋大魔導師書案＋名牌
     const daisGroup = new Group()
     daisGroup.position.set(DAIS_X, 0, DAIS_Z)
 
@@ -2206,6 +2189,7 @@ export function addForestMagicLibrary(
     // 華麗雕花大魔導師書案（置於講台稍偏東側 lx = +0.58，留出講台前方寬敞空間讓漢斯站在書案前迎客！）
     const deskX = 0.58
     const deskGroup = new Group()
+    deskGroup.name = 'library_grendel_desk'
     deskGroup.position.set(deskX, DAIS_H, 0)
     const deskBody = new Mesh(trackGeo(new RoundedBoxGeometry(0.82, 0.88, 1.92, 2, 0.03)), matWalnut)
     deskBody.position.y = 0.44
@@ -2275,24 +2259,27 @@ export function addForestMagicLibrary(
     }
     daisGroup.add(deskGroup)
 
-    // 大魔法師・漢斯本尊立體 NPC 看板（站於大書案前迎客，面向西向大門 -X）
-    // 貼圖 512x768（比例 2:3），身高 1.85 m → 寬 1.233 m，腳底齊平講台面 y = DAIS_H
-    const grendelH = 1.85
-    const grendelW = grendelH * (512 / 768)
+    // 漢斯腳底貼齊講台，模型正面由 +Z 轉向西門 -X。
     grendelPivot.position.set(DAIS_X - 0.56, DAIS_H, DAIS_Z)
-    // 預設朝向 -X（面向進門玩家）：Plane 預設面朝 +Z，繞 Y 轉 -PI/2 即面朝 -X
     grendelPivot.rotation.y = -PI / 2
+    grendelPivot.add(grendelModel.group)
 
-    const grendelGeo = trackGeo(new PlaneGeometry(grendelW, grendelH))
-    const grendelMesh = new Mesh(grendelGeo, matGrendel)
-    grendelMesh.position.y = grendelH * 0.5
-    grendelBodyGroup.add(grendelMesh)
-    grendelPivot.add(grendelBodyGroup)
+    // 圓心的黑色向外緣漸隱，影盤高於紅毯 4 mm。
+    const shadowGeo = trackGeo(new CircleGeometry(0.43, 32))
+    const shadowColors = new Float32BufferAttribute(new Float32Array(shadowGeo.attributes.position.count * 4), 4)
+    shadowColors.setW(0, 0.55)
+    shadowGeo.setAttribute('color', shadowColors)
+    const shadow = new Mesh(shadowGeo, trackMat(new MeshBasicMaterial({
+      vertexColors: true, transparent: true, depthWrite: false,
+    })))
+    shadow.rotation.x = -PI / 2
+    shadow.scale.y = 0.76
+    shadow.position.y = 0.012
+    shadow.userData.noShadow = shadow.userData.noAo = true
+    grendelPivot.add(shadow)
 
     // 頭頂經典楓之谷 Canvas 透明名牌「大魔法師 漢斯」
-    const nameplateGeo = trackGeo(new PlaneGeometry(1.38, 0.30))
-    const nameplateMesh = new Mesh(nameplateGeo, matNameplate)
-    nameplateMesh.position.y = grendelH + 0.32
+    nameplateMesh.position.y = grendelModel.headTopY + 0.24
     grendelPivot.add(nameplateMesh)
 
     interiorDetailGroup.add(daisGroup)
@@ -2766,11 +2753,10 @@ export function addForestMagicLibrary(
     }
   }
 
-  // 1 盞室內中央魔導暖光 PointLight（僅於玩家入室或貼近敞開大門時點亮，遠距熄滅省效能）
-  const interiorLight = new PointLight(0xffcf88, 0.0, 18.0, 1.4)
-  interiorLight.position.set(0, 4.4, 0)
-  interiorLight.visible = false
-  root.add(interiorLight)
+  const interiorLight: InteriorLight = {
+    position: root.localToWorld(new Vector3(0, 4.4, 0)),
+    color: new Color(0xffcf88), intensity: 0, distance: 18, decay: 1.4,
+  }
 
   // 建構全場景幾何
   buildBridge()
@@ -2783,6 +2769,7 @@ export function addForestMagicLibrary(
   // =========================================================================
   let doorOpen = 0
   let doorTarget = 0
+  let manuallyClosed = false
   let lastPaused = false
   let interiorLightLevel = 0
 
@@ -2823,6 +2810,7 @@ export function addForestMagicLibrary(
 
   const toggleDoor = (immediate = false): boolean => {
     const nextOpen = doorTarget < 0.5
+    manuallyClosed = !nextOpen
     doorTarget = nextOpen ? 1 : 0
     if (immediate) {
       doorOpen = doorTarget
@@ -2923,6 +2911,8 @@ export function addForestMagicLibrary(
     const localFeetY = feetY - MAGIC_LIBRARY_CENTER.y
     const rPrev = Math.hypot(prev.lx, prev.lz)
     const rNextInit = Math.hypot(lx, lz)
+    const doorDist = Math.hypot(lx - DOOR_LOCAL_X, lz)
+    if (doorDist > 2.6) manuallyClosed = false
 
     // 快速外包判斷：完全遠離星輝橋與圖書館建築外圍時直接返回
     if (
@@ -2935,9 +2925,11 @@ export function addForestMagicLibrary(
       return { x: nextWx, z: nextWz, hit: false, inside: false }
     }
 
-    // 1. 靠近大門自動推開雙扇大門（距門中心 <= 2.35m 且位於一樓高度）
-    const doorDist = Math.hypot(lx - DOOR_LOCAL_X, lz)
-    if (localFeetY < 2.2 && doorDist <= 2.35) {
+    // 1. 門向內開，室內提前感應，室外維持從橋上靠近時才開門。
+    const approaching = lx > DOOR_LOCAL_X
+      ? doorDist <= 2.35 && lx < prev.lx
+      : doorDist <= 1.75 && lx > prev.lx
+    if (!manuallyClosed && approaching && Math.abs(lz) <= 1.15 && Math.abs(localFeetY) < 1) {
       if (doorTarget < 1) {
         doorTarget = 1
         if (lastPaused) {
@@ -2970,15 +2962,30 @@ export function addForestMagicLibrary(
       }
     }
 
-    // 3. 建築主圓牆碰撞（內半徑 INNER_R、外半徑 OUTER_R，西向正門門洞 |lz| <= DOOR_HALF_W - pr）
-    const doorPassHalfW = Math.max(0.28, DOOR_HALF_W - pr)
-    const doorCanPass = doorOpen >= DOOR_PASS_THRESHOLD && localFeetY < DOOR_HEIGHT - 0.35
+    // 3. 全開後門板厚度仍在門洞內，通道兩側各扣除一扇門與玩家半徑。
+    const doorPassHalfW = DOOR_LEAF_HINGE_HALF_W - 2 * DOOR_LEAF_HALF_T - pr
+    // 玩家已站在開門範圍內時，讓門尖先避開玩家。碰撞線末端往中線的投影為 L cos(a) + t sin(a)。
+    if (doorTarget && doorOpen < 1 && Math.abs(lz) <= doorPassHalfW &&
+      prev.lx >= DOOR_HINGE_X && prev.lx < DOOR_HINGE_X + DOOR_LEAF_LEN + pr) {
+      const space = DOOR_LEAF_HINGE_HALF_W - DOOR_LEAF_HALF_T - pr - Math.abs(lz)
+      const angle = Math.atan2(DOOR_LEAF_HALF_T, DOOR_LEAF_LEN)
+        + Math.acos(space / Math.hypot(DOOR_LEAF_LEN, DOOR_LEAF_HALF_T))
+      const minOpen = Math.max(DOOR_PASS_THRESHOLD, angle / DOOR_OPEN_ANGLE)
+      if (doorOpen < minOpen) {
+        doorOpen = minOpen
+        syncDoorRotations()
+      }
+    }
+    const doorCanPass = !manuallyClosed && doorOpen >= DOOR_PASS_THRESHOLD && localFeetY < DOOR_HEIGHT - 0.35
     const rInnerLimit = INNER_R - pr
     const rOuterLimit = OUTER_R + pr
 
-    const wasInside = rPrev < (INNER_R + OUTER_R) * 0.5
     const prevInDoorMouth =
       prev.lx < -INNER_R + 0.65 && prev.lx > -OUTER_R - 0.85 && Math.abs(prev.lz) <= doorPassHalfW + 0.14
+    // 門板偏向室內，玩家在門洞中關門時依門板中心面判定原來所在側。
+    const wasInside = prevInDoorMouth
+      ? prev.lx >= DOOR_HINGE_X - DOOR_LEAF_HALF_T
+      : rPrev < (INNER_R + OUTER_R) * 0.5
 
     if (localFeetY >= -0.5 && localFeetY < WALL_H + 1.0) {
       const curR = Math.hypot(lx, lz)
@@ -3026,46 +3033,24 @@ export function addForestMagicLibrary(
     }
 
     // 3b. 西向開啟中的雙扇門板實體線段（膠囊）碰撞（防止玩家穿過敞開或半開的左右兩扇門板）
-    if (doorOpen > 0.02 && localFeetY >= -0.5 && localFeetY < DOOR_HEIGHT) {
+    if (doorDist <= 2.6 && localFeetY >= -0.5 && localFeetY < DOOR_HEIGHT) {
       const ang = doorOpen * DOOR_OPEN_ANGLE
       const sinA = Math.sin(ang)
       const cosA = Math.cos(ang)
-      const leafHalfT = DOOR_LEAF_THICKNESS * 0.5
-      // 左門板（樞軸在 -Z 側，向室內 +X 展開）
-      const leftRes = pushOutOfSegment(
-        lx,
-        lz,
-        prev.lx,
-        prev.lz,
-        DOOR_PLANE_X,
-        -DOOR_HALF_W,
-        DOOR_PLANE_X + DOOR_LEAF_LEN * sinA,
-        -DOOR_HALF_W + DOOR_LEAF_LEN * cosA,
-        leafHalfT,
-        pr
-      )
-      if (leftRes.hit) {
-        lx = leftRes.x
-        lz = leftRes.z
-        hit = true
-      }
-      // 右門板（樞軸在 +Z 側，向室內 +X 展開）
-      const rightRes = pushOutOfSegment(
-        lx,
-        lz,
-        prev.lx,
-        prev.lz,
-        DOOR_PLANE_X,
-        DOOR_HALF_W,
-        DOOR_PLANE_X + DOOR_LEAF_LEN * sinA,
-        DOOR_HALF_W - DOOR_LEAF_LEN * cosA,
-        leafHalfT,
-        pr
-      )
-      if (rightRes.hit) {
-        lx = rightRes.x
-        lz = rightRes.z
-        hit = true
+      // 碰撞線沿門板厚度中心，與門板相對樞軸的偏移一起旋轉。
+      const ax = DOOR_HINGE_X - DOOR_LEAF_HALF_T * cosA
+      const az = DOOR_LEAF_HINGE_HALF_W - DOOR_LEAF_HALF_T * sinA
+      for (const side of [-1, 1]) {
+        const leaf = pushOutOfSegment(
+          lx, lz, prev.lx, prev.lz, ax, side * az,
+          ax + DOOR_LEAF_LEN * sinA, side * (az - DOOR_LEAF_LEN * cosA),
+          DOOR_LEAF_HALF_T, pr
+        )
+        if (leaf.hit) {
+          lx = leaf.x
+          lz = leaf.z
+          hit = true
+        }
       }
     }
 
@@ -3252,6 +3237,7 @@ export function addForestMagicLibrary(
       : 0
     const showDetails = !cameraPos || camDist <= INTERIOR_DETAIL_HIDE_DIST
     interiorDetailGroup.visible = showDetails
+    const safeDt = clamp(Number.isFinite(dt) && dt > 0 ? dt : 1 / 60, 0.001, 0.1)
 
     // 1. 雙開門平滑動畫（暫停時立即同步至目標開度）
     if (paused) {
@@ -3260,16 +3246,15 @@ export function addForestMagicLibrary(
         syncDoorRotations()
       }
     } else {
-      const safeDt = clamp(Number.isFinite(dt) && dt > 0 ? dt : 1 / 60, 0.001, 0.1)
       if (doorOpen !== doorTarget) {
-        const rate = doorTarget > doorOpen ? 5.0 : 3.6
+        const rate = doorTarget > doorOpen ? 10.0 : 3.6
         doorOpen += (doorTarget - doorOpen) * (1 - Math.exp(-rate * safeDt))
         if (Math.abs(doorTarget - doorOpen) < 0.001) doorOpen = doorTarget
         syncDoorRotations()
       }
     }
 
-    // 2. 室內中央魔導暖光 PointLight（僅於玩家入室或貼近敞開大門時點亮，遠距熄滅省效能）
+    // 2. 入室或貼近大門時，向場景共用暖光提出照明需求。
     const camInRoom =
       cameraPos !== undefined &&
       Math.hypot(cameraPos.x - MAGIC_LIBRARY_CENTER.x, cameraPos.z - MAGIC_LIBRARY_CENTER.z) < INNER_R + 1.4
@@ -3277,11 +3262,9 @@ export function addForestMagicLibrary(
     if (paused) {
       interiorLightLevel = targetLight
     } else {
-      const safeDt = clamp(Number.isFinite(dt) && dt > 0 ? dt : 1 / 60, 0.001, 0.1)
       interiorLightLevel += (targetLight - interiorLightLevel) * (1 - Math.exp(-6.0 * safeDt))
     }
-    interiorLight.intensity = interiorLightLevel
-    interiorLight.visible = interiorLightLevel > 0.04
+    interiorLight.intensity = interiorLightLevel > 0.04 ? interiorLightLevel : 0
 
     // 3. 日夜／黃昏魔導發光調變（花窗、魔力晶石、穹頂壁畫、星紋環）
     const nightWeight = night ? 1.0 : smoothstep(0.15, 0.85, clamp(dusk, 0, 1))
@@ -3293,6 +3276,32 @@ export function addForestMagicLibrary(
     matCrystalViolet.emissiveIntensity = lerp(0.64, 1.10, nightWeight) * (0.94 + 0.06 * Math.cos(t * 2.7))
     matVineGlow.emissiveIntensity = lerp(0.45, 0.95, nightWeight)
     matSignFront.emissiveIntensity = lerp(0.22, 0.62, nightWeight)
+
+    // 漢斯以西門為正前方，身體最多轉 0.66 rad，其餘角度由頭部追視。
+    if (showDetails) {
+      let turn = 0
+      let headLookPitch = 0
+      if (cameraPos) {
+        const dx = cameraPos.x - root.position.x - grendelPivot.position.x
+        const dz = cameraPos.z - root.position.z - grendelPivot.position.z
+        const dist = Math.hypot(dx, dz)
+        if (dist > 0.35 && dist < 8.5) {
+          const angle = Math.atan2(dz, -dx)
+          const attention = (1 - smoothstep(1.85, PI, Math.abs(angle))) * (1 - smoothstep(7, 8.5, dist))
+          turn = clamp(angle, -1.2, 1.2) * attention
+          const eyeY = root.position.y + grendelPivot.position.y + grendelModel.headPivot.position.y * grendelModel.group.scale.y
+          headLookPitch = Math.atan2(eyeY - cameraPos.y, dist) * attention
+        }
+      }
+      if (!paused) {
+        const targetYaw = -PI / 2 + clamp(turn * 0.6, -0.66, 0.66)
+        grendelPivot.rotation.y += (targetYaw - grendelPivot.rotation.y) * (1 - Math.exp(-4 * safeDt))
+      }
+      const headLookYaw = turn - (grendelPivot.rotation.y + PI / 2)
+      grendelModel.update(t, safeDt, paused, night, headLookYaw, headLookPitch)
+      if (cameraPos) nameplateMesh.lookAt(cameraPos.x, cameraPos.y, cameraPos.z)
+      else nameplateMesh.rotation.set(0, 0, 0)
+    }
 
     if (paused) return
 
@@ -3326,30 +3335,6 @@ export function addForestMagicLibrary(
       fb.leftWing.rotation.z = -flap
       fb.rightWing.rotation.z = flap
     }
-
-    // 8. 大魔法師・漢斯溫和呼吸微動，並微幅朝向靠近的玩家轉頭
-    const breathe = Math.sin(t * 1.85)
-    grendelBodyGroup.scale.set(1 + breathe * 0.008, 1 + breathe * 0.015, 1)
-    grendelBodyGroup.position.y = breathe * 0.008
-
-    let targetYaw = -PI / 2 // 預設面向西門 (-X)
-    if (cameraPos) {
-      const gx = MAGIC_LIBRARY_CENTER.x + (DAIS_X - 0.56)
-      const gz = MAGIC_LIBRARY_CENTER.z + DAIS_Z
-      const dx = cameraPos.x - gx
-      const dz = cameraPos.z - gz
-      const dist = Math.hypot(dx, dz)
-      if (dist > 0.35 && dist < 8.5) {
-        const lookAng = Math.atan2(dx, dz)
-        // 限制漢斯於正西方向 ±38° 內溫和轉身迎客，避免背轉穿書案
-        let diff = lookAng - -PI / 2
-        while (diff > PI) diff -= TAU
-        while (diff < -PI) diff += TAU
-        targetYaw = -PI / 2 + clamp(diff, -0.66, 0.66)
-      }
-    }
-    const safeDt = clamp(Number.isFinite(dt) && dt > 0 ? dt : 1 / 60, 0.001, 0.1)
-    grendelPivot.rotation.y += (targetYaw - grendelPivot.rotation.y) * (1 - Math.exp(-4.0 * safeDt))
   }
 
   // =========================================================================
@@ -3359,13 +3344,10 @@ export function addForestMagicLibrary(
     if (disposed) return
     disposed = true
 
-    interiorLight.visible = false
     interiorLight.intensity = 0
-    if (typeof interiorLight.dispose === 'function') {
-      interiorLight.dispose()
-    }
 
     root.removeFromParent()
+    grendelModel.dispose()
 
     for (const inst of instancedMeshes) inst.dispose()
     instancedMeshes.clear()
@@ -3382,6 +3364,7 @@ export function addForestMagicLibrary(
 
   return {
     group: root,
+    interiorLight,
     getFloorHits,
     resolveCollision,
     isNearDoor,

@@ -78,11 +78,6 @@ function numericFields(values: Record<string, string | boolean>): FieldValues {
   return out
 }
 
-function weightedValues(workspace: CompactStateWorkspaceV1, id: StateSlotId): Record<string, string | boolean> {
-  const state = workspace.states.find((entry) => entry.id === id) || workspace.states[0]
-  return { ...workspace.shared.values, ...state.values, ...workspace.weighted.values }
-}
-
 function weaponInput(
   workspace: CompactStateWorkspaceV1,
   values: Record<string, string | boolean>,
@@ -141,8 +136,7 @@ function effectiveWeights(workspace: CompactStateWorkspaceV1): {
   }
 }
 
-function resolveFields(workspace: CompactStateWorkspaceV1, id: StateSlotId): FieldValues {
-  const values = weightedValues(workspace, id)
+function resolveFields(workspace: CompactStateWorkspaceV1, values: Record<string, string | boolean>): FieldValues {
   const fields = numericFields(values)
   const correction = runWeaponCorrection(weaponInput(workspace, values))
   fields.adjWeaponAtk = correction.correction
@@ -199,15 +193,13 @@ function buffCtx(
   }
 }
 
-function slotResult(
+function prepareSlot(
   workspace: CompactStateWorkspaceV1,
   table: ParsedBuffTable,
-  id: StateSlotId,
-  weight: number,
-): WeightedSlotResult {
-  const state = workspace.states.find((entry) => entry.id === id) || workspace.states[0]
-  const values = weightedValues(workspace, id)
-  const fields = resolveFields(workspace, id)
+  state: CompactStateWorkspaceV1['states'][number],
+) {
+  const values = { ...workspace.shared.values, ...state.values, ...workspace.weighted.values }
+  const fields = resolveFields(workspace, values)
   const buffState = (state.buffState?.levels || {}) as BuffState
   const soulOrb = state.buffState?.soulOrb || { value: 0, stat: 'percentStr', fullSoul: true }
   const combatCorrections = normalizeCombatCorrections(state.buffState?.combatCorrections)
@@ -224,49 +216,46 @@ function slotResult(
   const job = workspace.shared.selectedJob as JobCategory
   const combatFamSources = equipmentFamSources(values, 'famFinalSources')
   const actualFamSources = equipmentFamSources(values, 'effFamFinalSources')
-  const powerNoBuff = calculatePower(
-    fields,
-    combatCtx(workspace, values, false, combatCorrections),
-    {},
-    {},
-  )
-  const powerWithBuff = calculatePower(
-    fields,
-    combatCtx(workspace, values, true, combatCorrections),
-    {},
-    combatBuffDelta,
-  )
+  const combat = combatCtx(workspace, values, true, combatCorrections)
+  const actual = actualCtx(values, job, ignoreFactor)
+  const powerNoBuff = calculatePower(fields, { ...combat, useBuff: false }, {}, {})
+  const powerWithBuff = calculatePower(fields, combat, {}, combatBuffDelta)
   const effOutputNoBuff = calculateEquipmentOutput(fields, actualCtx(values, job, 1), {}, {})
-  const effOutputWithBuff = calculateEquipmentOutput(
-    fields,
-    actualCtx(values, job, ignoreFactor),
-    {},
-    effBuffDelta,
-  )
+  const effOutputWithBuff = calculateEquipmentOutput(fields, actual, {}, effBuffDelta)
   const equipmentChangedPower = calculatePower(
     fields,
-    combatCtx(workspace, values, true, combatCorrections),
+    combat,
     getEquipmentDelta(fields, job, combatFamSources),
     combatBuffDelta,
   )
   const equipmentChangedActualOutput = calculateEquipmentOutput(
     fields,
-    actualCtx(values, job, ignoreFactor),
+    actual,
     getEquipmentActualDelta(fields, job, actualFamSources),
     effBuffDelta,
   )
   return {
-    id,
-    name: state.name,
-    weight,
-    fields,
-    powerNoBuff,
-    powerWithBuff,
-    effOutputNoBuff,
-    effOutputWithBuff,
-    equipmentChangedPower,
-    equipmentChangedActualOutput,
+    slot: {
+      id: state.id,
+      name: state.name,
+      fields,
+      powerNoBuff,
+      powerWithBuff,
+      effOutputNoBuff,
+      effOutputWithBuff,
+      equipmentChangedPower,
+      equipmentChangedActualOutput,
+    },
+    combat,
+    combatBuffDelta,
+    // 換算指標一向使用總終傷，只有摘要與換裝使用逐條萌獸來源。
+    metricActual: { effJob: job, ignoreFactor },
+    effBuffDelta,
   }
+}
+
+export function prepareWeightedSlots(workspace: CompactStateWorkspaceV1, table: ParsedBuffTable) {
+  return workspace.states.map((state) => prepareSlot(workspace, table, state))
 }
 
 function ratioGain(after: number, before: number): number | null {
@@ -294,9 +283,10 @@ function weightedAverage(slots: WeightedSlotResult[], fn: (slot: WeightedSlotRes
 export function calculateWeightedSummary(
   workspace: CompactStateWorkspaceV1,
   table: ParsedBuffTable,
+  prepared = prepareWeightedSlots(workspace, table),
 ): WeightedSummary {
   const { weights, fallback } = effectiveWeights(workspace)
-  const slots = workspace.states.map((state) => slotResult(workspace, table, state.id, weights[state.id]))
+  const slots = prepared.map(({ slot }) => ({ ...slot, weight: weights[slot.id] }))
 
   return {
     currentPower: slots[0]?.powerNoBuff || { type: 'single', value: 0 },
@@ -336,12 +326,11 @@ export function calculateWeightedSummary(
   }
 }
 
-export function buildWeightedMetrics(
+export function prepareWeightedMetrics(
   workspace: CompactStateWorkspaceV1,
-  table: ParsedBuffTable,
+  prepared: ReturnType<typeof prepareWeightedSlots>,
   showCombatGain: boolean,
-): WeightedMetricResult[] {
-  const summary = calculateWeightedSummary(workspace, table)
+) {
   const unitValues = Object.fromEntries(
     Object.entries(workspace.weighted.values)
       .filter(([id]) => id.startsWith('effUnit'))
@@ -354,60 +343,50 @@ export function buildWeightedMetrics(
   })
   return metrics.map((metric) => {
     const metricDelta = getEfficiencyActualDelta(metric)
+    const delta: FieldValues = {}
+    if (showCombatGain) {
+      metric.fieldIds.forEach((fieldId) => {
+        delta[effFieldToCombatKey(fieldId)] = metric.unit
+      })
+    }
+    const gains = prepared.map(({ slot, combat, combatBuffDelta, metricActual, effBuffDelta }) => {
+      const changedOutput = calculateEquipmentOutput(slot.fields, metricActual, metricDelta, effBuffDelta)
+      const actualGain = ratioGain(changedOutput, slot.effOutputWithBuff)
+      const powerGain = showCombatGain
+        ? ratioGain(
+            powerValue(calculatePower(slot.fields, combat, delta, combatBuffDelta)),
+            powerValue(slot.powerWithBuff),
+          )
+        : 0
+      return { id: slot.id, actualGain, powerGain }
+    })
+    return { metric, gains }
+  })
+}
+
+export function weightMetrics(
+  metrics: ReturnType<typeof prepareWeightedMetrics>,
+  weights: WeightedSummary['effectiveWeights'],
+): WeightedMetricResult[] {
+  return metrics.map(({ metric, gains }) => {
     let gain = 0
     let combatGain = 0
-    let invalidGain = false
-    let invalidCombatGain = false
-    summary.slots.forEach((slot) => {
-      if (slot.weight <= 0) return
-      const state = workspace.states.find((entry) => entry.id === slot.id) || workspace.states[0]
-      const values = weightedValues(workspace, slot.id)
-      const buffState = (state.buffState?.levels || {}) as BuffState
-      const soulOrb = state.buffState?.soulOrb || {
-        value: 0,
-        stat: 'percentStr',
-        fullSoul: true,
-      }
-      const combatCorrections = normalizeCombatCorrections(state.buffState?.combatCorrections)
-      const stateContext = buffCtx(
-        workspace,
-        values,
-        soulOrb,
-        combatCorrections,
-        state.buffState?.apiDetectedBuffIds,
-      )
-      const combatBuffDelta = getCombatBuffDelta(table, buffState, stateContext)
-      const effBuffDelta = getEffBuffDelta(table, buffState, stateContext)
-      const ignoreFactor = getEffBuffIgnoreFactor(table, buffState, soulOrb)
-      const changedOutput = calculateEquipmentOutput(
-        slot.fields,
-        { effJob: workspace.shared.selectedJob as JobCategory, ignoreFactor },
-        metricDelta,
-        effBuffDelta,
-      )
-      const actualGain = ratioGain(changedOutput, slot.effOutputWithBuff)
-      if (actualGain == null) invalidGain = true
-      else gain += (slot.weight / 100) * actualGain
-      if (showCombatGain) {
-        const delta: FieldValues = {}
-        metric.fieldIds.forEach((fieldId) => {
-          delta[effFieldToCombatKey(fieldId)] = metric.unit
-        })
-        const changedPower = calculatePower(
-          slot.fields,
-          combatCtx(workspace, values, true, combatCorrections),
-          delta,
-          combatBuffDelta,
-        )
-        const powerGain = ratioGain(powerValue(changedPower), powerValue(slot.powerWithBuff))
-        if (powerGain == null) invalidCombatGain = true
-        else combatGain += (slot.weight / 100) * powerGain
-      }
-    })
-    return {
-      ...metric,
-      gain: invalidGain ? Number.NaN : gain,
-      combatGain: invalidCombatGain ? Number.NaN : combatGain,
+    for (const { id, actualGain, powerGain } of gains) {
+      const weight = weights[id]
+      if (weight <= 0) continue
+      gain += (weight / 100) * (actualGain ?? Number.NaN)
+      combatGain += (weight / 100) * (powerGain ?? Number.NaN)
     }
+    return { ...metric, gain, combatGain }
   })
+}
+
+export function buildWeightedMetrics(
+  workspace: CompactStateWorkspaceV1,
+  table: ParsedBuffTable,
+  showCombatGain: boolean,
+): WeightedMetricResult[] {
+  const prepared = prepareWeightedSlots(workspace, table)
+  const metrics = prepareWeightedMetrics(workspace, prepared, showCombatGain)
+  return weightMetrics(metrics, effectiveWeights(workspace).weights)
 }

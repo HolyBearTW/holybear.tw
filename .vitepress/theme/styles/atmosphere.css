@@ -411,17 +411,17 @@ html body:has(.forest-world) #app .VPNav .VPNavBar.top :is(.VPNavBarMenuLink.act
   }
   html:not(.dark) body:not(.theme-coretower, .theme-gravityfield) #app .VPNavScreen .VPSwitchAppearance { background: rgb(33 63 78 / 18%) !important }
 }
-html:not(.dark) .forest-controls {
+html:not(.dark) .forest-toolbar {
   border-color: rgb(8 105 125 / 22%);
   background: rgb(247 252 252 / 88%);
   color: #173746;
   box-shadow: 0 8px 22px rgb(4 30 36 / 16%);
 }
-html:not(.dark) .forest-controls button:where(:not(.forest-enter)):is(:active, :focus-visible, [aria-pressed="true"]) { background: #d1f2f5; color: #005e70 }
-html.dark .forest-controls button:where(:not(.forest-enter)):is(:active, :focus-visible, [aria-pressed="true"]) { background: #133e49; color: #76fff4 }
+html:not(.dark) .forest-toolbar button:where(:not(.forest-enter)):is(:active, :focus-visible, [aria-pressed="true"]) { background: #d1f2f5; color: #005e70 }
+html.dark .forest-toolbar button:where(:not(.forest-enter)):is(:active, :focus-visible, [aria-pressed="true"]) { background: #133e49; color: #76fff4 }
 @media (hover: hover) {
-  html:not(.dark) .forest-controls button:where(:not(.forest-enter)):hover { background: #d1f2f5; color: #005e70 }
-  html.dark .forest-controls button:where(:not(.forest-enter)):hover { background: #133e49; color: #76fff4 }
+  html:not(.dark) .forest-toolbar button:where(:not(.forest-enter)):hover { background: #d1f2f5; color: #005e70 }
+  html.dark .forest-toolbar button:where(:not(.forest-enter)):hover { background: #133e49; color: #76fff4 }
 }
 /* The result page uses the same glass as the search page. */
 html[data-background-theme] body:has(.forest-world) #maplestory-root .maple-result-surface:not(.maple-ranking-panel, .maple-survey-card, .maple-update-log-panel) {

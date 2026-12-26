@@ -1,5 +1,6 @@
 <!-- https://raw.githubusercontent.com/DavidHDev/vue-bits/bfc8d722163fd1dc4520bfde283ab5de9c38b02b/src/content/Backgrounds/GradientWaves/GradientWaves.vue | David Haz, see LICENSE.txt -->
 <script setup lang="ts">
+import { cancelBackdropFrame, requestBackdropFrame } from '../backdropThrottle';
 import { computed, onMounted, onUnmounted, ref, watch, type CSSProperties } from 'vue';
 
 export interface GradientWavesProps {
@@ -610,7 +611,7 @@ const setup = () => {
     state.seen = s;
     if (state.quiet > 3) return;
 
-    state.raf = requestAnimationFrame(tick);
+    state.raf = requestBackdropFrame(tick);
     fit();
     render(reduced);
   };
@@ -618,7 +619,7 @@ const setup = () => {
   const wake = () => {
     if (state.raf || !state.visible || document.hidden) return;
     state.last = 0;
-    state.raf = requestAnimationFrame(tick);
+    state.raf = requestBackdropFrame(tick);
   };
   wakeHandler = wake;
 
@@ -684,10 +685,10 @@ const setup = () => {
   window.addEventListener('pointermove', onMove, { passive: true });
   window.addEventListener('pointerdown', onDown);
   document.documentElement.addEventListener('pointerleave', onLeave);
-  state.raf = requestAnimationFrame(tick);
+  state.raf = requestBackdropFrame(tick);
 
   teardown = () => {
-    cancelAnimationFrame(state.raf);
+    cancelBackdropFrame(state.raf);
     wakeHandler = null;
     document.removeEventListener('visibilitychange', wake);
     visibility.disconnect();

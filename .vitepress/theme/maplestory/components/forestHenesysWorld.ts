@@ -731,6 +731,32 @@ const localToWorld2D = (b: { x: number; z: number; yaw: number }, lx: number, lz
   return [b.x + lx * c + lz * s, b.z - lx * s + lz * c]
 }
 
+// 正門偏屋心 0.38m。平台伸入石檻下，覆蓋開門時室內地板判定的 0.85m 半徑。
+const timber = HENESYS_BUILDINGS.halfTimber
+const doorOffsetX = -0.38
+const [stairX, stairZ] = localToWorld2D(timber, doorOffsetX, 0)
+const stairHalfW = 0.56
+const stairBack = 0.87
+const landingEnd = 1.67
+const treadDepth = 0.19
+const stairCount = 8
+const stairFoot = landingEnd + (stairCount - 1) * treadDepth
+const landingY = timber.y + 0.224
+// 村道有橫坡，兩端分別等分高差，讓最後一級左右都能順接石板。
+const [roadLeft, roadRight] = [-stairHalfW, stairHalfW].map(side =>
+  sampleHenesysGroundY(...localToWorld2D(timber, doorOffsetX + side, stairFoot)) + PATH_LIFT)
+const timberStairs = Array.from({ length: stairCount }, (_, i) => ({
+  back: i === 0 ? stairBack : landingEnd + (i - 1) * treadDepth,
+  front: landingEnd + i * treadDepth,
+  left: lerp(landingY, roadLeft, i / stairCount),
+  right: lerp(landingY, roadRight, i / stairCount),
+}))
+
+function timberStairY(along: number, across: number) {
+  const step = timberStairs.find(s => along < s.front)!
+  return lerp(step.left, step.right, (across + stairHalfW) / (2 * stairHalfW))
+}
+
 const WEAPON_SHOP_OBSTACLES: readonly (readonly [number, number, number])[] = (
   [
     [1.78, 0.34, 0.72],
@@ -868,20 +894,15 @@ export function sampleHenesysGroundWalkY(x: number, z: number): number {
     y = lerp(y, park.y + 0.028 * parkPaveW, parkZoneW)
   }
 
-  // 4. 半木尖頂屋前 7 階石梯（hAlong ∈ [0.75, 3.45], hAcross <= 0.88）平滑斜坡踏階（-0.08 -> 0.94）
-  const ht = HENESYS_BUILDINGS.halfTimber
-  const hdx = x - ht.x
-  const hdz = z - ht.z
+  // 4. 半木屋入口依實際踏面取高，石檻前緣在局部 z = 0.95。
+  const hdx = x - stairX
+  const hdz = z - stairZ
   const hAlong = hdx * HALF_TIMBER_FX + hdz * HALF_TIMBER_FZ
-  const hAcross = Math.abs(hdx * HALF_TIMBER_FZ - hdz * HALF_TIMBER_FX)
-  if (hAlong >= 0.75 && hAlong <= 3.45 && hAcross <= 0.88) {
-    const stairT = clamp((3.15 - hAlong) / (3.15 - 0.87), 0, 1)
-    const stairY = lerp(-0.08, 0.94, stairT)
-    const stairW =
-      smoothstep(0.75, 0.87, hAlong) *
-      (1 - smoothstep(3.15, 3.45, hAlong)) *
-      (1 - smoothstep(0.68, 0.88, hAcross))
-    y = lerp(y, stairY, stairW)
+  const hAcross = hdx * HALF_TIMBER_FZ - hdz * HALF_TIMBER_FX
+  if (hAlong >= 0.65 && hAlong < 0.95 && Math.abs(hAcross) <= 0.36) {
+    y = timber.y + (hAlong < 0.73 ? 0.260 : 0.248)
+  } else if (hAlong >= stairBack && hAlong < stairFoot && Math.abs(hAcross) <= stairHalfW) {
+    y = timberStairY(hAlong, hAcross)
   }
 
   // 5. 門廊交界區域（|x| <= 2.12, z <= 2.85）平滑抬回 -1.73（與 deckHeight 完全零誤差對齊）
@@ -1090,14 +1111,21 @@ export function resolveHenesysWorldCollision(
         }
       }
 
-      const ht = HENESYS_BUILDINGS.halfTimber
-      const hAlong = (cx - ht.x) * HALF_TIMBER_FX + (cz - ht.z) * HALF_TIMBER_FZ
-      if (feetY !== undefined && hAlong >= 0.85 && hAlong <= 3.25) {
-        const stairY = lerp(-0.08, 0.94, clamp((3.15 - hAlong) / 2.28, 0, 1))
-        const across = (cx - ht.x) * HALF_TIMBER_FZ - (cz - ht.z) * HALF_TIMBER_FX
-        const prev = (subPrevX - ht.x) * HALF_TIMBER_FZ - (subPrevZ - ht.z) * HALF_TIMBER_FX
-        if (feetY < stairY - 0.42 && Math.abs(prev) >= 0.88 && Math.abs(across) < 0.90 + playerR) {
-          const delta = Math.sign(prev) * (0.90 + playerR) - across
+      const hAlong = (cx - stairX) * HALF_TIMBER_FX + (cz - stairZ) * HALF_TIMBER_FZ
+      if (feetY !== undefined && hAlong >= stairBack && hAlong < stairFoot) {
+        const across = (cx - stairX) * HALF_TIMBER_FZ - (cz - stairZ) * HALF_TIMBER_FX
+        const prev = (subPrevX - stairX) * HALF_TIMBER_FZ - (subPrevZ - stairZ) * HALF_TIMBER_FX
+        // 草坡在村道整坡後低於地基取樣，步行時兩側都沿梯身滑動，跳躍才檢查越過邊緣的高度。
+        let target = across
+        if (Math.abs(prev) <= stairHalfW && !airborne) {
+          const limit = Math.max(Math.abs(prev), stairHalfW - playerR)
+          target = clamp(across, -limit, limit)
+        } else if (Math.abs(prev) > stairHalfW && (!airborne || feetY < timberStairY(hAlong, Math.sign(prev) * stairHalfW))) {
+          const limit = Math.min(Math.abs(prev), stairHalfW + playerR)
+          target = Math.sign(prev) * Math.max(Math.sign(prev) * across, limit)
+        }
+        if (target !== across) {
+          const delta = target - across
           cx += delta * HALF_TIMBER_FZ
           cz -= delta * HALF_TIMBER_FX
           anyHit = true
@@ -1716,6 +1744,35 @@ float hwCaus_bridgeMask(vec2 xz, vec4 br, vec2 sz) {
     return m
   }
 
+  // 與 forestScene 的 CONNECTOR_DECKS 一致，依水平投影從苔岩頂線性爬升至村道。
+  // 路線 pose 的眼高和進度都不是腳下坡面。
+  const stepHalfWidth = 0.70
+  const stepOverlap = 0.02
+  const mouthHalfWidth = stepHalfWidth - 0.01
+  const approaches = ([[ropeBridge, -1.50], [shortBridge, -2.18]] as const).map(([route, startY]) => {
+    const [ax, , az] = route.pose(0)
+    const [bx, , bz] = route.pose(1)
+    const length = Math.hypot(bx - ax, bz - az)
+    const dx = (bx - ax) / length, dz = (bz - az) / length
+    const endY = sampleHenesysWalkY(bx, bz)
+    const along = (x: number, z: number) => (x - ax) * dx + (z - az) * dz
+    const across = (x: number, z: number) => (x - ax) * dz - (z - az) * dx
+    const deckY = (s: number) => lerp(startY, endY, s / length)
+    const point = (s: number, side: number, y: number) =>
+      new Vector3(ax + dx * s + dz * side, y, az + dz * s - dx * side)
+    return { route, length, along, across, deckY, point }
+  })
+  // 只在支橋下方讓出踏面。多留一格，避免相鄰三角形從側邊穿出石階。
+  function underSteps(x: number, y: number, z: number) {
+    const margin = 0.57
+    for (const a of approaches) {
+      const s = a.along(x, z)
+      if (s < -margin || s > a.length + margin || Math.abs(a.across(x, z)) > stepHalfWidth + margin) continue
+      y = Math.min(y, a.deckY(s) - 0.025)
+    }
+    return y
+  }
+
   const tPos: number[] = []
   const tCol: number[] = []
   const tIdx: number[] = []
@@ -1749,6 +1806,7 @@ float hwCaus_bridgeMask(vec2 xz, vec4 br, vec2 sz) {
           }
         }
       }
+      y = underSteps(x, y, z)
       tPos.push(x, y, z)
       const bank = smoothstep(HENESYS_RIVER_Y, HENESYS_RIVER_Y + 0.62, y)
       const g = 0.55 + 0.08 * Math.sin(x * 0.3 + z * 0.2)
@@ -2259,10 +2317,74 @@ float hwCaus_bridgeMask(vec2 xz, vec4 br, vec2 sz) {
   const bwUv: number[] = []
   const bwIdx: number[] = []
   // 同一橫截面由前後兩段共用。橋面直接接入村道，橋側拱牆／橋墩與一般村道石砌擋土邊裙共用 bridgeWallMat（stone-crazy-wall）。
-  let previous: {
+  type RoadSection = {
     lx: number; lz: number; rx: number; rz: number
     y: number; bottom: number; skirtL: number; skirtR: number; isBridge: boolean
-  } | undefined
+  }
+  let previous: RoadSection | undefined
+  // 村道斜跨橋口，只裁掉被石階覆蓋的部分。沿三條切線補上擋土牆，保留原路面坡度。
+  function approachSection(a: RoadSection, b: RoadSection, stair: typeof approaches[number]) {
+    // 在 CONNECTOR_DECKS 的末端緩衝範圍內接回原村道橫坡，外側石板不變形。
+    const blendEnd = (p: Vector3) => stair.along(p.x, p.z) - stair.length * 1.06
+    const landing = (p: Vector3) => stair.along(p.x, p.z) - stair.length - stepOverlap / 2
+    const cuts = [
+      blendEnd, landing,
+      (p: Vector3) => stair.across(p.x, p.z) - mouthHalfWidth,
+      (p: Vector3) => -stair.across(p.x, p.z) - mouthHalfWidth,
+    ]
+    type Face = 'top' | 'lip' | 'wall'
+    const emit = (polygon: Vector3[], kind: Face) => {
+      const pos = kind === 'wall' ? bwPos : sPos, normal = kind === 'wall' ? bwN : sN
+      const uv = kind === 'wall' ? bwUv : sUv, idx = kind === 'wall' ? bwIdx : sIdx
+      const base = pos.length / 3
+      const [p, q, r] = polygon
+      const n = q.clone().sub(p).cross(r.clone().sub(p)).normalize()
+      for (const v of polygon) {
+        pos.push(v.x, v.y, v.z)
+        normal.push(n.x, n.y, n.z)
+        uv.push(v.x, kind === 'top' ? v.z : v.y)
+      }
+      for (let i = 2; i < polygon.length; i++) idx.push(base, base + i - 1, base + i)
+    }
+    const trim = (polygon: Vector3[], kind: Face) => {
+      for (const distance of cuts) {
+        const outside: Vector3[] = [], inside: Vector3[] = []
+        let exit: Vector3 | undefined, enter: Vector3 | undefined
+        for (const [i, p] of polygon.entries()) {
+          const q = polygon[(i + 1) % polygon.length]
+          const u = distance(p), v = distance(q)
+          if (u >= 0) outside.push(p)
+          if (u <= 0) inside.push(p)
+          if (u * v < 0) {
+            const intersection = p.clone().lerp(q, u / (u - v))
+            // 短橋接到有橫坡的村道，將切口上緣收平，讓兩側也能順接最後一階。
+            if (kind === 'top' && distance === landing) {
+              const side = Math.abs(stair.across(intersection.x, intersection.z))
+              if (side < stepHalfWidth) intersection.y = stair.deckY(stair.length)
+            }
+            outside.push(intersection)
+            inside.push(intersection)
+            if (u > 0) enter = intersection
+            else exit = intersection
+          }
+        }
+        if (outside.length >= 3) emit(outside, kind)
+        if (kind === 'top' && distance !== blendEnd && enter && exit) {
+          pushQuad(bwPos, bwN, bwUv, bwIdx, enter.x, enter.y - 0.78, enter.z, exit.x, exit.y - 0.78, exit.z,
+            exit.x, exit.y, exit.z, enter.x, enter.y, enter.z)
+        }
+        polygon = inside
+        if (polygon.length < 3) break
+      }
+    }
+    const al = new Vector3(a.lx, a.y, a.lz), bl = new Vector3(b.lx, b.y, b.lz)
+    const ar = new Vector3(a.rx, a.y, a.rz), br = new Vector3(b.rx, b.y, b.rz)
+    const lipA = al.clone().setY(a.bottom), lipB = bl.clone().setY(b.bottom)
+    trim([al, bl, br], 'top')
+    trim([al, br, ar], 'top')
+    trim([lipA, lipB, bl, al], 'lip')
+    trim([al.clone().setY(a.skirtL), bl.clone().setY(b.skirtL), lipB, lipA], 'wall')
+  }
   function section(x: number, y: number, z: number, dx: number, dz: number, halfWidth: number, bottom = y - 0.28, isBridge = false) {
     const scale = halfWidth / Math.hypot(dx, dz)
     const lx = x - dz * scale
@@ -2276,8 +2398,15 @@ float hwCaus_bridgeMask(vec2 xz, vec4 br, vec2 sz) {
     const b = { lx, lz, rx, rz, y, bottom, skirtL, skirtR, isBridge }
     previous = b
     if (!a) return
-    pushQuad(sPos, sN, sUv, sIdx, a.lx, a.y, a.lz, b.lx, b.y, b.lz, b.rx, b.y, b.rz, a.rx, a.y, a.rz)
     const useWall = isBridge || a.isBridge
+    const atSteps = !useWall && approaches.find(c => {
+      const sides = [c.across(a.lx, a.lz), c.across(a.rx, a.rz), c.across(lx, lz), c.across(rx, rz)]
+      if (Math.min(...sides) >= mouthHalfWidth || Math.max(...sides) <= -mouthHalfWidth) return false
+      const ends = [c.along(a.lx, a.lz), c.along(a.rx, a.rz), c.along(lx, lz), c.along(rx, rz)]
+      return Math.max(...ends) > 0 && Math.min(...ends) < c.length + stepOverlap / 2
+    })
+    if (atSteps) approachSection(a, b, atSteps)
+    else pushQuad(sPos, sN, sUv, sIdx, a.lx, a.y, a.lz, b.lx, b.y, b.lz, b.rx, b.y, b.rz, a.rx, a.y, a.rz)
     if (useWall) {
       const aL = a.isBridge ? a.bottom : a.skirtL
       const aR = a.isBridge ? a.bottom : a.skirtR
@@ -2288,9 +2417,11 @@ float hwCaus_bridgeMask(vec2 xz, vec4 br, vec2 sz) {
       pushQuad(bwPos, bwN, bwUv, bwIdx, a.rx, a.y, a.rz, b.rx, b.y, b.rz, b.rx, bR, b.rz, a.rx, aR, a.rz)
     } else {
       // 保留 5cm 石板邊唇（flagstone），下方接石砌擋土邊裙（curb skirt，向下延伸 ≥ 0.78m 深埋地形，套用 bridgeWallMat）
-      pushQuad(sPos, sN, sUv, sIdx, a.lx, a.bottom, a.lz, b.lx, b.bottom, b.lz, b.lx, b.y, b.lz, a.lx, a.y, a.lz)
+      if (!atSteps) {
+        pushQuad(sPos, sN, sUv, sIdx, a.lx, a.bottom, a.lz, b.lx, b.bottom, b.lz, b.lx, b.y, b.lz, a.lx, a.y, a.lz)
+        pushQuad(bwPos, bwN, bwUv, bwIdx, a.lx, a.skirtL, a.lz, b.lx, b.skirtL, b.lz, b.lx, b.bottom, b.lz, a.lx, a.bottom, a.lz)
+      }
       pushQuad(sPos, sN, sUv, sIdx, a.rx, a.y, a.rz, b.rx, b.y, b.rz, b.rx, b.bottom, b.rz, a.rx, a.bottom, a.rz)
-      pushQuad(bwPos, bwN, bwUv, bwIdx, a.lx, a.skirtL, a.lz, b.lx, b.skirtL, b.lz, b.lx, b.bottom, b.lz, a.lx, a.bottom, a.lz)
       pushQuad(bwPos, bwN, bwUv, bwIdx, a.rx, a.bottom, a.rz, b.rx, b.bottom, b.rz, b.rx, b.skirtR, b.rz, a.rx, a.skirtR, a.rz)
       pushQuad(bwPos, bwN, bwUv, bwIdx, a.rx, a.skirtR, a.rz, b.rx, b.skirtR, b.rz, b.lx, b.skirtL, b.lz, a.lx, a.skirtL, a.lz)
     }
@@ -2349,32 +2480,76 @@ float hwCaus_bridgeMask(vec2 xz, vec4 br, vec2 sz) {
   bridgeWalls.frustumCulled = false
   root.add(bridgeWalls)
 
+  // 道路整坡會把實際草地網格壓到地形取樣值以下。石梯共用一個深埋的實心基座，
+  // 僅封外表面，每對踏面間只留一片垂直踢面。
+  const w = stairHalfW
+  let bottom = Infinity
+  for (const z of [stairBack, ...timberStairs.map(s => s.front)]) {
+    for (const side of [-w, w]) {
+      const xz = localToWorld2D(timber, doorOffsetX + side, z)
+      bottom = Math.min(bottom, sampleHenesysGroundY(...xz), sampleTerrainMeshY(...xz))
+    }
+  }
+  bottom -= 0.25
+  const stairs: [number[], number[], number[], number[]] = [[], [], [], []]
+  pushQuad(...stairs, w, bottom, stairBack, -w, bottom, stairBack, -w, landingY, stairBack, w, landingY, stairBack)
+  for (const [i, { back: a, front: b, left: l, right: r }] of timberStairs.entries()) {
+    const next = timberStairs[i + 1]
+    pushQuad(...stairs, -w, l, b, w, r, b, w, r, a, -w, l, a)
+    pushQuad(...stairs, -w, next?.left ?? bottom, b, w, next?.right ?? bottom, b, w, r, b, -w, l, b)
+    pushQuad(...stairs, -w, bottom, a, -w, bottom, b, -w, l, b, -w, l, a)
+    pushQuad(...stairs, w, bottom, b, w, bottom, a, w, r, a, w, r, b)
+    pushQuad(...stairs, -w, bottom, a, w, bottom, a, w, bottom, b, -w, bottom, b)
+  }
+  const stairGeo = new BufferGeometry()
+  stairGeo.setAttribute('position', new Float32BufferAttribute(stairs[0], 3))
+  stairGeo.setAttribute('normal', new Float32BufferAttribute(stairs[1], 3))
+  stairGeo.setAttribute('uv', new Float32BufferAttribute(stairs[2], 2))
+  stairGeo.setIndex(stairs[3])
+  geos.push(stairGeo)
+  const stairMesh = new Mesh(stairGeo, bridgeMat)
+  stairMesh.name = 'HalfTimber Stone Stairs'
+  stairMesh.position.set(stairX, 0, stairZ)
+  stairMesh.rotation.y = timber.yaw
+  stairMesh.castShadow = stairMesh.receiveShadow = true
+  root.add(stairMesh)
+
   const stepPos: number[] = []
   const stepN: number[] = []
   const stepUv: number[] = []
   const stepIdx: number[] = []
-  const addBox = (x: number, y: number, z: number, w: number, h: number, d: number) => {
-    const y0 = Math.min(y, sampleHenesysGroundY(x, z) - 0.14)
-    const y1 = y + h
-    for (const sign of [-1, 1]) {
-      const a = sign * w, b = sign * d
-      pushQuad(stepPos, stepN, stepUv, stepIdx, x - a, y0, z + b, x + a, y0, z + b, x + a, y1, z + b, x - a, y1, z + b)
-      pushQuad(stepPos, stepN, stepUv, stepIdx, x + a, y0, z + b, x + a, y0, z - b, x + a, y1, z - b, x + a, y1, z + b)
-    }
-    pushQuad(stepPos, stepN, stepUv, stepIdx, x - w, y1, z + d, x + w, y1, z + d, x + w, y1, z - d, x - w, y1, z - d)
-    pushQuad(stepPos, stepN, stepUv, stepIdx, x - w, y0, z - d, x + w, y0, z - d, x + w, y0, z + d, x - w, y0, z + d)
-  }
-  const timber = HENESYS_BUILDINGS.halfTimber
-  const fx = Math.sin(timber.yaw)
-  const fz = Math.cos(timber.yaw)
-  for (let i = 0; i < 7; i++) {
-    const dist = 3.15 - i * 0.38
-    addBox(timber.x + fx * dist, -0.24 + i * 0.17, timber.z + fz * dist, 0.7, 0.16, 0.22)
-  }
-  for (const connector of [ropeBridge, shortBridge]) {
-    for (let i = 0; i <= 4; i++) {
-      const [x, eye, z] = connector.pose(i / 4)
-      addBox(x, eye - HENESYS_EYE_HEIGHT - 0.08, z, 0.7, 0.12, 0.28)
+  const face = (a: Vector3, b: Vector3, c: Vector3, d: Vector3) =>
+    pushQuad(stepPos, stepN, stepUv, stepIdx, a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z, d.x, d.y, d.z)
+  for (const { route, length, along, deckY, point } of approaches) {
+    const centers = Array.from({ length: 5 }, (_, i) => {
+      const [x, , z] = route.pose(i / 4)
+      return along(x, z)
+    })
+    for (const [i, center] of centers.entries()) {
+      const back = i === 0 ? -stepOverlap : (centers[i - 1] + center) / 2
+      const front = (i === centers.length - 1 ? length : (center + centers[i + 1]) / 2) + stepOverlap
+      // 每級中心貼合坡道，兩端留下小踢面。向上階底下搭接 2 cm，錯開側面避免共面。
+      const top = (s: number) => deckY(s) + (center - s) * 0.04
+      const w = stepHalfWidth - i * 0.002
+      const corners = [
+        point(front, -w, top(front)), point(front, w, top(front)),
+        point(back, w, top(back)), point(back, -w, top(back)),
+      ] as const
+      let base = Infinity
+      for (const s of [back, front]) {
+        // 北崖中段可能比兩角更低，沿底邊每隔約 9 cm 取樣。
+        for (let j = 0; j <= 16; j++) {
+          const { x, y, z } = point(s, lerp(-w, w, j / 16), top(s))
+          base = Math.min(base, y, sampleHenesysGroundY(x, z), sampleTerrainMeshY(x, z))
+        }
+      }
+      const foot = corners.map(p => p.clone().setY(base - 0.25))
+      face(...corners)
+      face(foot[3], foot[2], foot[1], foot[0])
+      for (let j = 0; j < 4; j++) {
+        const k = (j + 1) % 4
+        face(foot[j], foot[k], corners[k], corners[j])
+      }
     }
   }
   const stepGeo = new BufferGeometry()
@@ -2384,6 +2559,7 @@ float hwCaus_bridgeMask(vec2 xz, vec4 br, vec2 sz) {
   stepGeo.setIndex(stepIdx)
   geos.push(stepGeo)
   const steps = new Mesh(stepGeo, bridgeMat)
+  steps.name = 'Henesys Connector Stone Stairs'
   steps.castShadow = true
   steps.receiveShadow = true
   root.add(steps)

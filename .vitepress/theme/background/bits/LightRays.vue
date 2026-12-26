@@ -6,6 +6,7 @@
 </template>
 
 <script setup lang="ts">
+import { cancelBackdropFrame, requestBackdropFrame } from '../backdropThrottle';
 import { computed, onMounted, onUnmounted, ref, watch, type CSSProperties } from 'vue';
 
 export type RaysOrigin =
@@ -529,13 +530,13 @@ const start = () => {
       Math.abs((shading ? 1 : 0) - shade.presence) > 1e-3 ||
       pulses.length > 0;
     const busy = s.speed > 0 || opening < 1 || settling;
-    if (busy && visible && pageVisible) raf = requestAnimationFrame(frame);
+    if (busy && visible && pageVisible) raf = requestBackdropFrame(frame);
   };
 
   const wake = () => {
     if (raf || lost || !visible || !pageVisible) return;
     last = performance.now();
-    raf = requestAnimationFrame(frame);
+    raf = requestBackdropFrame(frame);
   };
   wakeHandler = () => {
     resize();
@@ -591,7 +592,7 @@ const start = () => {
   const onLost = (event: Event) => {
     event.preventDefault();
     lost = true;
-    cancelAnimationFrame(raf);
+    cancelBackdropFrame(raf);
     raf = 0;
   };
   const onRestored = () => {
@@ -624,7 +625,7 @@ const start = () => {
   wake();
 
   return () => {
-    cancelAnimationFrame(raf);
+    cancelBackdropFrame(raf);
     wakeHandler = null;
     resizeObserver.disconnect();
     intersection.disconnect();

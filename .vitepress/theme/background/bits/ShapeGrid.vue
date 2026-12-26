@@ -6,6 +6,7 @@
 </template>
 
 <script setup lang="ts">
+import { cancelBackdropFrame, requestBackdropFrame } from '../backdropThrottle';
 import { computed, onMounted, onUnmounted, ref, watch, type CSSProperties, type StyleValue } from 'vue';
 
 interface ShapeGridProps {
@@ -761,12 +762,12 @@ onMounted(() => {
           state.spotPower < 0.005 &&
           state.time - state.startedAt > 3
         : false);
-    if (!settled && state.visible) state.raf = requestAnimationFrame(frame);
+    if (!settled && state.visible) state.raf = requestBackdropFrame(frame);
     else state.last = 0;
   };
 
   const wake = () => {
-    if (!state.raf && state.alive && state.visible) state.raf = requestAnimationFrame(frame);
+    if (!state.raf && state.alive && state.visible) state.raf = requestBackdropFrame(frame);
   };
 
   const pointFrom = (event: PointerEvent) => {
@@ -845,7 +846,7 @@ onMounted(() => {
 
   teardown = () => {
     state.alive = false;
-    cancelAnimationFrame(state.raf);
+    cancelBackdropFrame(state.raf);
     resizeObserver.disconnect();
     visibility.disconnect();
     window.removeEventListener('pointermove', onMove);

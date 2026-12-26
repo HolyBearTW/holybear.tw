@@ -6,6 +6,7 @@
 </template>
 
 <script setup lang="ts">
+import { cancelBackdropFrame, requestBackdropFrame } from '../backdropThrottle';
 import { computed, onMounted, onBeforeUnmount, ref, watch, type CSSProperties } from 'vue';
 
 interface BalatroProps {
@@ -611,13 +612,13 @@ const start = (): (() => void) | undefined => {
 
     const settling = Math.abs(steerTarget - steer.value) > 0.0005 || field.energy > 0.05 || twirls.length > 0;
     const busy = s.speed > 0 || s.rotation !== 0 || opening < 1 || settling;
-    if (busy && visible && pageVisible) raf = requestAnimationFrame(frame);
+    if (busy && visible && pageVisible) raf = requestBackdropFrame(frame);
   };
 
   const wake = () => {
     if (raf || lost || !visible || !pageVisible) return;
     last = performance.now();
-    raf = requestAnimationFrame(frame);
+    raf = requestBackdropFrame(frame);
   };
   wakeHandler = () => {
     resize();
@@ -674,7 +675,7 @@ const start = (): (() => void) | undefined => {
   const onLost = (event: Event) => {
     event.preventDefault();
     lost = true;
-    cancelAnimationFrame(raf);
+    cancelBackdropFrame(raf);
     raf = 0;
   };
   const onRestored = () => restart();
@@ -703,7 +704,7 @@ const start = (): (() => void) | undefined => {
   wake();
 
   return () => {
-    cancelAnimationFrame(raf);
+    cancelBackdropFrame(raf);
     wakeHandler = null;
     resizeObserver.disconnect();
     intersection.disconnect();

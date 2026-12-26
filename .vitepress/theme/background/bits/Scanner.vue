@@ -1,5 +1,6 @@
 <!-- https://raw.githubusercontent.com/DavidHDev/vue-bits/bfc8d722163fd1dc4520bfde283ab5de9c38b02b/src/content/Backgrounds/Scanner/Scanner.vue | David Haz, see LICENSE.txt -->
 <script setup lang="ts">
+import { cancelBackdropFrame, requestBackdropFrame } from '../backdropThrottle';
 import { computed, onMounted, onUnmounted, ref, watch, type CSSProperties } from 'vue';
 
 const MAX_PINGS = 6;
@@ -450,14 +451,14 @@ const setup = () => {
     }
     draw();
     quiet = busy ? 0 : quiet + dt;
-    if (quiet < 0.5) raf = requestAnimationFrame(frame);
+    if (quiet < 0.5) raf = requestBackdropFrame(frame);
   };
 
   function wake() {
     quiet = 0;
     if (!raf && visible && !document.hidden) {
       last = 0;
-      raf = requestAnimationFrame(frame);
+      raf = requestBackdropFrame(frame);
     }
   }
 
@@ -520,7 +521,7 @@ const setup = () => {
   wakeHandler = wake;
 
   teardown = () => {
-    cancelAnimationFrame(raf);
+    cancelBackdropFrame(raf);
     wakeHandler = null;
     resizeObserver.disconnect();
     intersection.disconnect();

@@ -1,5 +1,6 @@
 <!-- https://raw.githubusercontent.com/DavidHDev/vue-bits/bfc8d722163fd1dc4520bfde283ab5de9c38b02b/src/content/Backgrounds/GridMotion/GridMotion.vue | David Haz, see LICENSE.txt -->
 <script setup lang="ts">
+import { cancelBackdropFrame, requestBackdropFrame } from '../backdropThrottle';
 import {
   computed,
   isVNode,
@@ -378,22 +379,22 @@ watch(
         }
       });
 
-      if (visible) raf = requestAnimationFrame(frame);
+      if (visible) raf = requestBackdropFrame(frame);
     };
 
     const visibility = new IntersectionObserver(entries => {
       visible = entries.some(entry => entry.isIntersecting);
       if (visible && !raf) {
         last = performance.now();
-        raf = requestAnimationFrame(frame);
+        raf = requestBackdropFrame(frame);
       }
     });
     visibility.observe(root);
-    raf = requestAnimationFrame(frame);
+    raf = requestBackdropFrame(frame);
 
     onCleanup(() => {
       alive = false;
-      cancelAnimationFrame(raf);
+      cancelBackdropFrame(raf);
       visibility.disconnect();
     });
   },

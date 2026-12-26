@@ -6,6 +6,7 @@
 </template>
 
 <script setup lang="ts">
+import { cancelBackdropFrame, requestBackdropFrame } from '../backdropThrottle';
 import { computed, onMounted, onUnmounted, ref, watch, type CSSProperties } from 'vue';
 
 interface TopographyProps {
@@ -1458,7 +1459,7 @@ const start = (): (() => void) | undefined => {
     if (!ready) {
       if (gl.isContextLost()) return;
       if (!linked()) {
-        raf = requestAnimationFrame(frame);
+        raf = requestBackdropFrame(frame);
         return;
       }
       if (!settle()) {
@@ -1581,14 +1582,14 @@ const start = (): (() => void) | undefined => {
       settling ||
       (state.presence > 0.001 && state.presence < 0.999);
     quiet = busy ? 0 : quiet + dt;
-    if (quiet < 0.5) raf = requestAnimationFrame(frame);
+    if (quiet < 0.5) raf = requestBackdropFrame(frame);
   };
 
   function wake() {
     quiet = 0;
     if (!raf && visible && !document.hidden) {
       last = 0;
-      raf = requestAnimationFrame(frame);
+      raf = requestBackdropFrame(frame);
     }
   }
 
@@ -1671,7 +1672,7 @@ const start = (): (() => void) | undefined => {
   const dispose = () => {
     if (disposed) return;
     disposed = true;
-    cancelAnimationFrame(raf);
+    cancelBackdropFrame(raf);
     wakeHandler = null;
     resizeObserver.disconnect();
     intersection.disconnect();

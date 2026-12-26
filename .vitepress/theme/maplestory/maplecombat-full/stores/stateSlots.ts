@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
-import { computed, reactive, ref } from 'vue'
-import { mapleCombatStorage } from '@maplecombat/services/storage'
+import { computed, reactive, ref, toRaw } from 'vue'
+import { scopedKey, unchanged } from '@maplecombat/services/storage'
 import { fieldDefs } from '@maplecombat/constants/fields'
 import type { BuffExportState } from './buffs'
 
@@ -89,10 +89,6 @@ function defaultStateName(index: number): string {
 function normalizeStateName(name: unknown, fallback: string): string {
   const trimmed = String(name ?? '').trim()
   return (trimmed || fallback).slice(0, MAX_STATE_NAME_LENGTH)
-}
-
-function defaultValueById(id: string): string | boolean {
-  return fieldDefs.find((def) => def.id === id)?.default ?? ''
 }
 
 function valuesFromFields(
@@ -238,9 +234,27 @@ export const useStateSlotsStore = defineStore('stateSlots', () => {
   const isWeightedActive = computed(() => workspace.activeSlot === 'weighted')
   const activeLabel = computed(() => activeState.value?.name ?? '加權')
 
+  // 計時器屬於這個 Pinia 實例，延後寫入時仍使用建立時的角色鍵。
+  const storageKey = scopedKey(STORAGE_KEY)
+  let saved = localStorage.getItem(storageKey)
+  let timer: ReturnType<typeof setTimeout> | undefined
+
   function persist(): void {
-    if (!initialized.value) return
-    mapleCombatStorage.setItem(STORAGE_KEY, JSON.stringify(workspace))
+    clearTimeout(timer)
+    timer = undefined
+    const next = JSON.stringify(toRaw(workspace))
+    if (next === saved) return
+    localStorage.setItem(storageKey, next)
+    saved = next
+  }
+
+  function schedulePersist(): void {
+    clearTimeout(timer)
+    timer = setTimeout(persist, 150)
+  }
+
+  function flush(): void {
+    if (timer !== undefined) persist()
   }
 
   function replaceWorkspace(next: CompactStateWorkspaceV1): void {
@@ -259,13 +273,13 @@ export const useStateSlotsStore = defineStore('stateSlots', () => {
     if (initialized.value) return
     let restored: CompactStateWorkspaceV1 | null = null
     try {
-      restored = normalizeWorkspace(JSON.parse(mapleCombatStorage.getItem(STORAGE_KEY) || 'null'))
+      restored = normalizeWorkspace(JSON.parse(saved || 'null'))
     } catch {
       restored = null
     }
     replaceWorkspace(restored || createWorkspaceFromRuntime(fields, job, buffState))
     initialized.value = true
-    persist()
+    schedulePersist()
   }
 
   function snapshotValues(slot: WorkspaceSlotId = workspace.activeSlot): Record<string, string | boolean> {
@@ -284,28 +298,29 @@ export const useStateSlotsStore = defineStore('stateSlots', () => {
 
   function setActiveSlot(slot: WorkspaceSlotId): void {
     workspace.activeSlot = slot
-    persist()
+    schedulePersist()
   }
 
-  function saveField(id: string, value: string | boolean): void {
+  function saveField(id: string, value: string | boolean, batch = false): void {
     if (!initialized.value) return
     if (isSharedField(id)) workspace.shared.values[id] = value
     else if (workspace.activeSlot === 'weighted' || isWeightedField(id)) workspace.weighted.values[id] = value
     else activeState.value!.values[id] = value
-    persist()
+    if (!batch) schedulePersist()
   }
 
   function saveSharedJob(job: { selectedJob: string; selectedJobName: string; effSelectedJob: string }): void {
     workspace.shared.selectedJob = job.selectedJob
     workspace.shared.selectedJobName = job.selectedJobName
     workspace.shared.effSelectedJob = job.effSelectedJob
-    persist()
+    schedulePersist()
   }
 
   function saveBuffForActive(buffState: BuffExportState): void {
     if (!initialized.value || workspace.activeSlot === 'weighted') return
+    if (unchanged(activeState.value!.buffState, buffState)) return
     activeState.value!.buffState = buffState
-    persist()
+    schedulePersist()
   }
 
   function saveRuntimeSnapshot(
@@ -316,18 +331,20 @@ export const useStateSlotsStore = defineStore('stateSlots', () => {
     if (!initialized.value) return
     workspace.shared.values = valuesFromFields(fields, isSharedField)
     workspace.weighted.values = valuesFromFields(fields, isWeightedField)
-    saveSharedJob(job)
+    Object.assign(workspace.shared, job)
     if (workspace.activeSlot !== 'weighted') {
       activeState.value!.values = valuesFromFields(fields, isScenarioField)
       if (buffState) activeState.value!.buffState = buffState
     }
-    persist()
+    schedulePersist()
   }
 
   function setWeight(id: StateSlotId, raw: unknown): void {
     const value = Number(raw)
-    workspace.weighted.weights[id] = Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 0
-    persist()
+    const weight = Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 0
+    if (workspace.weighted.weights[id] === weight) return
+    workspace.weighted.weights[id] = weight
+    schedulePersist()
   }
 
   function renameState(id: StateSlotId, name: string): void {
@@ -335,7 +352,7 @@ export const useStateSlotsStore = defineStore('stateSlots', () => {
     const state = workspace.states.find((entry) => entry.id === id)
     if (!state) return
     state.name = normalizeStateName(name, defaultStateName(index))
-    persist()
+    schedulePersist()
   }
 
   function copyState(from: StateSlotId, to: StateSlotId): void {
@@ -345,7 +362,7 @@ export const useStateSlotsStore = defineStore('stateSlots', () => {
     if (!src || !dest) return
     dest.values = { ...src.values }
     dest.buffState = src.buffState ? JSON.parse(JSON.stringify(src.buffState)) : undefined
-    persist()
+    schedulePersist()
   }
 
   function resetState(id: StateSlotId): void {
@@ -353,7 +370,7 @@ export const useStateSlotsStore = defineStore('stateSlots', () => {
     if (!state) return
     state.values = defaultValues(isScenarioField)
     state.buffState = undefined
-    persist()
+    schedulePersist()
   }
 
   function importWorkspace(data: unknown): boolean {
@@ -361,7 +378,7 @@ export const useStateSlotsStore = defineStore('stateSlots', () => {
     if (!normalized) return false
     replaceWorkspace(normalized)
     initialized.value = true
-    persist()
+    schedulePersist()
     return true
   }
 
@@ -369,13 +386,11 @@ export const useStateSlotsStore = defineStore('stateSlots', () => {
     return JSON.parse(JSON.stringify(workspace)) as CompactStateWorkspaceV1
   }
 
-  function fieldDefault(id: string): string | boolean {
-    return defaultValueById(id)
-  }
-
   return {
     initialized,
     workspace,
+    persist,
+    flush,
     activeState,
     activeLabel,
     isWeightedActive,
@@ -393,6 +408,5 @@ export const useStateSlotsStore = defineStore('stateSlots', () => {
     resetState,
     importWorkspace,
     exportWorkspace,
-    fieldDefault,
   }
 })

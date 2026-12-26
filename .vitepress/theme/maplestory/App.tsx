@@ -170,6 +170,20 @@ const AuthorizedApp: React.FC<{ bypassKey: string }> = ({ bypassKey }) => {
     toggleFavorite
   } = useMapleSearch(apiKey, () => {}, setError);
 
+  // useMapleSearch recreates handleSearch with the latest search history on each render.
+  const searchRef = React.useRef(handleSearch);
+  React.useLayoutEffect(() => {
+    searchRef.current = handleSearch;
+  }, [handleSearch]);
+  const selectCharacter = React.useCallback((name: string) => {
+    setCharacterName(name);
+    void searchRef.current(undefined, name);
+  }, [setCharacterName]);
+  const selectDashboardCharacter = React.useCallback((name: string) => {
+    selectCharacter(name);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [selectCharacter]);
+
   const {
     geminiKey, setGeminiKey,
     openAiKey, setOpenAiKey,
@@ -300,11 +314,7 @@ const AuthorizedApp: React.FC<{ bypassKey: string }> = ({ bypassKey }) => {
               setAbilityPreset={setAbilityPreset}
               currentAbilityInfo={currentAbilityInfo}
               getAbilityStyle={getAbilityStyle}
-              onSelectCharacter={(name) => {
-                setCharacterName(name);
-                void handleSearch(undefined, name);
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
+              onSelectCharacter={selectDashboardCharacter}
             />
             <SurveyCard source="result" />
             </React.Suspense>
@@ -350,7 +360,7 @@ const AuthorizedApp: React.FC<{ bypassKey: string }> = ({ bypassKey }) => {
           <>
             <RecentPowerRanking
               queryName={characterName}
-              onSelectCharacter={(name) => { setCharacterName(name); handleSearch(undefined, name); }}
+              onSelectCharacter={selectCharacter}
             />
           </>
         )}

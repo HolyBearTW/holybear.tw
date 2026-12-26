@@ -16,6 +16,7 @@ import mediumZoom from 'medium-zoom'
 import { data as allPosts } from './posts.data.ts'
 import BitsBackground from './background/BitsBackground.vue'
 import { bitThemes } from './background/bitThemes'
+import { MANUAL_APPEARANCE_KEY, resolveVillageAppearance } from './background/villageAppearance'
 import NavThemeHandler from './NavThemeHandler.vue'
 import HolyBearLoadingFrame from './HolyBearLoadingFrame.vue'
 import ForestBackdrop from './maplestory/ForestBackdrop.vue'
@@ -86,7 +87,7 @@ const isConstrainedDevice = ref(
 const mobileFallbackBackground = computed(() => {
     const theme = currentBackgroundTheme.value
     if (theme === 'sunsetskycity') return '#8c6e9e'
-    if (theme === 'mapleforest' || theme === 'henesys') return '#4f8a83'
+    if (theme === 'mapleforest' || theme === 'henesys') return isDark.value ? '#0b1d29' : '#264345'
     const darkFallbackThemes = new Set(['tech', 'gaming', 'gravityfield', 'slow3dfly', 'coretower', 'uponthesky', 'halloween'])
     const adaptiveThemes = new Set(['animated', 'hyperos', 'hyperos2', 'halo', 'none'])
 
@@ -109,7 +110,59 @@ const mobileFlashGuardStyle = computed(() => ({
 // 　　　　　　　深淺色模式切換邏輯
 // ============================================
 
+const manualAppearance = ref(false)
+const autoAppearanceTargets = ref<HTMLElement[]>([])
+const autoAppearanceLabel = computed(() => {
+  if (manualAppearance.value) {
+    return isEnglish.value ? 'Auto day/night off (click to restore automatic day/night)' : '已關閉自動日夜（點此恢復佈景自動日夜切換）'
+  }
+  return isEnglish.value ? 'Auto day/night active (click to turn off and lock current mode)' : '自動日夜切換已啟用（點此關閉並鎖定目前外觀）'
+})
+let forestWeather: string | null = null
 
+function isForestTheme(theme?: string) {
+  return theme === 'mapleforest' || theme === 'henesys'
+}
+
+function isDayNightTheme(theme?: string) {
+  return isForestTheme(theme) || theme === 'uponthesky'
+}
+
+function setAppearance(dark: boolean, newValue: string | null = dark ? 'dark' : 'light') {
+  isDark.value = dark
+  document.documentElement.classList.toggle('dark', dark)
+  // VueUse otherwise stores "auto" when the selection matches the OS.
+  // Keep its in-page storage ref and the persisted choice in sync.
+  try {
+    if (newValue === null) {
+      localStorage.removeItem(APPEARANCE_STORAGE_KEY)
+      return
+    }
+    localStorage.setItem(APPEARANCE_STORAGE_KEY, newValue)
+    window.dispatchEvent(new StorageEvent('storage', {
+      key: APPEARANCE_STORAGE_KEY, newValue, storageArea: localStorage
+    }))
+  } catch {}
+}
+
+function currentAppearance(leavingVillage = false) {
+  const theme = currentBackgroundTheme.value
+  return resolveVillageAppearance(theme, isForestTheme(theme) ? forestWeather : null, new Date(), manualAppearance.value, leavingVillage)
+}
+
+function syncVillageAppearance() {
+  const dark = currentAppearance()
+  if (dark !== null && dark !== isDark.value) setAppearance(dark)
+}
+
+function handleForestWeather(event: Event) {
+  forestWeather = (event as CustomEvent<string>).detail
+  if (isForestTheme(currentBackgroundTheme.value)) syncVillageAppearance()
+}
+
+function checkVillageClock() {
+  if (!document.hidden) syncVillageAppearance()
+}
 
 const readHalloweenAppearancePreference = () => {
     try {
@@ -154,24 +207,19 @@ const lockHalloweenAppearance = () => {
     }
 
     root.classList.add('halloween-appearance-locked', 'dark')
-    if (!isDark.value) isDark.value = true
+    if (!isDark.value) setAppearance(true)
 }
 
-const restoreHalloweenAppearance = () => {
+const restoreHalloweenAppearance = (automatic: boolean | null) => {
     if (typeof document === 'undefined') return
 
-    const preference = readHalloweenAppearancePreference()
-    const restoredDark = preference ? resolveSavedAppearance(preference) : isDark.value
-    if (isDark.value !== restoredDark) isDark.value = restoredDark
+    // An automatic night saved before Halloween may no longer match the destination.
+    const preference = automatic === null ? readHalloweenAppearancePreference() : null
+    const restoredDark = automatic ?? (preference ? resolveSavedAppearance(preference) : isDark.value)
+    if (automatic !== null) setAppearance(automatic)
+    else if (preference) setAppearance(restoredDark, preference.hasValue ? preference.value : null)
 
     try {
-        if (preference) {
-            if (preference.hasValue && preference.value !== null) {
-                localStorage.setItem(APPEARANCE_STORAGE_KEY, preference.value)
-            } else {
-                localStorage.removeItem(APPEARANCE_STORAGE_KEY)
-            }
-        }
         localStorage.removeItem(HALLOWEEN_APPEARANCE_RESTORE_KEY)
     } catch {}
 
@@ -186,7 +234,7 @@ let selection = 0
 let transitionId = 0
 let activeTransition: ViewTransition | undefined
 let requestedDark: boolean | undefined
-let pendingTheme: { id: string; flight: boolean } | undefined
+let pendingTheme: { id: string; flight: boolean; userInitiated: boolean } | undefined
 
 let transitionTimer: number | undefined
 function preferInstantSwitch() {
@@ -202,7 +250,7 @@ function switchView(appearance: boolean) {
   activeTransition = undefined
   const root = document.documentElement
   // Village loading already has a flight overlay until its first WebGL frame.
-  const village = pendingTheme?.id === 'mapleforest' || pendingTheme?.id === 'henesys'
+  const village = isForestTheme(pendingTheme?.id)
   const instant = preferInstantSwitch() || village || document.hidden || !document.startViewTransition
   const reveal = appearance && navigator.hardwareConcurrency >= 8 &&
     matchMedia('(pointer: fine)').matches && innerWidth * innerHeight * devicePixelRatio ** 2 < 5_000_000
@@ -224,11 +272,15 @@ function switchView(appearance: boolean) {
   async function apply() {
     if (id !== transitionId) return
     if (requestedDark !== undefined) {
-      isDark.value = requestedDark
+      setAppearance(requestedDark)
+      if (isForestTheme(currentBackgroundTheme.value)) {
+        const event = manualAppearance.value ? 'holybear-forest-appearance' : 'holybear-forest-auto'
+        window.dispatchEvent(new CustomEvent(event, { detail: requestedDark }))
+      }
       requestedDark = undefined
     }
     if (pendingTheme) {
-      const { id: theme, flight } = pendingTheme
+      const { id: theme, flight, userInitiated } = pendingTheme
       pendingTheme = undefined
       window.clearTimeout(villageFlightTimer)
       villageFlight.value = flight
@@ -237,8 +289,7 @@ function switchView(appearance: boolean) {
       if (flight) villageFlightFrame = requestAnimationFrame(() => {
         villageFlightTimer = window.setTimeout(() => { villageFlight.value = false }, 1300)
       })
-      currentBackgroundTheme.value = theme
-      updateBodyClass(theme)
+      activateBackgroundTheme(theme, currentBackgroundTheme.value, userInitiated)
     }
     await nextTick()
   }
@@ -258,9 +309,34 @@ function switchView(appearance: boolean) {
 
 provide('toggle-appearance', () => {
   if (currentBackgroundTheme.value === 'halloween') return
+  manualAppearance.value = true
+  try { localStorage.setItem(MANUAL_APPEARANCE_KEY, '1') } catch {}
   requestedDark = !(requestedDark ?? isDark.value)
   switchView(true)
 })
+
+function clearManualAppearance() {
+  manualAppearance.value = false
+  try { localStorage.removeItem(MANUAL_APPEARANCE_KEY) } catch {}
+}
+
+function toggleAutoAppearance() {
+  if (!isForestTheme(currentBackgroundTheme.value)) return
+  if (!manualAppearance.value) {
+    manualAppearance.value = true
+    try { localStorage.setItem(MANUAL_APPEARANCE_KEY, '1') } catch {}
+    requestedDark = undefined
+    setAppearance(isDark.value)
+    window.dispatchEvent(new CustomEvent('holybear-forest-appearance', { detail: isDark.value }))
+    return
+  }
+  clearManualAppearance()
+  // 場景仍在載入時也要清掉上次的固定天氣。
+  forestWeather = 'auto'
+  try { sessionStorage.removeItem('hb-forest-weather') } catch {}
+  requestedDark = currentAppearance() ?? isDark.value
+  switchView(true)
+}
 
 const handleThemeChange = async (event: Event) => {
   const { theme, userInitiated } = (event as CustomEvent).detail
@@ -271,7 +347,7 @@ const handleThemeChange = async (event: Event) => {
     if (reverting && requestedDark === undefined) activeTransition?.skipTransition()
     return
   }
-  const village = theme === 'mapleforest' || theme === 'henesys'
+  const village = isForestTheme(theme)
   if (!preferInstantSwitch()) {
     const preload = loaders.get(theme) ?? bitThemes[theme as keyof typeof bitThemes]?.preload
     if (preload) {
@@ -287,16 +363,27 @@ const handleThemeChange = async (event: Event) => {
     }
   }
   if (token !== selection) return
-  pendingTheme = { id: theme, flight: Boolean(userInitiated && village && !preferInstantSwitch()) }
+  pendingTheme = { id: theme, flight: Boolean(userInitiated && village && !preferInstantSwitch()), userInitiated }
   switchView(false)
 }
 
+function activateBackgroundTheme(theme: string, previous?: string, userInitiated = false) {
+  if (userInitiated === true && theme !== previous && isDayNightTheme(theme)) {
+    clearManualAppearance()
+  }
+  if (isForestTheme(theme)) {
+    try { forestWeather = sessionStorage.getItem('hb-forest-weather') ?? forestWeather } catch {}
+  }
+  currentBackgroundTheme.value = theme
+  updateBodyClass(theme, currentAppearance(isDayNightTheme(previous) || previous === 'halloween'))
+}
+
 const themeClasses = getAllThemeIds().map(id => 'theme-' + id)
-const updateBodyClass = (theme: string) => {
+const updateBodyClass = (theme: string, automatic: boolean | null = null) => {
   if (typeof document === 'undefined') return
     document.documentElement.dataset.backgroundTheme = theme
     if (theme === 'halloween') lockHalloweenAppearance()
-    else restoreHalloweenAppearance()
+    else restoreHalloweenAppearance(automatic)
     document.documentElement.classList.toggle('holy-bear-theme-intro', theme === 'sunsetskycity')
   
     // 動態獲取並移除所有主題 class
@@ -341,6 +428,7 @@ const syncScheduledTheme = () => {
 
 const handleThemeResetStorage = (event: StorageEvent) => {
   if (event.key === THEME_RESET_VERSION_KEY) syncScheduledTheme()
+  if (event.key === MANUAL_APPEARANCE_KEY) manualAppearance.value = event.newValue === '1'
 }
 
 const updateScrollTopClass = () => {
@@ -453,8 +541,34 @@ onMounted(() => {
     const initialSelection = getBackgroundThemeSelection()
     const initialTheme = initialSelection.theme
     appliedThemeResetVersion = initialSelection.resetVersion
-    currentBackgroundTheme.value = initialTheme
-    updateBodyClass(initialTheme)
+    try { manualAppearance.value = localStorage.getItem(MANUAL_APPEARANCE_KEY) === '1' } catch {}
+    activateBackgroundTheme(initialTheme)
+    watch([currentBackgroundTheme, manualAppearance], ([theme, manual], _, onCleanup) => {
+      if (manual || !isDayNightTheme(theme)) return
+      const villageClock = window.setInterval(checkVillageClock, 30_000)
+      onCleanup(() => window.clearInterval(villageClock))
+    }, { immediate: true })
+    // 窄螢幕的更多選單與手機選單會動態建立自己的深淺開關。
+    watch([currentBackgroundTheme, () => route.path, () => lang.value], ([theme], _, onCleanup) => {
+      const nav = isForestTheme(theme) && document.querySelector('.VPNav')
+      if (!nav) {
+        autoAppearanceTargets.value = []
+        return
+      }
+      const syncTargets = () => {
+        const targets = Array.from(nav.querySelectorAll<HTMLElement>('.VPNavAppearance'))
+        const previous = autoAppearanceTargets.value
+        if (targets.length !== previous.length || targets.some((el, i) => el !== previous[i])) {
+          autoAppearanceTargets.value = targets
+        }
+      }
+      syncTargets()
+      const observer = new MutationObserver(syncTargets)
+      observer.observe(nav, { childList: true, subtree: true })
+      onCleanup(() => observer.disconnect())
+    }, { immediate: true, flush: 'post' })
+    window.addEventListener('holybear-forest-weather', handleForestWeather)
+    document.addEventListener('visibilitychange', checkVillageClock)
     loadingThemeReady.value = true
     settleStartupThemeColors()
     themeStartupFrame = window.requestAnimationFrame(() => {
@@ -490,6 +604,8 @@ onUnmounted(() => {
     document.documentElement.classList.remove('hb-switching', 'hb-reveal')
     if (themeStartupFrame) window.cancelAnimationFrame(themeStartupFrame)
     window.clearTimeout(villageFlightTimer)
+    window.removeEventListener('holybear-forest-weather', handleForestWeather)
+    document.removeEventListener('visibilitychange', checkVillageClock)
     cancelAnimationFrame(villageFlightFrame)
     document.documentElement.classList.remove('holy-bear-theme-startup')
     window.removeEventListener(THEME_CHANGE_EVENT, handleThemeChange)
@@ -912,6 +1028,17 @@ onUnmounted(() => {
     <GlobalScrollCue :visible="musicSidebarVisible" />
     <ClientOnly>
         <CelebrationEntry />
+        <Teleport v-for="(target, index) in autoAppearanceTargets" :key="index" :to="target">
+            <button type="button" data-no-glass class="hb-nav-auto-btn"
+                :aria-pressed="!manualAppearance" :title="autoAppearanceLabel" :aria-label="autoAppearanceLabel"
+                @click="toggleAutoAppearance">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                    stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M3 11a9 9 0 0 1 15.4-5.4L21 8m0-5v5h-5M21 13a9 9 0 0 1-15.4 5.4L3 16m0 5v-5h5" />
+                </svg>
+                AUTO
+            </button>
+        </Teleport>
     </ClientOnly>
     <div class="mobile-flash-guard" :style="mobileFlashGuardStyle" aria-hidden="true"></div>
 

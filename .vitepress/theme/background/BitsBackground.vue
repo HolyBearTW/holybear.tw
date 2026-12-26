@@ -16,6 +16,9 @@ function canRender(theme: string) {
 import { useData, withBase } from 'vitepress'
 import { computed, onErrorCaptured, onMounted, onUnmounted, ref } from 'vue'
 import { bitThemes, type BitId } from './bitThemes'
+import { useBackdropActivity } from './backdropThrottle'
+
+useBackdropActivity()
 
 const props = defineProps<{ theme: string; constrained: boolean }>()
 const { isDark } = useData()

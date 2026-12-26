@@ -10,6 +10,7 @@
 </template>
 
 <script setup lang="ts">
+import { cancelBackdropFrame, requestBackdropFrame } from '../backdropThrottle';
 import { computed, onMounted, onUnmounted, ref, watch, type CSSProperties } from 'vue';
 
 interface LightPillarProps {
@@ -567,12 +568,12 @@ const mount = (): (() => void) | null => {
       pulses.length > 0 ||
       Math.abs(aim * 1.4 - state.spin) > 0.0005 ||
       Math.abs((engaged ? 1 : 0) - state.touch) > 0.002;
-    if (running || settling) raf = requestAnimationFrame(frame);
+    if (running || settling) raf = requestBackdropFrame(frame);
     else last = 0;
   };
 
   const wake = () => {
-    if (!raf && visible && !document.hidden) raf = requestAnimationFrame(frame);
+    if (!raf && visible && !document.hidden) raf = requestBackdropFrame(frame);
   };
 
   const resize = () => {
@@ -646,7 +647,7 @@ const mount = (): (() => void) | null => {
   };
 
   return () => {
-    cancelAnimationFrame(raf);
+    cancelBackdropFrame(raf);
     wakeHandler = null;
     canvas.removeEventListener('webglcontextlost', onContextLost);
     canvas.removeEventListener('webglcontextrestored', onContextRestored);

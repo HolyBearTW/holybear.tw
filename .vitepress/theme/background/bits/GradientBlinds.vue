@@ -1,5 +1,6 @@
 <!-- https://raw.githubusercontent.com/DavidHDev/vue-bits/bfc8d722163fd1dc4520bfde283ab5de9c38b02b/src/content/Backgrounds/GradientBlinds/GradientBlinds.vue | David Haz, see LICENSE.txt -->
 <script setup lang="ts">
+import { cancelBackdropFrame, requestBackdropFrame } from '../backdropThrottle';
 import { computed, onMounted, onUnmounted, ref, watch, type CSSProperties } from 'vue';
 
 type BlindsShineDirection = 'left' | 'right';
@@ -568,13 +569,13 @@ const setup = () => {
           s.gradientSpeed !== 0 ||
           (s.sway > 0 && s.speed > 0) ||
           (s.idle === 'drift' && !pointer.inside)));
-    if (active) raf = requestAnimationFrame(frame);
+    if (active) raf = requestBackdropFrame(frame);
   };
 
   function wake() {
     if (!raf && visible && !document.hidden) {
       last = 0;
-      raf = requestAnimationFrame(frame);
+      raf = requestBackdropFrame(frame);
     }
   }
 
@@ -631,7 +632,7 @@ const setup = () => {
   wakeHandler = wake;
 
   teardown = () => {
-    cancelAnimationFrame(raf);
+    cancelBackdropFrame(raf);
     wakeHandler = null;
     resizeObserver.disconnect();
     intersection.disconnect();

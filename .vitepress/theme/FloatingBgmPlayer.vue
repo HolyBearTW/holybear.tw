@@ -1877,12 +1877,12 @@ html:not(.dark) .theme-music-prompt.lg-glass {
     --lg-glass-fill: var(--prompt-glass-fill);
     color: #072232;
     text-shadow: 0 0 1.5px rgb(255 255 255 / 96%), 0 1px 8px rgb(255 255 255 / 78%);
-    border-color: rgba(255, 255, 255, 0.68);
+    border-color: rgb(10 64 90 / 44%);
     background-color: var(--prompt-glass-fill);
     background-image:
       var(--hb-card-light),
       var(--bgm-glass-sheen);
-    box-shadow: var(--hb-card-shadow);
+    box-shadow: var(--hb-vote-shadow);
 }
 
 html:not(.dark) body:is(.theme-christmas, .theme-halloween, .theme-coretower, .theme-gravityfield) .theme-music-prompt,
@@ -2680,8 +2680,8 @@ html:not(.dark) .theme-music-setting.enabled strong {
 /* ==================== 淺色模式 (Light Mode) ==================== */
 :global(html:not(.dark) .music-container) {
   --bgm-glass-sheen: linear-gradient(135deg, rgba(255, 255, 255, 0.46), rgba(172, 238, 255, 0.16) 52%, rgba(255, 255, 255, 0.24));
-  border-color: rgba(255, 255, 255, 0.66);
-  box-shadow: var(--hb-card-shadow);
+  border-color: rgb(10 64 90 / 44%);
+  box-shadow: var(--hb-vote-shadow);
 }
 
 :global(html:not(.dark) .music-container:not(.panel-open)::before) {
@@ -2725,6 +2725,10 @@ html:not(.dark) .theme-music-setting.enabled strong {
 :global(html:not(.dark) .playlist-title) {
   color: #072434;
   text-shadow: 0 0 1.5px rgba(255, 255, 255, 0.96), 0 1px 6px rgba(255, 255, 255, 0.76);
+}
+
+:global(html:not(.dark) .music-container .time-info) {
+  color: #06192a;
 }
 
 :global(html:not(.dark) .time-info) {

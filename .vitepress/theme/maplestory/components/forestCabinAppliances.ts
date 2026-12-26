@@ -56,6 +56,7 @@ function rect(c: Pen, color: string, x: number, y: number, w: number, h: number,
 
 /** 掛到未旋轉的 homeCabin，所有擺位皆使用世界座標，機器局部 +Z 為正面。 */
 export function addCabinAppliances(parent: Object3D): {
+  fireLight: PointLight
   update(t: number, paused: boolean): void
   dispose(): void
 } {
@@ -590,12 +591,13 @@ export function addCabinAppliances(parent: Object3D): {
     }
   }
   // 解放壁爐火光覆蓋沙發抱枕、茶几、原木地板與右側木牆（原 distance 3.2m 照不到 3.26m 外的沙發）
-  const fireLight = new PointLight(0xff7d2c, 3.8, 7.5, 1.45)
+  const fireLight = new PointLight(0xff7d2c, parent.visible ? 3.8 : 0, 7.5, 1.45)
   const fireLightBaseX = 0
   const fireLightBaseY = 0.45
   const fireLightBaseZ = -0.38
   fireLight.position.set(fireLightBaseX, fireLightBaseY, fireLightBaseZ)
-  fire.add(fireLight)
+  fire.localToWorld(fireLight.position)
+  let fireIntensity = 3.8
 
   for (const [p, shapes] of batches) {
     for (const [geometry, parts] of shapes) {
@@ -610,8 +612,12 @@ export function addCabinAppliances(parent: Object3D): {
   }
 
   return {
+    fireLight,
     update(t, paused) {
-      if (paused) return
+      if (!parent.visible || paused) {
+        fireLight.intensity = parent.visible ? fireIntensity : 0
+        return
+      }
       fanBlades.rotation.z = t * 14
       fanHead.rotation.y = Math.sin(t * 0.75) * 0.55
       rotor.rotation.z = t * 1.9
@@ -628,12 +634,14 @@ export function addCabinAppliances(parent: Object3D): {
       }
       // 柔和順滑的雙頻低頻暖光呼吸，拿掉高頻爆閃與劇烈抖動
       const lowBreath = 0.26 * Math.sin(t * 1.95) + 0.13 * Math.sin(t * 3.35 + 0.7)
-      fireLight.intensity = 3.8 + lowBreath
+      fireIntensity = 3.8 + lowBreath
+      fireLight.intensity = fireIntensity
       fireLight.position.set(
         fireLightBaseX + 0.008 * Math.sin(t * 1.6),
         fireLightBaseY + 0.007 * Math.sin(t * 2.1 + 0.5),
         fireLightBaseZ + 0.006 * Math.cos(t * 1.4 + 1.1),
       )
+      fire.localToWorld(fireLight.position)
       const pulseNorm = lowBreath / 0.45
       const glowMat = fire.userData.glowMat as MeshBasicMaterial | undefined
       if (glowMat) glowMat.opacity = 0.78 + 0.08 * pulseNorm
@@ -645,6 +653,8 @@ export function addCabinAppliances(parent: Object3D): {
       }
     },
     dispose() {
+      fireLight.removeFromParent()
+      fireLight.dispose()
       root.removeFromParent()
       for (const mesh of instances) mesh.dispose()
       for (const geometry of geometries) geometry.dispose()

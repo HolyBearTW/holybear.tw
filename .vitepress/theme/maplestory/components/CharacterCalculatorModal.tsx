@@ -410,7 +410,15 @@ const CharacterCalculatorModal: React.FC<CharacterCalculatorModalProps> = ({ dat
   const [actionNotice, setActionNotice] = React.useState<CalculatorActionNotice | null>(null);
   const actionNoticeTimerRef = React.useRef<number | null>(null);
   const handleFullDirtyChange = React.useCallback((dirty: boolean) => setFullCalculatorDirty(dirty), []);
-  const handleFullResultChange = React.useCallback((next: MapleCombatSectionResult) => setFullResult(next), []);
+  const handleFullResultChange = React.useCallback((next: MapleCombatSectionResult) => {
+    setFullResult(current =>
+      current?.section === next.section &&
+      current.baselinePower === next.baselinePower &&
+      current.projectedPower === next.projectedPower &&
+      current.actualPercentChange === next.actualPercentChange
+        ? current : next
+    );
+  }, []);
   const storageKey = `maple_calculator_scenarios_${profile.characterName}`;
   const [savedScenarios, setSavedScenarios] = React.useState<SavedScenario[]>(() => readSavedScenarios(storageKey));
   const [scenarioSort, setScenarioSort] = React.useState<ScenarioSortKey>('latest');

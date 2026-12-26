@@ -3,7 +3,6 @@ import hairSignUrl from '../assets/shop-hair-sign.webp?url'
 import beautySignUrl from '../assets/shop-beauty-sign.webp?url'
 import fmArchwayUrl from '../assets/fm-archway-sign.webp?url'
 import fmVortexUrl from '../assets/fm-portal-vortex.webp?url'
-import elfMerchantUrl from '../assets/npc-elf-merchant.webp?url'
 import capGreenUrl from '../assets/shop-mushroom-cap-green.webp?url'
 import capPinkUrl from '../assets/shop-mushroom-cap-pink.webp?url'
 import atlas3CapUrl from '../assets/atlas3-cap.webp?url'
@@ -37,7 +36,6 @@ import {
   NoColorSpace,
   Object3D,
   PlaneGeometry,
-  PointLight,
   RepeatWrapping,
   RGBAFormat,
   Shape,
@@ -55,6 +53,8 @@ import {
   type Texture,
 } from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
+import { createNpc3DModel, type Npc3DModelHandle } from './forestNpcModels'
+import type { InteriorLight } from './forestScene'
 
 export type TownShopKey = 'potionShop' | 'hairSalon' | 'beautyShop' | 'freeMarket'
 
@@ -112,6 +112,7 @@ export interface HenesysTownShopsOpts {
 
 export interface HenesysTownShopsHandle {
   group: Object3D
+  interiorLight: InteriorLight
   specs: readonly TownShopSpec[]
   getDoorAnchor: (key: TownShopKey) => TownShopDoorAnchor
   getNearestDoor: (wx: number, wz: number, maxDist?: number) => NearestTownShopDoor | null
@@ -247,6 +248,9 @@ const PI = Math.PI
 const TAU = PI * 2
 
 const MUSHROOM_DOOR_HALF_WIDTH = 0.46
+const MUSHROOM_LEAF_OFFSET_Z = 0.068
+const PORCH_INSET = 0.10
+const PORCH_OVERHANG = 0.01
 const SIGN_PITCH = 0.68
 const POTION_OUTER_QUIVER = { x: 1.28, z: 1.84, radius: 0.29 * 1.16 }
 const C_WHITE = 0xffffff
@@ -1010,7 +1014,6 @@ interface ShopMaterials {
   hairSignMat: MeshStandardMaterial
   beautySignMat: MeshStandardMaterial
   archway: MeshBasicMaterial
-  elf: MeshBasicMaterial
   vortex: MeshBasicMaterial
   numbers: MeshBasicMaterial[]
   adverts: MeshBasicMaterial[]
@@ -1048,7 +1051,7 @@ interface ShopRuntime {
   circles?: readonly { x: number; z: number; radius: number }[]
   signPivots: Group[]
   barberSpinPivot?: Group
-  merchants?: Mesh[]
+  merchants?: Npc3DModelHandle[]
   portals?: Mesh[]
   doorOpen: number
   doorTarget: number
@@ -1270,7 +1273,7 @@ function buildShopMaterials(
   potionGlowMat.userData.triplanar = false
   ownedMaterials.add(potionGlowMat)
 
-  // 市場立繪共用去背貼圖，載入前保持透明。
+  // 市場拱門與漩渦貼圖載入前保持透明。
   const marketImage = (map: Texture, transparent = false): MeshBasicMaterial => {
     const material = new MeshBasicMaterial({
       map, transparent, alphaTest: 0.12, side: DoubleSide, toneMapped: false,
@@ -1280,7 +1283,6 @@ function buildShopMaterials(
     return material
   }
   const archway = marketImage(makeSolidTexture(255, 255, 255, true, 0), true)
-  const elf = marketImage(makeSolidTexture(255, 255, 255, true, 0))
   const vortex = marketImage(makeSolidTexture(128, 219, 255, true, 0), true)
   vortex.alphaTest = 0.025
   vortex.depthWrite = false
@@ -1425,7 +1427,6 @@ function buildShopMaterials(
     loadTrackedTex(beautySignUrl, false, (t) => { beautySignMat.map = t; beautySignMat.needsUpdate = true })
     loadTrackedTex(fmArchwayUrl, false, (t) => { archway.map = t; archway.needsUpdate = true })
     loadTrackedTex(fmVortexUrl, false, (t) => { vortex.map = t; vortex.needsUpdate = true })
-    loadTrackedTex(elfMerchantUrl, false, (t) => { elf.map = t; elf.needsUpdate = true })
     loadTrackedTex(capGreenUrl, true, (t) => { capGreenMat.map = t; capGreenMat.needsUpdate = true })
     loadTrackedTex(capPinkUrl, true, (t) => { capPinkMat.map = t; capPinkMat.needsUpdate = true })
     loadTrackedTex(atlas3CapUrl, true, (t) => { capOrangeMat.map = t; capOrangeMat.needsUpdate = true })
@@ -1447,7 +1448,7 @@ function buildShopMaterials(
     brass, iron, dynMetal, fabric, mirrorMat, glassMat,
     capOrangeMat, capGreenMat, capPinkMat, gillMat, rugMat,
     potionSignMat, hairSignMat, beautySignMat, barberMat,
-    windowGlowMat, lampGlowMat, potionGlowMat, archway, elf, vortex, numbers, adverts, cloth,
+    windowGlowMat, lampGlowMat, potionGlowMat, archway, vortex, numbers, adverts, cloth,
     uvMaterials,
   }
 }
@@ -1531,44 +1532,48 @@ function buildAnimatedArchDoor(
   label: string,
 ): Group {
   const bake = makeBake()
-  const leafHalfW = doorHalfW - 0.009
-  const leafSpring = doorSpringY - floorY
+  const bevel = 0.009
+  const lift = 0.024
+  const leafHalfW = doorHalfW - bevel - 0.014
+  const leafSpring = doorSpringY - floorY - lift
   const hinge = new Group()
   hinge.name = `${label}_door_hinge`
-  hinge.position.set(leafHalfW, floorY + 0.012, doorZ)
+  // 轉軸靠內牆，門板與五金一起偏置，讓拱肩在轉向時退出門洞。
+  hinge.position.set(leafHalfW, floorY + lift, doorZ - 0.17)
   parent.add(hinge)
 
+  const leaf = bake.frame(hinge, 0, 0, MUSHROOM_LEAF_OFFSET_Z)
   const cx = -leafHalfW
-  const leafGeo = createArchPlateGeometry(leafHalfW, leafSpring, 0.058, 22, 0.009)
-  bake.put(hinge, leafGeo, woodHex, cx, 0, 0, 1, 1, 1, mats.doorTimber)
+  const leafGeo = createArchPlateGeometry(leafHalfW, leafSpring, 0.058, 22, bevel)
+  bake.put(leaf, leafGeo, woodHex, cx, 0, 0, 1, 1, 1, mats.doorTimber)
 
   // 正反兩面垂直拼接木板條（避免共面 Z-fighting）
   for (let i = -3; i <= 3; i++) {
     const px = i * (leafHalfW * 0.25)
     const archH = leafSpring + Math.sqrt(Math.max(0, (leafHalfW - 0.03) ** 2 - px * px))
     const col = i % 2 === 0 ? woodHex : trimHex
-    bake.put(hinge, prims.roundBox, col, cx + px, archH * 0.5 + 0.01, 0.036, 0.088, archH - 0.04, 0.018, mats.doorTimber)
-    bake.put(hinge, prims.roundBox, col, cx + px, archH * 0.5 + 0.01, -0.036, 0.088, archH - 0.04, 0.018, mats.doorTimber)
+    bake.put(leaf, prims.roundBox, col, cx + px, archH * 0.5 + 0.01, 0.036, 0.088, archH - 0.04, 0.018, mats.doorTimber)
+    bake.put(leaf, prims.roundBox, col, cx + px, archH * 0.5 + 0.01, -0.036, 0.088, archH - 0.04, 0.018, mats.doorTimber)
   }
   // 內側上下橫補強木條
-  bake.put(hinge, prims.roundBox, C_WALNUT, cx, 0.22, -0.048, leafHalfW * 1.72, 0.06, 0.018, mats.doorTimber)
-  bake.put(hinge, prims.roundBox, C_WALNUT, cx, leafSpring - 0.06, -0.048, leafHalfW * 1.72, 0.06, 0.018, mats.doorTimber)
+  bake.put(leaf, prims.roundBox, C_WALNUT, cx, 0.22, -0.048, leafHalfW * 1.72, 0.06, 0.018, mats.doorTimber)
+  bake.put(leaf, prims.roundBox, C_WALNUT, cx, leafSpring - 0.06, -0.048, leafHalfW * 1.72, 0.06, 0.018, mats.doorTimber)
 
   // 正反面暖光圓形窺視窗＋黃銅窗環
   const peekY = leafSpring - 0.02
   const ringGeo = new TorusGeometry(0.115, 0.016, 6, 18)
   for (const side of [-1, 1]) {
-    bake.put(hinge, ringGeo, C_BRASS, cx, peekY, side * 0.048, 1, 1, 1, mats.dynMetal)
-    const pane = bake.put(hinge, prims.disc, 0xffedb8, cx, peekY, side * 0.050, 0.105, 1, 0.105, mats.windowGlowMat)
+    bake.put(leaf, ringGeo, C_BRASS, cx, peekY, side * 0.048, 1, 1, 1, mats.dynMetal)
+    const pane = bake.put(leaf, prims.disc, 0xffedb8, cx, peekY, side * 0.050, 0.105, 1, 0.105, mats.windowGlowMat)
     pane.rotation.x = side > 0 ? PI * 0.5 : -PI * 0.5
     // 黃銅把手與鎖座
-    bake.put(hinge, prims.sphere, C_BRASS, cx - leafHalfW * 0.62, 0.58, side * 0.060, 0.034, 0.034, 0.026, mats.dynMetal)
-    bake.put(hinge, prims.cylSmooth, C_BRASS, cx - leafHalfW * 0.62, 0.58, side * 0.084, 0.014, 0.072, 0.014, mats.dynMetal).rotation.z = PI * 0.5
+    bake.put(leaf, prims.sphere, C_BRASS, cx - leafHalfW * 0.62, 0.58, side * 0.060, 0.034, 0.034, 0.026, mats.dynMetal)
+    bake.put(leaf, prims.cylSmooth, C_BRASS, cx - leafHalfW * 0.62, 0.58, side * 0.074, 0.014, 0.072, 0.014, mats.dynMetal).rotation.z = PI * 0.5
   }
   // 鉸鏈軸套
   for (const hy of [0.24, leafSpring - 0.08]) {
-    bake.put(hinge, prims.cylSmooth, C_BRASS, -0.005, hy, -0.025, 0.018, 0.10, 0.018, mats.dynMetal)
-    bake.put(hinge, prims.roundBox, C_BRASS, -0.095, hy, -0.046, 0.18, 0.045, 0.014, mats.dynMetal)
+    bake.put(hinge, prims.cylSmooth, C_BRASS, 0, hy, 0, 0.018, 0.10, 0.018, mats.dynMetal)
+    bake.put(leaf, prims.roundBox, C_BRASS, -0.095, hy, -0.046, 0.18, 0.045, 0.014, mats.dynMetal)
   }
 
   bake.assemble(hinge, true, `${label}_door`, true)
@@ -1633,7 +1638,7 @@ function addStonePorch(
   floorY: number, doorZ: number, outerR: number, width: number,
   layers: readonly [radius: number, bottom: number, top: number][],
 ): void {
-  const start = doorZ - 0.10
+  const start = doorZ - PORCH_INSET
   const end = outerR + 0.36
   for (const [layer, [radius, bottom, top]] of layers.entries()) {
     const base = new CylinderGeometry(radius, radius, top - bottom, 20)
@@ -1647,7 +1652,7 @@ function addStonePorch(
       1, 1, 1, upper ? mats.stoneCarved : mats.stoneCrazy)
   }
   // 前後各延伸 1 cm，收進地面和門檻下方。
-  const depth = (end - start) / 2 + 0.01
+  const depth = (end - start) / 2 + PORCH_OVERHANG
   for (let i = 0; i < 2; i++) {
     const step = new BoxGeometry(width - (1 - i) * 0.12, 0.24, depth, 1, 1, 8)
     const mid = (start + end) / 2 + (i - 0.5) * depth
@@ -2399,7 +2404,7 @@ function buildFreeMarket(
   const doorLocalZ = 3.00
   const outerWallR = 3.24
   addStonePorch(extBake, exteriorGroup, mats, floorY, doorLocalZ, outerWallR, 2.62, [
-    [3.62, -0.46, 0.10], [3.36, -0.08, floorY - 0.002],
+    [3.62, -0.46, 0.10], [3.36, -0.08, floorY - 0.012],
   ])
 
   // 2. 氣派圓形／八角奶油石外牆＋精準敞開式巨型迎賓石拱門＋門洞側壁 Jamb
@@ -2527,24 +2532,32 @@ function buildFreeMarket(
   }
 
   // 寬敞暖橡木圓地板（y = 0.16）＋ 正中央紅金滾邊迎賓大道長地毯！
-  intBake.put(interiorGroup, prims.cylSmooth, 0xa87143, 0, floorY - 0.03, 0, 2.92, 0.06, 2.92, mats.woodPlank)
+  // 將門口兩側與中央的頂點拉齊坡道起點，底緣再內縮，避免端面重疊。
+  const floor = new CylinderGeometry(2.92, 2.92, 0.05, 20)
+  const floorPos = floor.attributes.position
+  const seamZ = doorLocalZ - PORCH_INSET - PORCH_OVERHANG
+  for (let i = 0; i < floorPos.count; i++) {
+    if (floorPos.getZ(i) > 0 && Math.abs(floorPos.getX(i)) < doorHalfW + 0.1) {
+      floorPos.setZ(i, floorPos.getY(i) > 0 ? seamZ : seamZ - 0.01)
+    }
+  }
+  floor.computeVertexNormals()
+  intBake.put(interiorGroup, floor, 0xa87143, 0, floorY - 0.025, 0, 1, 1, 1, mats.woodPlank)
   intBake.put(interiorGroup, prims.roundBox, C_GOLD_TRIM, 0, floorY + 0.008, 0.36, 1.44, 0.018, 4.92, mats.fabric)
   intBake.put(interiorGroup, prims.roundBox, C_CRIMSON, 0, floorY + 0.014, 0.36, 1.24, 0.018, 4.78, mats.fabric)
 
   const obstacles: ShopObstacleBox[] = []
-  const merchants: Mesh[] = []
+  const merchants: Npc3DModelHandle[] = []
   const portals: Mesh[] = []
-  const elfPlane = new PlaneGeometry(1.04, 1.04)
   // 裁去漩渦外圍透明留白，旋轉時平面下緣仍高於台面。
   const portalPlane = new PlaneGeometry(1.075, 1.56)
   const uv = portalPlane.attributes.uv
   for (let i = 0; i < uv.count; i++) {
     uv.setXY(i, 0.06 + uv.getX(i) * 0.88, 0.10 + uv.getY(i) * 0.85)
   }
-  ownedGeometries.add(elfPlane)
   ownedGeometries.add(portalPlane)
 
-  // 靜態攤位合批，只有精靈立繪與漩渦獨立動畫。後排向兩旁退讓管理員的轉身範圍。
+  // 靜態攤位合批，只有精靈商人與漩渦獨立動畫。後排向兩旁退讓管理員的轉身範圍。
   const canopy = new SphereGeometry(1, 28, 12, 0, TAU, 0, PI * 0.56)
   const clothPlane = new PlaneGeometry(1.04, 0.52)
   const advertPlane = new PlaneGeometry(1.16, 0.29)
@@ -2584,11 +2597,14 @@ function buildFreeMarket(
     intBake.put(stall, prims.cyl, C_CREAM, 0.38, 0.77, 0.14, 0.045, 0.29, 0.045, mats.plaster).rotation.x = PI / 2
     intBake.put(stall, prims.cyl, C_CRIMSON, 0.38, 0.77, 0.14, 0.048, 0.06, 0.048, mats.fabric).rotation.x = PI / 2
 
-    const merchant = new Mesh(elfPlane, mats.elf)
-    merchant.name = `fm_elf_${i + 1}`
-    merchant.position.set(x + side * 0.15, floorY + 1.21, z)
-    merchant.rotation.y = stall.rotation.y
-    merchant.userData.noShadow = true
+    // 櫃後木凳讓雙手高過 0.72m 檯面，呼吸時髮頂仍低於 1.667m 棚底。
+    const stoolHeight = 0.41
+    const setback = 0.37
+    intBake.put(stall, prims.roundBox, C_OAK, 0, stoolHeight / 2, -setback, 0.4, stoolHeight, 0.34, mats.timber)
+    const merchant = createNpc3DModel('elfMerchant', { height: 1.18, bustOnly: true })
+    merchant.group.name = `fm_elf_${i + 1}`
+    merchant.group.position.set(x + side * setback, floorY + stoolHeight, z)
+    merchant.group.rotation.y = stall.rotation.y
     merchants.push(merchant)
   }
 
@@ -2695,7 +2711,7 @@ function buildFreeMarket(
     intBake.put(ladder, prims.cyl, C_OAK_LIGHT, 0, j * 0.24, 0.05, 0.035, 0.51, 0.035, mats.timber).rotation.z = PI / 2
   }
   intBake.assemble(interiorGroup, false, 'fm_int', true)
-  interiorGroup.add(...merchants, ...portals)
+  interiorGroup.add(...merchants.map(merchant => merchant.group), ...portals)
 
   return {
     spec,
@@ -2828,12 +2844,9 @@ export function addHenesysTownShops(
   for (const g of tempGeometries) g.dispose()
   tempGeometries.clear()
 
-  // 全模組僅共用 1 盞動態跟隨暖金室內 PointLight（平時 intensity = 0，步入任一商店室內時平滑點亮）
-  const interiorLight = new PointLight(0xffcf8a, 0, 7.2, 1.7)
-  interiorLight.name = 'HenesysTownShops_SharedInteriorLight'
-  interiorLight.castShadow = false
-  interiorLight.visible = false
-  root.add(interiorLight)
+  const interiorLight: InteriorLight = {
+    position: new Vector3(), color: new Color(0xffcf8a), intensity: 0, distance: 7.2, decay: 1.7,
+  }
 
   const DOOR_OPEN_ANGLE = -PI / 2
   const DOOR_PASS_THRESHOLD = 0.50
@@ -3130,18 +3143,19 @@ export function addHenesysTownShops(
       // 門洞和室內共用門扇實際鉸鏈與角度，沿最近線段點推離門板。
       if (doorPassable && rt.doorHinge) {
         const hinge = rt.doorHinge
-        const ax = hinge.position.x
-        const az = hinge.position.z
         const ux = -Math.cos(hinge.rotation.y)
         const uz = Math.sin(hinge.rotation.y)
-        const along = clamp((lx - ax) * ux + (lz - az) * uz, 0, ax * 2)
+        const ax = hinge.position.x + MUSHROOM_LEAF_OFFSET_Z * uz
+        const az = hinge.position.z - MUSHROOM_LEAF_OFFSET_Z * ux
+        const leafLength = hinge.position.x * 2
+        const along = clamp((lx - ax) * ux + (lz - az) * uz, 0, leafLength)
         const dx = lx - (ax + along * ux)
         const dz = lz - (az + along * uz)
         const dist = Math.hypot(dx, dz)
         const clearance = pr + 0.045
         const prevSide = (prevL.lx - ax) * uz - (prevL.lz - az) * ux
         const side = dx * uz - dz * ux
-        if (along > 0 && along < ax * 2 && prevSide * side < 0) {
+        if (along > 0 && along < leafLength && prevSide * side < 0) {
           // 單步跨過門板時，留在進入碰撞前的那一面。
           const push = Math.sign(prevSide) * clearance - side
           lx += push * uz
@@ -3223,17 +3237,17 @@ export function addHenesysTownShops(
         if (rt.barberSpinPivot) {
           rt.barberSpinPivot.rotation.y = (rt.barberSpinPivot.rotation.y + safeDt * 1.65) % TAU
         }
-        if (rt.interiorVisible && rt.portals && rt.merchants) {
+        if (rt.interiorVisible && rt.portals) {
           for (const [j, portal] of rt.portals.entries()) {
             const wave = Math.sin(t * 2.4 + j)
             portal.rotation.z = 0.075 * Math.sin(t * 1.5 + j)
             portal.scale.x = portal.scale.z * (1 + 0.034 * wave)
             portal.scale.y = portal.scale.z * (1 + 0.02 * wave)
           }
-          for (const [j, merchant] of rt.merchants.entries()) {
-            merchant.position.y = rt.floorLocalY + 1.21 + 0.012 * Math.sin(2.1 * t + j * 1.7)
-          }
         }
+      }
+      if (rt.interiorVisible && rt.merchants) {
+        for (const merchant of rt.merchants) merchant.update(t, safeDt, paused, night)
       }
     }
 
@@ -3246,7 +3260,7 @@ export function addHenesysTownShops(
     mats.archway.color.setScalar(lerp(1, 1.23, warmWeight))
     mats.vortex.opacity = lerp(0.82, 0.96, warmWeight) + (paused ? 0 : 0.04 * Math.sin(t * 4.0))
 
-    // 6. 全模組共用唯一 1 盞暖金室內 PointLight（平時 0，步入室內平滑亮起移至該店天花中央）
+    // 6. 步入室內時，將共用暖光移至該店天花中央。
     if (activeLightShop) {
       interiorLight.position.set(
         activeLightShop.spec.x,
@@ -3263,17 +3277,17 @@ export function addHenesysTownShops(
     } else if (paused) {
       lightIntensity = lightTarget
     }
-    interiorLight.intensity = lightIntensity
-    interiorLight.visible = lightIntensity > 0.02
+    interiorLight.intensity = lightIntensity > 0.02 ? lightIntensity : 0
   }
 
   const dispose = (): void => {
     if (disposed) return
     disposed = true
-    interiorLight.visible = false
     interiorLight.intensity = 0
-    interiorLight.dispose()
     root.removeFromParent()
+    for (const rt of runtimes) {
+      if (rt.merchants) for (const merchant of rt.merchants) merchant.dispose()
+    }
     for (const geo of ownedGeometries) geo.dispose()
     for (const mat of ownedMaterials) mat.dispose()
     for (const tex of ownedTextures) tex.dispose()
@@ -3287,6 +3301,7 @@ export function addHenesysTownShops(
 
   return {
     group: root,
+    interiorLight,
     specs: resolvedSpecs,
     getDoorAnchor,
     getNearestDoor,

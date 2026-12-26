@@ -1,6 +1,7 @@
 /* https://github.com/DavidHDev/react-bits/tree/cce4edecaebd447b2c44f79d9678b1b0967fd6b3/src/content/Backgrounds/ParticleRays | David Haz, see LICENSE.txt */
 // Inspired by the Raycast Agents hero — https://www.raycast.com/agents
 import { useEffect, useRef, useState } from 'react';
+import { cancelBackdropFrame, requestBackdropFrame } from '../../backdropThrottle';
 import './ParticleRays.css';
 
 const MAX_WAVES = 6;
@@ -442,14 +443,14 @@ export default function ParticleRays({
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, Math.min(100000, Math.floor(s.particleCount)));
       }
       if (!motion.matches && (s.speed > 0 || reveal < 1 || waveCount || hovering || pointer.strength > 0.001)) {
-        raf = requestAnimationFrame(frame);
+        raf = requestBackdropFrame(frame);
       }
     };
 
     const wake = () => {
       if (raf || !visible || document.hidden || contextLost) return;
       last = performance.now();
-      raf = requestAnimationFrame(frame);
+      raf = requestBackdropFrame(frame);
     };
     wakeRef.current = wake;
     const resize = () => {
@@ -483,7 +484,7 @@ export default function ParticleRays({
     const lost = event => {
       event.preventDefault();
       contextLost = true;
-      cancelAnimationFrame(raf);
+      cancelBackdropFrame(raf);
       raf = 0;
     };
     const restored = () => setGeneration(n => n + 1);
@@ -516,7 +517,7 @@ export default function ParticleRays({
       events.abort();
       observer.disconnect();
       intersection.disconnect();
-      cancelAnimationFrame(raf);
+      cancelBackdropFrame(raf);
       if (!contextLost) {
         gl.deleteProgram(beam.program);
         gl.deleteProgram(dust.program);

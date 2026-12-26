@@ -1,5 +1,6 @@
 <!-- https://raw.githubusercontent.com/DavidHDev/vue-bits/bfc8d722163fd1dc4520bfde283ab5de9c38b02b/src/content/Backgrounds/CRTWarp/CRTWarp.vue | David Haz, see LICENSE.txt -->
 <script setup lang="ts">
+import { cancelBackdropFrame, requestBackdropFrame } from '../backdropThrottle';
 import { computed, onMounted, onUnmounted, ref, type CSSProperties } from 'vue';
 
 interface CRTWarpProps {
@@ -750,7 +751,7 @@ const setup = (): (() => void) | null => {
   };
 
   const tick = (now: number) => {
-    state.raf = requestAnimationFrame(tick);
+    state.raf = requestBackdropFrame(tick);
     if (!state.visible || document.hidden || state.lost) {
       state.last = now;
       return;
@@ -858,10 +859,10 @@ const setup = (): (() => void) | null => {
   window.addEventListener('pointerdown', onDown);
   document.documentElement.addEventListener('pointerleave', onLeave);
   canvas.addEventListener('webglcontextlost', onLost);
-  state.raf = requestAnimationFrame(tick);
+  state.raf = requestBackdropFrame(tick);
 
   return () => {
-    cancelAnimationFrame(state.raf);
+    cancelBackdropFrame(state.raf);
     visibility.disconnect();
     sizes.disconnect();
     window.removeEventListener('pointermove', onMove);

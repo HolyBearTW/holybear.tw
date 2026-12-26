@@ -1,5 +1,5 @@
-import { createApp, nextTick, watch, type App as VueApp } from 'vue'
-import { createPinia, setActivePinia } from 'pinia'
+import { createApp, nextTick, ref, toRaw, watch, watchEffect, type App as VueApp } from 'vue'
+import { createPinia, disposePinia, setActivePinia } from 'pinia'
 import type { DashboardData } from '../types'
 import type {
   MapleCombatSection,
@@ -15,7 +15,6 @@ import { useUiStore } from '@maplecombat/stores/ui'
 import { fieldDefById, fieldDefs } from '@maplecombat/constants/fields'
 import { emptyBuffState } from '@maplecombat/core/buffs/delta'
 import { applyDensity } from '@maplecombat/composables/useDensity'
-import { calculateWeightedSummary } from '@maplecombat/core/weightedStates'
 import {
   bindCompactThemeHost,
   releaseCompactThemeHost,
@@ -25,6 +24,7 @@ import {
 import {
   mapleCombatStorage,
   setMapleCombatStorageScope,
+  unchanged,
 } from '@maplecombat/services/storage'
 import {
   configureEquipmentCatalog,
@@ -97,20 +97,6 @@ const readAutoFillSnapshot = (): AutoFillSnapshot | null => {
   }
 }
 
-const snapshotState = (
-  character: ReturnType<typeof useCharacterStore>,
-  buffs: ReturnType<typeof useBuffsStore>,
-  slots: ReturnType<typeof useStateSlotsStore>,
-) =>
-  JSON.stringify({
-    fields: character.fields,
-    selectedJob: character.selectedJob,
-    selectedJobName: character.selectedJobName,
-    effSelectedJob: character.effSelectedJob,
-    buffs: buffs.collectState(),
-    workspace: slots.exportWorkspace(),
-  })
-
 /**
  * 完整計算機只從 React lazy modal 呼叫；Pinia、原作者介面、CSS 與 Buff 圖片
  * 都留在此動態 chunk，避免增加楓之谷首頁或角色查詢的初次載入成本。
@@ -140,7 +126,8 @@ export async function mountMapleCombat(
   const buffs = useBuffsStore(pinia)
   const slots = useStateSlotsStore(pinia)
   const ui = useUiStore(pinia)
-  let activeSection = options.section
+  const activeSection = ref(options.section)
+  let lastResult: MapleCombatSectionResult | undefined
   let lastScenarioSlot: StateSlotId =
     slots.workspace.activeSlot === 'weighted' ? 'state1' : slots.workspace.activeSlot
 
@@ -154,18 +141,15 @@ export async function mountMapleCombat(
       return (after / before - 1) * 100
     }
 
-    if (activeSection === 'buffs') {
+    if (activeSection.value === 'buffs' || activeSection.value === 'efficiency') {
       projectedPower = character.powerValue(character.powerWithBuff)
       actualPercentChange = percentGain(character.effOutputNoBuff, character.effOutputWithBuff)
-    } else if (activeSection === 'equipment') {
+    } else if (activeSection.value === 'equipment') {
       baselinePower = character.powerValue(character.powerWithBuff)
       projectedPower = character.powerValue(character.equipmentChangedPower)
       actualPercentChange = character.equipmentActualGain
-    } else if (activeSection === 'efficiency') {
-      projectedPower = character.powerValue(character.powerWithBuff)
-      actualPercentChange = percentGain(character.effOutputNoBuff, character.effOutputWithBuff)
-    } else if (activeSection === 'weighted') {
-      const summary = calculateWeightedSummary(slots.workspace, buffs.table)
+    } else if (activeSection.value === 'weighted') {
+      const summary = character.weightedSummary
       if (ui.activeView === 'characterInput') {
         projectedPower = summary.combatBuffPower
         actualPercentChange = summary.actualBuffGain
@@ -176,14 +160,17 @@ export async function mountMapleCombat(
       }
     }
 
-    options.onResultChange?.({ section: activeSection, baselinePower, projectedPower, actualPercentChange })
+    const result = { section: activeSection.value, baselinePower, projectedPower, actualPercentChange }
+    if (unchanged(result, lastResult)) return
+    lastResult = result
+    options.onResultChange?.(result)
   }
 
   const applyApiData = (force = false) => {
     const previous = readAutoFillSnapshot()
     const firstV2Merge = mapleCombatStorage.getItem(INITIALIZED_KEY) !== AUTO_FILL_VERSION
     const overwriteApiFields = force || firstV2Merge || !previous
-    const workspace = slots.exportWorkspace()
+    const workspace = structuredClone(toRaw(slots.workspace))
     const state1 = workspace.states.find((state) => state.id === 'state1') || workspace.states[0]
     if (!state1) return
 
@@ -298,21 +285,21 @@ export async function mountMapleCombat(
     Object.entries(autoFill.preferredBuffLevels).forEach(([id, level]) => {
       buffs.rememberPreferredLevel(id, level)
     })
-    mapleCombatStorage.setItem(INITIALIZED_KEY, AUTO_FILL_VERSION)
-    mapleCombatStorage.setItem(
-      AUTO_FILL_SNAPSHOT_KEY,
-      JSON.stringify({
-        values: snapshotValues,
-        buffLevels: snapshotBuffLevels,
-        soulOrb: autoFill.soulOrbFromApi && apiBuffState ? apiBuffState.soulOrb : undefined,
-      } satisfies AutoFillSnapshot),
-    )
+    if (firstV2Merge) mapleCombatStorage.setItem(INITIALIZED_KEY, AUTO_FILL_VERSION)
+    const snapshot = JSON.stringify({
+      values: snapshotValues,
+      buffLevels: snapshotBuffLevels,
+      soulOrb: autoFill.soulOrbFromApi && apiBuffState ? apiBuffState.soulOrb : undefined,
+    } satisfies AutoFillSnapshot)
+    if (mapleCombatStorage.getItem(AUTO_FILL_SNAPSHOT_KEY) !== snapshot) {
+      mapleCombatStorage.setItem(AUTO_FILL_SNAPSHOT_KEY, snapshot)
+    }
   }
 
   applyApiData()
 
   const clearAll = () => {
-    const workspace = slots.exportWorkspace()
+    const workspace = structuredClone(toRaw(slots.workspace))
     const emptyLevels = emptyBuffState(buffs.table)
     const emptyState = {
       master: true,
@@ -338,7 +325,7 @@ export async function mountMapleCombat(
   }
 
   const setSection = (section: MapleCombatSection) => {
-    activeSection = section
+    activeSection.value = section
     host.dataset.calculatorSection = section
     if (section === 'weighted') {
       if (slots.workspace.activeSlot !== 'weighted') lastScenarioSlot = slots.workspace.activeSlot
@@ -363,24 +350,29 @@ export async function mountMapleCombat(
   app.mount(root)
   await nextTick()
 
-  let baseline = snapshotState(character, buffs, slots)
-  options.onDirtyChange?.(false)
+  slots.flush()
+  const baselineFields = { ...character.fields }
+  const baselineBuffs = buffs.collectState()
+  const baselineWorkspace = structuredClone(toRaw(slots.workspace))
   const stopDirtyWatch = watch(
-    [() => character.fields, () => buffs.state, () => buffs.soulOrb, () => slots.workspace],
-    () => options.onDirtyChange?.(snapshotState(character, buffs, slots) !== baseline),
-    { deep: true, flush: 'post' },
+    () => !unchanged(character.fields, baselineFields)
+      || !unchanged(slots.workspace, baselineWorkspace)
+      || !unchanged(buffs.collectState(), baselineBuffs),
+    (dirty) => options.onDirtyChange?.(dirty),
+    { flush: 'post', immediate: true },
   )
-  const stopResultWatch = watch(
-    [
-      () => character.fields,
-      () => buffs.state,
-      () => buffs.soulOrb,
-      () => slots.workspace,
-      () => ui.activeView,
-    ],
-    publishResult,
-    { deep: true, flush: 'post', immediate: true },
-  )
+  const stopResultWatch = watchEffect(publishResult, { flush: 'post' })
+
+  const flush = () => {
+    // 同一事件內卸載時，Buff 的 Vue watcher 可能仍在佇列中。
+    slots.saveBuffForActive(buffs.collectState())
+    slots.flush()
+  }
+  const onVisibilityChange = () => {
+    if (document.visibilityState === 'hidden') flush()
+  }
+  window.addEventListener('pagehide', flush)
+  document.addEventListener('visibilitychange', onVisibilityChange)
 
   return {
     resetFromCharacter() {
@@ -407,8 +399,11 @@ export async function mountMapleCombat(
     unmount() {
       stopDirtyWatch()
       stopResultWatch()
-      baseline = ''
+      window.removeEventListener('pagehide', flush)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+      flush()
       app.unmount()
+      disposePinia(pinia)
       releaseCompactThemeHost(host)
       shadow.replaceChildren()
     },

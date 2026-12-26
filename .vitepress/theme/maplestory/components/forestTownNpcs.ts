@@ -15,11 +15,11 @@ import {
   RGBAFormat,
   SRGBColorSpace,
   Texture,
-  TextureLoader,
   UnsignedByteType,
   type Material,
   type Object3D,
 } from 'three'
+import { createNpc3DModel, type Npc3DModelHandle } from './forestNpcModels'
 import npcBigHeadwardUrl from '../assets/npc-big-headward.webp?url'
 import npcBlacksmithUrl from '../assets/npc-blacksmith.webp?url'
 import npcChiefStanUrl from '../assets/npc-chief-stan.webp?url'
@@ -105,16 +105,11 @@ interface TownNpcMeta {
 }
 
 const TAU = Math.PI * 2
-const SPRITE_ASPECT = 2 / 3
 const DEFAULT_HEIGHT = 1.48
 const DEFAULT_SHOW_DIST = 12.5
 const DEFAULT_LOOK_AT_DIST = 8.0
 const DEFAULT_MAX_ANISOTROPY = 4
-const SPRITE_ALPHA_TEST = 0.38
-const BREATH_AMP = 0.012
 const LOOK_DAMP_RATE = 7.5
-const DAY_SPRITE_HEX = 0xfdfbf7
-const NIGHT_SPRITE_HEX = 0xfaeed8
 const DAY_PLATE_HEX = 0xffffff
 const NIGHT_PLATE_HEX = 0xf7ecd4
 
@@ -563,25 +558,12 @@ function createNameplateAsset(
 }
 
 interface NpcRuntime {
-  readonly id: string
   readonly root: Group
   readonly facingPivot: Group
-  readonly spriteMesh: Mesh
-  readonly spriteMat: MeshBasicMaterial
-  readonly shadowMesh: Mesh
-  readonly nameplateMesh: Mesh
-  readonly nameplateMat: MeshBasicMaterial
-  readonly x: number
-  readonly y: number
-  readonly z: number
+  readonly model: Npc3DModelHandle
+  readonly nameplateMesh: Mesh<PlaneGeometry, MeshBasicMaterial>
   readonly baseYaw: number
-  readonly height: number
   readonly showDist: number
-  readonly nameplateBaseY: number
-  readonly breathFreq: number
-  readonly breathPhase: number
-  currentYaw: number
-  wasVisible: boolean
 }
 
 export function addTownNpcs(
@@ -593,11 +575,9 @@ export function addTownNpcs(
   const defaultShowDist = opts?.defaultShowDist ?? DEFAULT_SHOW_DIST
   const lookAtDist = opts?.lookAtDist ?? DEFAULT_LOOK_AT_DIST
   const maxAnisotropy = opts?.maxAnisotropy ?? DEFAULT_MAX_ANISOTROPY
-  const onTextureLoad = opts?.onTextureLoad
 
   let disposed = false
   let lastT: number | null = null
-  let animTime = 0
 
   const rootGroup = new Group()
   rootGroup.name = 'henesys_town_npcs'
@@ -606,13 +586,6 @@ export function addTownNpcs(
   const ownedGeometries = new Set<BufferGeometry>()
   const ownedMaterials = new Set<Material>()
   const ownedTextures = new Set<Texture>()
-  const loadedKindTex = new Map<TownNpcKind, Texture>()
-  const materialsByKind = new Map<TownNpcKind, MeshBasicMaterial[]>()
-
-  // 共用幾何：2:3 立繪平面（原點鎖定底邊正中，扣除 768px 高貼圖的 3px 鞋底留白）
-  const spriteGeo = new PlaneGeometry(SPRITE_ASPECT, 1)
-  spriteGeo.translate(0, 0.5 - 3 / 768, 0)
-  ownedGeometries.add(spriteGeo)
 
   // 共用幾何：腳底柔和接觸影盤
   const shadowGeo = new CircleGeometry(0.5, 24)
@@ -642,14 +615,10 @@ export function addTownNpcs(
   ownedMaterials.add(shadowMat)
 
   const npcs: NpcRuntime[] = []
-  const dayColor = new Color(DAY_SPRITE_HEX)
-  const nightColor = new Color(NIGHT_SPRITE_HEX)
   const dayPlateColor = new Color(DAY_PLATE_HEX)
   const nightPlateColor = new Color(NIGHT_PLATE_HEX)
 
-  for (let i = 0; i < placements.length; i++) {
-    const p = placements[i]
-    const meta = TOWN_NPC_CATALOG[p.kind]
+  for (const p of placements) {
     const height = p.height ?? defaultHeight
     const showDist = p.showDist ?? defaultShowDist
 
@@ -676,29 +645,9 @@ export function addTownNpcs(
     facingPivot.rotation.y = p.baseYaw
     npcRoot.add(facingPivot)
 
-    // 3. 2:3 透明去背角色立繪平面
-    const spriteMat = new MeshBasicMaterial({
-      map: placeholderTex,
-      color: DAY_SPRITE_HEX,
-      alphaTest: SPRITE_ALPHA_TEST,
-      side: DoubleSide,
-      transparent: false,
-      depthWrite: true,
-    })
-    ownedMaterials.add(spriteMat)
-
-    const kindMats = materialsByKind.get(p.kind)
-    if (kindMats) kindMats.push(spriteMat)
-    else materialsByKind.set(p.kind, [spriteMat])
-
-    const spriteMesh = new Mesh(spriteGeo, spriteMat)
-    spriteMesh.name = `town_npc_sprite_${p.id}`
-    spriteMesh.scale.set(height, height, 1)
-    spriteMesh.castShadow = false
-    spriteMesh.receiveShadow = false
-    spriteMesh.userData.noShadow = true
-    spriteMesh.userData.noAo = true
-    facingPivot.add(spriteMesh)
+    // 3. 立繪 URL 留給對話框，場景只建立受光的立體模型。
+    const model = createNpc3DModel(p.kind, { height, maxAnisotropy })
+    facingPivot.add(model.group)
 
     // 4. 頭頂懸浮《新楓之谷》經典名牌
     const plateAsset = createNameplateAsset(p.nameZh, placeholderTex, maxAnisotropy)
@@ -715,73 +664,19 @@ export function addTownNpcs(
     })
     ownedMaterials.add(nameplateMat)
 
-    const nameplateBaseY = height * meta.headTopFrac + 0.165
     const nameplateMesh = new Mesh(nameplateGeo, nameplateMat)
     nameplateMesh.name = `town_npc_plate_${p.id}`
-    nameplateMesh.position.set(0, nameplateBaseY, 0.012)
+    nameplateMesh.position.y = model.headTopY + 0.16
+    nameplateMesh.rotation.y = p.baseYaw
     nameplateMesh.scale.set(plateAsset.worldWidth, plateAsset.worldHeight, 1)
     nameplateMesh.castShadow = false
     nameplateMesh.receiveShadow = false
     nameplateMesh.renderOrder = 3
     nameplateMesh.userData.noShadow = true
     nameplateMesh.userData.noAo = true
-    facingPivot.add(nameplateMesh)
+    npcRoot.add(nameplateMesh)
 
-    npcs.push({
-      id: p.id,
-      root: npcRoot,
-      facingPivot,
-      spriteMesh,
-      spriteMat,
-      shadowMesh,
-      nameplateMesh,
-      nameplateMat,
-      x: p.x,
-      y: p.y,
-      z: p.z,
-      baseYaw: p.baseYaw,
-      height,
-      showDist,
-      nameplateBaseY,
-      breathFreq: 2.05 + (i % 3) * 0.17,
-      breathPhase: i * 1.37 + 0.4,
-      currentYaw: p.baseYaw,
-      wasVisible: true,
-    })
-  }
-
-  // 僅於瀏覽器環境非同步載入實際出現之角色貼圖，具完整 disposed 競態防護
-  if (typeof document !== 'undefined' && materialsByKind.size > 0) {
-    const loader = new TextureLoader()
-    for (const [kind, mats] of materialsByKind) {
-      const url = TOWN_NPC_CATALOG[kind].url
-      const requestedTex = loader.load(url, (loadedTex: Texture) => {
-        if (disposed) {
-          if (loadedTex !== requestedTex) loadedTex.dispose()
-          return
-        }
-        loadedTex.colorSpace = SRGBColorSpace
-        loadedTex.anisotropy = maxAnisotropy
-        loadedTex.wrapS = ClampToEdgeWrapping
-        loadedTex.wrapT = ClampToEdgeWrapping
-        loadedTex.minFilter = LinearMipmapLinearFilter
-        loadedTex.magFilter = LinearFilter
-        loadedTex.generateMipmaps = true
-        loadedTex.needsUpdate = true
-        loadedKindTex.set(kind, loadedTex)
-        if (loadedTex !== requestedTex) {
-          ownedTextures.add(loadedTex)
-        }
-        for (const mat of mats) {
-          mat.map = loadedTex
-          mat.needsUpdate = true
-        }
-        onTextureLoad?.()
-      })
-      requestedTex.colorSpace = SRGBColorSpace
-      ownedTextures.add(requestedTex)
-      loadedKindTex.set(kind, requestedTex)
-    }
+    npcs.push({ root: npcRoot, facingPivot, model, nameplateMesh, baseYaw: p.baseYaw, showDist })
   }
 
   return {
@@ -796,92 +691,49 @@ export function addTownNpcs(
 
       const dt = lastT === null || t <= lastT ? 1 / 60 : clamp(t - lastT, 0.001, 0.1)
       lastT = t
-      if (!paused) {
-        animTime += dt
-      }
-
-      // 夜間維持溫暖室內燭光可辨識色調，絕不變黑影
       shadowMat.opacity = night ? 0.62 : 0.76
-      const baseSpriteColor = night ? nightColor : dayColor
-      const basePlateColor = night ? nightPlateColor : dayPlateColor
+      const plateColor = night ? nightPlateColor : dayPlateColor
       const turnAlpha = 1 - Math.exp(-LOOK_DAMP_RATE * dt)
-
-      for (let i = 0; i < npcs.length; i++) {
-        const npc = npcs[i]
-        let dist = Infinity
-
+      for (const { root, facingPivot, model, nameplateMesh, baseYaw, showDist } of npcs) {
+        let turn = 0
+        let pitch = 0
         if (cameraPos) {
-          const dx = cameraPos.x - npc.x
-          const dy = cameraPos.y - (npc.y + npc.height * 0.5)
-          const dz = cameraPos.z - npc.z
-          dist = Math.hypot(dx, dy, dz)
+          const dx = cameraPos.x - root.position.x
+          const dy = cameraPos.y - root.position.y
+          const dz = cameraPos.z - root.position.z
+          const dist = Math.hypot(dx, dy - model.headTopY * .5, dz)
+          root.visible = dist <= showDist
+          if (!root.visible) continue
 
-          if (dist > npc.showDist) {
-            npc.root.visible = false
-            npc.wasVisible = false
-            continue
+          nameplateMesh.lookAt(cameraPos.x, cameraPos.y, cameraPos.z)
+          const horizontal = Math.hypot(dx, dz)
+          if (dist < lookAtDist && horizontal > .01) {
+            const angle = wrapAngleDelta(Math.atan2(dx, dz) - baseYaw)
+            // 玩家走到背後時逐漸回正，避免跨過 ±π 瞬間反向扭頭。
+            const attention = (1 - smoothstep(1.85, Math.PI, Math.abs(angle)))
+              * (1 - smoothstep(lookAtDist * .75, lookAtDist, dist))
+            turn = clamp(angle, -1.1, 1.1) * attention
+            const eyeY = model.headPivot.position.y * model.group.scale.y
+            pitch = Math.atan2(eyeY - dy, horizontal) * attention
           }
-          npc.root.visible = true
-
-          // 以屋內原始朝向為中心，限制立繪兩側掃過的範圍。
-          const planarDistSq = dx * dx + dz * dz
-          const turn = dist < lookAtDist && planarDistSq > 1e-4
-            ? wrapAngleDelta(Math.atan2(dx, dz) - npc.baseYaw)
-            : 0
-          const targetYaw = npc.baseYaw + clamp(turn, -0.58, 0.58)
-
-          if (!npc.wasVisible) {
-            npc.currentYaw = targetYaw
-            npc.facingPivot.rotation.y = targetYaw
-          } else if (!paused) {
-            const delta = wrapAngleDelta(targetYaw - npc.currentYaw)
-            npc.currentYaw =
-              Math.abs(delta) < 1e-4 ? targetYaw : npc.currentYaw + delta * turnAlpha
-            npc.facingPivot.rotation.y = npc.currentYaw
-          }
-          npc.wasVisible = true
         } else {
-          npc.root.visible = true
-          if (!paused) {
-            const delta = wrapAngleDelta(npc.baseYaw - npc.currentYaw)
-            npc.currentYaw =
-              Math.abs(delta) < 1e-4 ? npc.baseYaw : npc.currentYaw + delta * turnAlpha
-            npc.facingPivot.rotation.y = npc.currentYaw
-          }
-          npc.wasVisible = true
+          root.visible = true
+          nameplateMesh.rotation.set(0, baseYaw, 0)
         }
 
-        // 溫和呼吸起伏（±1.2% scale.y，原點固定於腳底零懸空）與懸浮名牌柔動
-        const wave = Math.sin(animTime * npc.breathFreq + npc.breathPhase)
-        const scaleY = npc.height * (1 + BREATH_AMP * wave)
-        const scaleX = npc.height * (1 - BREATH_AMP * 0.25 * wave)
-        npc.spriteMesh.scale.set(scaleX, scaleY, 1)
-        npc.nameplateMesh.position.y =
-          npc.nameplateBaseY + 0.009 * Math.sin(animTime * npc.breathFreq + npc.breathPhase - 0.4)
-
-        // 夜間室內暖燭火微光呼吸，維持溫馨清晰立體感
-        if (night) {
-          const candleFlicker = 0.988 + 0.012 * Math.sin(animTime * 3.1 + npc.breathPhase)
-          npc.spriteMat.color.copy(baseSpriteColor).multiplyScalar(candleFlicker)
-        } else {
-          npc.spriteMat.color.copy(baseSpriteColor)
-        }
-        npc.nameplateMat.color.copy(basePlateColor)
+        const bodyYaw = facingPivot.rotation.y - baseYaw
+        if (!paused) facingPivot.rotation.y += (turn * .5 - bodyYaw) * turnAlpha
+        model.update(t, dt, paused, night, clamp(turn - bodyYaw, -.55, .55), pitch)
+        nameplateMesh.material.color.copy(plateColor)
       }
     },
     dispose(): void {
       if (disposed) return
       disposed = true
 
-      for (const npc of npcs) {
-        npc.spriteMesh.removeFromParent()
-        npc.nameplateMesh.removeFromParent()
-        npc.facingPivot.removeFromParent()
-        npc.shadowMesh.removeFromParent()
-        npc.root.removeFromParent()
-      }
+      for (const npc of npcs) npc.model.dispose()
       npcs.length = 0
-      materialsByKind.clear()
+      rootGroup.clear()
       rootGroup.removeFromParent()
 
       for (const geo of ownedGeometries) geo.dispose()
@@ -890,7 +742,6 @@ export function addTownNpcs(
       ownedMaterials.clear()
       for (const tex of ownedTextures) tex.dispose()
       ownedTextures.clear()
-      loadedKindTex.clear()
     },
   }
 }

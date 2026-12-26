@@ -1,5 +1,6 @@
 /* https://github.com/DavidHDev/react-bits/tree/cce4edecaebd447b2c44f79d9678b1b0967fd6b3/src/content/Backgrounds/NeonGlyphs | David Haz, see LICENSE.txt */
 import { useEffect, useRef, useState } from 'react';
+import { cancelBackdropFrame, requestBackdropFrame } from '../../backdropThrottle';
 
 import './NeonGlyphs.css';
 
@@ -865,7 +866,7 @@ const NeonGlyphs = ({
       raf = 0;
       if (!alive || !visible || document.hidden || lost) return;
       if (!ready()) {
-        if (!broken && pending().length) raf = requestAnimationFrame(frame);
+        if (!broken && pending().length) raf = requestBackdropFrame(frame);
         return;
       }
       const s = settingsRef.current;
@@ -918,12 +919,12 @@ const NeonGlyphs = ({
         state.intro < INTRO_SECONDS ||
         Math.hypot(lean.vx, lean.vy) > 0.01 ||
         Math.hypot(leanX - lean.x, leanY - lean.y) > 0.01;
-      if (animating || settling) raf = requestAnimationFrame(frame);
+      if (animating || settling) raf = requestBackdropFrame(frame);
       else last = 0;
     };
 
     const wake = () => {
-      if (!raf && alive && visible && !document.hidden && !lost) raf = requestAnimationFrame(frame);
+      if (!raf && alive && visible && !document.hidden && !lost) raf = requestBackdropFrame(frame);
     };
 
     const locate = event => {
@@ -971,7 +972,7 @@ const NeonGlyphs = ({
     const onLost = event => {
       event.preventDefault();
       lost = true;
-      cancelAnimationFrame(raf);
+      cancelBackdropFrame(raf);
       raf = 0;
     };
 
@@ -1002,7 +1003,7 @@ const NeonGlyphs = ({
 
     return () => {
       alive = false;
-      cancelAnimationFrame(raf);
+      cancelBackdropFrame(raf);
       wakeRef.current = null;
       resizeObserver.disconnect();
       intersection.disconnect();

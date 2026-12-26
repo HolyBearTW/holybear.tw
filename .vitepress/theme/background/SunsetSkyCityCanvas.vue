@@ -3,6 +3,9 @@ import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vitepress'
 import { accelerationReveal, createSunsetScene, sceneFiles, type SceneAsset, type SceneImages } from './sunsetScene'
 import { createSunsetGpu } from './sunsetGpu'
+import { cancelBackdropFrame, requestBackdropFrame, useBackdropActivity, getBackdropActivity } from './backdropThrottle'
+
+useBackdropActivity()
 
 const props = defineProps<{ reducedMotion: boolean; limited: boolean; touchViewport: boolean }>()
 const emit = defineEmits<{ 'ready-change': [ready: boolean]; failed: [] }>()
@@ -118,21 +121,21 @@ function render(time: number) {
   if (previousTick) elapsed += Math.min(time - previousTick, 100)
   previousTick = time
   const interval = 1000 / (props.reducedMotion ? 15 : !gpu || props.touchViewport || props.limited ? 30 : 60)
-  if (!previousDraw || time - previousDraw >= interval - 1) {
+  if ((!props.reducedMotion && getBackdropActivity().resultPage) || !previousDraw || time - previousDraw >= interval - 1) {
     draw()
     previousDraw = time
   }
-  animationFrame = requestAnimationFrame(render)
+  animationFrame = requestBackdropFrame(render)
 }
 
 function resume() {
   previousTick = 0
   if (!entranceStarted || animationFrame || !assetsReady || contextLost || document.hidden || disposed) return
-  animationFrame = requestAnimationFrame(render)
+  animationFrame = requestBackdropFrame(render)
 }
 
 function handleVisibilityChange() {
-  if (animationFrame) cancelAnimationFrame(animationFrame)
+  if (animationFrame) cancelBackdropFrame(animationFrame)
   animationFrame = 0
   resume()
 }
@@ -147,7 +150,7 @@ function startEntrance() {
 function handleContextLost(event: Event) {
   event.preventDefault()
   contextLost = true
-  if (animationFrame) cancelAnimationFrame(animationFrame)
+  if (animationFrame) cancelBackdropFrame(animationFrame)
   animationFrame = 0
   setReady(false)
 }
@@ -211,7 +214,7 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   disposed = true
-  if (animationFrame) cancelAnimationFrame(animationFrame)
+  if (animationFrame) cancelBackdropFrame(animationFrame)
   resizeObserver?.disconnect()
   document.removeEventListener('visibilitychange', handleVisibilityChange)
   window.removeEventListener('holybear-loading-overlay-hidden', startEntrance)

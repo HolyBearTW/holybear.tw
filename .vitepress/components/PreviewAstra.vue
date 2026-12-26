@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { vGlass } from '../theme/fuwari/utils/liquidGlass'
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, useId } from 'vue'
 import { useData, withBase } from 'vitepress'
 import { ArrowUpRight, BookOpen, CodeXml, Gamepad2, Layers, Languages, PenLine, Pause, Play } from 'lucide-vue-next'
 import './portraitLight.css'
@@ -11,6 +11,7 @@ import { THEME_CHANGE_EVENT } from '../theme/background/themes'
 
 const { lang } = useData()
 const en = computed(() => lang.value.startsWith('en'))
+const sparkleId = 'hb-title-sparkle-' + useId()
 const owner = computed(() => en.value ? "HolyBear's" : '聖小熊的')
 const baseTitle = computed(() => en.value ? 'Secret Base' : '秘密基地')
 const entries = [
@@ -176,7 +177,24 @@ onUnmounted(() => {
           HOLYBEAR.TW
         </div>
         <h1 :aria-label="owner + (en ? ' ' : '') + baseTitle">
-          <span aria-hidden="true" class="owner"><b v-for="(letter, i) in owner" :key="i" :style="{ '--i': i }">{{ letter }}</b></span><span aria-hidden="true" class="base">{{ baseTitle }}</span>
+          <span aria-hidden="true" class="owner">
+            <b v-for="(letter, i) in owner" :key="i" :style="{ '--i': i }">{{ letter }}</b>
+            <svg aria-hidden="true" class="title-sparkle" viewBox="0 0 64 64">
+              <defs>
+                <radialGradient :id="sparkleId">
+                  <stop stop-color="#fff" />
+                  <stop offset=".46" stop-color="var(--title-start)" />
+                  <stop offset="1" stop-color="var(--title-end)" />
+                </radialGradient>
+              </defs>
+              <g class="gem">
+                <path :fill="`url(#${sparkleId})`" d="M27 3C30 26 31 28 51 32C31 35 30 38 27 61C24 38 23 35 3 32C23 28 24 26 27 3Z" />
+                <path fill="#fff" opacity=".84" d="M27 12L28 31L44 32L28 33L27 52L26 33L10 32L26 31Z" />
+              </g>
+              <path class="satellite" :fill="`url(#${sparkleId})`" d="M53 2C54 10 55 11 61 12C55 13 54 14 53 22C52 14 51 13 45 12C51 11 52 10 53 2Z" />
+              <circle class="dust" cx="8" cy="51" r="3" :fill="`url(#${sparkleId})`" />
+            </svg>
+          </span><span aria-hidden="true" class="base">{{ baseTitle }}</span>
         </h1>
         <a v-glass="'lens'" class="guide" draggable="false" :href="links[active]" @pointerleave="restartGuide()" @blur="restartGuide()">
           <span class="step">0{{ active + 1 }} / 06
@@ -248,6 +266,40 @@ html:not(.dark)[data-background-theme="hyperos"] .astra {
   --accent: color-mix(in srgb, var(--a) 42%, var(--ink));
   --base: #090b209c;
 }
+html:not(.dark) body:not(.theme-coretower, .theme-gravityfield) .astra {
+  --base: rgb(226 249 255 / 32%);
+  --line: rgb(10 64 90 / 44%);
+  --ink: #031220;
+  --sub: #062135;
+  --accent: #00435d;
+
+  & .guide .description { font-weight: 600 }
+  & .guide strong { font-weight: 800 }
+  & .guide .step { font-weight: 700 }
+  & .ticks i:not(.lit) { opacity: .42 }
+  & :is(.guide, .portal, .actions) svg, & .ticks i {
+    filter: drop-shadow(0 0 2px rgb(255 255 255 / 96%)) drop-shadow(0 0 5px rgb(235 250 255 / 82%));
+  }
+
+  & :is(.portal, .guide, .actions a, .actions button) {
+    --lg-rim-opacity: 1;
+    /* Lift the text area over shaded foliage without frosting the edges. */
+    --hb-vote-glints: radial-gradient(ellipse at center, #e5faff59 28%, transparent 76%);
+    text-shadow: 0 0 1.5px rgb(255 255 255 / 98%), 0 0 6px rgb(240 251 255 / 94%), 0 1px 10px rgb(228 248 255 / 80%);
+
+    &.guide { --hb-vote-glints: radial-gradient(ellipse at center, #e5faff66 46%, transparent 82%) }
+
+    &:is(:hover, :focus-visible, .selected) {
+      --base: rgb(234 251 255 / 46%);
+      border-color: #006384;
+    }
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.dark, .hb-switching, [data-lg-scrolling]) body:not(.theme-coretower, .theme-gravityfield) .astra :is(.portal, .guide, .actions a, .actions button)[data-lg-refract]:not([data-lg-offscreen]) {
+    --lg-filter: var(--lg-refraction) !important;
+  }
+}
 /* Let VitePress's flex layout reserve the footer's natural height. */
 :global(.VPContent:has(.astra)), :global(.VPContent :has(.astra)), .astra {
   display: grid;
@@ -314,6 +366,22 @@ html:not(.dark) .theme-christmas .astra h1 {
   width: fit-content;
 }
 .owner { font-size: .64em; font-weight: 750; line-height: 1.35; letter-spacing: -.035em }
+.title-sparkle { display: none }
+@media (min-width: 851px) and (prefers-reduced-motion: no-preference) {
+  .title-sparkle > :is(g, path, circle) { transform-box: fill-box; transform-origin: center }
+  .gem { animation: sparkle-breathe 3s ease-in-out infinite alternate }
+  .satellite { animation: sparkle-flash 1.9s ease-in-out -1.4s infinite alternate }
+  .dust { animation: sparkle-flash 2.4s ease-in-out -.5s infinite alternate }
+  .astra.paused .title-sparkle > * { animation-play-state: paused }
+}
+@keyframes sparkle-breathe {
+  from { transform: rotate(-4deg) scale(.95) }
+  to { transform: rotate(4deg) scale(1.07) }
+}
+@keyframes sparkle-flash {
+  from { opacity: .45; transform: scale(.72) }
+  to { opacity: 1; transform: scale(1.16) }
+}
 .owner b { display: inline-block; font-weight: inherit }
 .base {
   --foil: linear-gradient(110deg, var(--title-start), var(--title-end) 32%, var(--title-start) 68%, var(--title-end));
@@ -328,14 +396,14 @@ html:not(.dark) .theme-christmas .astra h1 {
   padding-right: .08em;
 }
 @media (min-width: 851px) {
-  .owner::after {
-    content: "";
+  .title-sparkle {
     display: inline-block;
-    width: .53em;
-    height: .53em;
-    margin: 0 0 .25em .24em;
-    background: var(--title-end);
-    clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+    width: .68em;
+    height: .68em;
+    margin-left: .2em;
+    vertical-align: .12em;
+    overflow: visible;
+    filter: drop-shadow(0 2px 3px #04182a73) drop-shadow(0 0 8px color-mix(in srgb, var(--title-start) 72%, white));
   }
   .site-mark::after { content: ""; width: clamp(54px, 8vw, 124px); height: 1px; background: linear-gradient(90deg,currentColor,transparent); opacity: .6 }
 }

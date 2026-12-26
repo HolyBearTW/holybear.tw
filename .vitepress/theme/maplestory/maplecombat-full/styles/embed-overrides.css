@@ -4243,14 +4243,10 @@ textarea {
     [aria-pressed=true], [aria-selected=true], [aria-expanded=true], details[open] > summary,
     .ct-dialog-primary, .fam-src-confirm, .fam-src-clear) {
     background: var(--mm-button-glass) !important;
-    -webkit-backdrop-filter: blur(1px) saturate(135%);
-    backdrop-filter: var(--lg-filter, ) blur(1px) saturate(135%);
   }
 
   &:is(:hover, :focus-visible) {
     box-shadow: var(--hb-button-edge), inset 0 6px 10px #ffffff29 !important;
-    -webkit-backdrop-filter: blur(var(--hb-result-blur, 4px)) saturate(var(--hb-result-saturate, 160%));
-    backdrop-filter: blur(var(--hb-result-blur, 4px)) saturate(var(--hb-result-saturate, 160%)) var(--lg-filter, );
   }
 
   @media (prefers-reduced-motion: no-preference) {

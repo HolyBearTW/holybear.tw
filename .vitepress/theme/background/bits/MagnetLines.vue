@@ -1,5 +1,6 @@
 <!-- https://raw.githubusercontent.com/DavidHDev/vue-bits/bfc8d722163fd1dc4520bfde283ab5de9c38b02b/src/content/Backgrounds/MagnetLines/MagnetLines.vue | David Haz, see LICENSE.txt -->
 <script setup lang="ts">
+import { cancelBackdropFrame, requestBackdropFrame } from '../backdropThrottle';
 import { computed, onMounted, onUnmounted, ref, watch, type CSSProperties } from 'vue';
 
 type Mode = 'orbit' | 'attract' | 'spiral' | 'dipole';
@@ -891,7 +892,7 @@ const start = () => {
       if (!parallel || gl.isContextLost()) return;
       if (!gl.getProgramParameter(linking.program, parallel.COMPLETION_STATUS_KHR)) {
         last = Math.max(last, now);
-        if (visible && pageVisible) raf = requestAnimationFrame(frame);
+        if (visible && pageVisible) raf = requestBackdropFrame(frame);
         return;
       }
       program = finish(gl, linking);
@@ -1058,13 +1059,13 @@ const start = () => {
     }
 
     const busy = moving || introLive || pulses.length > 0 || wandering;
-    if (busy && visible && pageVisible) raf = requestAnimationFrame(frame);
+    if (busy && visible && pageVisible) raf = requestBackdropFrame(frame);
   };
 
   const wake = () => {
     if (raf || lost || !visible || !pageVisible) return;
     last = performance.now();
-    raf = requestAnimationFrame(frame);
+    raf = requestBackdropFrame(frame);
   };
   wakeHandler = () => {
     dirty = true;
@@ -1137,7 +1138,7 @@ const start = () => {
   const onLost = (event: Event) => {
     event.preventDefault();
     lost = true;
-    cancelAnimationFrame(raf);
+    cancelBackdropFrame(raf);
     raf = 0;
   };
   const onRestored = () => {
@@ -1172,7 +1173,7 @@ const start = () => {
   wake();
 
   return () => {
-    cancelAnimationFrame(raf);
+    cancelBackdropFrame(raf);
     wakeHandler = null;
     resizeObserver.disconnect();
     intersection.disconnect();

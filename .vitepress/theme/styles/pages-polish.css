@@ -192,11 +192,92 @@ html.dark .fuwari-blog .fuwari-pagination button.active {
   box-shadow: 0 4px 14px rgba(14, 165, 183, 0.32);
 }
 
-/* 全站搜尋保留邊緣折射與漸層，結果文字另加底色。 */
-html:not(.dark) .fuwari-search-panel {
-  --lg-glass-fill: rgb(233 246 255 / 38%);
-  border-color: rgba(8, 127, 148, 0.28);
-  color: #173747;
+/* Concentrate reflections along the lens edges and keep the centre clear. */
+html:not(.dark) .fuwari-search-panel.lg-glass {
+  --lg-glass-fill: rgb(231 248 255 / 31%);
+  --hb-result-blur: 2.5px;
+  --hb-result-saturate: 150%;
+  --lg-rim-opacity: 1;
+  --search-field: rgb(224 249 255 / 29%);
+  --search-inset: rgb(232 250 255 / 36%);
+  --search-edge: rgb(255 255 255 / 40%);
+  --vp-c-text-1: #06192a;
+  --vp-c-text-2: #091f31;
+  --vp-c-brand-1: #002238;
+  border-color: rgb(15 64 89 / 48%);
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: 0 2px 5px #052e4952, 0 20px 52px -8px #05203966;
+  text-shadow: 0 1px 2px #ffffffa6;
+}
+
+/* A filtered parent isolates the input from the scene. Paint the panel lens on
+   its existing rim layer so the input can refract the rendered backdrop too. */
+html:not(.dark) .fuwari-search-panel.lg-glass::before {
+  --lg-filter: inherit;
+  -webkit-backdrop-filter: blur(var(--hb-result-blur)) saturate(var(--hb-result-saturate));
+  backdrop-filter: var(--lg-filter, ) blur(var(--hb-result-blur)) saturate(var(--hb-result-saturate));
+  background-color: var(--lg-glass-fill);
+  background-image:
+    var(--lg-rim, none),
+    radial-gradient(ellipse 42% 12px at var(--shine, 24%) 0%, #fff, transparent),
+    linear-gradient(125deg, #ffffff61, transparent 26% 73%, #96eaff29);
+  box-shadow:
+    inset 1px 2px 1px #fffffff2, inset -1px -2px 3px #09507359,
+    inset 0 -5px 9px #a4f1ff59, var(--lg-selection-lens-bevel);
+}
+
+html:not(.dark) .fuwari-search-panel__input.lg-glass {
+  --lg-glass-blur: 1px;
+  --lg-rim-opacity: 1;
+  --search-bevel:
+    inset 1px 2px 1px #fff, inset -1px -2px 3px #00557970,
+    inset 0 -5px 7px #83eaff59, var(--lg-selection-lens-bevel),
+    0 3px 7px -2px #0038556b;
+  background-image:
+    radial-gradient(ellipse 32% 24% at var(--shine, 24%) 4%, #fff, transparent),
+    radial-gradient(ellipse 38% 16% at 74% 96%, #ccfbffeb, transparent),
+    linear-gradient(163deg, #ffffff5c, transparent 39% 68%, #78dfff33);
+  outline: 1px solid rgb(7 64 90 / 48%);
+  box-shadow: var(--search-bevel);
+}
+
+html:not(.dark) .fuwari-search-panel__input:focus-within {
+  outline-color: #006384;
+  box-shadow: var(--search-bevel), 0 0 0 3px #64edff52, 0 0 15px #00bada70;
+}
+
+html:not(.dark) .fuwari-search-panel__input input {
+  text-shadow: inherit;
+}
+
+html:not(.dark) .fuwari-search-panel__input input::placeholder {
+  opacity: 1;
+}
+
+/* Soften the article type behind the dialog without washing out scene colours. */
+html:not(.dark) body.is-blog-page .fuwari-search-panel {
+  --hb-result-blur: 3.5px;
+}
+
+html:not(.dark) .fuwari-search-panel .search-summary > span {
+  background: var(--search-inset);
+  border-radius: 999px;
+  box-shadow: 0 0 6px 4px var(--search-inset);
+}
+
+html:not(.dark) .fuwari-search-panel__results:not(.quick-links) {
+  background: var(--search-inset);
+  border-radius: var(--hb-radius-control);
+}
+
+html:not(.dark) .fuwari-search-panel__results > button:is(:hover, :focus-visible) {
+  background: rgb(169 241 255 / 55%);
+}
+
+html:not(.dark) .fuwari-search-panel__meta :is(em, i) {
+  color: var(--vp-c-text-1);
 }
 
 html:not(.dark) .fuwari-search-panel__input button {
@@ -210,15 +291,26 @@ html:not(.dark) .fuwari-search-panel__input button:hover {
 }
 
 html.dark .fuwari-search-panel {
-  --lg-glass-fill: rgb(9 24 34 / 49%);
-  border-color: rgba(82, 211, 226, 0.32);
-  color: #eaf8fc;
+  --lg-glass-fill: rgb(9 24 39 / 74%);
+  --search-field: rgb(19 54 76 / 24%);
+  --search-inset: rgb(8 32 47 / 22%);
+  --search-edge: rgb(212 246 255 / 16%);
+  --vp-c-text-1: var(--hb-glass-ink);
+  --vp-c-text-2: var(--hb-glass-sub);
+  --vp-c-brand-1: #9df6ff;
 }
 
-.fuwari-search-panel__results:has(> button) {
-  margin: 8px;
-  border-radius: 19px;
-  background: var(--hb-reading-surface, color-mix(in srgb, var(--vp-c-bg) 78%, transparent));
+/* The dialog stays active even when opened using only the keyboard. */
+@media (min-width: 768px) and (prefers-reduced-motion: no-preference) {
+  html:not(.dark, .hb-switching, [data-lg-scrolling]) body:not(.theme-coretower, .theme-gravityfield) .fuwari-nav-search[data-lg-refract]:not([data-lg-offscreen]) {
+    --lg-filter: var(--lg-refraction) !important;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.hb-switching):not([data-lg-scrolling]) :is(.fuwari-search-panel, .fuwari-search-panel__input)[data-lg-refract]:not([data-lg-offscreen]) {
+    --lg-filter: var(--lg-refraction) !important;
+  }
 }
 
 html.dark .fuwari-search-panel__input button {

@@ -3,6 +3,9 @@ import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { useData } from 'vitepress'
 import { animate as animeAnimate } from 'animejs'
 import flowerUrl from './assets/flower.svg?url'
+import { cancelBackdropFrame, requestBackdropFrame, useBackdropActivity } from './backdropThrottle'
+
+useBackdropActivity()
 
 // Canvas 引用
 const canvasRef = ref<HTMLCanvasElement | null>(null)
@@ -623,17 +626,17 @@ const animate = (now: number) => {
   drawPetals(ctx)
   drawFireflies(ctx)
   
-  animationId = requestAnimationFrame(animate)
+  animationId = requestBackdropFrame(animate)
 }
 
 const startAnimation = () => {
   if (animationId !== null || document.hidden) return
-  animationId = requestAnimationFrame(animate)
+  animationId = requestBackdropFrame(animate)
 }
 
 const handleVisibilityChange = () => {
   if (document.hidden) {
-    if (animationId !== null) cancelAnimationFrame(animationId)
+    if (animationId !== null) cancelBackdropFrame(animationId)
     animationId = null
   } else {
     startAnimation()
@@ -717,7 +720,7 @@ watch(isDark, () => {
 // 清理
 onUnmounted(() => {
   if (animationId !== null) {
-    cancelAnimationFrame(animationId)
+    cancelBackdropFrame(animationId)
   }
   if (resizeTimeout) {
     clearTimeout(resizeTimeout)

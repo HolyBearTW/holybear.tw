@@ -1,5 +1,6 @@
 <!-- https://raw.githubusercontent.com/DavidHDev/vue-bits/bfc8d722163fd1dc4520bfde283ab5de9c38b02b/src/content/Backgrounds/WebThreads/WebThreads.vue | David Haz, see LICENSE.txt -->
 <script setup lang="ts">
+import { cancelBackdropFrame, requestBackdropFrame } from '../backdropThrottle';
 import { computed, onBeforeUnmount, onMounted, ref, type CSSProperties } from 'vue';
 
 interface WebThreadsProps {
@@ -641,7 +642,7 @@ onMounted(() => {
   };
 
   const tick = (now: number) => {
-    state.raf = requestAnimationFrame(tick);
+    state.raf = requestBackdropFrame(tick);
     if (!state.visible || document.hidden) {
       state.last = now;
       return;
@@ -720,10 +721,10 @@ onMounted(() => {
   window.addEventListener('pointermove', onMove, { passive: true });
   window.addEventListener('pointerdown', onDown);
   document.documentElement.addEventListener('pointerleave', onLeave);
-  state.raf = requestAnimationFrame(tick);
+  state.raf = requestBackdropFrame(tick);
 
   teardown = () => {
-    cancelAnimationFrame(state.raf);
+    cancelBackdropFrame(state.raf);
     visibility.disconnect();
     sizes.disconnect();
     window.removeEventListener('pointermove', onMove);

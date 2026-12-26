@@ -6,6 +6,7 @@
 </template>
 
 <script setup lang="ts">
+import { cancelBackdropFrame, requestBackdropFrame } from '../backdropThrottle';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 
 interface ThreadsProps {
@@ -507,12 +508,12 @@ onMounted(() => {
       Math.abs(state.targetPointer[0] - state.pointer[0]) > 0.05 ||
       Math.abs(state.targetPointer[1] - state.pointer[1]) > 0.05 ||
       Math.abs((state.inside && s.parting > 0 ? 1 : 0) - state.presence) > 0.002;
-    if (moving || settling) raf = requestAnimationFrame(frame);
+    if (moving || settling) raf = requestBackdropFrame(frame);
     else last = 0;
   };
 
   const wake = () => {
-    if (!raf && alive && visible && !document.hidden) raf = requestAnimationFrame(frame);
+    if (!raf && alive && visible && !document.hidden) raf = requestBackdropFrame(frame);
   };
 
   const onPointerMove = (event: PointerEvent) => {
@@ -564,7 +565,7 @@ onMounted(() => {
 
   teardown = () => {
     alive = false;
-    cancelAnimationFrame(raf);
+    cancelBackdropFrame(raf);
     wakeHandler = null;
     resizeObserver.disconnect();
     intersection.disconnect();

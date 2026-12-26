@@ -1,7 +1,32 @@
 import { describe, expect, it } from 'vitest'
-import { createForestGovernor, createQualityNoticeGate } from '../.vitepress/theme/maplestory/components/forestGovernor'
+import { createForestGovernor, createQualityNoticeGate, forestSampleMs, FOREST_FPS, FOREST_RESULT_FPS } from '../.vitepress/theme/maplestory/components/forestGovernor'
 
 describe('forest frame budget', () => {
+  it('excludes capped result draws from both quality decisions and notices', () => {
+    const sample = createForestGovernor()
+    const notify = createQualityNoticeGate()
+    for (const fps of [30, 28, 24]) {
+      for (let i = 0; i < fps * 6; i++) {
+        const ms = forestSampleMs(1000 / fps, FOREST_RESULT_FPS)
+        const drop = sample(ms, false, false)
+        expect(drop).toBe(0)
+        expect(notify(ms, drop > 0, false)).toBe(false)
+      }
+    }
+    // The same measured FPS is genuinely slow when targeting 60 FPS.
+    let drop = 0
+    for (let i = 0; i < 30 * 4; i++) drop ||= sample(forestSampleMs(1000 / 30, FOREST_FPS), false, false)
+    expect(drop).toBeCloseTo(30)
+  })
+  it('starts a fresh window on the first draw after a modal or scroll suspension', () => {
+    const sample = createForestGovernor()
+    for (let i = 0; i < 3; i++) {
+      // refresh() clears the previous timestamp, even after a brief pause.
+      expect(sample(forestSampleMs(0, FOREST_FPS), false, false)).toBe(0)
+      for (let j = 0; j < 125; j++) expect(sample(20, false, false)).toBe(0)
+    }
+    for (let i = 0; i < 180; i++) expect(sample(1000 / 60, false, false)).toBe(0)
+  })
   for (const exploring of [true, false]) {
     it('preserves quality at 54 FPS and above, exploring=' + exploring, () => {
       const sample = createForestGovernor()

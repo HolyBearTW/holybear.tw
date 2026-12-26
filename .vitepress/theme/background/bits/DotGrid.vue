@@ -1,5 +1,6 @@
 <!-- https://raw.githubusercontent.com/DavidHDev/vue-bits/bfc8d722163fd1dc4520bfde283ab5de9c38b02b/src/content/Backgrounds/DotGrid/DotGrid.vue | David Haz, see LICENSE.txt -->
 <script setup lang="ts">
+import { cancelBackdropFrame, requestBackdropFrame } from '../backdropThrottle';
 import { onBeforeUnmount, onMounted, ref, watch, type CSSProperties } from 'vue';
 
 type Shape = 'circle' | 'square';
@@ -515,13 +516,13 @@ const setup = () => {
     last = now;
     step(dt, now);
     render(now);
-    if (!settled(now)) raf = requestAnimationFrame(frame);
+    if (!settled(now)) raf = requestBackdropFrame(frame);
   };
 
   const wake = () => {
     if (raf || props.paused || !visible) return;
     last = performance.now();
-    raf = requestAnimationFrame(frame);
+    raf = requestBackdropFrame(frame);
   };
 
   const locate = (event: PointerEvent): [number, number] => {
@@ -593,7 +594,7 @@ const setup = () => {
 
   const onVisibility = () => {
     if (document.hidden) {
-      cancelAnimationFrame(raf);
+      cancelBackdropFrame(raf);
       raf = 0;
     } else {
       wake();
@@ -617,7 +618,7 @@ const setup = () => {
   };
 
   teardown = () => {
-    cancelAnimationFrame(raf);
+    cancelBackdropFrame(raf);
     resizeObserver.disconnect();
     visibilityObserver.disconnect();
     window.removeEventListener('pointermove', onMove);

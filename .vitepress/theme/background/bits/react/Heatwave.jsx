@@ -1,5 +1,6 @@
 /* https://github.com/DavidHDev/react-bits/tree/cce4edecaebd447b2c44f79d9678b1b0967fd6b3/src/content/Backgrounds/Heatwave | David Haz, see LICENSE.txt */
 import { useEffect, useRef, useState } from 'react';
+import { cancelBackdropFrame, requestBackdropFrame } from '../../backdropThrottle';
 
 import './Heatwave.css';
 
@@ -511,12 +512,12 @@ const Heatwave = ({
         Math.hypot(cursor.x - trail.x, cursor.y - trail.y) > 0.0005 ||
         cursor.energy > 0.002 ||
         Math.abs(glowGoal - cursor.glow) > 0.002;
-      if (moving || settling) raf = requestAnimationFrame(frame);
+      if (moving || settling) raf = requestBackdropFrame(frame);
       else last = 0;
     };
 
     const wake = () => {
-      if (!raf && alive && visible && !document.hidden && !lost) raf = requestAnimationFrame(frame);
+      if (!raf && alive && visible && !document.hidden && !lost) raf = requestBackdropFrame(frame);
     };
 
     const locate = event => {
@@ -572,7 +573,7 @@ const Heatwave = ({
     const onLost = event => {
       event.preventDefault();
       lost = true;
-      cancelAnimationFrame(raf);
+      cancelBackdropFrame(raf);
       raf = 0;
     };
 
@@ -603,7 +604,7 @@ const Heatwave = ({
 
     return () => {
       alive = false;
-      cancelAnimationFrame(raf);
+      cancelBackdropFrame(raf);
       wakeRef.current = null;
       resizeObserver.disconnect();
       intersection.disconnect();

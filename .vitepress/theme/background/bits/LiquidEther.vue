@@ -311,6 +311,7 @@ const link = (gl: WebGL2RenderingContext, fragmentSource: string): Program | nul
 </script>
 
 <script setup lang="ts">
+import { cancelBackdropFrame, requestBackdropFrame } from '../backdropThrottle';
 import { computed, onBeforeUnmount, onMounted, ref, watch, type CSSProperties } from 'vue';
 
 interface LiquidEtherProps {
@@ -687,13 +688,13 @@ const setup = (gen: number) => {
 
     energy *= keepFor(s.persistence, dt);
     const busy = opening.active || (s.autoDemo && !reduced) || energy > 0.002 || puffs.length > 0 || pointer.moved;
-    if (busy && visible && pageVisible) raf = requestAnimationFrame(frame);
+    if (busy && visible && pageVisible) raf = requestBackdropFrame(frame);
   };
 
   const wake = () => {
     if (raf || lost || !visible || !pageVisible) return;
     last = performance.now();
-    raf = requestAnimationFrame(frame);
+    raf = requestBackdropFrame(frame);
   };
   wakeHandler = () => {
     resize();
@@ -787,7 +788,7 @@ const setup = (gen: number) => {
   const onLost = (event: Event) => {
     event.preventDefault();
     lost = true;
-    cancelAnimationFrame(raf);
+    cancelBackdropFrame(raf);
     raf = 0;
   };
   const onRestored = () => {
@@ -819,7 +820,7 @@ const setup = (gen: number) => {
   wake();
 
   teardown = () => {
-    cancelAnimationFrame(raf);
+    cancelBackdropFrame(raf);
     wakeHandler = null;
     resizeObserver.disconnect();
     intersection.disconnect();

@@ -3,15 +3,11 @@ import LiquidSegmented from "../../../../fuwari/components/LiquidSegmented.vue"
 import { computed, ref } from 'vue'
 import { useUiStore, type ViewKey } from '@maplecombat/stores/ui'
 import { useStateSlotsStore, STATE_SLOT_IDS, type StateSlotId } from '@maplecombat/stores/stateSlots'
-import { useBuffsStore } from '@maplecombat/stores/buffs'
+import { storeToRefs } from 'pinia'
 import { useCharacterStore } from '@maplecombat/stores/character'
 import { useCheckboxField } from '@maplecombat/composables/useField'
 import EquipmentSidePanel from '@maplecombat/components/equipment/EquipmentSidePanel.vue'
-import {
-  calculateWeightedSummary,
-  buildWeightedMetrics,
-  type WeightedMetricResult,
-} from '@maplecombat/core/weightedStates'
+import type { WeightedMetricResult } from '@maplecombat/core/weightedStates'
 import {
   EFFICIENCY_PANEL_DEFAULTS,
   getVisibleMetricKeys,
@@ -28,7 +24,6 @@ import ContextGuide from '@maplecombat/components/layout/ContextGuide.vue'
 defineProps<{ view: ViewKey }>()
 
 const slots = useStateSlotsStore()
-const buffs = useBuffsStore()
 const store = useCharacterStore()
 const ui = useUiStore()
 
@@ -43,10 +38,7 @@ const showCombatGain = useCheckboxField('effShowCombatGain')
 const openPickerIndex = ref(0)
 const customPanelOpen = ref(false)
 
-const summary = computed(() => calculateWeightedSummary(slots.workspace, buffs.table))
-const metricResults = computed(() =>
-  buildWeightedMetrics(slots.workspace, buffs.table, showCombatGain.value),
-)
+const { weightedSummary: summary, weightedMetrics: metricResults } = storeToRefs(store)
 const visibleKeys = computed(() =>
   getVisibleMetricKeys(metricResults.value, 'common', String(store.fields.effCustomMetricKeys)),
 )

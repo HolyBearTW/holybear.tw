@@ -1,5 +1,6 @@
 <!-- https://raw.githubusercontent.com/DavidHDev/vue-bits/bfc8d722163fd1dc4520bfde283ab5de9c38b02b/src/content/Backgrounds/GridDistortion/GridDistortion.vue | David Haz, see LICENSE.txt -->
 <script setup lang="ts">
+import { cancelBackdropFrame, requestBackdropFrame } from '../backdropThrottle';
 import { computed, onBeforeUnmount, onMounted, ref, watch, type CSSProperties } from 'vue';
 
 type GridDistortionMode = 'drag' | 'push' | 'swirl';
@@ -373,13 +374,13 @@ onMounted(() => {
     compose(s);
     render();
     const busy = peak > 0 || state.ripples.length > 0 || (s.idle > 0 && !reduce) || state.reveal < 1;
-    if (busy) raf = requestAnimationFrame(frame);
+    if (busy) raf = requestBackdropFrame(frame);
     else last = 0;
   };
 
   const wake = () => {
     if (raf || !alive || !visible) return;
-    raf = requestAnimationFrame(frame);
+    raf = requestBackdropFrame(frame);
   };
 
   const load = (src?: string) => {
@@ -462,7 +463,7 @@ onMounted(() => {
 
   teardown = () => {
     alive = false;
-    cancelAnimationFrame(raf);
+    cancelBackdropFrame(raf);
     control = null;
     resizeObserver.disconnect();
     visibility.disconnect();

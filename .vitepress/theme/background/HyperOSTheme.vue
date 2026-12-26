@@ -12,6 +12,9 @@
 
 <script setup lang="ts">
 import { ref } from 'vue'
+import { useBackdropActivity } from './backdropThrottle'
+
+useBackdropActivity()
 
 interface Block {
   color: string

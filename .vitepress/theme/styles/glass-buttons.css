@@ -26,12 +26,31 @@ html.hb-switching [data-lg-refract],
   --hb-press-spring: 360ms cubic-bezier(.22, 1.65, .4, 1);
 }
 html:not(.dark) {
+  --hb-control-fill: rgb(228 249 255 / 38%);
+  --hb-control-line: rgb(10 64 90 / 42%);
+
+  --hb-vote-fill:
+    radial-gradient(ellipse 32% 24% at 24% 4%, #fff, transparent),
+    radial-gradient(ellipse 38% 16% at 74% 96%, #ccfbffeb, transparent),
+    linear-gradient(163deg, #ffffff5c, transparent 39% 68%, #78dfff33);
+  --hb-vote-shadow:
+    inset 1px 2px 1px #fff, inset -1px -2px 3px #00557970,
+    inset 0 -5px 7px #83eaff59, var(--lg-selection-lens-bevel, inset 0 0 0 1px #ffffff70),
+    0 3px 7px -2px #0038556b;
+  --hb-button-edge: var(--hb-vote-shadow), inset 0 0 0 1px var(--hb-control-line);
+}
+html:not(.dark) body:not(.theme-coretower, .theme-gravityfield) {
+  --hb-control-ink: #031220;
+  --hb-control-halo: 0 0 1.5px rgb(255 255 255 / 98%), 0 0 6px rgb(240 251 255 / 94%), 0 1px 10px rgb(228 248 255 / 80%);
+}
+/* These light-mode scenes use the original high-opacity controls. */
+html:not(.dark) body:is(.theme-coretower, .theme-gravityfield) {
+  --hb-control-halo: 0 1px 2px #ffffffa8;
   --hb-control-fill: rgb(240 250 255 / 82%);
   --hb-control-line: rgb(18 58 84 / 31%);
   --hb-vote-fill: linear-gradient(160deg, #ffffff80, #ffffff08 46%, #75d8ff38);
   --hb-vote-shadow: inset 0 1px 1px #fff, inset 1px 0 1px #d6f7ffb3,
     inset 0 -2px 3px #2378a83d, 0 3px 7px -2px #10365738;
-  --hb-button-edge: var(--hb-vote-shadow), inset 0 0 0 1px var(--hb-control-line);
 }
 html.dark {
   --hb-control-fill: rgb(8 20 34 / 34%);
@@ -56,23 +75,23 @@ html.dark {
 /* Give native controls a low-specificity surface without replacing their artwork. */
 :where(button, input:is([type="button"], [type="submit"], [type="reset"]), [role="button"], a.VPButton):where(:not(
   .VPNav *, .VPLocalNav *, .VPMenu *, .fuwari-sidebar *, .fuwari-post-meta *, .fuwari-search-panel__results *, .emoji-option, .slash-menu *, .menu-btn,
-  .maple-search-history-panel *, .maple-avatar-button, [data-no-glass], .lg-glass, [data-liquid-glass] *, .pure-liquid-seg *, .lg-track *
+  .maple-search-history-panel *, .maple-avatar-button, .forest-viewer *, [data-no-glass], .lg-glass, [data-liquid-glass] *, .pure-liquid-seg *, .lg-track *
 )) {
   box-shadow: var(--hb-vote-shadow);
   background-image: var(--hb-vote-glints), var(--hb-vote-fill);
   border-radius: 14px;
   background-color: color-mix(in srgb, var(--vp-c-bg) 24%, transparent);
 }
-body :is(button, input, [role="button"], a)[data-lg-refract]:not(.lg-glass) {
+body :is(button, input, [role="button"], a)[data-lg-refract]:not(.lg-glass, .forest-viewer *) {
   box-shadow: var(--hb-button-edge);
   -webkit-backdrop-filter: blur(2px) saturate(145%);
   backdrop-filter: var(--lg-filter, ) blur(2px) saturate(145%);
 }
-:where(button, input, [role="button"], a)[data-lg-refract]:not(.lg-glass) {
+:where(button, input, [role="button"], a)[data-lg-refract]:not(.lg-glass, .forest-viewer *) {
   background-image: var(--lg-rim, none), radial-gradient(ellipse 72px 28px at var(--lg-mx, 50%) var(--lg-my, 0%), #ffffff47, transparent);
 }
 @media (prefers-reduced-motion: no-preference) {
-  :where(button, [role="button"], input:is([type="submit"], [type="button"], [type="reset"]), a.VPButton):not(:disabled, [aria-disabled="true"], .maple-avatar-button, [data-no-glass], .lg-glass, [data-liquid-glass] *, .pure-liquid-seg *, .lg-track *):active {
+  :where(button, [role="button"], input:is([type="submit"], [type="button"], [type="reset"]), a.VPButton):not(:disabled, [aria-disabled="true"], .maple-avatar-button, .forest-viewer *, [data-no-glass], .lg-glass, [data-liquid-glass] *, .pure-liquid-seg *, .lg-track *):active {
     scale: .98 .94;
   }
   :where(.VPNav, .VPLocalNav, .fuwari-sidebar) button:not(.lg-glass):is(:hover, :focus-visible) {
@@ -214,9 +233,10 @@ html body .maple-ui-modal .lg-button__label { white-space: nowrap }
     border: 1px solid var(--hb-control-line) !important;
     background: var(--hb-vote-glints), var(--hb-vote-fill),
       var(--banner-glass, var(--hb-control-fill)) !important;
-    color: var(--banner-ink, var(--hb-glass-ink)) !important;
+    color: var(--banner-ink, var(--hb-control-ink, var(--hb-glass-ink))) !important;
     box-shadow: var(--hb-vote-shadow) !important;
-    text-shadow: none !important;
+    text-shadow: var(--hb-control-halo, none) !important;
+    html:not(.dark) &:hover { --hb-control-fill: rgb(234 251 255 / 54%) }
     &:hover { border-color: var(--vp-c-brand-1) !important }
   }
   /* The package already draws a directional rim. Do not add a second bright outline. */

@@ -85,6 +85,9 @@ import { onMounted, onUnmounted, ref } from 'vue'
 import { useData } from 'vitepress'
 import ChristmasCat from './ChristmasCat.vue'
 import { christmasWishes } from './christmasWishes'
+import { useBackdropActivity } from './backdropThrottle'
+
+useBackdropActivity()
 
 const { lang } = useData()
 const door = ref(null)
@@ -146,7 +149,7 @@ function startChristmas() {
   snowflakeContainer.style.cssText = 'position:fixed; inset:0; width:100%; height:100dvh; min-height:100dvh; z-index:9998; pointer-events:none; overflow:hidden; transform:translate3d(0,0,0); backface-visibility:hidden; contain:paint;';
 
   // --- 核心動畫邏輯 ---
-  const animateSnow = (snowflake, index) => {
+  const animateSnow = (snowflake) => {
     // 50% 是前景大光斑(會消失)，50% 是背景細雪
     const isVanishing = Math.random() > 0.5;
 
@@ -197,38 +200,18 @@ function startChristmas() {
     // 設定路徑
     const startLeft = Math.random() * 100;
     const drift = (Math.random() - 0.5) * 50;
-    const endLeft = startLeft + drift;
 
     // 設定終點
     // 消失雪只下到畫面 40%~85%
     const endTop = isVanishing ? (40 + Math.random() * 45) : 110;
 
-    // 1. 初始化位置
-    snowflake.style.transition = 'none';
+    // 使用可暫停的動畫，雪花落地後才安排下一輪。
     snowflake.style.top = '0';
     snowflake.style.left = `${startLeft}vw`;
     snowflake.style.transform = `translate3d(0, ${-size - 30}px, 0)`;
-    snowflake.style.opacity = startOpacity;
-
-    // 2. 開始動畫
-    setTimeout(() => {
-      // opacity transition: 配合 duration，如果是消失雪，會變為 0
-      snowflake.style.transition = `transform ${duration}s linear, opacity ${duration}s ease-in`;
-      snowflake.style.transform = `translate3d(${endLeft - startLeft}vw, ${endTop}vh, 0)`;
-      
-      if (isVanishing) {
-        snowflake.style.opacity = 0; 
-      }
-    }, 80); 
-
-    // 3. 循環
-    const timeoutId = setTimeout(() => {
-      animateSnow(snowflake, index);
-    }, duration * 1000 + 100);
-    
-    if (snowflakeIntervalIds) {
-      snowflakeIntervalIds[index] = timeoutId;
-    }
+    snowflake.style.setProperty('--snow-end', `translate3d(${drift}vw, ${endTop}vh, 0)`);
+    snowflake.style.animation = `xmas-snow-fall ${duration}s linear forwards`
+      + (isVanishing ? `, xmas-snow-fade ${duration}s ease-in forwards` : '');
   };
 
   // 依畫面面積維持相近雪花密度，避免手機也建立桌面用的 130 個合成圖層。
@@ -240,9 +223,12 @@ function startChristmas() {
     snowflake.style.cssText = `position:absolute; pointer-events:none; will-change: transform, opacity;`;
     snowflakeContainer.appendChild(snowflake);
     
-    const initialDelay = Math.random() * 8000; 
-    const initialTimeout = setTimeout(() => animateSnow(snowflake, i), initialDelay);
-    snowflakeIntervalIds[i] = initialTimeout;
+    snowflake.onanimationend = event => {
+      if (event.animationName !== 'xmas-snow-fall') return;
+      snowflake.style.animation = 'none';
+      snowflakeIntervalIds[i] = setTimeout(() => animateSnow(snowflake), 100);
+    };
+    snowflakeIntervalIds[i] = setTimeout(() => animateSnow(snowflake), Math.random() * 8000);
   }
   document.body.appendChild(snowflakeContainer);
 
@@ -340,6 +326,13 @@ onUnmounted(() => {
 </script>
 
 <style>
+@keyframes xmas-snow-fall {
+  to { transform: var(--snow-end); }
+}
+@keyframes xmas-snow-fade {
+  to { opacity: 0; }
+}
+
 /* --- 雪夜場景 --- */
 .christmas-background {
   position: fixed;

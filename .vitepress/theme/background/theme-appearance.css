@@ -1,5 +1,19 @@
 /* Apply theme colors before the corresponding animated scene is loaded. */
 
+html.hb-backdrop-paused :is(
+  .animated-background > .blob, .hyperos-background > .color-block, .hyperos2-mobile-blob,
+  .core-tower-scanlines,
+  #halloween-bg *, #halloween-pumpkin, #halloween-pumpkin *,
+  #christmas-bg *, #christmas-snowflakes *, #christmas-present, #christmas-present *
+),
+html.hb-backdrop-paused .tech-background::after,
+html.hb-backdrop-paused .xmas-stars::after,
+html.hb-backdrop-paused #christmas-present::after,
+html.hb-backdrop-paused body.hyperos2-bg::before,
+html.hb-backdrop-paused body.hyperos2-bg::after {
+  animation-play-state: paused !important;
+}
+
 body.theme-coretower {
   --vp-c-brand-1: #42dff2;
   --vp-c-brand-2: #47a9ff;

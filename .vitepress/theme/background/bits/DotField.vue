@@ -6,6 +6,7 @@
 </template>
 
 <script setup lang="ts">
+import { cancelBackdropFrame, requestBackdropFrame } from '../backdropThrottle';
 import { computed, onBeforeUnmount, onMounted, ref, watch, type CSSProperties } from 'vue';
 
 interface DotFieldProps {
@@ -595,13 +596,13 @@ const setup = (gen: number): (() => void) | undefined => {
       (lens.presence > 0.002 && moving);
     const animated = !reduced && s.speed > 0 && (s.wave > 0 || s.sparkle > 0);
     const busy = focus < 1 || settling || animated;
-    if (busy && visible && pageVisible) raf = requestAnimationFrame(frame);
+    if (busy && visible && pageVisible) raf = requestBackdropFrame(frame);
   };
 
   const wake = () => {
     if (raf || lost || !visible || !pageVisible) return;
     last = performance.now();
-    raf = requestAnimationFrame(frame);
+    raf = requestBackdropFrame(frame);
   };
   wakeHandler = () => {
     resize();
@@ -655,7 +656,7 @@ const setup = (gen: number): (() => void) | undefined => {
   const onLost = (event: Event) => {
     event.preventDefault();
     lost = true;
-    cancelAnimationFrame(raf);
+    cancelBackdropFrame(raf);
     raf = 0;
   };
   const onRestored = () => {
@@ -686,7 +687,7 @@ const setup = (gen: number): (() => void) | undefined => {
   wake();
 
   return () => {
-    cancelAnimationFrame(raf);
+    cancelBackdropFrame(raf);
     wakeHandler = null;
     resizeObserver.disconnect();
     intersection.disconnect();

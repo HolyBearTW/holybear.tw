@@ -21,7 +21,7 @@ export interface BossSkillSpec {
 const bosses = [
   {
     zh: '守護天使綠水靈', en: 'Guardian Angel Slime', color: 0x52ffbb, url: slimeUrl, cols: 4, rows: 6, frames: 24, pace: .09, width: 5.46, height: 4.05, x: .34, y: 2.4,
-    maxHp: 320, def: 3, reward: 500, interval: 4.2,
+    maxHp: 260, def: 3, reward: 500, interval: 4.8,
     skills: [
       { kind: 'jump', zh: '果凍泰山壓頂', en: 'Slime Ground Slam', dmg: 1 },
       { kind: 'retreat', zh: '高空史萊姆流星雨', en: 'Aerial Slime Rain', dmg: 1 },
@@ -29,7 +29,7 @@ const bosses = [
   },
   {
     zh: '粉豆', en: 'Pink Bean', color: 0xff89ba, url: pinkBeanUrl, cols: 5, rows: 6, frames: 29, pace: .15, width: 6.3, height: 6.3, x: 0, y: 1.53,
-    maxHp: 520, def: 8, reward: 900, interval: 3.8,
+    maxHp: 420, def: 8, reward: 900, interval: 4.4,
     skills: [
       { kind: 'jump', zh: '大腳踩踏衝擊波', en: 'Giant Stomp Wave', dmg: 1 },
       { kind: 'left', zh: '右側女神雕像落雷', en: 'Right Statue Bolt', dmg: 1 },
@@ -38,39 +38,39 @@ const bosses = [
   },
   {
     zh: '殘暴炎魔', en: 'Zakum', color: 0xff813c, url: zakumUrl, cols: 4, rows: 2, frames: 8, pace: .12, width: 8, height: 5.75, x: 0, y: 2.75,
-    maxHp: 820, def: 15, reward: 1600, interval: 3.4,
+    maxHp: 640, def: 15, reward: 1600, interval: 4.0,
     skills: [
-      { kind: 'left', zh: '右側炎魔火柱天降', en: 'Right Flame Pillars', dmg: 2 },
-      { kind: 'right', zh: '左側炎魔火柱天降', en: 'Left Flame Pillars', dmg: 2 },
-      { kind: 'retreat', zh: '天降熔岩隕石（勿跳！）', en: 'Sky Lava Meteors', dmg: 2 },
+      { kind: 'left', zh: '右側炎魔火柱天降', en: 'Right Flame Pillars', dmg: 1.5 },
+      { kind: 'right', zh: '左側炎魔火柱天降', en: 'Left Flame Pillars', dmg: 1.5 },
+      { kind: 'retreat', zh: '天降熔岩隕石（勿跳！）', en: 'Sky Lava Meteors', dmg: 1.5 },
       { kind: 'jump', zh: '巨臂裂地重擊', en: 'Arm Quake Slam', dmg: 1 },
     ] as readonly BossSkillSpec[],
   },
   {
     zh: '暗黑龍王', en: 'Horntail', color: 0xff5a3c, url: horntailUrl, cols: 5, rows: 2, frames: 10, pace: .14, width: 7.9, height: 7, x: .63, y: 3.45,
-    maxHp: 1180, def: 22, reward: 2600, interval: 3.0,
+    maxHp: 880, def: 22, reward: 2600, interval: 3.6,
     skills: [
       { kind: 'retreat', zh: '高空龍王滅世吐息', en: 'Aerial Dragon Breath', dmg: 2 },
       { kind: 'left', zh: '右龍頭紫電掃射', en: 'Right Head Lightning', dmg: 2 },
       { kind: 'right', zh: '左龍頭冰霜吐息', en: 'Left Head Ice Breath', dmg: 2 },
-      { kind: 'jump', zh: '龍尾掃地地震', en: 'Tail Sweep Quake', dmg: 2 },
+      { kind: 'jump', zh: '龍尾掃地地震', en: 'Tail Sweep Quake', dmg: 1.5 },
     ] as readonly BossSkillSpec[],
   },
   {
     zh: '露希妲', en: 'Lucid', color: 0xf099ff, url: lucidUrl, cols: 4, rows: 4, frames: 16, pace: .1, width: 5.56, height: 6, x: .7, y: 3.3,
-    maxHp: 1600, def: 30, reward: 4000, interval: 2.7,
+    maxHp: 1200, def: 28, reward: 4000, interval: 3.3,
     skills: [
       { kind: 'left', zh: '右側夢魘鐮刃風暴', en: 'Right Nightmare Blades', dmg: 2 },
       { kind: 'right', zh: '左側夢魘鐮刃風暴', en: 'Left Nightmare Blades', dmg: 2 },
       { kind: 'retreat', zh: '天幕蝶群封空射擊', en: 'Anti-Air Butterfly Volley', dmg: 2 },
-      { kind: 'jump', zh: '召喚石像巨魔踐踏', en: 'Golem Ground Crush', dmg: 2 },
+      { kind: 'jump', zh: '召喚石像巨魔踐踏', en: 'Golem Ground Crush', dmg: 1.5 },
     ] as readonly BossSkillSpec[],
   },
   {
     zh: '黑魔法師', en: 'Black Mage', color: 0xff2444, url: blackMageUrl, cols: 4, rows: 3, frames: 12, pace: .18, width: 6.1, height: 7, x: 0, y: 3.3,
-    maxHp: 2400, def: 40, reward: 7500, interval: 2.4,
+    maxHp: 1750, def: 36, reward: 7500, interval: 3.0,
     skills: [
-      { kind: 'retreat', zh: '創世破滅天降黑雷', en: 'Genesis Sky Chains', dmg: 3 },
+      { kind: 'retreat', zh: '創世破滅天降黑雷', en: 'Genesis Sky Chains', dmg: 2.5 },
       { kind: 'left', zh: '右側毀滅鎖鏈封鎖', en: 'Right Void Chains', dmg: 2 },
       { kind: 'right', zh: '左側毀滅鎖鏈封鎖', en: 'Left Void Chains', dmg: 2 },
       { kind: 'jump', zh: '虛空裂界震波', en: 'Void Rift Quake', dmg: 2 },
@@ -164,7 +164,7 @@ export function addBossPortal(scene: Scene, onLoad: () => void) {
     lethalAt(cameraZ: number) {
       const index = ahead(cameraZ)
       if (defeated.has(index)) return false
-      return bosses[index % bosses.length].url === blackMageUrl && cameraZ + 50 + index * 48 <= 5.5
+      return bosses[index % bosses.length].url === blackMageUrl && cameraZ + 50 + index * 48 <= 3.8
     },
     bossAt(cameraZ: number): ActiveBossInfo | null {
       const index = ahead(cameraZ)

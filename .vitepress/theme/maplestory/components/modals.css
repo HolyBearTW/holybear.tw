@@ -4,7 +4,7 @@
  */
 
 :root {
-  --mm-backdrop: rgba(10, 28, 38, 0.46);
+  --mm-backdrop: rgba(10, 28, 38, 0.56);
   --mm-surface: #f7fcfc;
   --mm-surface-sub: #edf5f7;
   --mm-surface-elevated: #ffffff;
@@ -78,10 +78,12 @@ html.dark {
  * 1. Shared Modal Shell, Surface, Typography & Form Controls
  * ========================================================================== */
 
-html:is(.dark, :not(.dark)) body .maple-ui-backdrop {
+/* Keep the glass effect on the panel and use a single tinted scrim behind it. */
+html:is(.dark, :not(.dark)) body .maple-ui-backdrop,
+#maplestory-root .maple-tools-dialog::backdrop {
   background: var(--mm-backdrop) !important;
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }
 
 html:is(.dark, :not(.dark)) body .maple-ui-modal {

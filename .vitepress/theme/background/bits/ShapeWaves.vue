@@ -328,6 +328,7 @@ interface ShapeWavesSettings {
 </script>
 
 <script setup lang="ts">
+import { cancelBackdropFrame, requestBackdropFrame } from '../backdropThrottle';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 
 const props = withDefaults(defineProps<ShapeWavesProps>(), {
@@ -521,7 +522,7 @@ onMounted(() => {
   const reportFailure = (error: unknown) => {
     if (disposed || failed) return;
     failed = true;
-    if (frameId) cancelAnimationFrame(frameId);
+    if (frameId) cancelBackdropFrame(frameId);
     frameId = 0;
     resizeObserver?.disconnect();
     visibilityObserver?.disconnect();
@@ -753,13 +754,13 @@ onMounted(() => {
           presented = true;
           ready.value = true;
         }
-        if (animating || hovering || introPlaying) frameId = requestAnimationFrame(render);
+        if (animating || hovering || introPlaying) frameId = requestBackdropFrame(render);
         else lastFrameTime = 0;
       };
 
       wakeRenderer = () => {
         if (disposed || failed || frameId) return;
-        frameId = requestAnimationFrame(render);
+        frameId = requestBackdropFrame(render);
       };
 
       const drawMask = () => {
@@ -906,7 +907,7 @@ onMounted(() => {
     resizeObserver?.disconnect();
     visibilityObserver?.disconnect();
     unsubscribeGpuError?.();
-    if (frameId) cancelAnimationFrame(frameId);
+    if (frameId) cancelBackdropFrame(frameId);
     maskTexture?.destroy();
     chargeBuffer?.destroy();
     gpu?.dispose();

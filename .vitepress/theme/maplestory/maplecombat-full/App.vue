@@ -48,8 +48,8 @@ const validationWarnings = computed(() => {
       <template v-else>
         <CharacterInputView v-show="ui.activeView === 'characterInput'" />
         <EquipmentChangeView v-show="ui.activeView === 'equipmentChange'" />
-        <ValueConversionView v-show="ui.activeView === 'valueConversion'" />
       </template>
+      <ValueConversionView :active="!slots.isWeightedActive && ui.activeView === 'valueConversion'" />
     </div>
   </div>
 </template>

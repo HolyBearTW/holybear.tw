@@ -1060,6 +1060,7 @@ type Settings = ReturnType<typeof resolveSettings>;
 </script>
 
 <script setup lang="ts">
+import { cancelBackdropFrame, requestBackdropFrame } from '../backdropThrottle';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 
 const props = withDefaults(defineProps<AeroShardsProps>(), {
@@ -1113,7 +1114,7 @@ const setup = (): (() => void) | undefined => {
   const fail = (error: unknown) => {
     if (disposed) return;
     disposed = true;
-    cancelAnimationFrame(raf);
+    cancelBackdropFrame(raf);
     gpu?.dispose();
     gpu = null;
     props.onError?.(error instanceof Error ? error : new Error(String(error)));
@@ -2100,7 +2101,7 @@ const setup = (): (() => void) | undefined => {
     };
 
     const tick = (now: number) => {
-      raf = requestAnimationFrame(tick);
+      raf = requestBackdropFrame(tick);
       if (!state.visible || document.hidden) {
         state.last = now;
         return;
@@ -2285,14 +2286,14 @@ const setup = (): (() => void) | undefined => {
     });
     visibility.observe(container);
     cleanups.push(() => visibility.disconnect());
-    raf = requestAnimationFrame(tick);
+    raf = requestBackdropFrame(tick);
   };
 
   start().catch(fail);
 
   return () => {
     disposed = true;
-    cancelAnimationFrame(raf);
+    cancelBackdropFrame(raf);
     cleanups.forEach(cleanup => cleanup());
     gpu?.dispose();
     canvas.remove();

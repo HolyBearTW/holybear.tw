@@ -1,5 +1,6 @@
 <!-- https://raw.githubusercontent.com/DavidHDev/vue-bits/bfc8d722163fd1dc4520bfde283ab5de9c38b02b/src/content/Backgrounds/LetterGlitch/LetterGlitch.vue | David Haz, see LICENSE.txt -->
 <script setup lang="ts">
+import { cancelBackdropFrame, requestBackdropFrame } from '../backdropThrottle';
 import { computed, onMounted, onUnmounted, ref, watch, type CSSProperties } from 'vue';
 
 type ClickEffect = 'tear' | 'burst' | 'none';
@@ -881,12 +882,12 @@ const setup = () => {
       introLeft ||
       (pointer.presence !== 0 && pointer.presence !== 1) ||
       pointer.stir > 0;
-    if (busy) raf = requestAnimationFrame(frame);
+    if (busy) raf = requestBackdropFrame(frame);
     else last = 0;
   };
 
   function wake() {
-    if (!raf && visible && !document.hidden) raf = requestAnimationFrame(frame);
+    if (!raf && visible && !document.hidden) raf = requestBackdropFrame(frame);
   }
 
   let resizePending = false;
@@ -974,7 +975,7 @@ const setup = () => {
 
   teardown = () => {
     alive = false;
-    cancelAnimationFrame(raf);
+    cancelBackdropFrame(raf);
     wakeHandler = null;
     resizeObserver.disconnect();
     intersection.disconnect();

@@ -7,10 +7,11 @@ html:not(.dark) {
   --hb-result-blur: 4px;
   --hb-result-saturate: 115%;
   --hb-card-light:
+    radial-gradient(ellipse 36% 10px at 24% 0%, #fff, transparent),
     linear-gradient(145deg, #ffffff96, transparent 24%, transparent 77%, #9ddaff30),
     linear-gradient(175deg, #e2f8ff26, transparent 40%, #498bb413);
   --hb-card-shadow: inset 0 1.5px 1px #fff, inset 1px 0 1px #ffffff94,
-    inset 0 -2px 4px #154d702b, inset 0 0 0 1px #254d6c24, 0 8px 22px -10px #12395847;
+    inset -1px -2px 3px #00557950, inset 0 -5px 7px #83eaff40, inset 0 0 0 1px #254d6c24, 0 8px 22px -10px #12395847;
 }
 html.dark {
   --hb-card-light:
@@ -100,7 +101,7 @@ html.dark {
   .music-container:not(.minimized, .info-hidden)::before,
   .music-container :is(.playlist-panel, .volume-panel),
   .theme-music-prompt, .hb-home-lobby .active-panel,
-  .year-stamp, .forest-chat, .forest-hearts, .forest-scope-hud {
+  .year-stamp {
     background-image: var(--hb-card-light) !important;
     box-shadow: var(--hb-card-shadow) !important;
     -webkit-backdrop-filter: blur(var(--hb-result-blur, 4px)) saturate(var(--hb-result-saturate, 165%)) !important;

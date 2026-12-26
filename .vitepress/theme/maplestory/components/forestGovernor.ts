@@ -1,5 +1,12 @@
 export const FOREST_FPS = 60
+export const FOREST_RESULT_FPS = 30
 const REDUCE_BELOW_FPS = 54
+
+// Zero resets both the governor and notice gate. Only measure draws that
+// targeted full speed, including when a device misses the lower cap too.
+export function forestSampleMs(elapsed: number, targetFps: number) {
+  return targetFps === FOREST_FPS ? elapsed : 0
+}
 
 // Measure actual draw intervals, not every browser refresh. Keep the hot path
 // allocation-free and ignore loading, tab resumes and isolated slow seconds.

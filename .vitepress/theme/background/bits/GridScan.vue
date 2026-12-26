@@ -487,6 +487,7 @@ const STATUS_LABELS: Record<Status, string> = {
 </script>
 
 <script setup lang="ts">
+import { cancelBackdropFrame, requestBackdropFrame } from '../backdropThrottle';
 import { computed, onMounted, onUnmounted, ref, watch, type CSSProperties } from 'vue';
 
 export interface GridScanProps {
@@ -902,12 +903,12 @@ onMounted(() => {
       hover.strength > 0.002 ||
       (!reduce && s.parallax > 0 && !look.held) ||
       (s.points && !reduce && scan.alpha > 0);
-    if (busy) raf = requestAnimationFrame(frame);
+    if (busy) raf = requestBackdropFrame(frame);
     else last = 0;
   };
 
   function wake() {
-    if (!raf && visible && !document.hidden) raf = requestAnimationFrame(frame);
+    if (!raf && visible && !document.hidden) raf = requestBackdropFrame(frame);
   }
 
   const locate = (event: PointerEvent) => {
@@ -1016,7 +1017,7 @@ onMounted(() => {
   wakeHandler = wake;
 
   teardown = () => {
-    cancelAnimationFrame(raf);
+    cancelBackdropFrame(raf);
     window.clearTimeout(leaveTimer);
     wakeHandler = null;
     head = null;

@@ -6,6 +6,7 @@
 </template>
 
 <script setup lang="ts">
+import { cancelBackdropFrame, requestBackdropFrame } from '../backdropThrottle';
 import { computed, onMounted, onUnmounted, ref, watch, type CSSProperties } from 'vue';
 
 type PrismAnimation = 'rotate' | '3drotate' | 'rotate3d' | 'hover' | 'static';
@@ -431,12 +432,12 @@ onMounted(() => {
     const settling = Math.abs(yaw - pose.yaw) + Math.abs(pitch - pose.pitch) + Math.abs(pose.roll) > 1e-4;
     const spinning = !reduce && !hover && s.animationType !== 'static' && s.timeScale > 0;
     const busy = spinning || settling || introClock < 1 || (!reduce && s.noise > 0);
-    if (busy) raf = requestAnimationFrame(frame);
+    if (busy) raf = requestBackdropFrame(frame);
     else last = 0;
   };
 
   function wake() {
-    if (!raf && visible && !document.hidden) raf = requestAnimationFrame(frame);
+    if (!raf && visible && !document.hidden) raf = requestBackdropFrame(frame);
   }
 
   const onPointerMove = (event: PointerEvent) => {
@@ -478,7 +479,7 @@ onMounted(() => {
   wakeHandler = wake;
 
   teardown = () => {
-    cancelAnimationFrame(raf);
+    cancelBackdropFrame(raf);
     wakeHandler = null;
     resizeObserver.disconnect();
     intersection.disconnect();

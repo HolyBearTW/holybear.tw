@@ -9,7 +9,8 @@ import gitMetaPlugin from './git-meta.ts'
 import TelegramRoseBotDocsSidebar from './sidebars/Telegram-Rose-Bot-docs.sidebar.ts'
 import VitepressBlogDocsSidebar from './sidebars/Vitepress-Blog-docs-sidebar.ts'
 import SpoilerComponentDocsSidebar from './sidebars/spoiler-component-docs-sidebar.ts'
-import { BACKGROUND_THEME_BOOTSTRAP, resolveBackgroundThemeSelection } from './theme/background/themes'
+import { BACKGROUND_THEME_BOOTSTRAP, resolveBackgroundThemeSelection } from './theme/background/themes.ts'
+import { MANUAL_APPEARANCE_KEY, resolveVillageAppearance } from './theme/background/villageAppearance.ts'
 import {
     FUNDING_CHOICES_SCRIPT_ID,
     FUNDING_CHOICES_SCRIPT_SRC,
@@ -63,6 +64,17 @@ const earlyLoadingMarkup = `<script id="holy-bear-theme-bootstrap">(() => {
         <button type="button">重新整理</button>
     </div>
 </div>`
+
+// 8×8 精靈表共 58 格有效飛船影格（每格 256×243，索引 58..63 為空白格），對應 sunsetSceneData.ts 的 1.97s 週期。
+const villageShipFramesKeyframes = [
+    ...Array.from({ length: 58 }, (_, i) => {
+        const pct = i === 0 ? "0%" : `${((i / 58) * 100).toFixed(4)}%`;
+        const x = `${(((i % 8) / 7) * 100).toFixed(4)}%`;
+        const y = `${((Math.floor(i / 8) / 7) * 100).toFixed(4)}%`;
+        return `${pct} { background-position: ${x} ${y}; }`;
+    }),
+    "100% { background-position: 14.2857% 100.0000%; }"
+].join("\n        ");
 
 // 首屏 boot frame 與 HolyBearLoadingFrame.vue 共用這份樣式；兩邊的 .brand-loading-stage 結構需一致。
 const earlyLoadingStyle = `
@@ -223,26 +235,78 @@ const earlyLoadingStyle = `
         color: var(--loading-muted);
     }
     html:is([data-background-theme="mapleforest"], [data-background-theme="henesys"]) .brand-loading-frame:not(.is-route-loading) {
-        --loading-ink: #312844;
-        --loading-muted: #68445a;
-        background: #be91a0 url('/themes/sunset-sky-city/sunset-panorama.webp') center / cover;
+        --loading-ink: #082948;
+        --loading-muted: #113b60;
+        --islands: url('/themes/upon-the-sky/floating-islands-day.webp');
+        background:
+            url('/themes/upon-the-sky/sun/desert-sun-22.png') left calc(78vw - 27vmin) top calc(22vh - 27vmin) / 54vmin no-repeat,
+            radial-gradient(circle 23vmin at 78% 22%, #fff1aecc, transparent),
+            linear-gradient(#3366cc, #559edf 48%, #a0e1eb 75%, #d6f1fa);
+        &::before, &::after {
+            content: '';
+            position: absolute;
+            z-index: -1;
+        }
+        &::before {
+            inset: 43% 0 0;
+            background: url('/themes/upon-the-sky/back/grassySoil-1.png') center top / auto 100% repeat-x;
+        }
+        &::after {
+            inset: 58% 3% auto;
+            aspect-ratio: 1929 / 229;
+            translate: 0 -50%;
+            background: var(--islands) center / contain no-repeat;
+            @media (orientation: portrait) {
+                aspect-ratio: 1929 / calc(229 * 1.65);
+                background-image: var(--islands), var(--islands);
+                background-position: left, right;
+                background-size: 165% auto;
+            }
+        }
         & .brand-loading-emblem {
             width: clamp(160px, 32vmin, 310px);
             height: auto;
-            aspect-ratio: 800 / 760;
-            background: url('/themes/sunset-sky-city/ship-still.webp') center / contain no-repeat;
+            aspect-ratio: 256 / 243;
+            background: var(--ship-still, url('/themes/upon-the-sky/ship-still-day.webp')) center / contain no-repeat;
             & > *, &::before { display: none; }
             @media (prefers-reduced-motion: no-preference) {
                 animation: var(--village-flight);
             }
         }
     }
-    html:not(.holy-bear-constrained-device) {
+    html.dark:is([data-background-theme="mapleforest"], [data-background-theme="henesys"]) .brand-loading-frame:not(.is-route-loading) {
+        --loading-ink: #f3ecff;
+        --loading-muted: #d9c8e6;
+        --ship-still: url('/themes/upon-the-sky/ship-still-night.webp');
+        --ship-frames: url('/themes/upon-the-sky/ship-frames-night.webp');
+        --islands: url('/themes/upon-the-sky/floating-islands-night.webp');
+        background:
+            url('/themes/upon-the-sky/night/moon.png') left calc(78vw - 13vmin) top calc(22vh - 13vmin) / 26vmin no-repeat,
+            linear-gradient(transparent 45%, #49548d 67%, #15294e),
+            url('/themes/upon-the-sky/night/stars-0.png') left top repeat,
+            linear-gradient(#06091e, #232b5c 42%, #49548d 67%, #15294e);
+        &::before {
+            background-image: url('/themes/upon-the-sky/back/grassySoil-1-night.png');
+            opacity: .36;
+        }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+        html.hb-ship-frames-ready:is(.hb-ship-frames-day-ready:not(.dark), .dark.hb-ship-frames-night-ready):is([data-background-theme="mapleforest"], [data-background-theme="henesys"]) .brand-loading-frame:not(.is-route-loading) .brand-loading-emblem {
+            background-image: var(--ship-frames, url('/themes/upon-the-sky/ship-frames-day.webp'));
+            background-position: 0% 0%;
+            background-size: 800% 800%;
+            animation: var(--village-flight), village-ship-frames 1.97s step-end infinite;
+        }
+    }
+    :root {
         --village-flight: village-flight 3.4s ease-in-out infinite alternate;
     }
     @keyframes village-flight {
         from { transform: translate(-4%, 3%) rotate(-2deg) }
         to { transform: translate(9%, -5%) rotate(1deg) }
+    }
+    @keyframes village-ship-frames {
+        ${villageShipFramesKeyframes}
     }
     .brand-loading-timeout {
         display: none;
@@ -303,6 +367,7 @@ const earlyLoadingStyle = `
 `
 
 const earlyLoadingScript = `(() => {
+    if (typeof document === 'undefined' || typeof window === 'undefined') return;
     const root = document.documentElement;
     const themeBoot = ${JSON.stringify(BACKGROUND_THEME_BOOTSTRAP)};
     const resolveTheme = (${resolveBackgroundThemeSelection.toString()});
@@ -315,15 +380,96 @@ const earlyLoadingScript = `(() => {
         try { themeStorage?.setItem(themeBoot.storageKey, requestedTheme); } catch {}
     }
     root.dataset.backgroundTheme = initialTheme;
+    const village = initialTheme === 'mapleforest' || initialTheme === 'henesys';
+    const dayNightTheme = village || initialTheme === 'uponthesky';
+
+    // Resolve the theme (including #theme- links) before the first dark class change.
+    const resolveAppearance = (${resolveVillageAppearance.toString()});
+    const manualKey = ${JSON.stringify(MANUAL_APPEARANCE_KEY)};
+    const appearanceKey = 'vitepress-theme-appearance';
+    const restoreKey = 'holybear-halloween-appearance-restore';
+    const migrationKey = 'holybear-appearance-default-migration';
+    const version = 'village-appearance-v3';
+    const prefersDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
+    let manual = false;
+    let saved = null;
+    let leavingVillage = false;
+    let weather = null;
+    if (village) {
+        try { weather = sessionStorage.getItem('hb-forest-weather'); } catch {}
+    }
+    try {
+        saved = localStorage.getItem(appearanceKey);
+        manual = localStorage.getItem(manualKey) === '1';
+        const restore = localStorage.getItem(restoreKey);
+        const migration = localStorage.getItem(migrationKey);
+        // Only pre-v3 dark values predate automatic village nights.
+        if (migration !== version) {
+            if (!manual && saved === 'dark' && restore === null) {
+                manual = true;
+                localStorage.setItem(manualKey, '1');
+            }
+            if (!dayNightTheme && !manual && migration !== 'light-default-v2' && restore === null) {
+                saved = 'light';
+                localStorage.setItem(appearanceKey, saved);
+            }
+            localStorage.setItem(migrationKey, version);
+        }
+        if (initialTheme === 'halloween') {
+            if (restore === null) {
+                localStorage.setItem(restoreKey, JSON.stringify({
+                    hasValue: saved !== null,
+                    value: saved,
+                    wasDark: saved === 'dark' || (saved === 'auto' && prefersDark)
+                }));
+            }
+            localStorage.setItem(appearanceKey, 'dark');
+        } else if (restore !== null) {
+            const preference = JSON.parse(restore);
+            saved = preference.hasValue && typeof preference.value === 'string' ? preference.value : null;
+            if (saved === null) localStorage.removeItem(appearanceKey);
+            else localStorage.setItem(appearanceKey, saved);
+            localStorage.removeItem(restoreKey);
+        }
+        leavingVillage = initialTheme !== 'halloween' && !manual && saved === 'dark';
+    } catch {}
+    const automatic = resolveAppearance(initialTheme, weather, new Date(), manual, leavingVillage);
+    const shouldUseDark = automatic ?? (initialTheme === 'halloween' || saved === 'dark' || (saved === 'auto' && prefersDark));
+    if (automatic !== null) {
+        try { localStorage.setItem(appearanceKey, automatic ? 'dark' : 'light'); } catch {}
+    }
+    root.classList.toggle('halloween-appearance-locked', initialTheme === 'halloween');
+    root.classList.toggle('dark', shouldUseDark);
     root.classList.toggle('holy-bear-theme-intro', initialTheme === 'sunsetskycity');
-    if (initialTheme === 'sunsetskycity') {
-        for (const file of ['intro-clouds.webp', 'intro-cloud-band.webp']) {
+    if (village || initialTheme === 'sunsetskycity') {
+        const images = village ? [
+            shouldUseDark ? 'upon-the-sky/floating-islands-night.webp' : 'upon-the-sky/floating-islands-day.webp',
+            shouldUseDark ? 'upon-the-sky/night/moon.png' : 'upon-the-sky/back/grassySoil-1.png',
+            shouldUseDark ? 'upon-the-sky/ship-still-night.webp' : 'upon-the-sky/ship-still-day.webp',
+        ] : ['sunset-sky-city/intro-clouds.webp', 'sunset-sky-city/intro-cloud-band.webp'];
+        for (const file of images) {
             const preload = document.createElement('link');
             preload.rel = 'preload';
             preload.as = 'image';
-            preload.href = '/themes/sunset-sky-city/' + file;
+            preload.href = '/themes/' + file;
             document.head.appendChild(preload);
         }
+    }
+    if (village && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+        try {
+            const shipFramesUrl = shouldUseDark ? '/themes/upon-the-sky/ship-frames-night.webp' : '/themes/upon-the-sky/ship-frames-day.webp';
+            const preload = document.createElement('link');
+            preload.rel = 'preload';
+            preload.as = 'image';
+            preload.href = shipFramesUrl;
+            document.head.appendChild(preload);
+            const shipImg = new Image();
+            shipImg.onload = async () => {
+                try { await shipImg.decode?.(); } catch { return; }
+                root.classList.add('hb-ship-frames-ready', shouldUseDark ? 'hb-ship-frames-night-ready' : 'hb-ship-frames-day-ready');
+            };
+            shipImg.src = shipFramesUrl;
+        } catch {}
     }
     const isHomeEntry = /^\\/(?:en\\/)?$/.test(window.location.pathname) && !window.location.hash;
 
@@ -347,56 +493,6 @@ const earlyLoadingScript = `(() => {
         }, { once: true });
     }
 
-    // Migrate the previous site-wide dark default once. Later manual dark or
-    // light selections are kept exactly like normal VitePress behavior.
-    const appearanceMigrationKey = 'holybear-appearance-default-migration';
-    const appearanceMigrationVersion = 'light-default-v2';
-    try {
-        if (localStorage.getItem(appearanceMigrationKey) !== appearanceMigrationVersion) {
-            if (localStorage.getItem('vitepress-theme-appearance') !== 'light') {
-                localStorage.setItem('vitepress-theme-appearance', 'light');
-            }
-            localStorage.setItem(appearanceMigrationKey, appearanceMigrationVersion);
-        }
-    } catch {}
-
-    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-    const appearanceStorageKey = 'vitepress-theme-appearance';
-    const halloweenAppearanceRestoreKey = 'holybear-halloween-appearance-restore';
-    let savedAppearance = null;
-    try {
-        savedAppearance = localStorage.getItem(appearanceStorageKey);
-        if (initialTheme === 'halloween') {
-            if (localStorage.getItem(halloweenAppearanceRestoreKey) === null) {
-                const wasDark = savedAppearance === 'dark' || (savedAppearance === 'auto' && prefersDark);
-                localStorage.setItem(halloweenAppearanceRestoreKey, JSON.stringify({
-                    hasValue: savedAppearance !== null,
-                    value: savedAppearance,
-                    wasDark
-                }));
-            }
-            localStorage.setItem(appearanceStorageKey, 'dark');
-            savedAppearance = 'dark';
-        } else {
-            const previousAppearance = localStorage.getItem(halloweenAppearanceRestoreKey);
-            if (previousAppearance !== null) {
-                const preference = JSON.parse(previousAppearance);
-                if (preference.hasValue && typeof preference.value === 'string') {
-                    localStorage.setItem(appearanceStorageKey, preference.value);
-                } else {
-                    localStorage.removeItem(appearanceStorageKey);
-                }
-                localStorage.removeItem(halloweenAppearanceRestoreKey);
-                savedAppearance = localStorage.getItem(appearanceStorageKey);
-            }
-        }
-    } catch {}
-    const shouldUseDark = savedAppearance === 'dark'
-        ? true
-        : savedAppearance === 'auto'
-            ? prefersDark
-            : false;
-    root.classList.toggle('dark', shouldUseDark);
     root.classList.toggle('holy-bear-booting', initialTheme !== 'sunsetskycity');
 
     const deviceMemory = Number(navigator.deviceMemory || 0);
@@ -498,15 +594,15 @@ const devEarlyLoadingPlugin: Plugin = {
             html: html.replace(/<body([^>]*)>/, `<body$1>${earlyLoadingMarkup}`),
             tags: [
                 {
-                    tag: 'style',
-                    attrs: { id: 'holy-bear-boot-style' },
-                    children: earlyLoadingStyle,
-                    injectTo: 'head-prepend',
-                },
-                {
                     tag: 'script',
                     attrs: { id: 'holy-bear-boot-script' },
                     children: earlyLoadingScript,
+                    injectTo: 'head-prepend',
+                },
+                {
+                    tag: 'style',
+                    attrs: { id: 'holy-bear-boot-style' },
+                    children: earlyLoadingStyle,
                     injectTo: 'head-prepend',
                 },
             ],
@@ -634,57 +730,8 @@ const config = defineConfig({
     head: [
         ['meta', { name: 'theme-color', content: '#00FFEE' }],
         ['link', { rel: 'alternate', type: 'application/rss+xml', title: '聖小熊的秘密基地', href: 'https://holybear.tw/rss.xml' }],
-        ['script', {}, `(() => {
-            const root = document.documentElement;
-            const appearanceMigrationKey = 'holybear-appearance-default-migration';
-            const appearanceMigrationVersion = 'light-default-v2';
-            try {
-                if (localStorage.getItem(appearanceMigrationKey) !== appearanceMigrationVersion) {
-                    if (localStorage.getItem('vitepress-theme-appearance') !== 'light') {
-                        localStorage.setItem('vitepress-theme-appearance', 'light');
-                    }
-                    localStorage.setItem(appearanceMigrationKey, appearanceMigrationVersion);
-                }
-            } catch {}
-            const appearanceStorageKey = 'vitepress-theme-appearance';
-            const halloweenAppearanceRestoreKey = 'holybear-halloween-appearance-restore';
-            const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-            const initialTheme = root.dataset.backgroundTheme;
-            let savedAppearance = localStorage.getItem(appearanceStorageKey);
-            if (initialTheme === 'halloween') {
-                if (localStorage.getItem(halloweenAppearanceRestoreKey) === null) {
-                    const wasDark = savedAppearance === 'dark' || (savedAppearance === 'auto' && prefersDark);
-                    localStorage.setItem(halloweenAppearanceRestoreKey, JSON.stringify({
-                        hasValue: savedAppearance !== null,
-                        value: savedAppearance,
-                        wasDark
-                    }));
-                }
-                localStorage.setItem(appearanceStorageKey, 'dark');
-                savedAppearance = 'dark';
-            } else {
-                const previousAppearance = localStorage.getItem(halloweenAppearanceRestoreKey);
-                if (previousAppearance !== null) {
-                    const preference = JSON.parse(previousAppearance);
-                    if (preference.hasValue && typeof preference.value === 'string') {
-                        localStorage.setItem(appearanceStorageKey, preference.value);
-                    } else {
-                        localStorage.removeItem(appearanceStorageKey);
-                    }
-                    localStorage.removeItem(halloweenAppearanceRestoreKey);
-                    savedAppearance = localStorage.getItem(appearanceStorageKey);
-                }
-            }
-            const shouldUseDark = initialTheme === 'halloween' || savedAppearance === 'dark'
-                ? true
-                : savedAppearance === 'auto'
-                    ? prefersDark
-                    : false;
-            root.classList.toggle('halloween-appearance-locked', initialTheme === 'halloween');
-            root.classList.toggle('dark', shouldUseDark);
-        })()`],
-        ['style', { id: 'holy-bear-boot-style' }, earlyLoadingStyle],
         ['script', { id: 'holy-bear-boot-script' }, earlyLoadingScript],
+        ['style', { id: 'holy-bear-boot-style' }, earlyLoadingStyle],
         // Favicon 完整配置 - 使用透明 PNG/ICO，降低 Google 抓到不透明備案的機率
         ['link', { rel: 'icon', type: 'image/png', sizes: '512x512', href: '/favicon.png?v=20260816-face-cutout' }],
         ['link', { rel: 'icon', type: 'image/png', sizes: '192x192', href: '/favicon-192.png?v=20260816-face-cutout' }],

@@ -4,6 +4,7 @@
 </template>
 
 <script setup lang="ts">
+import { cancelBackdropFrame, requestBackdropFrame } from '../backdropThrottle';
 import { computed, onBeforeUnmount, onMounted, ref, type CSSProperties } from 'vue';
 import * as THREE from 'three';
 
@@ -1065,13 +1066,13 @@ onMounted(() => {
       pass(bloomMaterial, levels[1], null);
     }
 
-    if (state.visible) raf = requestAnimationFrame(frame);
+    if (state.visible) raf = requestBackdropFrame(frame);
   };
 
   const wake = () => {
     if (raf || !alive || !state.visible) return;
     last = performance.now();
-    raf = requestAnimationFrame(frame);
+    raf = requestBackdropFrame(frame);
   };
 
   const setHeld = (held: boolean) => {
@@ -1116,7 +1117,7 @@ onMounted(() => {
 
   teardown = () => {
     alive = false;
-    cancelAnimationFrame(raf);
+    cancelBackdropFrame(raf);
     resizeObserver.disconnect();
     visibility.disconnect();
     window.removeEventListener('pointerdown', onDown);

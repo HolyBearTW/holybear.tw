@@ -6,6 +6,9 @@
 import { ref, onMounted, onBeforeUnmount } from 'vue'
 import * as THREE from 'three'
 import { GPUComputationRenderer } from 'three/examples/jsm/misc/GPUComputationRenderer.js'
+import { cancelBackdropFrame, requestBackdropFrame, useBackdropActivity } from './backdropThrottle'
+
+useBackdropActivity()
 
 // --- 參數設定 ---
 // 手機畫面面積較小，220² 顆仍維持足夠密度，同時把 GPGPU 粒子計算量降近一半。
@@ -423,18 +426,18 @@ const animate = (now) => {
   particleUniforms[ "texturePosition" ].value = gpuCompute.getCurrentRenderTarget( positionVariable ).texture
   particleUniforms[ "textureVelocity" ].value = gpuCompute.getCurrentRenderTarget( velocityVariable ).texture
   renderer.render( scene, camera )
-  animationId = requestAnimationFrame( animate )
+  animationId = requestBackdropFrame(animate)
 }
 
 const startAnimation = () => {
   if (animationId || document.hidden) return
   lastFrameTime = 0
-  animationId = requestAnimationFrame(animate)
+  animationId = requestBackdropFrame(animate)
 }
 
 const handleVisibilityChange = () => {
   if (document.hidden) {
-    if (animationId) cancelAnimationFrame(animationId)
+    if (animationId) cancelBackdropFrame(animationId)
     animationId = null
   } else {
     startAnimation()
@@ -448,7 +451,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   window.removeEventListener('resize', onWindowResize)
   document.removeEventListener('visibilitychange', handleVisibilityChange)
-  if (animationId) cancelAnimationFrame(animationId)
+  if (animationId) cancelBackdropFrame(animationId)
   animationId = null
   if (checkTimer) clearInterval(checkTimer)
   checkTimer = null

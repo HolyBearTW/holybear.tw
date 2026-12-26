@@ -6,6 +6,7 @@
 </template>
 
 <script setup lang="ts">
+import { cancelBackdropFrame, requestBackdropFrame } from '../backdropThrottle';
 import { computed, onMounted, onUnmounted, ref, watch, type CSSProperties } from 'vue';
 
 interface IridescenceProps {
@@ -471,13 +472,13 @@ onMounted(() => {
       Math.abs(target[0] - state.mouse[0]) > 0.0005 ||
       Math.abs(target[1] - state.mouse[1]) > 0.0005 ||
       Math.abs((pointer.inside ? 1 : 0) - state.presence) > 0.002;
-    if (moving || settling || state.fieldActive || state.swirls.length) raf = requestAnimationFrame(frame);
+    if (moving || settling || state.fieldActive || state.swirls.length) raf = requestBackdropFrame(frame);
     else last = 0;
   };
 
   const wake = () => {
     if (raf || !alive || !visible) return;
-    raf = requestAnimationFrame(frame);
+    raf = requestBackdropFrame(frame);
   };
 
   const locate = (event: PointerEvent) => {
@@ -555,7 +556,7 @@ onMounted(() => {
 
   teardown = () => {
     alive = false;
-    cancelAnimationFrame(raf);
+    cancelBackdropFrame(raf);
     wakeHandler = null;
     resizeObserver.disconnect();
     visibility.disconnect();

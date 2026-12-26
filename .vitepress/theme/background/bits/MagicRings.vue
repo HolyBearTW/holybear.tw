@@ -1,5 +1,6 @@
 <!-- https://raw.githubusercontent.com/DavidHDev/vue-bits/bfc8d722163fd1dc4520bfde283ab5de9c38b02b/src/content/Backgrounds/MagicRings/MagicRings.vue | David Haz, see LICENSE.txt -->
 <script setup lang="ts">
+import { cancelBackdropFrame, requestBackdropFrame } from '../backdropThrottle';
 import { computed, onMounted, onUnmounted, ref, watch, type CSSProperties } from 'vue';
 
 type Motion = 'pulse' | 'ripple' | 'breathe';
@@ -854,7 +855,7 @@ const setup = () => {
     const waiting = select(true);
     if (!stage) {
       last = Math.max(last, now);
-      if (visible && pageVisible) raf = requestAnimationFrame(frame);
+      if (visible && pageVisible) raf = requestBackdropFrame(frame);
       return;
     }
     const s = settings.value;
@@ -890,13 +891,13 @@ const setup = () => {
       Math.abs(spring.vx) + Math.abs(spring.vy) + Math.abs(spring.hoverVelocity) > 1e-4 ||
       Math.abs((pointer.inside ? 1 : 0) - spring.hover) > 1e-3;
     const busy = (s.speed > 0 && !reduced) || settling || bursts.length > 0 || introLive || waiting;
-    if (busy && visible && pageVisible) raf = requestAnimationFrame(frame);
+    if (busy && visible && pageVisible) raf = requestBackdropFrame(frame);
   };
 
   const wake = () => {
     if (raf || lost || !visible || !pageVisible) return;
     last = performance.now();
-    raf = requestAnimationFrame(frame);
+    raf = requestBackdropFrame(frame);
   };
   const refresh = () => {
     resize();
@@ -966,7 +967,7 @@ const setup = () => {
   const onLost = (event: Event) => {
     event.preventDefault();
     lost = true;
-    cancelAnimationFrame(raf);
+    cancelBackdropFrame(raf);
     raf = 0;
   };
   const onRestored = () => {
@@ -998,7 +999,7 @@ const setup = () => {
   wake();
 
   teardown = () => {
-    cancelAnimationFrame(raf);
+    cancelBackdropFrame(raf);
     wakeHandler = null;
     resizeObserver.disconnect();
     intersection.disconnect();

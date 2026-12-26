@@ -15,7 +15,7 @@ import {
 
 const store = useCharacterStore()
 
-watch(selectedEquipmentKey, () => applySelectedEquipment(store.setField))
+watch(selectedEquipmentKey, () => applySelectedEquipment(store.setFieldsBatch))
 </script>
 
 <template>

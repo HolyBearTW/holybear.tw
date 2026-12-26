@@ -11,8 +11,8 @@ import { addAncientTrees } from './forestTrees'
 import {
   AdditiveBlending, IcosahedronGeometry, NoColorSpace, Vector2, BoxGeometry, BufferGeometry, Color, DataTexture, ConeGeometry, CylinderGeometry, DirectionalLight,
   DodecahedronGeometry, Float32BufferAttribute, Fog, HemisphereLight, InstancedMesh,
-  MathUtils, Matrix4, Mesh, PlaneGeometry, MeshBasicMaterial, Object3D, PerspectiveCamera, PointLight,
-  Points, Scene, ShaderMaterial, SphereGeometry, Vector3, Vector4, WebGLRenderer,
+  MathUtils, Matrix4, Mesh, PlaneGeometry, MeshBasicMaterial, MeshDepthMaterial, Object3D, PerspectiveCamera, PointLight,
+  FrontSide, Light, Points, Scene, ShaderMaterial, SphereGeometry, Vector3, Vector4, WebGLRenderer,
   MeshStandardMaterial, DoubleSide, BackSide, Group, RepeatWrapping, ClampToEdgeWrapping, type Texture, TextureLoader, SRGBColorSpace
 } from 'three'
 import { addFoliage } from './forestFoliage'
@@ -28,7 +28,7 @@ import { addBossPortal, type ActiveBossInfo } from './forestBoss'
 import { addForestSky } from './forestSky'
 import { addHenesysTownShops } from './forestHenesysTownShops'
 import { addBowmanSchool, BOWMAN_SCHOOL_SPEC } from './forestBowmanSchool'
-import { addForestMagicLibrary, MAGIC_LIBRARY_BRIDGE, MAGIC_LIBRARY_CENTER, MAGIC_LIBRARY_STAND_POSE, MAGIC_LIBRARY_TELESCOPE_VIEW } from './forestMagicLibrary'
+import { addForestMagicLibrary, MAGIC_LIBRARY_CENTER, MAGIC_LIBRARY_STAND_POSE, MAGIC_LIBRARY_TELESCOPE_VIEW } from './forestMagicLibrary'
 import { addTownNpcs, buildDefaultHenesysNpcPlacements, TOWN_NPC_CATALOG, type TownNpcKind } from './forestTownNpcs'
 import grendelUrl from '../assets/npc-grendel.webp?url'
 import athenaUrl from '../assets/npc-athena-pierce.webp?url'
@@ -58,6 +58,12 @@ type Walk = {
   feetY?: number; vy?: number; airborne?: boolean; fallStartY?: number; edgeHoldTimer?: number; eyeOffset?: number
   henesysRoom?: string | null; henesysRoomLabel?: string
   telescopeFov?: number
+}
+
+// 鏡框以 vmin 為直徑單位，直向畫面需將短邊的水平視角換算為相機的垂直視角。
+export function telescopeVerticalFov(fov: number, aspect: number) {
+  const vertical = aspect < 1 ? 2 * Math.atan(Math.tan(fov * Math.PI / 360) / aspect) * 180 / Math.PI : fov
+  return MathUtils.clamp(vertical, 6, 110)
 }
 
 export interface SurfaceHit {
@@ -199,6 +205,25 @@ export type { HenesysStop }
 export type Put = (shape: Shape, color: number, x: number, y: number, z: number,
   w: number, h: number, d: number, rz?: number, ry?: number, rx?: number) => void
 
+/** World-space request for the scene's single indoor lamp. */
+export type InteriorLight = Pick<PointLight, 'position' | 'color' | 'intensity' | 'distance' | 'decay'>
+
+export function updateInteriorLamp(lamp: PointLight, cabinIntensity: number, room?: InteriorLight) {
+  // applyMood has already restored the cabin's day/night color this frame.
+  if (room && room.intensity > 0) {
+    lamp.position.copy(room.position)
+    lamp.color.copy(room.color)
+    lamp.intensity = room.intensity
+    lamp.distance = room.distance
+    lamp.decay = room.decay
+  } else {
+    lamp.position.set(CABIN_LAMP.x, CABIN_LAMP.y - .32, CABIN_LAMP.z)
+    lamp.intensity = cabinIntensity
+    lamp.distance = 10.5
+    lamp.decay = 1.35
+  }
+}
+
 export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingContext, onTextureLoad: () => void, onThunder?: () => void,
   onQualityChange?: (fps: number, change: 'particles' | 'distance' | 'mid' | 'low' | 'resolution', scale: number) => void) {
   const sampleFrame = createForestGovernor()
@@ -224,8 +249,8 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
   lamp.position.set(5.4, 1.5, 0.9)
   const lampWest = new PointLight(0xffa84c, 4.2, 14, 1.45)
   lampWest.position.set(-5.6, 1.5, -0.3)
-  const cabinLamp = new PointLight(0xffe3c2, 0, 10.5, 1.35)
-  cabinLamp.position.set(CABIN_LAMP.x, CABIN_LAMP.y - .32, CABIN_LAMP.z)
+  const cabinLamp = new PointLight(0xffe3c2, 0)
+  updateInteriorLamp(cabinLamp, 0)
   scene.add(daylight, sun, lamp, lampWest, cabinLamp)
 
   let pbr: PbrLibrary | null = null
@@ -247,7 +272,9 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
   })
   const tier = atmosphere.tier
   const maxAniso = renderer.capabilities.getMaxAnisotropy?.() ?? 4
-  pbr = createPbrLibrary({ tier, maxAnisotropy: maxAniso, onTextureLoad })
+  const warmMaps = new Set<Texture>()
+  const onTextureReady = (map: Texture) => warmMaps.add(map)
+  pbr = createPbrLibrary({ tier, maxAnisotropy: maxAniso, onTextureLoad, onTextureReady })
 
   type InternalShape = Shape | 'bevelBox' | 'bevelPlank'
   const baseBox = new BoxGeometry()
@@ -612,6 +639,7 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
   scene.add(homeCabin)
   const disposeCabin = addHomeCabin(put, homeCabin, pbr, tag)
   const cabinAppliances = addCabinAppliances(homeCabin)
+  scene.add(cabinAppliances.fireLight)
   // 依台灣時間自動掛載節慶限定裝飾（非檔期 0 Mesh / 0 記憶體）；可透過 ?season=christmas|newyear|lunar|normal 預覽。
   const season = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('season') : null
   const cabinSeason = [
@@ -638,6 +666,7 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
   const weaponShop = addWeaponShopV3(henesys, { x: B.weaponShop.x, y: B.weaponShop.y, z: B.weaponShop.z, yaw: B.weaponShop.yaw }, pbr)
   const cupidPark = addCupidPark(henesys, { x: B.park.x, y: B.park.y, z: B.park.z, yaw: B.park.yaw, sideExitAngle: B.park.sideExitLocalYaw }, pbr)
   const windmillCottages = addWindmillCottages(henesys, {
+    externalInteriorLight: true,
     windmill: { x: B.windmill.x, y: B.windmill.y, z: B.windmill.z, yaw: B.windmill.yaw },
     houses: [
       { variant: 'orange', x: B.orange.x, y: B.orange.y, z: B.orange.z, yaw: B.orange.yaw },
@@ -649,6 +678,7 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
   }, pbr)
   const townShops = addHenesysTownShops(henesys, { pbr, getGroundY: sampleHenesysGroundY, onTextureLoad })
   const bowmanSchool = addBowmanSchool(henesys, { pbr, getGroundY: sampleHenesysGroundY, onTextureLoad })
+  const villageLights = [townShops.interiorLight, bowmanSchool.interiorLight, windmillCottages.interiorLight]
   const school = BOWMAN_SCHOOL_SPEC
   // 弓箭手村建築與地標門前真實暖光錨點（夜間進村時由雙暖光自動平滑跟隨最近兩處，零假貼紙且照亮真實 3D 凹凸材質）
   const villageWarmAnchors: readonly [number, number, number][] = [
@@ -663,7 +693,7 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
     [B.halfTimber.x + Math.sin(B.halfTimber.yaw) * 2.2, B.halfTimber.y + 1.5, B.halfTimber.z + Math.cos(B.halfTimber.yaw) * 2.2],
     [B.windmill.x + Math.sin(B.windmill.yaw) * 2.6, B.windmill.y + 1.6, B.windmill.z + Math.cos(B.windmill.yaw) * 2.6],
   ]
-  const magicLibrary = addForestMagicLibrary(scene, { pbr, onTextureLoad })
+  const magicLibrary = addForestMagicLibrary(scene, { pbr, onTextureLoad, onTextureReady })
   const orange = windmillCottages.cottages.find(c => c.key === 'orange')!
   const placements = buildDefaultHenesysNpcPlacements({
     ...B,
@@ -869,8 +899,10 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
       [farMountainsUrl, 118, 66, 12, 0, .26, -.8],
       [nearMountainsUrl, 94, 48, 3, .85, .14, -.6],
     ] as const) {
-      const map = loader.load(url, () => {
-        if (!disposed) onTextureLoad()
+      const map = loader.load(url, loaded => {
+        if (disposed) return
+        onTextureReady(loaded)
+        onTextureLoad()
       })
       mountainMaps.push(map)
       map.colorSpace = SRGBColorSpace
@@ -1229,6 +1261,7 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
     orange: { zh: '村長的家內', en: "Chief Stan's House", doorZh: '村長的家門', doorEn: "Chief Stan's door" },
     magicLibrary: { zh: '魔法圖書館內', en: 'Magic Library', doorZh: '魔法圖書館門', doorEn: 'Library door' },
     bowmanSchool: { zh: school.zh, en: school.en, doorZh: '培訓中心大門', doorEn: 'School Door' },
+    bowmanSchoolRear: { zh: school.zh, en: school.en, doorZh: '培訓中心後門', doorEn: 'School Back Door' },
     ...Object.fromEntries(townShops.specs.map(b => [b.key, { zh: b.roomZh, en: b.roomEn, doorZh: b.doorZh, doorEn: b.doorEn }])),
     yellow: { zh: '黃菇屋內', en: 'Yellow Mushroom House', doorZh: '黃菇屋門', doorEn: 'Yellow House door' },
     blue: { zh: '藍菇屋內', en: 'Blue Mushroom House', doorZh: '藍菇屋門', doorEn: 'Blue House door' },
@@ -1236,11 +1269,8 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
   }
 
   const wsAnchor = weaponShop.getDoorAnchor()
+  // 圖書館與培訓中心自行處理雙向感應與手動關門，避免商店的室外靠近判定覆寫室內開門。
   const entrances = [
-    {
-      key: 'magicLibrary', doorX: MAGIC_LIBRARY_BRIDGE.endX, doorZ: MAGIC_LIBRARY_BRIDGE.z,
-      doorY: MAGIC_LIBRARY_BRIDGE.y, nx: -1, nz: 0, toggle: magicLibrary.toggleDoor,
-    },
     {
       key: 'weaponShop', ...wsAnchor, nx: Math.sin(wsAnchor.yaw), nz: Math.cos(wsAnchor.yaw),
       toggle: weaponShop.toggleDoor,
@@ -1686,7 +1716,7 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
     airborne = false,
     currentStopIdx = -1,
   ): OpenWorldStepResult => {
-    // 暫停動畫時，圖書館與武器店的碰撞會瞬間推開門。手動關門後仍須擋住穿越門面的位移。
+    // 暫停動畫時武器店碰撞會瞬間推開門。手動關門後仍須擋住穿越門面的位移。
     if (manuallyClosed) {
       const { doorX, doorZ, nx, nz } = manuallyClosed
       const before = (prevX - doorX) * nx + (prevZ - doorZ) * nz
@@ -1745,13 +1775,13 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
         && Math.abs(feetY - door.doorY) < 1
       if (door.key === 'weaponShop') {
         weaponShop.setDoorTarget(door.opened ? 1 : 0)
-      } else if (distance <= (door.key === 'magicLibrary' ? 2.35 : 1.80)) {
-        // 這兩種門只提供 toggle，回傳值是切換後的目標；同幀校正，避免反轉既有目標。
+      } else if (distance <= 1.80) {
+        // 商店只提供 toggle，回傳值是切換後的目標；同幀校正，避免反轉既有目標。
         if (door.toggle() !== door.opened) door.toggle()
       }
     }
     if (bowmanSchool.isInside(step.cx, step.cz)) step.insideHouseKey = school.key
-    const nearDoorKey = nearestDoor(step.cx, step.cz, 2.25)
+    const nearDoorKey = nearestDoor(step.cx, step.cz, 2.25, feetY)
 
     // 計算最近 4 條支橋入口（弓箭手村側 <= 1.8m）
     let nearestConnector: OpenWorldStepResult['nearestConnector'] = null
@@ -1793,9 +1823,10 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
     }
   }
 
-  const nearestDoor = (px: number, pz: number, maxDist: number) => {
+  const nearestDoor = (px: number, pz: number, maxDist: number, feetY?: number) => {
     if (magicLibrary.isNearDoor(px, pz, maxDist)) return 'magicLibrary'
-    if (bowmanSchool.isNearDoor(px, pz)) return school.key
+    const schoolDoor = bowmanSchool.nearbyDoor(px, pz, maxDist, feetY)
+    if (schoolDoor) return schoolDoor === 'rear' ? 'bowmanSchoolRear' : school.key
     let bestKey: string | null = null
     let bestD = maxDist
     const wsD = Math.hypot(px - wsAnchor.doorX, pz - wsAnchor.doorZ)
@@ -1817,8 +1848,12 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
     const bestKey = nearestDoor(px, pz, 2.6)
     if (!bestKey) return null
     const info = VILLAGE_ROOM_LABELS[bestKey]
-    if (bestKey === school.key) {
-      return { key: bestKey, opened: bowmanSchool.toggleDoor(immediate), labelZh: info.doorZh, labelEn: info.doorEn }
+    if (bestKey === 'magicLibrary') {
+      return { key: bestKey, opened: magicLibrary.toggleDoor(immediate), labelZh: info.doorZh, labelEn: info.doorEn }
+    }
+    if (bestKey === school.key || bestKey === 'bowmanSchoolRear') {
+      const opened = bowmanSchool.toggleDoor(immediate, bestKey === school.key ? 'front' : 'rear')
+      return { key: bestKey, opened, labelZh: info.doorZh, labelEn: info.doorEn }
     }
     const door = entrances.find(d => d.key === bestKey)
     if (door) {
@@ -1916,19 +1951,49 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
   // Village ornaments can number in the thousands. Cull only small, opaque
   // leaf meshes, leaving whole buildings, terrain, people and the scope intact.
   const ornaments: Mesh[] = []
-  const warmMaterials = new Set<number>()
+  // The same material can require separate mesh and instanced shader programs.
+  const warmMaterials = new Set<Mesh['material']>()
+  const warmInstances = new Set<Mesh['material']>()
   const warmMeshes: Mesh[] = []
-  const warmMaps = new Set<Texture>()
-  for (const group of [homeCabin, henesys]) {
+  // The shadow pass uses the scene lights but no fog. Keep the lights parented
+  // to the live scene and share their references only for compile().
+  const warmShadowScene = new Scene()
+  warmShadowScene.children = scene.children.filter(child => child instanceof Light)
+  const warmDepth = new Map<string, MeshDepthMaterial>()
+  const shadowSides = [BackSide, FrontSide, DoubleSide] as const
+  // Both starting views hide parts of the other view, including root-level trees.
+  for (const group of scene.children) {
     group.traverse(object => {
-      if (!(object instanceof Mesh) || object.children.length || Array.isArray(object.material)) return
+      if (!(object instanceof Mesh) || object.children.length) return
       const material = object.material
-      if (!warmMaterials.has(material.id)) {
-        warmMaterials.add(material.id)
-        warmMeshes.push(object)
-        for (const map of [material.map, material.normalMap, material.roughnessMap, material.emissiveMap]) {
-          if (map?.isTexture && !map.isRenderTargetTexture) warmMaps.add(map)
+      if (Array.isArray(material)) {
+        // The cabin door and porch planks have separate maps on each face.
+        for (const face of material) {
+          if (face.map && !face.map.isRenderTargetTexture) warmMaps.add(face.map)
         }
+        return
+      }
+      if (object.castShadow) {
+        // Match Three's PCF depth variants without drawing into the shadow map.
+        const side = material.shadowSide ?? shadowSides[material.side]
+        const instancing = object instanceof InstancedMesh ? (object.instanceColor ? 2 : 1) : 0
+        const key = [instancing, side, !!material.map, !!material.alphaMap, material.alphaTest > 0].join()
+        if (!warmDepth.has(key)) {
+          const depth = new MeshDepthMaterial({ side, alphaTest: material.alphaTest })
+          depth.map = material.map
+          depth.alphaMap = material.alphaMap
+          warmDepth.set(key, depth)
+          if (object instanceof InstancedMesh) {
+            const mesh = new InstancedMesh(object.geometry, depth, 0)
+            mesh.instanceColor = object.instanceColor
+            warmMeshes.push(mesh)
+          } else warmMeshes.push(new Mesh(object.geometry, depth))
+        }
+      }
+      const seen = object instanceof InstancedMesh ? warmInstances : warmMaterials
+      if (!seen.has(material)) {
+        seen.add(material)
+        warmMeshes.push(object)
       }
       if (group === henesys && !(object instanceof InstancedMesh) && !material.transparent &&
           object.frustumCulled && object.layers.mask === 1) ornaments.push(object)
@@ -1978,7 +2043,8 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
   // compiling the entire village synchronously on the first camera turn.
   let warmId = 0
   let warmIndex = 0
-  const maps = [...warmMaps]
+  let warmProgramIndex = 0
+  let warmMapIndex = 0
   function warmScene(deadline: IdleDeadline) {
     warmId = 0
     if (disposed || document.hidden || context.isContextLost()) return
@@ -1986,10 +2052,34 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
     while (deadline.timeRemaining() > 2 && performance.now() < end) {
       if (warmIndex < warmMeshes.length) {
         const mesh = warmMeshes[warmIndex++]
-        if (!renderer.properties.has(mesh.material)) atmosphere.compileMesh(mesh)
-      } else if (maps.length) {
-        const map = maps.pop()!
-        if (map.image && map.version && !renderer.properties.has(map)) renderer.initTexture(map)
+        if (mesh.material instanceof MeshDepthMaterial) {
+          const previous = renderer.getRenderTarget()
+          try {
+            renderer.setRenderTarget(sun.shadow.map)
+            renderer.compile(mesh, sun.shadow.camera, warmShadowScene)
+          } finally {
+            renderer.setRenderTarget(previous)
+          }
+        } else if (!renderer.properties.has(mesh.material) || (warmMaterials.has(mesh.material) && warmInstances.has(mesh.material))) {
+          atmosphere.compileMesh(mesh)
+        }
+      } else if (warmProgramIndex < renderer.info.programs.length) {
+        // Three defers uniform and attribute lookup until the first draw.
+        const program = renderer.info.programs[warmProgramIndex]
+        if (!program.isReady()) break
+        program.getUniforms()
+        warmProgramIndex++
+      } else if (warmMapIndex < warmMeshes.length) {
+        // Foliage, signs and window materials bind maps after image decoding.
+        const material = warmMeshes[warmMapIndex++].material
+        for (const map of [material.map, material.alphaMap, material.normalMap, material.roughnessMap, material.emissiveMap]) {
+          if (map?.isTexture && !map.isRenderTargetTexture) warmMaps.add(map)
+        }
+      } else if (warmMaps.size) {
+        const map = warmMaps.values().next().value!
+        warmMaps.delete(map)
+        // Three checks the uploaded version, including textures sampled before decoding finished.
+        if (map.image && map.version) renderer.initTexture(map)
       } else return
     }
     warmId = requestIdleCallback(warmScene)
@@ -2574,7 +2664,7 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
           camera.lookAt(center+x*.36,2.45-y*.48,0)
         }
       } else if (usingScope) {
-        // 圖書館二樓黃銅天文望遠鏡：切換至尖塔頂端高空天文觀測點，零預設俯角、360° 精準瞄準全島與星河
+        // 由二樓望遠鏡切換至樹冠上方的星象視點，俯仰與方位完全由望遠鏡控制。
         camera.position.set(MAGIC_LIBRARY_TELESCOPE_VIEW.x, MAGIC_LIBRARY_TELESCOPE_VIEW.y, MAGIC_LIBRARY_TELESCOPE_VIEW.z)
         camera.rotation.set(0, 0, 0, 'YXZ')
       } else if (walk.path === null || walk.path === 'henesys') {
@@ -2668,16 +2758,12 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
         camera.rotation.y += wrapAngle(door.angle - camera.rotation.y) * align
         camera.rotation.x = MathUtils.lerp(camera.rotation.x, -.24, align)
       }
-      // 自動天氣模式與菇菇鐘（本地真實時間）同步：06:00–15:00 白天、15:00–17:00 午後陽光、17:00–18:30 黃金夕陽、18:30–06:00 星夜。
+      // 日夜由 palette 決定。自動天氣只用本地時間調整白天光線與冬季降雪。
       const auto = weather === 'auto'
       const hour = auto ? syncClockHour() : 12
-      if (auto) {
-        const clockNight = hour < 6 || hour >= 18.5
-        if (clockNight !== night) applyPalette(clockNight)
-      }
       // 以世界座標控制光線，沿原路折返時也會逐漸走出暮色。
-      const sunset = weather === 'sunset' || (auto && hour >= 17 && hour < 18.5)
-      const sunny = weather === 'sunny' || (auto && hour >= 15 && hour < 17)
+      const sunset = weather === 'sunset' || (auto && !night && hour >= 17 && hour < 18.5)
+      const sunny = weather === 'sunny' || (auto && !night && hour >= 15 && hour < 17)
       const sunDir = sunset ? SUNSET_DIR : sunny ? AFTERNOON_DIR : SUN_DIR
       const dusk = MathUtils.smoothstep(-camera.position.z, 4, 62)
       // BOSS 附近天光熄滅、濃霧收攏，只剩牠的光隨心跳照在棧道上。
@@ -2733,7 +2819,7 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
       sky.uniforms.lightning.value = flash
       sky.uniforms.overcast.value = overcast
       sky.uniforms.snow.value = snow
-      if (dread > 0) camera.rotateX(dread*.22)
+      if (!usingScope && dread > 0) camera.rotateX(dread*.22)
       const onShaft = exploring && (
         (typeof walk.path === 'number' && !walk.across && walk.height > 0 && walk.height < 1)
         || (walk.path === 'bridge' && walk.height !== upper && walk.height !== lower && !(walk.across === 0 && !walk.height) && !(walk.across === -5 && Math.abs(walk.height - LEFT_DECK_H) < 1e-4))
@@ -2820,7 +2906,7 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
       const inHenesys = southView || (exploring && (walk.path === 'henesys' || walk.path === 'eastLink' || walk.path === 'shortBridge' || walk.path === 'ropeBridge' || walk.path === 'westLink' || (!inCabin && camera.position.z > 2.2)))
       weatherMist.lerpColors(rainMist,snowMist,snow).lerp(nightMist,night ? 1 : dusk)
       mist.copy(entrance).lerp(twilight, dusk)
-      for (const w of backWisps) w.visible = exploring && !inHenesys
+      for (const w of backWisps) w.visible = exploring && !usingScope && !inHenesys
       if (!night && inHenesys) mist.lerp(henesysMist, .38 * (1 - dusk))
       if (sunset) mist.setHex(0xffb183).lerp(twilight, dusk)
       mist.lerp(weatherMist,overcast*.55)
@@ -2840,8 +2926,8 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
       }
       const nextFar = usingScope ? 260 : southView ? 165 : !exploring ? 155 : 148
       if (usingScope) {
-        fog.near = Math.max(fog.near, night ? 48 : 68)
-        fog.far = Math.max(fog.far, night ? 185 : 245)
+        fog.near = 110
+        fog.far = nextFar
       }
       if (camera.far !== nextFar) {
         camera.far = nextFar
@@ -2889,8 +2975,8 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
       disposeBridges.update(t, Number(night), dusk)
       banners.update(t, storm, gust, night, dusk, dread, fog.color, fog.near, fog.far, exploring)
       const bloom = atmosphere.usesComposer && atmosphere.tier !== 'low'
+      cabinAppliances.update(t, paused)
       if (homeCabin.visible) {
-        cabinAppliances.update(t, paused)
         for (const decor of cabinSeason) decor.update(t, paused)
         heroHouse.update(t, night, paused, bloom, dusk)
       }
@@ -2913,7 +2999,7 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
       litWindow.color.setScalar(atmosphere.hdrWindowScale * flicker)
       const loftWide = walk.path === null && inCabin ? 14 * MathUtils.smoothstep((walk.feetY ?? (-1.73 + walk.height)) + 1.73, 1.9, 3.18) : 0
       const fov = usingScope
-        ? MathUtils.clamp(walk.telescopeFov!, 6, 55)
+        ? telescopeVerticalFov(walk.telescopeFov!, camera.aspect)
         : (exploring ? 65 + loftWide : southView ? 62 : 52)+Math.hypot(walk.vx,walk.vz)*.6-dread*(4+1.1*beat)
       if (Math.abs(camera.fov-fov) > .01) { camera.fov = fov; camera.updateProjectionMatrix() }
       haze.uniforms.time.value=t
@@ -2987,7 +3073,7 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
         lampWest.distance = 15
         lampWest.intensity = (1.6 + 4.4 * warmAmt) + breathR
       }
-      cabinLamp.intensity = homeCabin.visible && camera.position.z > -6
+      const cabinIntensity = homeCabin.visible && camera.position.z > -6
         ? ((night ? 5.8 : 2.94) + Math.sin(t * 3.1) * .25) * 1.4
         : 0
       // 林谷位於主路後方，朝前時可略過。
@@ -3006,6 +3092,19 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
         bowmanSchool.update(t, stepDt, paused, night, dusk, camera.position)
         townNpcs.update(t, paused, night, camera.position)
       }
+      // Prefer the occupied room over nearby buildings or lights still fading out.
+      let room = magicLibrary.group.visible ? magicLibrary.interiorLight : undefined
+      if (henesys.visible && !inLibrary) {
+        if (inSchool) room = bowmanSchool.interiorLight
+        else if (shopRoom) room = townShops.interiorLight
+        else if (insideCottage) room = windmillCottages.interiorLight
+        else {
+          for (const light of villageLights) {
+            if (light.intensity > (room?.intensity ?? 0)) room = light
+          }
+        }
+      }
+      updateInteriorLamp(cabinLamp, cabinIntensity, inCabin ? undefined : room)
       air.southVis.value = Number(henesys.visible)
       sea.visible = mountainsGroup.visible = valley.visible
       butterflies.visible &&= henesys.visible || homeCabin.visible
@@ -3026,7 +3125,7 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
         cancelIdleCallback(warmId)
         warmId = 0
       }
-      if (!warmId && !paused && (warmIndex < warmMeshes.length || maps.length) && typeof requestIdleCallback === 'function') {
+      if (!warmId && !paused && (warmMapIndex < warmMeshes.length || warmMaps.size) && typeof requestIdleCallback === 'function') {
         warmId = requestIdleCallback(warmScene)
       }
       return encounter
@@ -3034,6 +3133,7 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
     dispose() {
       disposed = true
       if (warmId) cancelIdleCallback(warmId)
+      for (const material of warmDepth.values()) material.dispose()
       for (const map of mountainMaps) map.dispose()
       northGate.dispose()
       village.dispose()

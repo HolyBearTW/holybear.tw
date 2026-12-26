@@ -91,7 +91,7 @@ export function configureEquipmentCatalog(data: DashboardData): void {
   selectedKey.value = equipmentItems.value.some((item) => item.key === stored)
     ? stored
     : fallback?.key || ''
-  if (selectedKey.value) mapleCombatStorage.setItem(SELECTED_EQUIPMENT_KEY, selectedKey.value)
+  if (selectedKey.value && selectedKey.value !== stored) mapleCombatStorage.setItem(SELECTED_EQUIPMENT_KEY, selectedKey.value)
 }
 
 export function currentEquipmentOldFields(): Record<string, string> {
@@ -103,9 +103,7 @@ export function currentEquipmentNewFields(): Record<string, string> {
 }
 
 export function applySelectedEquipment(
-  setField: (id: string, value: string | boolean) => void,
+  setFieldsBatch: (values: Record<string, string>) => void,
 ): void {
-  ;[currentEquipmentOldFields(), currentEquipmentNewFields()].forEach((fields) => {
-    Object.entries(fields).forEach(([id, value]) => setField(id, value))
-  })
+  setFieldsBatch({ ...currentEquipmentOldFields(), ...currentEquipmentNewFields() })
 }

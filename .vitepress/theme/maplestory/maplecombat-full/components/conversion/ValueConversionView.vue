@@ -36,6 +36,7 @@ import {
 import type { FieldValues } from '@maplecombat/core/types'
 import ContextGuide from '@maplecombat/components/layout/ContextGuide.vue'
 
+const props = defineProps<{ active: boolean }>()
 const store = useCharacterStore()
 const buffs = useBuffsStore()
 
@@ -54,7 +55,7 @@ const metrics = computed(() =>
   }),
 )
 
-const baseOutput = computed(() => store.computeEffOutput(true))
+const baseOutput = computed(() => store.effOutputWithBuff)
 const hasBase = computed(
   () => !!baseOutput.value && baseOutput.value > 0 && isFinite(baseOutput.value),
 )
@@ -65,7 +66,7 @@ interface MetricResult extends EfficiencyMetric {
 }
 
 const metricResults = computed<MetricResult[]>(() => {
-  const combatBaseValue = showCombatGain.value ? store.powerValue(store.computePower(true)) : 0
+  const combatBaseValue = showCombatGain.value ? store.powerValue(store.powerWithBuff) : 0
   return metrics.value.map((metric) => {
     const metricDelta = getEfficiencyActualDelta(metric)
     const changedOutput = store.computeEffOutput(true, metricDelta)
@@ -176,7 +177,7 @@ function equivalentText(target: MetricResult, base: MetricResult, kind: 'actual'
 }
 
 function onDocumentClick(event: MouseEvent) {
-  if (!event.composedPath().some(
+  if (props.active && !event.composedPath().some(
     (node) => node instanceof HTMLElement && node.classList.contains('equipment-efficiency-metric-picker'),
   )) {
     openPickerIndex.value = 0
@@ -323,8 +324,8 @@ function ringGainText(value: number | null, current = false): string {
 </script>
 
 <template>
-  <div class="view-panel active">
-    <BuffSummaryBar view="valueConversion" />
+  <div v-show="active" class="view-panel active">
+    <BuffSummaryBar v-if="active" view="valueConversion" />
     <ContextGuide title="效率換算與塔戒怎麼看？">
       <ul>
         <li>先選基準，例如「1% 主屬」；表格會列出其他能力要多少，才有相近的實際或戰鬥力提升。</li>
@@ -332,7 +333,8 @@ function ringGainText(value: number | null, current = false): string {
         <li>規範平均試算的未開戒指占比，是 5 分 40 秒內三次未開規範的 20 秒爆發占比總和；每週期可依實戰選擇武公或靈魂鬥志。</li>
       </ul>
     </ContextGuide>
-    <div id="equipmentEfficiencyResult" class="equipment-efficiency-result">
+    <!-- 保留元件的選項與展開狀態，隱藏時不讀取換算與塔戒的 computed。 -->
+    <div v-if="active" id="equipmentEfficiencyResult" class="equipment-efficiency-result">
       <div v-if="!hasBase" class="equipment-efficiency-status">
         請先到「角色資料 &gt; 實戰資料」填入主屬、攻擊力資料，才會顯示換算結果。
       </div>
@@ -603,7 +605,7 @@ function ringGainText(value: number | null, current = false): string {
     </div>
 
     <TowerRingShareDialog
-      v-if="averageTrialOpen"
+      v-if="active && averageTrialOpen"
       :gains="regulationRing?.gains || []"
       @close="averageTrialOpen = false"
     />

@@ -2,6 +2,9 @@
 import { onMounted, onUnmounted, ref } from 'vue'
 import { useData } from 'vitepress'
 import { animate as animeAnimate, stagger } from 'animejs'
+import { cancelBackdropFrame, requestBackdropFrame, useBackdropActivity } from './backdropThrottle'
+
+useBackdropActivity()
 
 // Canvas 引用
 const canvasRef = ref<HTMLCanvasElement | null>(null)
@@ -388,17 +391,17 @@ const animate = (time: number) => {
   // 繪製 RGB 粒子（已移除）
   // drawParticles(ctx, time)
   
-  animationId = requestAnimationFrame(animate)
+  animationId = requestBackdropFrame(animate)
 }
 
 const startAnimation = () => {
   if (animationId !== null || document.hidden) return
-  animationId = requestAnimationFrame(animate)
+  animationId = requestBackdropFrame(animate)
 }
 
 const handleVisibilityChange = () => {
   if (document.hidden) {
-    if (animationId !== null) cancelAnimationFrame(animationId)
+    if (animationId !== null) cancelBackdropFrame(animationId)
     animationId = null
   } else {
     startAnimation()
@@ -477,7 +480,7 @@ onMounted(() => {
 // 清理
 onUnmounted(() => {
   if (animationId !== null) {
-    cancelAnimationFrame(animationId)
+    cancelBackdropFrame(animationId)
   }
   animationId = null
   if (resizeTimeout) {

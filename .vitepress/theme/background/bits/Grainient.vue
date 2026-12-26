@@ -6,6 +6,7 @@
 </template>
 
 <script setup lang="ts">
+import { cancelBackdropFrame, requestBackdropFrame } from '../backdropThrottle';
 import { computed, onMounted, onUnmounted, ref, watch, type CSSProperties } from 'vue';
 
 type GrainientType = 'linear' | 'radial';
@@ -597,12 +598,12 @@ onMounted(() => {
     draw();
     const busy =
       (!reduce && (s.speed > 0 || s.grainAnimated)) || introClock < 1 || trail.length > 0 || spins.length > 0;
-    if (busy) raf = requestAnimationFrame(frame);
+    if (busy) raf = requestBackdropFrame(frame);
     else last = 0;
   };
 
   function wake() {
-    if (!raf && visible && !document.hidden) raf = requestAnimationFrame(frame);
+    if (!raf && visible && !document.hidden) raf = requestBackdropFrame(frame);
   }
 
   const locate = (event: PointerEvent) => {
@@ -666,7 +667,7 @@ onMounted(() => {
 
   teardown = () => {
     wakeHandler = null;
-    cancelAnimationFrame(raf);
+    cancelBackdropFrame(raf);
     resizeObserver.disconnect();
     intersection.disconnect();
     window.removeEventListener('pointermove', onPointerMove);

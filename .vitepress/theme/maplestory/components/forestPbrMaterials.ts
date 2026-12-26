@@ -139,6 +139,7 @@ export interface PbrLibraryOpts {
   tier: QualityTier
   maxAnisotropy?: number
   onTextureLoad?: () => void
+  onTextureReady?: (texture: Texture) => void
 }
 
 export interface PbrAtmosphereStyleOpts {
@@ -841,6 +842,8 @@ export function createPbrLibrary(opts: PbrLibraryOpts): PbrLibrary {
         textures.add(loaded)
         configureTexture(loaded, srgb)
         onReady(loaded)
+        // uTriMap, uTriNormal and uTriRough live in uniforms, outside the mesh map slots.
+        opts.onTextureReady?.(loaded)
         scheduleNotify()
       },
       undefined,

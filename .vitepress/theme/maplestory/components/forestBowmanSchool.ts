@@ -1,4 +1,3 @@
-import athenaPierceUrl from '../assets/npc-athena-pierce.webp?url'
 import bowmanSignArchUrl from '../assets/bowman-sign-arch.webp?url'
 import bowmanBannerGreenUrl from '../assets/bowman-banner-green.webp?url'
 import bowmanBannerRedUrl from '../assets/bowman-banner-red.webp?url'
@@ -35,7 +34,6 @@ import {
   NoColorSpace,
   OctahedronGeometry,
   PlaneGeometry,
-  PointLight,
   Quaternion,
   RepeatWrapping,
   RGBAFormat,
@@ -55,6 +53,8 @@ import {
   type Texture,
 } from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { createNpc3DModel } from './forestNpcModels'
+import type { InteriorLight } from './forestScene'
 
 const PI = Math.PI
 const TAU = PI * 2
@@ -94,6 +94,7 @@ export interface BowmanSchoolNpcAnchor {
 
 export interface BowmanSchoolHandle {
   group: Group
+  interiorLight: InteriorLight
   getFloorHits(wx: number, wz: number, feetY?: number): BowmanSchoolFloorHit[]
   resolveCollision(
     prevWx: number, prevWz: number, nextWx: number, nextWz: number,
@@ -101,7 +102,8 @@ export interface BowmanSchoolHandle {
   ): BowmanSchoolCollisionResult
   isInside(wx: number, wz: number): boolean
   isNearDoor(wx: number, wz: number, maxDist?: number): boolean
-  toggleDoor(immediate?: boolean): boolean
+  nearbyDoor(wx: number, wz: number, maxDist?: number, feetY?: number): 'front' | 'rear' | null
+  toggleDoor(immediate?: boolean, door?: 'front' | 'rear'): boolean
   getAthenaWorldPos(): BowmanSchoolNpcAnchor
   getFrontPose(): { x: number; z: number; yaw: number; pitch: number }
   getInteriorSpawnPose(): { x: number; y: number; z: number; yaw: number; pitch: number }
@@ -128,10 +130,17 @@ const DOOR_HALF_W = DOOR_WIDTH * 0.5 // 0.85 m
 const DOOR_HEIGHT = 2.35
 const DOOR_SPRING_Y = FLOOR1_LOCAL_Y + (DOOR_HEIGHT - DOOR_HALF_W) // 0.24 + 1.50 = 1.74 m
 const DOOR_TOP_Y = FLOOR1_LOCAL_Y + DOOR_HEIGHT // 2.59 m
-const DOOR_PLANE_Z = 4.24
+// 後門上方有夾層，拱框頂需低於樓板底面 2.17 m。向外開可避開弓矛架。
+const REAR_ANGLE = 118 * DEG
+const REAR_HALF_W = 0.64
+const REAR_SPRING_Y = 1.405
+const REAR_STEP_END = 5.4
+const SCHOOL_DOORS = [
+  { id: 'front', angle: 0, halfW: DOOR_HALF_W, springY: DOOR_SPRING_Y, hingeZ: 3.94, offsetZ: 0.070, swing: 1 },
+  { id: 'rear', angle: REAR_ANGLE, halfW: REAR_HALF_W, springY: REAR_SPRING_Y, hingeZ: 4.625, offsetZ: -0.054, swing: -1 },
+] as const
 const DOOR_LEAF_THICKNESS = 0.075
-const DOOR_LEAF_LEN = DOOR_HALF_W - 0.016 // 0.834 m（留 16mm 中縫防 Z-fighting）
-const DOOR_OPEN_ANGLE = 1.58 // ~90.5° 向室內 (-Z) 推開
+const DOOR_OPEN_ANGLE = PI / 2
 const DOOR_PASS_THRESHOLD = 0.45
 const DOOR_AUTO_OPEN_DIST = 2.80
 const DOOR_AUTO_CLOSE_DIST = 4.35
@@ -160,7 +169,6 @@ const LECTERN_Z = -2.65
 const ATHENA_LOCAL_X = 0.35
 const ATHENA_LOCAL_Z = -1.75
 const ATHENA_HEIGHT = 1.54
-const ATHENA_ASPECT = 2 / 3
 
 // 門前旗桿與路標座標
 const FLAG_LEFT_X = -2.35
@@ -245,12 +253,6 @@ const lerp = (a: number, b: number, t: number): number => a + (b - a) * t
 const smoothstep = (e0: number, e1: number, x: number): number => {
   const t = clamp((x - e0) / Math.max(1e-6, e1 - e0), 0, 1)
   return t * t * (3 - 2 * t)
-}
-
-function wrapAngleDelta(delta: number): number {
-  let d = (delta + PI) % TAU
-  if (d < 0) d += TAU
-  return d - PI
 }
 
 function makeSolidTexture(r: number, g: number, b: number, a = 255, srgb = true): DataTexture {
@@ -508,14 +510,9 @@ function createFallbackStandard(opts: PbrMatOpts): MeshStandardMaterial {
 
 type WallProfileRow = readonly [r: number, y: number, colorHex: number, ao: number]
 
-/**
- * 建構挖開精準圓拱真門洞之旋轉曲面牆（門洞朝向局部 +Z）。
- * 採精確 Spandrel 弧緣開孔：0 頂點侵入、0 T-junction、0 白色鋸齒。
- */
+// 每扇門各建一片拱肩，並由其右門柱沿圓周鋪牆到下一扇門的左門柱。
 function createArchedCylinderWallGeometry(
   profile: readonly WallProfileRow[],
-  doorHalfW: number,
-  doorSpringY: number,
   inward: boolean,
   sideSegments = 52,
   spandrelSegments = 24
@@ -582,78 +579,53 @@ function createArchedCylinderWallGeometry(
     uvs.push(u, v)
   }
 
-  // 1. 主環壁段（精準止於門洞垂直邊 x = ±doorHalfW）
-  const sideCols = sideSegments + 1
-  for (let row = 0; row < nRows; row++) {
-    const y = profile[row][1]
-    const s = sampleProfile(y)
-    const phiCut = Math.asin(clamp(doorHalfW / Math.max(1e-6, s.r), 0, 0.998))
-    const vCoord = (y - yMin) / Math.max(1e-6, yMax - yMin)
-    for (let col = 0; col <= sideSegments; col++) {
-      const u = col / sideSegments
-      const phi = lerp(phiCut, TAU - phiCut, u)
-      const x = col === 0 ? doorHalfW : col === sideSegments ? -doorHalfW : s.r * Math.sin(phi)
-      const z =
-        col === 0 || col === sideSegments
-          ? Math.sqrt(Math.max(0, s.r * s.r - doorHalfW * doorHalfW))
-          : s.r * Math.cos(phi)
-      pushVertex(x, y, z, s.r, s.drdy, s.cr, s.cg, s.cb, u, vCoord)
-    }
-  }
-  for (let row = 0; row < nRows - 1; row++) {
-    for (let col = 0; col < sideSegments; col++) {
-      const a = row * sideCols + col
-      const b = a + 1
-      const c = (row + 1) * sideCols + col + 1
-      const d = (row + 1) * sideCols + col
-      if (inward) indices.push(a, c, b, a, d, c)
-      else indices.push(a, b, c, a, c, d)
+  const connectRows = (base: number, rows: number, segments: number): void => {
+    const stride = segments + 1
+    for (let row = 0; row < rows - 1; row++) {
+      for (let col = 0; col < segments; col++) {
+        const a = base + row * stride + col
+        const b = a + 1
+        const c = b + stride
+        const d = a + stride
+        if (inward) indices.push(a, c, b, a, d, c)
+        else indices.push(a, b, c, a, c, d)
+      }
     }
   }
 
-  // 2. 拱肩上方弧牆段（Spandrel）：下緣嚴格貼合半圓拱 y = doorSpringY + sqrt(R² - x²)
-  const spandrelT: number[] = [0]
-  const spanTotal = Math.max(1e-6, yMax - doorSpringY)
-  for (let row = 0; row < nRows; row++) {
-    const y = profile[row][1]
-    if (y > doorSpringY + 1e-4 && y < yMax - 1e-4) {
-      spandrelT.push((y - doorSpringY) / spanTotal)
-    }
-  }
-  spandrelT.push(1)
-
-  const spBase = positions.length / 3
-  const spRows = spandrelT.length
-  const spCols = spandrelSegments + 1
-  for (let rIdx = 0; rIdx < spRows; rIdx++) {
-    const tv = spandrelT[rIdx]
-    for (let cIdx = 0; cIdx <= spandrelSegments; cIdx++) {
-      const alpha = (cIdx / spandrelSegments) * PI
-      const x = cIdx === 0 ? doorHalfW : cIdx === spandrelSegments ? -doorHalfW : doorHalfW * Math.cos(alpha)
-      const x32 = Math.fround(x)
-      const yArch = doorSpringY + Math.sqrt(Math.max(0, doorHalfW * doorHalfW - x32 * x32))
-      const yLow =
-        cIdx === 0 || cIdx === spandrelSegments
-          ? doorSpringY
-          : Math.fround(yArch) < yArch
-            ? Math.fround(yArch + 1e-6)
-            : yArch
-      const y = lerp(yLow, yMax, tv)
+  for (const [i, door] of SCHOOL_DOORS.entries()) {
+    const next = SCHOOL_DOORS[(i + 1) % SCHOOL_DOORS.length]
+    const end = next.angle || TAU
+    const segments = Math.ceil(sideSegments * (end - door.angle) / TAU)
+    const base = positions.length / 3
+    for (const [, y] of profile) {
       const s = sampleProfile(y)
-      const z = Math.sqrt(Math.max(0, s.r * s.r - x * x))
-      const vCoord = (y - yMin) / Math.max(1e-6, yMax - yMin)
-      pushVertex(x, y, z, s.r, s.drdy, s.cr, s.cg, s.cb, cIdx / spandrelSegments, vCoord)
+      const startPhi = door.angle + Math.asin(door.halfW / s.r)
+      const endPhi = end - Math.asin(next.halfW / s.r)
+      for (let col = 0; col <= segments; col++) {
+        const phi = lerp(startPhi, endPhi, col / segments)
+        pushVertex(s.r * Math.sin(phi), y, s.r * Math.cos(phi), s.r, s.drdy, s.cr, s.cg, s.cb,
+          phi / TAU, (y - yMin) / (yMax - yMin))
+      }
     }
-  }
-  for (let rIdx = 0; rIdx < spRows - 1; rIdx++) {
-    for (let cIdx = 0; cIdx < spandrelSegments; cIdx++) {
-      const a = spBase + rIdx * spCols + cIdx
-      const b = a + 1
-      const c = spBase + (rIdx + 1) * spCols + cIdx + 1
-      const d = spBase + (rIdx + 1) * spCols + cIdx
-      if (inward) indices.push(a, c, d, a, b, c)
-      else indices.push(a, d, c, a, c, b)
+    connectRows(base, nRows, segments)
+
+    // 拱肩下緣與門洞側壁共用半圓取樣點，兩側接回牆身的高度分段。
+    const archBase = positions.length / 3
+    const rows = [door.springY, ...profile.map(row => row[1]).filter(y => y > door.springY)]
+    for (const rowY of rows) {
+      for (let col = 0; col <= spandrelSegments; col++) {
+        const alpha = PI * (1 - col / spandrelSegments)
+        const x = door.halfW * Math.cos(alpha)
+        const bottom = door.springY + door.halfW * Math.sin(alpha)
+        const y = lerp(bottom, yMax, (rowY - door.springY) / (yMax - door.springY))
+        const s = sampleProfile(y)
+        const phi = door.angle + Math.asin(x / s.r)
+        pushVertex(s.r * Math.sin(phi), y, s.r * Math.cos(phi), s.r, s.drdy, s.cr, s.cg, s.cb,
+          phi / TAU, (y - yMin) / (yMax - yMin))
+      }
     }
+    connectRows(archBase, rows.length, spandrelSegments)
   }
 
   const geo = new BufferGeometry()
@@ -720,7 +692,7 @@ function createArchDoorJambGeometry(
     const b = a + 1
     const c = a + 3
     const d = a + 2
-    indices.push(a, c, b, a, d, c)
+    indices.push(a, b, c, a, c, d)
   }
 
   const geo = new BufferGeometry()
@@ -782,55 +754,35 @@ function createArchFrameGeometry(
 
 /** 單扇對開圓拱木門板（side = -1 左扇樞軸在 x=0 往 +x 伸展；side = +1 右扇樞軸在 x=0 往 -x 伸展）。 */
 function createHalfArchDoorLeafGeometry(
-  halfW: number,
-  springH: number,
-  thickness: number,
   side: -1 | 1,
+  hingeX: number, leafLen: number, springH: number, offsetZ: number,
   curveSegments = 18
 ): ExtrudeGeometry {
-  const w = halfW - 0.016 // 16mm 中縫防 Z-fighting
-  const rArch = halfW - 0.012
+  const bottom = 0.038 // 10mm 倒角後底緣 y = 0.268
+  const arcEnd = Math.acos((hingeX - leafLen) / hingeX)
   const s = new Shape()
-  if (side === -1) {
-    s.moveTo(0, 0.012)
-    s.lineTo(w, 0.012)
-    s.lineTo(w, springH + rArch)
-    for (let i = 0; i <= curveSegments; i++) {
-      const a = lerp(PI * 0.5, PI, i / curveSegments)
-      const px = clamp(halfW + Math.cos(a) * rArch, 0, w)
-      const py = springH + Math.sin(a) * rArch
-      s.lineTo(px, py)
-    }
-    s.lineTo(0, springH)
-    s.lineTo(0, 0.012)
-  } else {
-    s.moveTo(0, 0.012)
-    s.lineTo(0, springH)
-    for (let i = 0; i <= curveSegments; i++) {
-      const a = lerp(0, PI * 0.5, i / curveSegments)
-      const px = clamp(-halfW + Math.cos(a) * rArch, -w, 0)
-      const py = springH + Math.sin(a) * rArch
-      s.lineTo(px, py)
-    }
-    s.lineTo(-w, 0.012)
-    s.lineTo(0, 0.012)
+  s.moveTo(0, bottom)
+  for (let i = 0; i <= curveSegments; i++) {
+    const a = arcEnd * i / curveSegments
+    s.lineTo(-side * hingeX * (1 - Math.cos(a)), springH + hingeX * Math.sin(a))
   }
+  s.lineTo(-side * leafLen, bottom)
   s.closePath()
   const geo = new ExtrudeGeometry(s, {
-    depth: thickness,
+    depth: DOOR_LEAF_THICKNESS,
     bevelEnabled: true,
     bevelThickness: 0.012,
     bevelSize: 0.01,
     bevelSegments: 2,
     curveSegments,
   })
-  geo.translate(0, 0, -thickness * 0.5)
+  geo.translate(0, 0, offsetZ - DOOR_LEAF_THICKNESS * 0.5)
   // 正規化門板 UV，讓 triplanar: false 材質紋理不拉扯
   const posAttr = geo.getAttribute('position')
   const uvAttr = geo.getAttribute('uv')
-  const totalH = Math.max(0.01, springH + halfW)
+  const totalH = springH + hingeX
   for (let i = 0; i < posAttr.count; i++) {
-    uvAttr.setXY(i, Math.abs(posAttr.getX(i)) / Math.max(0.01, halfW), clamp(posAttr.getY(i) / totalH, 0, 1))
+    uvAttr.setXY(i, Math.abs(posAttr.getX(i)) / hingeX, clamp(posAttr.getY(i) / totalH, 0, 1))
   }
   uvAttr.needsUpdate = true
   return geo
@@ -1125,7 +1077,6 @@ export function addBowmanSchool(
   }
 
   // 必備專案貼圖與共用資產載入
-  const texAthena = loadTex(athenaPierceUrl, 1, 1, true, true)
   const texSignArch = loadTex(bowmanSignArchUrl, 1, 1, true, true)
   const texBannerGreen = loadTex(bowmanBannerGreenUrl, 1, 1, true, true)
   const texBannerRed = loadTex(bowmanBannerRedUrl, 1, 1, true, true)
@@ -1544,7 +1495,7 @@ export function addBowmanSchool(
   ]
 
   const outerWallGeo = trackGeo(
-    createArchedCylinderWallGeometry(outerProfile, DOOR_HALF_W, DOOR_SPRING_Y, false, 52, 24)
+    createArchedCylinderWallGeometry(outerProfile, false)
   )
   const outerWallMesh = new Mesh(outerWallGeo, matWallOuter)
   outerWallMesh.castShadow = true
@@ -1552,26 +1503,21 @@ export function addBowmanSchool(
   root.add(outerWallMesh)
 
   const innerWallGeo = trackGeo(
-    createArchedCylinderWallGeometry(innerProfile, DOOR_HALF_W, DOOR_SPRING_Y, true, 52, 24)
+    createArchedCylinderWallGeometry(innerProfile, true)
   )
   const innerWallMesh = new Mesh(innerWallGeo, matWallInner)
   innerWallMesh.receiveShadow = true
   root.add(innerWallMesh)
 
-  const jambGeo = trackGeo(
-    createArchDoorJambGeometry(OUTER_R + 0.04, INNER_R, DOOR_HALF_W, FLOOR1_LOCAL_Y, DOOR_SPRING_Y, 24, C_OAK)
-  )
-  const jambMesh = new Mesh(jambGeo, matJamb)
-  root.add(jambMesh)
-
-  // 半木結構外部木立柱（10 根環繞外牆，避開正門門洞）
+  // 外牆木立柱避開兩扇門及門框。
   const timberColGeo = trackGeo(new RoundedBoxGeometry(0.24, WALL_H - FLOOR1_LOCAL_Y + 0.04, 0.22, 2, 0.02))
   const timberAngles: readonly number[] = [
-    22 * DEG, 56 * DEG, 90 * DEG, 124 * DEG, 158 * DEG,
+    22 * DEG, 56 * DEG, 90 * DEG, 134 * DEG, 158 * DEG,
     -158 * DEG, -124 * DEG, -90 * DEG, -56 * DEG, -22 * DEG,
   ]
   for (const ang of timberAngles) {
     const col = new Mesh(timberColGeo, matOakDark)
+    col.name = 'school_timber'
     const rCol = OUTER_R + 0.05
     col.position.set(Math.sin(ang) * rCol, (FLOOR1_LOCAL_Y + WALL_H) * 0.5, Math.cos(ang) * rCol)
     col.rotation.y = ang
@@ -1580,22 +1526,23 @@ export function addBowmanSchool(
     root.add(col)
   }
 
-  // 外牆上下兩道環形深木腰帶（上腰帶 360°、中腰帶繞開正門門洞）
+  // 外牆上下兩道環形深木腰帶（上腰帶 360°、中腰帶繞開前後門洞）
   const upperBandGeo = trackGeo(new TorusGeometry(OUTER_R + 0.08, 0.11, 10, 48))
   const upperBand = new Mesh(upperBandGeo, matOakDark)
   upperBand.rotation.x = PI * 0.5
   upperBand.position.y = WALL_H - 0.16
   root.add(upperBand)
 
-  const midBandArcStart = 18 * DEG
-  const midBandArcLen = TAU - 36 * DEG
-  const midBandGeo = trackGeo(new TorusGeometry(OUTER_R + 0.07, 0.09, 10, 44, midBandArcLen))
-  const midBand = new Mesh(midBandGeo, matOakDark)
-  midBand.rotation.x = PI * 0.5
-  // TorusGeometry 角度 0 在 +X，轉成以 +Z 門洞為缺口
-  midBand.rotation.z = PI * 0.5 + midBandArcStart
-  midBand.position.y = 2.66
-  root.add(midBand)
+  const rearGap = Math.asin((REAR_HALF_W + 0.12) / (OUTER_R - 0.02))
+  for (const [start, end] of [[18 * DEG, REAR_ANGLE - rearGap], [REAR_ANGLE + rearGap, TAU - 18 * DEG]]) {
+    const arc = end - start
+    const midBand = new Mesh(trackGeo(new TorusGeometry(OUTER_R + 0.07, 0.09, 10, Math.ceil(48 * arc / TAU), arc)), matOakDark)
+    midBand.name = 'school_mid_band'
+    midBand.rotation.x = PI * 0.5
+    midBand.rotation.z = PI * 0.5 - end // 圓環由 +X 朝 +Z，與建築方位角相反
+    midBand.position.y = 2.66
+    root.add(midBand)
+  }
 
   // =========================================================================
   // 3. 巨型紅底大黃圓點蘑菇傘帽（LatheGeometry + 16 顆零浮空立體黃圓斑 + 外簷菌褶）
@@ -1765,50 +1712,70 @@ export function addBowmanSchool(
   doorFrameInner.position.set(0, FLOOR1_LOCAL_Y, 4.02)
   root.add(doorFrameInner)
 
-  // 雙扇向內推開圓拱木門（triplanar: false 材質）
-  const leftDoorPivot = new Group()
-  leftDoorPivot.position.set(-DOOR_HALF_W, FLOOR1_LOCAL_Y, DOOR_PLANE_Z)
-  root.add(leftDoorPivot)
-
-  const rightDoorPivot = new Group()
-  rightDoorPivot.position.set(DOOR_HALF_W, FLOOR1_LOCAL_Y, DOOR_PLANE_Z)
-  root.add(rightDoorPivot)
-
-  const leftDoorGeo = trackGeo(
-    createHalfArchDoorLeafGeometry(DOOR_HALF_W, DOOR_HEIGHT - DOOR_HALF_W, DOOR_LEAF_THICKNESS, -1, 18)
-  )
-  const rightDoorGeo = trackGeo(
-    createHalfArchDoorLeafGeometry(DOOR_HALF_W, DOOR_HEIGHT - DOOR_HALF_W, DOOR_LEAF_THICKNESS, 1, 18)
-  )
-  const leftDoorMesh = new Mesh(leftDoorGeo, matDoorLeaf)
-  leftDoorMesh.castShadow = true
-  leftDoorMesh.receiveShadow = true
-  leftDoorPivot.add(leftDoorMesh)
-
-  const rightDoorMesh = new Mesh(rightDoorGeo, matDoorLeaf)
-  rightDoorMesh.castShadow = true
-  rightDoorMesh.receiveShadow = true
-  rightDoorPivot.add(rightDoorMesh)
-
-  // 門板橫向鍛鐵絞鏈飾帶與金色圓門環（內外雙側錯開 >= 18mm）
-  const strapGeo = trackGeo(new BoxGeometry(0.68, 0.065, 0.02))
   const handleRingGeo = trackGeo(new TorusGeometry(0.065, 0.014, 8, 16))
-  for (const [pivot, signX] of [[leftDoorPivot, 1], [rightDoorPivot, -1]] as const) {
-    for (const sy of [0.46, 1.38]) {
-      for (const sz of [DOOR_LEAF_THICKNESS * 0.5 + 0.018, -(DOOR_LEAF_THICKNESS * 0.5 + 0.018)]) {
-        const strap = new Mesh(strapGeo, matIron)
-        strap.position.set(signX * 0.38, sy, sz)
-        pivot.add(strap)
+  const doors = SCHOOL_DOORS.map(spec => {
+    const { id, angle, halfW, springY, hingeZ, offsetZ } = spec
+    const doorway = new Group()
+    doorway.name = `school_${id}_door`
+    doorway.rotation.y = angle
+    root.add(doorway)
+
+    const jamb = new Mesh(trackGeo(createArchDoorJambGeometry(
+      OUTER_R + 0.06, INNER_R, halfW, FLOOR1_LOCAL_Y, springY
+    )), matJamb)
+    doorway.add(jamb)
+
+    const springH = springY - FLOOR1_LOCAL_Y
+    if (id === 'rear') {
+      const frameGeo = trackGeo(createArchFrameGeometry(halfW + 0.095, springH, halfW, springH, 0, 0.18, 24, 0.01))
+      for (const z of [4.055, 4.51]) {
+        const frame = new Mesh(frameGeo, matOakDark)
+        frame.position.set(0, FLOOR1_LOCAL_Y, z)
+        frame.castShadow = frame.receiveShadow = true
+        doorway.add(frame)
+      }
+
+      // 上階跨過石台外沿，下階止於 5.5 m 整地範圍內。
+      for (const [start, end, top] of [[4.10, 4.8, FLOOR1_LOCAL_Y - 0.005], [4.8, REAR_STEP_END, FLOOR1_LOCAL_Y / 2]]) {
+        const step = new Mesh(trackGeo(new RoundedBoxGeometry(1.68, 0.42, end - start, 2, 0.014)), matStone)
+        step.position.set(0, top - 0.21, (start + end) / 2)
+        step.receiveShadow = true
+        doorway.add(step)
       }
     }
-    for (const sz of [DOOR_LEAF_THICKNESS * 0.5 + 0.032, -(DOOR_LEAF_THICKNESS * 0.5 + 0.032)]) {
-      const ring = new Mesh(handleRingGeo, matGold)
-      ring.position.set(signX * 0.68, 1.04, sz)
-      pivot.add(ring)
-    }
-  }
 
-  // 小紅底黃圓點蘑菇門簷（僅前半弧 phi ∈ [-PI/2, PI/2] 朝向 +Z，絕不穿入室內！）
+    // 鉸鏈在門框開啟側，閉合時門板向門洞偏置，起轉時拱肩先離開門框。
+    const hingeX = halfW - 0.027
+    const leafLen = hingeX - (id === 'front' ? 0.019 : 0.022)
+    const scale = halfW / DOOR_HALF_W
+    const strapGeo = trackGeo(new BoxGeometry(0.68 * scale, 0.065, 0.02))
+    const hinges = ([-1, 1] as const).map(side => {
+      const pivot = new Group()
+      pivot.name = `school_${id}_${side < 0 ? 'left' : 'right'}_hinge`
+      pivot.position.set(side * hingeX, FLOOR1_LOCAL_Y, hingeZ)
+      doorway.add(pivot)
+      const panel = new Mesh(trackGeo(createHalfArchDoorLeafGeometry(side, hingeX, leafLen, springH, offsetZ)), matDoorLeaf)
+      panel.castShadow = panel.receiveShadow = true
+      pivot.add(panel)
+      for (const face of [-1, 1]) {
+        for (const sy of [0.46, springH - 0.12]) {
+          const strap = new Mesh(strapGeo, matIron)
+          strap.position.set(-side * 0.38 * scale, sy, offsetZ + face * (DOOR_LEAF_THICKNESS * 0.5 + 0.018))
+          pivot.add(strap)
+        }
+        const ring = new Mesh(handleRingGeo, matGold)
+        ring.position.set(-side * 0.68 * scale, id === 'front' ? 1.04 : 0.91, offsetZ + face * (DOOR_LEAF_THICKNESS * 0.5 + 0.032))
+        pivot.add(ring)
+      }
+      return pivot
+    })
+    return {
+      ...spec, sin: Math.sin(angle), cos: Math.cos(angle), hinges, hingeX, leafLen,
+      open: 0, target: 0, near: false,
+    }
+  })
+
+  // 正門蘑菇門簷
   const porchCapGroup = new Group()
   porchCapGroup.position.set(0, DOOR_TOP_Y + 0.14, doorOuterZ + 0.08)
   root.add(porchCapGroup)
@@ -2088,7 +2055,7 @@ export function addBowmanSchool(
 
   cylinderObstacles.push({ x: SIGNPOST_X, z: SIGNPOST_Z, radius: 0.18, minY: -1.0, maxY: 2.2 })
 
-  // 外圍茂密翠綠樹叢葉球（InstancedMesh 省 Draw Call，嚴格避開門前通道 z > 3.2 && |x| < 3.4）
+  // 外圍茂密翠綠樹叢葉球（InstancedMesh 省 Draw Call，避開前後門通道）
   interface BushSpec {
     x: number
     y: number
@@ -2102,14 +2069,14 @@ export function addBowmanSchool(
   const bushClusters: readonly [number, number, number][] = [
     [-4.35, 3.15, 1.05],
     [4.45, 3.05, 1.0],
-    [-5.05, 1.10, 1.25],
-    [5.05, 1.15, 1.2],
-    [-4.95, -1.55, 1.35],
-    [5.00, -1.40, 1.3],
-    [-3.75, -3.75, 1.3],
-    [3.85, -3.65, 1.25],
-    [-1.25, -4.95, 1.2],
-    [1.35, -4.90, 1.25],
+    [-5.20, 1.10, 1.25],
+    [5.13, 1.15, 1.2],
+    [-5.15, -1.60, 1.35],
+    [5.20, -0.45, 1.1],
+    [-3.87, -3.87, 1.3],
+    [3.43, -4.20, 1.1],
+    [-1.25, -5.10, 1.2],
+    [1.40, -5.12, 1.25],
   ]
   for (let i = 0; i < bushClusters.length; i++) {
     const [cx, cz, sc] = bushClusters[i]
@@ -2138,6 +2105,7 @@ export function addBowmanSchool(
   for (let tier = 0; tier < 3; tier++) {
     const list = bushSpecs.filter((b) => b.tier === tier)
     const inst = trackInst(new InstancedMesh(bushGeo, bushMats[tier], list.length))
+    inst.name = 'school_bush'
     inst.castShadow = true
     inst.receiveShadow = true
     const m = new Matrix4()
@@ -2283,12 +2251,10 @@ export function addBowmanSchool(
   createChandelier(0.0, 1.35, 5.48, 0.95)
   createChandelier(0.25, -1.25, 5.48, 0.78)
 
-  // 室內單一暖光 PointLight（僅 1 盞，遠距自動關閉省效能！）
-  const interiorLight = new PointLight(0xffcb80, 0, 14.5, 1.6)
-  interiorLight.position.set(0.0, 4.15, 0.15)
-  interiorLight.castShadow = false
-  interiorLight.visible = false
-  root.add(interiorLight)
+  const interiorLight: InteriorLight = {
+    position: root.localToWorld(new Vector3(0, 4.15, 0.15)),
+    color: new Color(0xffcb80), intensity: 0, distance: 14.5, decay: 1.6,
+  }
 
   // =========================================================================
   // 8. 一樓北牆訓練區（雙箭靶＋插靶羽箭、深藍＆墨綠大陶壺箭筒、弓矛架、裝飾拱門、右側翠綠長條旗）
@@ -2436,8 +2402,10 @@ export function addBowmanSchool(
 
   // 靠牆長矛與備用長弓木架（一樓東北弧牆）
   const rackGroup = new Group()
-  rackGroup.position.set(2.68, FLOOR1_LOCAL_Y, -2.68)
-  rackGroup.rotation.y = -PI * 0.25
+  const rackAngle = 137.5 * DEG
+  rackGroup.position.set(3.79 * Math.sin(rackAngle), FLOOR1_LOCAL_Y, 3.79 * Math.cos(rackAngle))
+  rackGroup.rotation.y = rackAngle - PI
+  rackGroup.scale.x = 0.8
   interiorDetailGroup.add(rackGroup)
 
   const rackBase = new Mesh(trackGeo(new RoundedBoxGeometry(1.18, 0.10, 0.42, 2, 0.015)), matOakDark)
@@ -2490,36 +2458,14 @@ export function addBowmanSchool(
   }
 
   boxObstacles.push({
-    x: 2.68,
-    z: -2.68,
-    halfW: 0.62,
+    x: rackGroup.position.x,
+    z: rackGroup.position.z,
+    halfW: 0.62 * rackGroup.scale.x,
     halfD: 0.28,
-    rotY: -PI * 0.25,
+    rotY: rackGroup.rotation.y,
     minY: -0.2,
     maxY: 2.0,
   })
-
-  // 右側角落裝飾小木拱門框（貼合東偏北弧牆）
-  const decoDoorAngle = 118 * DEG
-  const decoDoorGroup = new Group()
-  decoDoorGroup.position.set(
-    Math.sin(decoDoorAngle) * (INNER_R - 0.06),
-    FLOOR1_LOCAL_Y + 0.01,
-    Math.cos(decoDoorAngle) * (INNER_R - 0.06)
-  )
-  decoDoorGroup.rotation.y = decoDoorAngle + PI
-  interiorDetailGroup.add(decoDoorGroup)
-
-  const decoFrame = new Mesh(
-    trackGeo(createArchFrameGeometry(0.58, 1.12, 0.45, 1.12, 0, 0.12, 16, 0.01)),
-    matOakDark
-  )
-  decoDoorGroup.add(decoFrame)
-  const decoPanel = new Mesh(trackGeo(createArchGlassGeometry(0.45, 1.12, 0.05)), matOak)
-  decoDoorGroup.add(decoPanel)
-  const decoRing = new Mesh(handleRingGeo, matGold)
-  decoRing.position.set(0.24, 0.82, 0.055)
-  decoDoorGroup.add(decoRing)
 
   // 右側挑高無窗主牆（東偏南 46° 內側）巨幅翠綠金日紋長條旗（從二樓垂掛至一樓，bowman-banner-green.webp，避開正門與東窗零穿模）
   const indoorBannerAngle = 46 * DEG
@@ -2832,7 +2778,7 @@ export function addBowmanSchool(
   const athenaRoot = new Group()
   athenaRoot.name = 'npc_athena_pierce'
   athenaRoot.position.set(ATHENA_LOCAL_X, FLOOR2_LOCAL_Y, ATHENA_LOCAL_Z)
-  root.add(athenaRoot)
+  interiorDetailGroup.add(athenaRoot)
 
   // 腳底柔和接觸影盤（+0.004m 防 Z-fighting）
   const athenaShadowMat = trackMat(
@@ -2852,26 +2798,9 @@ export function addBowmanSchool(
 
   // 迎客旋轉樞軸（預設面向 +Z，±0.55 rad 平滑轉向靠近相機）
   const athenaPivot = new Group()
-  athenaPivot.rotation.y = 0
   athenaRoot.add(athenaPivot)
-
-  const athenaSpriteGeo = trackGeo(new PlaneGeometry(ATHENA_ASPECT, 1.0))
-  athenaSpriteGeo.translate(0, 0.5, 0) // 原點嚴格位於腳底，呼吸縮放絕不浮空
-  const athenaSpriteMat = trackMat(
-    new MeshBasicMaterial({
-      map: texAthena,
-      color: 0xfdfbf7,
-      alphaTest: 0.45,
-      side: DoubleSide,
-      transparent: false,
-      depthWrite: true,
-    })
-  )
-  const athenaSprite = new Mesh(athenaSpriteGeo, athenaSpriteMat)
-  athenaSprite.scale.set(ATHENA_HEIGHT, ATHENA_HEIGHT, 1)
-  athenaSprite.userData.noShadow = true
-  athenaSprite.userData.noAo = true
-  athenaPivot.add(athenaSprite)
+  const athenaModel = createNpc3DModel('athena', { height: ATHENA_HEIGHT, maxAnisotropy: 4 })
+  athenaPivot.add(athenaModel.group)
 
   // 頭頂漂浮深藍金邊「赫莉娜」Canvas 名牌
   const athenaPlateMat = trackMat(
@@ -2883,50 +2812,68 @@ export function addBowmanSchool(
       side: DoubleSide,
     })
   )
-  const athenaPlateBaseY = ATHENA_HEIGHT * 0.89 + 0.16
   const athenaPlate = new Mesh(trackGeo(new PlaneGeometry(0.62, 0.175)), athenaPlateMat)
-  athenaPlate.position.set(0, athenaPlateBaseY, 0.015)
+  athenaPlate.name = 'npc_athena_plate'
+  athenaPlate.position.y = athenaModel.headTopY + 0.16
   athenaPlate.renderOrder = 3
   athenaPlate.userData.noShadow = true
   athenaPlate.userData.noAo = true
-  athenaPivot.add(athenaPlate)
+  athenaRoot.add(athenaPlate)
 
   // =========================================================================
   // 門開關狀態機與互動介面
   // =========================================================================
-  let doorTarget = 0
-  let doorOpen = 0
   let lastPaused = false
-  let prevNearAutoDoor = false
   let interiorLightLevel = 0
-  let athenaCurrentYaw = 0
   let animTime = 0
 
-  const syncDoorRotations = (): void => {
-    const ang = doorOpen * DOOR_OPEN_ANGLE
-    leftDoorPivot.rotation.y = ang // 左扇向室內 -Z 推開
-    rightDoorPivot.rotation.y = -ang // 右扇向室內 -Z 推開
+  type SchoolDoor = typeof doors[number]
+  const setDoorOpen = (door: SchoolDoor, amount: number): void => {
+    door.open = amount
+    const angle = amount * DOOR_OPEN_ANGLE * door.swing
+    door.hinges[0].rotation.y = angle
+    door.hinges[1].rotation.y = -angle
   }
-  syncDoorRotations()
+
+  // 碰撞和純相機模式共用感應狀態。手動關門後須先離開感應區才會再自動開門。
+  const senseDoors = (lx: number, lz: number, localFeetY: number): void => {
+    for (const door of doors) {
+      const dist = Math.hypot(lx - OUTER_R * door.sin, lz - OUTER_R * door.cos)
+      const near = localFeetY < 2.15 && dist <= (door.near ? DOOR_AUTO_CLOSE_DIST : DOOR_AUTO_OPEN_DIST)
+      if (near === door.near) continue
+      door.near = near
+      door.target = near ? 1 : 0
+      if (lastPaused) setDoorOpen(door, door.target)
+    }
+  }
 
   const isInside = (wx: number, wz: number): boolean => {
     const { lx, lz } = worldToLocalXZ(wx, wz)
     return Math.hypot(lx, lz) < INNER_R + 0.05
   }
 
-  const isNearDoor = (wx: number, wz: number, maxDist = DOOR_AUTO_OPEN_DIST): boolean => {
+  const nearbyDoor = (wx: number, wz: number, maxDist = DOOR_AUTO_OPEN_DIST, feetY = groundY) => {
+    if (feetY - groundY >= 2.15) return null
     const { lx, lz } = worldToLocalXZ(wx, wz)
-    return Math.hypot(lx, lz - OUTER_R) <= maxDist
+    let nearest: SchoolDoor | undefined
+    for (const door of doors) {
+      const dist = Math.hypot(lx - OUTER_R * door.sin, lz - OUTER_R * door.cos)
+      if (dist <= maxDist) {
+        nearest = door
+        maxDist = dist
+      }
+    }
+    return nearest?.id ?? null
   }
 
-  const toggleDoor = (immediate = false): boolean => {
-    const nextOpen = doorTarget < 0.5
-    doorTarget = nextOpen ? 1 : 0
-    if (immediate || lastPaused) {
-      doorOpen = doorTarget
-      syncDoorRotations()
-    }
-    return nextOpen
+  const isNearDoor = (wx: number, wz: number, maxDist?: number) => nearbyDoor(wx, wz, maxDist) !== null
+
+  const toggleDoor = (immediate = false, id: SchoolDoor['id'] = 'front'): boolean => {
+    const door = id === 'front' ? doors[0] : doors[1]
+    door.near = true
+    door.target = 1 - door.target
+    if (immediate || lastPaused) setDoorOpen(door, door.target)
+    return door.target === 1
   }
 
   const getAthenaWorldPos = (): BowmanSchoolNpcAnchor => {
@@ -2983,6 +2930,14 @@ export function addBowmanSchool(
       })
     }
 
+    // 後門沿自身徑向接到平地，門檻至基座邊緣維持一樓高度。
+    const rear = doors[1]
+    const rearZ = lx * rear.sin + lz * rear.cos
+    if (rearZ >= 4.05 && rearZ <= REAR_STEP_END && Math.abs(lx * rear.cos - lz * rear.sin) <= 0.84) {
+      const t = clamp((REAR_STEP_END - rearZ) / (REAR_STEP_END - 4.8), 0, 1)
+      hits.push({ y: groundY + FLOOR1_LOCAL_Y * t, eyeOffset: FLOOR1_EYE_OFFSET, kind: 'henesys' })
+    }
+
     // 2. 一樓室內（r <= INNER_R + 0.15）
     if (r <= INNER_R + 0.15) {
       hits.push({
@@ -3037,151 +2992,77 @@ export function addBowmanSchool(
     const rPrev = Math.hypot(prev.lx, prev.lz)
     const rNextInit = Math.hypot(lx, lz)
 
-    // 快速外包排除
-    if (rPrev > 7.6 && rNextInit > 7.6) {
-      if (prevNearAutoDoor) {
-        prevNearAutoDoor = false
-        if (doorTarget > 0) {
-          doorTarget = 0
-          if (lastPaused) {
-            doorOpen = 0
-            syncDoorRotations()
-          }
-        }
-      }
+    if (rPrev > 7.6 && rNextInit > 7.6 && !doors[0].near && !doors[1].near) {
       return { x: nextWx, z: nextWz, hit: false, inside: false }
     }
+    senseDoors(lx, lz, localFeetY)
 
-    // 1. 門前自動推開（< 2.8m 且一樓高度）與遠離自動關閉（> 4.35m）
-    const doorDist = Math.hypot(lx, lz - OUTER_R)
-    if (localFeetY < 2.15 && doorDist < DOOR_AUTO_OPEN_DIST) {
-      if (!prevNearAutoDoor) {
-        prevNearAutoDoor = true
-        if (doorTarget < 1) {
-          doorTarget = 1
-          if (lastPaused) {
-            doorOpen = 1
-            syncDoorRotations()
-          }
-        }
-      }
-    } else if (doorDist > DOOR_AUTO_CLOSE_DIST || localFeetY >= 2.15) {
-      if (prevNearAutoDoor) {
-        prevNearAutoDoor = false
-        if (doorTarget > 0) {
-          doorTarget = 0
-          if (lastPaused) {
-            doorOpen = 0
-            syncDoorRotations()
-          }
-        }
-      }
-    }
-
-    // 2. 主圓牆與正門洞進出（正門位於局部 +Z，|lx| <= 0.85 - pr 且 doorOpen >= 0.45 才放行）
-    const doorPassHalfW = Math.max(0.24, DOOR_HALF_W - pr)
-    const doorCanPass = doorOpen >= DOOR_PASS_THRESHOLD && localFeetY < DOOR_TOP_Y - 0.35
+    // 以面向玩家的門為局部 +Z，圓牆半徑不因旋轉改變。
+    const rear = doors[1]
+    const door = lx * rear.sin + lz * rear.cos > lz ? rear : doors[0]
+    const { sin, cos, halfW, hingeX, hingeZ, offsetZ, leafLen } = door
+    const prevX = prev.lx * cos - prev.lz * sin
+    const prevZ = prev.lx * sin + prev.lz * cos
+    let x = lx * cos - lz * sin
+    let z = lx * sin + lz * cos
+    const passHalfW = halfW - pr
+    const topY = door.springY + halfW
+    const canPass = door.open >= DOOR_PASS_THRESHOLD && localFeetY < topY - 0.35
     const rInnerLimit = INNER_R - pr
     const rOuterLimit = OUTER_R + pr
-
     const wasInside = rPrev < (INNER_R + OUTER_R) * 0.5
-    const prevInDoorMouth =
-      prev.lz > INNER_R - 0.65 &&
-      prev.lz < OUTER_R + 0.85 &&
-      Math.abs(prev.lx) <= doorPassHalfW + 0.16
+    const atWallHeight = localFeetY >= -0.6 && localFeetY < WALL_H + 1.0
 
-    if (localFeetY >= -0.6 && localFeetY < WALL_H + 1.0) {
-      const curR = Math.hypot(lx, lz)
-      const inFrontDoorAngle = lz > 0 && Math.abs(lx) <= doorPassHalfW
-
-      if (!doorCanPass) {
-        if (wasInside) {
-          if (curR > rInnerLimit) {
-            const k = rInnerLimit / Math.max(1e-6, curR)
-            lx *= k
-            lz *= k
+    if (atWallHeight) {
+      const inCorridor = canPass && z > 0 && Math.abs(x) <= passHalfW
+      if (canPass && prevZ > INNER_R - 0.65 && prevZ < OUTER_R + 0.85 && Math.abs(prevX) <= passHalfW + 0.16
+        && z >= INNER_R - 0.48 && z <= OUTER_R + 0.48 && Math.abs(x) > passHalfW && Math.abs(x) < halfW + 0.48) {
+        x = clamp(x, -passHalfW, passHalfW)
+        hit = true
+      } else if (inCorridor && door === rear && door.target === 0) {
+        // 後門向外開，關門時讓新來的玩家停在門扇掃掠範圍外。
+        const endZ = hingeZ + leafLen
+        const outside = prevZ >= endZ - 1e-6
+        if (outside && z < endZ) {
+          z = endZ
+          hit = true
+        } else if (!outside) {
+          // 將指數衰減的開度換成時間進度，在通道封閉前勻速退回室內。
+          const progress = Math.log(door.open) / Math.log(DOOR_PASS_THRESHOLD)
+          const limit = lerp(endZ, rInnerLimit, progress)
+          if (rNextInit > limit) {
+            x *= limit / rNextInit
+            z *= limit / rNextInit
             hit = true
           }
-        } else if (curR < rOuterLimit) {
-          const k = rOuterLimit / Math.max(1e-6, curR)
-          lx *= k
-          lz *= k
-          hit = true
         }
-      } else {
-        const inDoorCorridor =
-          lz >= INNER_R - 0.48 &&
-          lz <= OUTER_R + 0.48 &&
-          Math.abs(lx) <= doorPassHalfW
-        if (inDoorCorridor) {
-          // 門洞走廊順暢進出
-        } else if (
-          prevInDoorMouth &&
-          lz >= INNER_R - 0.48 &&
-          lz <= OUTER_R + 0.48 &&
-          Math.abs(lx) < DOOR_HALF_W + 0.48
-        ) {
-          lx = clamp(lx, -doorPassHalfW, doorPassHalfW)
-          hit = true
-        } else if (wasInside) {
-          if (curR > rInnerLimit && !inFrontDoorAngle) {
-            const k = rInnerLimit / Math.max(1e-6, curR)
-            lx *= k
-            lz *= k
-            hit = true
-          }
-        } else if (curR < rOuterLimit && !inFrontDoorAngle) {
-          const k = rOuterLimit / Math.max(1e-6, curR)
-          lx *= k
-          lz *= k
-          hit = true
-        }
+      } else if (!inCorridor && (wasInside ? rNextInit > rInnerLimit : rNextInit < rOuterLimit)) {
+        const k = (wasInside ? rInnerLimit : rOuterLimit) / Math.max(1e-6, rNextInit)
+        x *= k
+        z *= k
+        hit = true
       }
     }
 
-    // 3. 開啟中的雙扇門板實體線段（膠囊）碰撞（防穿過打開的門板）
-    if (doorOpen > 0.02 && localFeetY >= -0.5 && localFeetY < DOOR_TOP_Y) {
-      const ang = doorOpen * DOOR_OPEN_ANGLE
+    // 門板中心線跟隨鉸鏈、偏置及開門方向，包含完全關閉的門面。
+    if (localFeetY >= -0.5 && localFeetY < topY && z > 0) {
+      const ang = door.hinges[0].rotation.y
       const cosA = Math.cos(ang)
       const sinA = Math.sin(ang)
-      const leafHalfT = DOOR_LEAF_THICKNESS * 0.5
-      // 左扇樞軸 (-DOOR_HALF_W, DOOR_PLANE_Z)，開門往 -Z 展開
-      const leftRes = pushOutOfSegment(
-        lx,
-        lz,
-        prev.lx,
-        prev.lz,
-        -DOOR_HALF_W,
-        DOOR_PLANE_Z,
-        -DOOR_HALF_W + DOOR_LEAF_LEN * cosA,
-        DOOR_PLANE_Z - DOOR_LEAF_LEN * sinA,
-        leafHalfT,
-        pr
-      )
-      if (leftRes.hit) {
-        lx = leftRes.x
-        lz = leftRes.z
-        hit = true
-      }
-      // 右扇樞軸 (+DOOR_HALF_W, DOOR_PLANE_Z)，開門往 -Z 展開
-      const rightRes = pushOutOfSegment(
-        lx,
-        lz,
-        prev.lx,
-        prev.lz,
-        DOOR_HALF_W,
-        DOOR_PLANE_Z,
-        DOOR_HALF_W - DOOR_LEAF_LEN * cosA,
-        DOOR_PLANE_Z - DOOR_LEAF_LEN * sinA,
-        leafHalfT,
-        pr
-      )
-      if (rightRes.hit) {
-        lx = rightRes.x
-        lz = rightRes.z
-        hit = true
+      const leafX = hingeX - offsetZ * sinA
+      const leafZ = hingeZ + offsetZ * cosA
+      for (const side of [-1, 1]) {
+        const res = pushOutOfSegment(x, z, prevX, prevZ, side * leafX, leafZ,
+          side * (leafX - leafLen * cosA), leafZ - leafLen * sinA, DOOR_LEAF_THICKNESS * 0.5 + 0.012, pr)
+        if (res.hit) {
+          x = res.x
+          z = res.z
+          hit = true
+        }
       }
     }
+    lx = x * cos + z * sin
+    lz = z * cos - x * sin
 
     // 4. 左側橡木樓梯：一樓防從側面穿進梯下；爬梯中由兩側扶手護欄保護不滑落
     const prevInStairSlot =
@@ -3295,10 +3176,10 @@ export function addBowmanSchool(
     }
 
     // 7. 圓牆兜底確保家具互擠絕不穿出外牆
-    if (wasInside && localFeetY >= -0.6 && localFeetY < WALL_H + 1.0) {
+    if (wasInside && atWallHeight) {
       const rFinal = Math.hypot(lx, lz)
-      const allowFrontExit = doorCanPass && lz > 0 && Math.abs(lx) <= doorPassHalfW
-      if (rFinal > rInnerLimit && !allowFrontExit) {
+      const allowExit = canPass && lx * sin + lz * cos > 0 && Math.abs(lx * cos - lz * sin) <= passHalfW + 1e-6
+      if (rFinal > rInnerLimit && !allowExit) {
         const k = rInnerLimit / Math.max(1e-6, rFinal)
         lx *= k
         lz *= k
@@ -3314,8 +3195,6 @@ export function addBowmanSchool(
   // =========================================================================
   // 每幀動畫更新、LOD 與單暖燈自動開關
   // =========================================================================
-  const daySpriteCol = new Color(0xfdfbf7)
-  const nightSpriteCol = new Color(0xfaeed8)
   const dayPlateCol = new Color(0xffffff)
   const nightPlateCol = new Color(0xf7ecd4)
 
@@ -3344,31 +3223,14 @@ export function addBowmanSchool(
     // 1. 門前自動感應（於非碰撞純相機檢視時亦能平滑響應）＋雙開門平滑動畫
     if (cameraPos) {
       const camLocal = worldToLocalXZ(cameraPos.x, cameraPos.z)
-      const camLocalY = cameraPos.y - groundY - FLOOR1_EYE_OFFSET
-      const dDoor = Math.hypot(camLocal.lx, camLocal.lz - OUTER_R)
-      if (camLocalY < 2.15 && dDoor < DOOR_AUTO_OPEN_DIST) {
-        if (!prevNearAutoDoor) {
-          prevNearAutoDoor = true
-          if (doorTarget < 1) doorTarget = 1
-        }
-      } else if (dDoor > DOOR_AUTO_CLOSE_DIST || camLocalY >= 2.15) {
-        if (prevNearAutoDoor) {
-          prevNearAutoDoor = false
-          if (doorTarget > 0) doorTarget = 0
-        }
-      }
+      senseDoors(camLocal.lx, camLocal.lz, cameraPos.y - groundY - FLOOR1_EYE_OFFSET)
     }
-
-    if (paused) {
-      if (doorOpen !== doorTarget) {
-        doorOpen = doorTarget
-        syncDoorRotations()
-      }
-    } else if (doorOpen !== doorTarget) {
-      const rate = doorTarget > doorOpen ? 5.2 : 3.8
-      doorOpen += (doorTarget - doorOpen) * (1 - Math.exp(-rate * safeDt))
-      if (Math.abs(doorTarget - doorOpen) < 0.001) doorOpen = doorTarget
-      syncDoorRotations()
+    for (const door of doors) {
+      if (door.open === door.target) continue
+      // 後門朝外開，來客先遇到門扇末端，須提早讓出通道。
+      const rate = door.target === 0 ? 3.8 : door.id === 'rear' ? 13 : 10
+      const remaining = (door.target - door.open) * Math.exp(-rate * safeDt)
+      setDoorOpen(door, paused || Math.abs(remaining) < 0.001 ? door.target : door.target - remaining)
     }
 
     // 2. 室內單暖燈（遠距自動關閉省效能）
@@ -3379,8 +3241,7 @@ export function addBowmanSchool(
     } else {
       interiorLightLevel += (targetLight - interiorLightLevel) * (1 - Math.exp(-6.0 * safeDt))
     }
-    interiorLight.intensity = interiorLightLevel
-    interiorLight.visible = interiorLightLevel > 0.04
+    interiorLight.intensity = interiorLightLevel > 0.04 ? interiorLightLevel : 0
 
     // 3. 日夜／黃昏窗光與招牌光調變
     const nightWeight = night ? 1.0 : smoothstep(0.15, 0.85, clamp(dusk, 0, 1))
@@ -3390,50 +3251,49 @@ export function addBowmanSchool(
     matSignArch.emissiveIntensity = lerp(0.16, 0.56, nightWeight)
     matCandleFlame.emissiveIntensity = lerp(1.15, 1.85, nightWeight) * (0.90 + 0.10 * Math.sin(t * 6.8))
 
-    // 赫莉娜日夜色彩補償
-    athenaShadowMat.opacity = night ? 0.62 : 0.76
-    athenaSpriteMat.color.copy(night ? nightSpriteCol : daySpriteCol)
-    athenaPlateMat.color.copy(night ? nightPlateCol : dayPlateCol)
-
-    if (paused) return
-    animTime += safeDt
-
     // 4. 門前兩面紅底金弓長掛旗微風柔擺
-    for (let i = 0; i < outdoorBanners.length; i++) {
-      outdoorBanners[i].rotation.x = 0.04 + 0.035 * Math.sin(animTime * 1.9 + i * 1.4)
+    if (!paused) {
+      animTime += safeDt
+      for (let i = 0; i < outdoorBanners.length; i++) {
+        outdoorBanners[i].rotation.x = 0.04 + 0.035 * Math.sin(animTime * 1.9 + i * 1.4)
+      }
     }
 
     if (!showDetails) return
 
-    // 5. 室內兩盞鍛鐵吊燈極微搖曳
-    for (let i = 0; i < chandeliers.length; i++) {
-      chandeliers[i].rotation.z = 0.012 * Math.sin(animTime * 1.15 + i * 1.8)
-      chandeliers[i].rotation.x = 0.008 * Math.cos(animTime * 0.95 + i * 1.2)
-    }
-
-    // 6. 赫莉娜輕柔呼吸浮動＋±0.55 rad 迎客面朝相機
-    const wave = Math.sin(animTime * 2.15)
-    athenaSprite.scale.set(
-      ATHENA_HEIGHT * (1 - 0.003 * wave),
-      ATHENA_HEIGHT * (1 + 0.012 * wave),
-      1
-    )
-    athenaPlate.position.y = athenaPlateBaseY + 0.009 * Math.sin(animTime * 2.15 - 0.4)
-
-    let targetAthenaYaw = 0 // 預設面向局部 +Z（迎向二樓來賓與樓梯口）
+    // 5. 赫莉娜以身體和頭部分攤轉角，訪客走到背後時逐漸回正。
+    athenaShadowMat.opacity = night ? 0.62 : 0.76
+    athenaPlateMat.color.copy(night ? nightPlateCol : dayPlateCol)
+    let turn = 0
+    let headLookPitch = 0
     if (cameraPos) {
+      athenaPlate.lookAt(cameraPos.x, cameraPos.y, cameraPos.z)
       const camLocal = worldToLocalXZ(cameraPos.x, cameraPos.z)
       const dx = camLocal.lx - ATHENA_LOCAL_X
       const dz = camLocal.lz - ATHENA_LOCAL_Z
       const planarDist = Math.hypot(dx, dz)
       if (planarDist > 0.25 && planarDist < 9.0) {
-        targetAthenaYaw = clamp(wrapAngleDelta(Math.atan2(dx, dz)), -0.55, 0.55)
+        const angle = Math.atan2(dx, dz)
+        const attention = (1 - smoothstep(1.85, PI, Math.abs(angle))) * (1 - smoothstep(6.75, 9, planarDist))
+        turn = clamp(angle, -1.1, 1.1) * attention
+        const eyeY = groundY + FLOOR2_LOCAL_Y + athenaModel.headPivot.position.y * athenaModel.group.scale.y
+        headLookPitch = Math.atan2(eyeY - cameraPos.y, planarDist) * attention
       }
+    } else {
+      athenaPlate.rotation.set(0, 0, 0)
     }
-    const turnAlpha = 1 - Math.exp(-6.5 * safeDt)
-    const yawDiff = wrapAngleDelta(targetAthenaYaw - athenaCurrentYaw)
-    athenaCurrentYaw = Math.abs(yawDiff) < 1e-4 ? targetAthenaYaw : athenaCurrentYaw + yawDiff * turnAlpha
-    athenaPivot.rotation.y = athenaCurrentYaw
+    if (!paused) {
+      athenaPivot.rotation.y += (turn * 0.5 - athenaPivot.rotation.y) * (1 - Math.exp(-6.5 * safeDt))
+    }
+    const headLookYaw = turn - athenaPivot.rotation.y
+    athenaModel.update(animTime, safeDt, paused, night, headLookYaw, headLookPitch)
+
+    // 6. 室內兩盞鍛鐵吊燈極微搖曳
+    if (paused) return
+    for (let i = 0; i < chandeliers.length; i++) {
+      chandeliers[i].rotation.z = 0.012 * Math.sin(animTime * 1.15 + i * 1.8)
+      chandeliers[i].rotation.x = 0.008 * Math.cos(animTime * 0.95 + i * 1.2)
+    }
   }
 
   // =========================================================================
@@ -3443,13 +3303,10 @@ export function addBowmanSchool(
     if (disposed) return
     disposed = true
 
-    interiorLight.visible = false
     interiorLight.intensity = 0
-    if (typeof interiorLight.dispose === 'function') {
-      interiorLight.dispose()
-    }
 
     root.removeFromParent()
+    athenaModel.dispose()
 
     for (const inst of instancedMeshes) inst.dispose()
     instancedMeshes.clear()
@@ -3466,10 +3323,12 @@ export function addBowmanSchool(
 
   return {
     group: root,
+    interiorLight,
     getFloorHits,
     resolveCollision,
     isInside,
     isNearDoor,
+    nearbyDoor,
     toggleDoor,
     getAthenaWorldPos,
     getFrontPose,

@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import spineWebglUrl from '@esotericsoftware/spine-webgl/dist/iife/spine-webgl.min.js?url'
+import { cancelBackdropFrame, requestBackdropFrame, useBackdropActivity } from './backdropThrottle'
+
+useBackdropActivity()
 
 type SpineWebglRuntime = typeof import('@esotericsoftware/spine-webgl')
 
@@ -101,7 +104,7 @@ onMounted(async () => {
     sharedRendererCleanup = () => {
       if (stopped) return
       stopped = true
-      cancelAnimationFrame(animationFrame)
+      cancelBackdropFrame(animationFrame)
       assetManager.dispose()
       renderer.dispose()
       context.gl.getExtension('WEBGL_lose_context')?.loseContext()
@@ -138,7 +141,7 @@ onMounted(async () => {
       let previousTime = performance.now()
       const render = (time: number) => {
         if (stopped) return
-        animationFrame = requestAnimationFrame(render)
+        animationFrame = requestBackdropFrame(render)
 
         const delta = Math.min((time - previousTime) / 1000, 0.1)
         previousTime = time
@@ -233,7 +236,7 @@ onMounted(async () => {
       }
 
       spineReady.value = true
-      animationFrame = requestAnimationFrame(render)
+      animationFrame = requestBackdropFrame(render)
     } catch (error) {
       console.warn('[Core Tower] Shared-canvas fallback:', error)
       sharedRendererCleanup()
