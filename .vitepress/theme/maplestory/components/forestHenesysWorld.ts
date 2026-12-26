@@ -1316,8 +1316,9 @@ export function resolveHenesysWorldCollision(
   return { x: cx, z: cz, hit: anyHit, onBridge, drowning, waterDepth, inPorchExit, offCliff }
 }
 
-export function nearestHenesysStopIndex(x: number, z: number): number {
-  if (Math.hypot(x - park.x, z - park.z) <= 5.8) return 2
+export function nearestHenesysStopIndex(x: number, z: number, currentIdx = -1, hysteresis = 1.8): number {
+  const parkThreshold = currentIdx === 2 ? 6.6 : 5.8
+  if (Math.hypot(x - park.x, z - park.z) <= parkThreshold) return 2
   let bestIdx = 0
   let bestD2 = Infinity
   for (let i = 0; i < STOP_ANCHORS_2D.length; i++) {
@@ -1327,6 +1328,11 @@ export function nearestHenesysStopIndex(x: number, z: number): number {
       bestD2 = d2
       bestIdx = i
     }
+  }
+  if (hysteresis > 0 && currentIdx >= 0 && currentIdx < STOP_ANCHORS_2D.length && bestIdx !== currentIdx) {
+    const [cx, cz] = STOP_ANCHORS_2D[currentIdx]
+    const currentDist = Math.hypot(x - cx, z - cz)
+    if (currentDist <= Math.sqrt(bestD2) + hysteresis) return currentIdx
   }
   return bestIdx
 }

@@ -1684,6 +1684,7 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
     feetY: number,
     allowEdgeDrop = false,
     airborne = false,
+    currentStopIdx = -1,
   ): OpenWorldStepResult => {
     // 暫停動畫時，圖書館與武器店的碰撞會瞬間推開門。手動關門後仍須擋住穿越門面的位移。
     if (manuallyClosed) {
@@ -1787,7 +1788,7 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
       nearDoorLabelZh: doorInfo?.doorZh ?? '',
       nearDoorLabelEn: doorInfo?.doorEn ?? '',
       inHenesysZone,
-      nearestStopIdx: nearestHenesysStopIndex(step.cx, step.cz),
+      nearestStopIdx: nearestHenesysStopIndex(step.cx, step.cz, currentStopIdx),
       nearestConnector,
     }
   }
