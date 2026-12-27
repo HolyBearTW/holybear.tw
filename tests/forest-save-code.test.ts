@@ -28,6 +28,26 @@ describe('forestSaveCode', () => {
     expect(decoded).toEqual({ ok: true, data: sample })
   })
 
+  it('keeps beginner equipment only when owned', () => {
+    const sample: ForestRpgSaveData = {
+      mesos: 0,
+      ownedGear: ['beginnerSword', 'beginnerTunic'],
+      equippedWeapon: 'beginnerSword',
+      equippedArmor: 'beginnerTunic',
+      redPotions: 0,
+      bonusHearts: 0,
+      shopHeartsBought: 0,
+      defeatedBossKeys: [],
+      claimedRewards: [],
+      passThroughMobs: false,
+    }
+    expect(decodeForestSaveCode(encodeForestSaveCode(sample))).toEqual({ ok: true, data: sample })
+    const unowned = { ...sample, ownedGear: [] }
+    expect(decodeForestSaveCode(encodeForestSaveCode(unowned))).toEqual({
+      ok: true, data: { ...unowned, equippedWeapon: '', equippedArmor: '' },
+    })
+  })
+
   it('rejects empty, malformed, oversized, and tampered codes', () => {
     expect(decodeForestSaveCode('   ')).toEqual({ ok: false, reason: 'empty' })
     expect(decodeForestSaveCode('INVALID-CODE')).toEqual({ ok: false, reason: 'format' })

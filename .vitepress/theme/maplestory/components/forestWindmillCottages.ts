@@ -2139,8 +2139,8 @@ function addBellPorch(
   porchDepth: number,
   hangingLamp: boolean,
 ): void {
-  const colX = 0.58
-  const colH = 1.04
+  const colX = DOOR_HW + 0.12
+  const colH = 1.58
   const frontZ = porchDepth
 
   // 兩側門廊矮側牆（深度向後多延伸確保外移 6cm 後仍牢牢嵌入主牆無裂縫，底部下探 BASE_SINK_Y）
@@ -2204,7 +2204,7 @@ function addBellPorch(
   const stepDepth = frontZ + 0.44
   // 藍菇屋前坡低至局部 -0.40 m，連圓角都要埋進坡面，門柱與屋基維持原深度。
   const stepBottom = -0.60
-  b.add('carvedStone', new RoundedBoxGeometry(1.18, 0.11 - stepBottom, stepDepth, 3, 0.032), C_STONE_CARVED, {
+  b.add('carvedStone', new RoundedBoxGeometry(1.36, 0.11 - stepBottom, stepDepth, 3, 0.032), C_STONE_CARVED, {
     y: (0.11 + stepBottom) * 0.5,
     z: frontZ + 0.33 - stepDepth * 0.5,
     ao: true,
@@ -2421,12 +2421,16 @@ function addMiniChimney(b: BatchBuilder, capHex: number, rimHex: number, twoBand
 // ── 1. 黃菇雙塔風車（footprintR <= 3.4 m） ──
 const ROTOR_HUB_LOCAL = new Vector3(0.36, 5.56, 1.44)
 
-const CUTOUT_ORANGE: ArchCutout = { centerPhi: 0, halfWidth: 0.38, baseY: 0.11, rectH: 0.78, archR: 0.38 }
-const CUTOUT_YELLOW: ArchCutout = { centerPhi: 0, halfWidth: 0.38, baseY: 0.11, rectH: 0.78, archR: 0.38 }
-const CUTOUT_BLUE: ArchCutout = { centerPhi: 0, halfWidth: 0.36, baseY: 0.11, rectH: 0.76, archR: 0.36 }
-const CUTOUT_WINDMILL_DOOR: ArchCutout = { centerPhi: -0.22, halfWidth: 0.345, baseY: 0.12, rectH: 0.62, archR: 0.345 }
-const CUTOUT_WINDMILL_SUB_PASSAGE: ArchCutout = { centerPhi: 2.333, halfWidth: 0.39, baseY: 0.12, rectH: 1.10, archR: 0.39 }
-const CUTOUT_WINDMILL_MAIN_PASSAGE: ArchCutout = { centerPhi: -0.809, halfWidth: 0.39, baseY: 0.12, rectH: 1.10, archR: 0.39 }
+const SHED_EAVES = 1.32
+const DOOR_HW = 0.51
+const DOOR_RECT = 1.20
+const OPEN_AMOUNT = 0.55
+const CUTOUT_ORANGE: ArchCutout = { centerPhi: 0, halfWidth: DOOR_HW, baseY: 0.11, rectH: DOOR_RECT, archR: DOOR_HW }
+const CUTOUT_YELLOW = CUTOUT_ORANGE
+const CUTOUT_BLUE = CUTOUT_ORANGE
+const CUTOUT_WINDMILL_DOOR = { ...CUTOUT_ORANGE, centerPhi: -0.22, baseY: 0.12 }
+const CUTOUT_WINDMILL_SUB_PASSAGE = { ...CUTOUT_WINDMILL_DOOR, centerPhi: 2.333 }
+const CUTOUT_WINDMILL_MAIN_PASSAGE = { ...CUTOUT_WINDMILL_DOOR, centerPhi: -0.809 }
 
 const ORANGE_INNER_PROFILE: readonly ProfilePt[] = [
   [1.46, 0.11],
@@ -2661,29 +2665,29 @@ function buildWindmill(b: BatchBuilder): void {
   const doorYaw = -0.22
   b.pushTransform(Math.sin(doorYaw) * 0.86, 0, Math.cos(doorYaw) * 0.86, 0, doorYaw, 0)
   // 門洞石基墊
-  b.add('carvedStone', new RoundedBoxGeometry(1.12, 0.12 - BASE_SINK_Y, 0.56, 3, 0.032), C_STONE_CARVED, {
+  b.add('carvedStone', new RoundedBoxGeometry(1.44, 0.12 - BASE_SINK_Y, 0.56, 3, 0.032), C_STONE_CARVED, {
     y: (0.12 + BASE_SINK_Y) * 0.5,
     z: 0.22,
     ao: true,
     aoMin: 0.64,
     aoTop: 0.26,
   })
-  // 外層厚實多邊形灰石大門拱（y = -0.12 + rectH = 0.88 → 起拱精準對齊 y = 0.76；innerHw=0.39 扣 bevel 0.034 後實內半寬 0.356 > 門洞 0.345）
-  b.add('crazyStone', extrudeCentered(makeArchFrameShape(0.56, 0.88, 0.17, 24), 0.36, 0.034, 0.034, 3), C_STONE_ARCH, {
+  // 外層厚實多邊形灰石大門拱
+  b.add('crazyStone', extrudeCentered(makeArchFrameShape(DOOR_HW + 0.21, DOOR_RECT + 0.24, 0.17, 24), 0.36, 0.034, 0.034, 3), C_STONE_ARCH, {
     y: -0.12,
     z: 0.16,
     ao: true,
     aoMin: 0.64,
     aoTop: 0.68,
   })
-  // 內層倒角雕刻石門拱（起拱 y = 0.76；innerHw=0.364 扣 bevel 0.018 後實內半寬 0.346 精準齊平門洞 0.345 零內伸）
-  b.add('carvedStone', extrudeCentered(makeArchFrameShape(0.425, 0.76, 0.061, 24), 0.32, 0.018, 0.018, 2), C_STONE_CARVED, {
+  // 內層倒角雕刻石門拱
+  b.add('carvedStone', extrudeCentered(makeArchFrameShape(DOOR_HW + 0.08, DOOR_RECT + 0.12, 0.061, 24), 0.32, 0.018, 0.018, 2), C_STONE_CARVED, {
     z: 0.14,
     ao: true,
     aoMin: 0.66,
     aoTop: 0.62,
   })
-  // 9 塊立體倒角楔形石拱（圓心對齊外石拱 y = 0.76、半徑 0.47 位於外石拱環正中線）
+  // 9 塊立體倒角楔形石拱
   for (let i = 0; i < 9; i++) {
     const a = (i / 8) * PI
     const isKey = i === 4
@@ -2692,8 +2696,8 @@ function buildWindmill(b: BatchBuilder): void {
       new RoundedBoxGeometry(isKey ? 0.17 : 0.135, isKey ? 0.20 : 0.165, 0.075, 1, 0.020),
       i % 2 === 0 ? C_STONE_ARCH : C_STONE_CARVED,
       {
-        x: Math.cos(a) * 0.47,
-        y: 0.76 + Math.sin(a) * 0.47,
+        x: Math.cos(a) * 0.635,
+        y: 0.12 + DOOR_RECT + Math.sin(a) * 0.635,
         z: 0.355,
         rz: a - PI * 0.5,
       },
@@ -2701,7 +2705,7 @@ function buildWindmill(b: BatchBuilder): void {
   }
   // 深凹弧頂雙木門靜態框套（門底 y = 0.12 貼合石基墊頂面；sleeve 延伸 0.29 m 完整咬合副塔弧形內牆）
   b.pushTransform(0, 0.12, 0.09)
-  addArchedWoodDoor(b, 0.33, 0.61, doorSleeveDepth.windmill)
+  addArchedWoodDoor(b, DOOR_HW, DOOR_RECT, doorSleeveDepth.windmill)
   b.popTransform()
   b.popTransform()
 
@@ -3023,11 +3027,11 @@ function buildHalfTimberHouse(b: BatchBuilder): void {
     aoMin: 0.62,
     aoTop: 0.62,
   })
-  // 正面 (+Z) 左右分段基座 + 中央門檻 (x∈[-0.36,+0.36])
-  const frontSideW = baseOuterW * 0.5 - 0.36 // 0.54
+  // 正面 (+Z) 左右分段基座 + 中央門檻 (x∈[-DOOR_HW,+DOOR_HW])
+  const frontSideW = baseOuterW * 0.5 - DOOR_HW
   for (const s of [-1, 1]) {
     b.add('crazyStone', new RoundedBoxGeometry(frontSideW, baseFullH, baseT, 2, 0.03), C_STONE_CRAZY, {
-      x: s * (0.36 + frontSideW * 0.5),
+      x: s * (DOOR_HW + frontSideW * 0.5),
       y: baseFullCy,
       z: baseOuterD * 0.5 - baseT * 0.5,
       ao: true,
@@ -3035,7 +3039,7 @@ function buildHalfTimberHouse(b: BatchBuilder): void {
       aoTop: 0.62,
     })
   }
-  b.add('crazyStone', new RoundedBoxGeometry(0.76, sillH, baseT + 0.08, 2, 0.02), C_STONE_CARVED, {
+  b.add('crazyStone', new RoundedBoxGeometry(DOOR_HW * 2 + 0.04, sillH, baseT + 0.08, 2, 0.02), C_STONE_CARVED, {
     y: sillCy,
     z: baseOuterD * 0.5 - baseT * 0.5 + 0.02,
     ao: true,
@@ -3074,21 +3078,21 @@ function buildHalfTimberHouse(b: BatchBuilder): void {
     x: -(bw * 0.5 - wallT * 0.5),
     y: solidWallCy,
   })
-  // 洞底埋入石檻，兩道拱的起拱高度維持不變。
-  b.add('plaster', makeWallWithArchHole(bw, wallBotY, wallTopY, 0, 0.35, 1.02 - holeBottom, holeBottom, wallT, 32), C_PLASTER, {
+  // 洞底埋入石檻，起拱高度以室內地板為基準。
+  b.add('plaster', makeWallWithArchHole(bw, wallBotY, wallTopY, 0, DOOR_HW, wallBotY + DOOR_RECT - holeBottom, holeBottom, wallT, 32), C_PLASTER, {
     z: bd * 0.5 - wallT * 0.5,
   })
   // 右側 (+X) 外牆連通口
-  b.add('plaster', makeWallWithArchHole(bd, wallBotY, wallTopY, 0, 0.36, 1.12 - holeBottom, holeBottom, wallT, 32), C_PLASTER, {
+  b.add('plaster', makeWallWithArchHole(bd, wallBotY, wallTopY, 0, 0.36, 1.48 - holeBottom, holeBottom, wallT, 32), C_PLASTER, {
     x: bw * 0.5 - wallT * 0.5,
     ry: PI * 0.5,
   })
 
-  // 局部微露石磚（上移至側棚屋脊上方 y >= 2.12，避免與側棚馬鞍屋頂交疊）
+  // 局部微露石磚（上移至側棚屋脊上方 y >= 2.24，避免與側棚馬鞍屋頂交疊）
   for (let i = 0; i < 4; i++) {
     b.add('brick', new RoundedBoxGeometry(0.24, 0.14, 0.04, 1, 0.008), C_BRICK_BASE, {
       x: bw * 0.5 + 0.004,
-      y: 2.48 - i * 0.11,
+      y: 2.56 - i * 0.08,
       z: (i % 2 === 0 ? 0.12 : -0.02),
       ry: PI * 0.5,
     })
@@ -3111,7 +3115,7 @@ function buildHalfTimberHouse(b: BatchBuilder): void {
     }
   }
 
-  // 底/中/頂 3 圈水平橫樑（by = 0.54, 1.66, 2.68）改為沿外牆周緣排列之框條，by = 0.54 於正門與右牆連通拱精準斷開
+  // 底/中/頂 3 圈水平橫樑（by = 0.54, 1.66, 2.68）改為沿外牆周緣排列之框條，下兩層於正門與右牆連通拱精準斷開
   const beamT = 0.10
   const beamH = 0.14
   const beamOuterW = bw + 0.12 // 1.74
@@ -3122,17 +3126,17 @@ function buildHalfTimberHouse(b: BatchBuilder): void {
     // 背面 (-Z) 與左側 (-X) 框條
     b.add('timber', new RoundedBoxGeometry(beamOuterW, beamH, beamT, 2, 0.018), C_TIMBER_DARK, { y: by, z: -beamZ })
     b.add('timber', new RoundedBoxGeometry(beamT, beamH, beamOuterD, 2, 0.018), C_TIMBER_DARK, { x: -beamX, y: by })
-    if (by < 1.0) {
-      // by = 0.54：正面 (+Z) 於正門洞 x∈[-0.415,+0.415] 精準斷開
-      const fSegW = beamOuterW * 0.5 - 0.415
+    if (by < 2.0) {
+      // 正面 (+Z) 於正門洞 x∈[-0.57,+0.57] 精準斷開
+      const fSegW = beamOuterW * 0.5 - 0.57
       for (const s of [-1, 1]) {
         b.add('timber', new RoundedBoxGeometry(fSegW, beamH, beamT, 2, 0.018), C_TIMBER_DARK, {
-          x: s * (0.415 + fSegW * 0.5),
+          x: s * (0.57 + fSegW * 0.5),
           y: by,
           z: beamZ,
         })
       }
-      // by = 0.54：右側 (+X) 於連通側棚拱洞 z∈[-0.38,+0.38] 精準斷開
+      // 右側 (+X) 於連通側棚拱洞 z∈[-0.38,+0.38] 精準斷開
       const rSegD = beamOuterD * 0.5 - 0.38
       for (const s of [-1, 1]) {
         b.add('timber', new RoundedBoxGeometry(beamT, beamH, rSegD, 2, 0.018), C_TIMBER_DARK, {
@@ -3151,7 +3155,7 @@ function buildHalfTimberHouse(b: BatchBuilder): void {
     y: baseH + wallH + 0.04,
   })
 
-  // 左側與背面維持全高 X 型斜木骨（使用 rz + ry: PI/2 在 YXZ 順序下 100% 平貼牆面）；右側改為緊貼側棚屋脊上方（y >= 2.00 m）的半高分層 X 型斜木骨，徹底杜絕刺穿馬鞍屋頂！
+  // 左側與背面維持全高 X 型斜木骨（使用 rz + ry: PI/2 在 YXZ 順序下 100% 平貼牆面）；右側改為緊貼側棚屋脊上方的半高分層 X 型斜木骨，徹底杜絕刺穿馬鞍屋頂！
   const braceLen = 1.32
   const braceGeo = new RoundedBoxGeometry(0.11, braceLen, 0.042, 1, 0.008)
   const leftFaceX = -(bw * 0.5 + 0.014)
@@ -3161,15 +3165,15 @@ function buildHalfTimberHouse(b: BatchBuilder): void {
   b.add('timber', braceGeo, C_TIMBER_DARK, { y: 2.17, z: -(bd * 0.5 + 0.014), rz: 0.72, keepSrc: true })
   b.add('timber', braceGeo, C_TIMBER_DARK, { y: 2.17, z: -(bd * 0.5 + 0.028), rz: -0.72 })
 
-  // 右側屋脊上方分層橫樑（y = 1.98）與上層 X 型斜木骨（平貼右牆面 x ≈ 0.444，y ∈ [2.01, 2.66]，高於側棚最高點 1.936 m 逾 7 cm）
+  // 側棚屋脊上方的橫樑與交叉斜撐
   const rightFaceX = bw * 0.5 + 0.014
   b.add('timber', new RoundedBoxGeometry(0.06, 0.085, bd + 0.06, 2, 0.016), C_TIMBER_DARK, {
     x: bw * 0.5 + 0.01,
-    y: 1.98,
+    y: 2.24,
   })
-  const rightBraceGeo = new RoundedBoxGeometry(0.095, 0.80, 0.040, 1, 0.008)
-  b.add('timber', rightBraceGeo, C_TIMBER_DARK, { x: rightFaceX, y: 2.34, rz: 0.76, ry: PI * 0.5, keepSrc: true })
-  b.add('timber', rightBraceGeo, C_TIMBER_DARK, { x: rightFaceX + 0.014, y: 2.34, rz: -0.76, ry: PI * 0.5 })
+  const rightBraceGeo = new RoundedBoxGeometry(0.095, 0.48, 0.040, 1, 0.008)
+  b.add('timber', rightBraceGeo, C_TIMBER_DARK, { x: rightFaceX, y: 2.45, rz: 0.76, ry: PI * 0.5, keepSrc: true })
+  b.add('timber', rightBraceGeo, C_TIMBER_DARK, { x: rightFaceX + 0.014, y: 2.45, rz: -0.76, ry: PI * 0.5 })
 
   // 飽滿雙層微尖橘菇主帽（48 邊，還原圖 5 洋蔥/水滴圓尖！）
   const mainCap: ProfilePt[] = [
@@ -3194,11 +3198,11 @@ function buildHalfTimberHouse(b: BatchBuilder): void {
 
   // 正面雙層倒角木門靜態框套（y = 0.26 齊室內地板；動態單門置於獨立 Pivot）
   b.pushTransform(0, 0.26, bd * 0.5 + 0.01)
-  addArchedWoodDoor(b, 0.34, 0.76, doorSleeveDepth.halfTimber)
+  addArchedWoodDoor(b, DOOR_HW, DOOR_RECT, doorSleeveDepth.halfTimber)
   b.popTransform()
 
   // 正面超飽滿小橘菇門簷（底下嵌 1 顆暖金半圓發光燈泡！）
-  b.pushTransform(0, 1.44, bd * 0.5 + 0.04)
+  b.pushTransform(0, 2.10, bd * 0.5 + 0.04)
   const miniCap: ProfilePt[] = [
     [0.08, 0.0],
     [0.64, 0.01],
@@ -3217,7 +3221,7 @@ function buildHalfTimberHouse(b: BatchBuilder): void {
   // 2 根深木斜撐
   for (const s of [-1, 1]) {
     b.add('timber', new RoundedBoxGeometry(0.09, 0.36, 0.09, 2, 0.018), C_TIMBER_DARK, {
-      x: s * 0.48,
+      x: s * 0.56,
       y: -0.14,
       z: 0.18,
       rx: 0.56,
@@ -3229,8 +3233,8 @@ function buildHalfTimberHouse(b: BatchBuilder): void {
   b.popTransform()
 
   // 二樓正面暖金發光圓拱窗
-  b.pushTransform(0, 1.98, bd * 0.5 + 0.02)
-  addArchedGlowWindow(b, 0.20, 0.24, 0.068, 0.14, false, 'timber', rng)
+  b.pushTransform(0, 2.48, bd * 0.5 + 0.02)
+  addArchedGlowWindow(b, 0.12, 0.06, 0.038, 0.14, false, 'timber', rng)
   b.popTransform()
 
   // 主塔角柱垂掛青苔藤與小藍紫花
@@ -3254,7 +3258,7 @@ function buildHalfTimberHouse(b: BatchBuilder): void {
   const shedZ = 0.04
   const shedW = 1.42
   const shedD = 1.08
-  const shedH = 1.06
+  const shedH = SHED_EAVES
   b.pushTransform(shedX, 0, shedZ)
 
   // 右側棚改為北(-Z)／東(+X)／南(+Z)三面圍牆打通室內，徹底去除西牆與水平實心夾層板
@@ -3415,6 +3419,7 @@ function buildOrangeHouse(b: BatchBuilder): void {
     [1.64, 0.42],
     [1.64, 0.84],
     [1.58, 1.34],
+    ...body.slice(3),
   ]
   b.add('plaster', makeLatheArchJamb(orangeJambOuter, ORANGE_INNER_PROFILE, CUTOUT_ORANGE, 48, 0.018, -0.014), C_PLASTER_WARM)
 
@@ -3534,7 +3539,7 @@ function buildOrangeHouse(b: BatchBuilder): void {
   b.pushTransform(0, 0, 1.69)
   addBellPorch(b, C_ORANGE_CAP_RED, C_ORANGE_RIM, 'crazyStone', C_STONE_CRAZY, 0.58, false)
   b.pushTransform(0, 0.11, 0.02)
-  addArchedWoodDoor(b, 0.36, 0.78, doorSleeveDepth.orange)
+  addArchedWoodDoor(b, DOOR_HW, DOOR_RECT, doorSleeveDepth.orange)
   b.popTransform()
   b.popTransform()
 
@@ -3608,6 +3613,7 @@ function buildYellowHouse(b: BatchBuilder): void {
     [1.56, 0.38],
     [1.51, 1.20],
     [1.49, 1.35],
+    wall[2],
   ]
   b.add('brick', makeLatheArchJamb(yellowJambOuter, YELLOW_INNER_PROFILE, CUTOUT_YELLOW, 48, 0.018, -0.014), C_BRICK_LIGHT)
 
@@ -3653,7 +3659,7 @@ function buildYellowHouse(b: BatchBuilder): void {
   b.pushTransform(0, 0, 1.61)
   addBellPorch(b, C_YELLOW_CAP_BRIGHT, C_YELLOW_RIM, 'brick', C_BRICK_LIGHT, 0.62, true)
   b.pushTransform(0, 0.11, 0.02)
-  addArchedWoodDoor(b, 0.36, 0.78, doorSleeveDepth.yellow)
+  addArchedWoodDoor(b, DOOR_HW, DOOR_RECT, doorSleeveDepth.yellow)
   b.popTransform()
   b.popTransform()
 
@@ -3701,6 +3707,7 @@ function buildBlueHouse(b: BatchBuilder): void {
     [1.54, 0.50],
     [1.54, 0.88],
     [1.48, 1.34],
+    ...body.slice(3),
   ]
   b.add('plaster', makeLatheArchJamb(blueJambOuter, BLUE_INNER_PROFILE, CUTOUT_BLUE, 48, 0.018, -0.014), C_PLASTER)
 
@@ -3755,7 +3762,7 @@ function buildBlueHouse(b: BatchBuilder): void {
   b.pushTransform(0, 0, 1.59)
   addBellPorch(b, C_BLUE_CAP, C_BLUE_RIM, 'plaster', C_PLASTER, 0.56, false)
   b.pushTransform(0, 0.11, 0.02)
-  addArchedWoodDoor(b, 0.34, 0.76, doorSleeveDepth.blue)
+  addArchedWoodDoor(b, DOOR_HW, DOOR_RECT, doorSleeveDepth.blue)
   b.popTransform()
   b.popTransform()
 
@@ -4009,13 +4016,13 @@ function buildWindmillInterior(
   const passZ = sz + Math.cos(passYaw) * passS
   col.pushTransform(passX, 0, passZ, 0, passYaw, 0)
   // 橋板高出兩端圓地板 10mm
-  col.add('plank', new RoundedBoxGeometry(0.92, 0.04, 0.74, 1, 0.006), C_PLANK_HONEY, { y: floorY + 0.010 - 0.02 })
+  col.add('plank', new RoundedBoxGeometry(1.12, 0.04, 0.74, 1, 0.006), C_PLANK_HONEY, { y: floorY + 0.010 - 0.02 })
   // 深木厚連通拱門（完整包裹雙塔交疊磚牆，零雜邊穿出）
-  col.add('timber', extrudeCentered(makeArchFrameShape(0.55, 1.10, 0.16, 18), 0.46, 0.016, 0.016, 1), C_TIMBER_DARK, {
+  col.add('timber', extrudeCentered(makeArchFrameShape(DOOR_HW + 0.14, DOOR_RECT, 0.12, 18), 0.46, 0.016, 0.016, 1), C_TIMBER_DARK, {
     y: floorY - 0.01,
   })
-  // 拱門上方橫封板（封住 y ∈ [1.62, 1.96] 雙塔接縫）
-  col.add('timber', new RoundedBoxGeometry(1.14, 0.34, 0.42, 1, 0.012), C_TIMBER_MID, { y: 1.78 })
+  // 拱門上方橫封板（封住 y ∈ [1.84, 1.96] 雙塔接縫）
+  col.add('timber', new RoundedBoxGeometry(1.30, 0.12, 0.42, 1, 0.012), C_TIMBER_MID, { y: 1.90 })
   col.popTransform()
 
   // ── C. 主塔磨坊大廳 ──
@@ -4630,8 +4637,8 @@ function buildHalfTimberInterior(mats: InteriorMatMap, ownedGeos: BufferGeometry
   // 室內木護牆板踢腳線（背面與左側完整、右側避開連通拱、正面避開門洞）
   col.add('timber', new RoundedBoxGeometry(1.38, 0.54, 0.024, 1, 0.004), C_TIMBER_MID, { y: floorY + 0.27, z: -0.625 })
   col.add('timber', new RoundedBoxGeometry(0.024, 0.54, 1.28, 1, 0.004), C_TIMBER_MID, { x: -0.675, y: floorY + 0.27 })
-  // 右牆連通拱深木拱框收邊（z∈[-0.36,+0.36], y∈[0.26,1.48]）
-  col.add('timber', extrudeCentered(makeArchFrameShape(0.42, 0.86, 0.065, 16), 0.16, 0.010, 0.010, 1), C_TIMBER_DARK, {
+  // 右牆連通拱深木拱框收邊（z∈[-0.36,+0.36], y∈[0.26,1.84]）
+  col.add('timber', extrudeCentered(makeArchFrameShape(0.44, 1.22, 0.065, 16), 0.16, 0.010, 0.010, 1), C_TIMBER_DARK, {
     x: 0.75,
     y: floorY,
     ry: PI * 0.5,
@@ -4641,8 +4648,8 @@ function buildHalfTimberInterior(mats: InteriorMatMap, ownedGeos: BufferGeometry
   for (const bz of [-0.42, 0, 0.42]) {
     col.add('timber', new RoundedBoxGeometry(1.42, 0.095, 0.095, 1, 0.012), C_TIMBER_DARK, { y: 2.42, z: bz })
   }
-  col.pushTransform(0, 1.98, 0.625, 0, PI, 0)
-  addInteriorWallWindow(col, 0.19, 0.24)
+  col.pushTransform(0, 2.16, 0.625, 0, PI, 0)
+  addInteriorWallWindow(col, 0.12, 0.10)
   col.popTransform()
 
   // 主廳圓木桌＋2 只啤酒杯＋2 張木凳（置於偏左中，留空門內右前側給門扇 -85° 推開）
@@ -4720,10 +4727,10 @@ function buildHalfTimberInterior(mats: InteriorMatMap, ownedGeos: BufferGeometry
   // 側棚內壁斜屋頂木椽（呼應馬鞍側棚屋頂曲線，零漏光）
   for (const rxPos of [-0.46, 0.02, 0.48]) {
     const rPts = [
-      new Vector3(rxPos, 1.30, -0.48),
-      new Vector3(rxPos, 1.66, -0.10),
-      new Vector3(rxPos, 1.44, 0.26),
-      new Vector3(rxPos, 1.14, 0.50),
+      new Vector3(rxPos, SHED_EAVES + 0.24, -0.48),
+      new Vector3(rxPos, SHED_EAVES + 0.60, -0.10),
+      new Vector3(rxPos, SHED_EAVES + 0.38, 0.26),
+      new Vector3(rxPos, SHED_EAVES + 0.08, 0.50),
     ]
     col.add('timber', new TubeGeometry(new CatmullRomCurve3(rPts), 12, 0.032, 6, false), C_TIMBER_DARK)
   }
@@ -5472,13 +5479,13 @@ export function addWindmillCottages(
     let label: string
     let doorLocal: [number, number, number]
     let doorLocalYaw: number
-    let doorHalfWidth: number
+    const doorHalfWidth = DOOR_HW * sc
     let outsideLocal: [number, number, number]
     let insideLocal: [number, number, number]
     let collisionRadius: number
     let interiorRadius: number
     let floorLocalY: number
-    let interiorEyeHeight: number
+    const interiorEyeHeight = 1.05 * sc
     let lightLocal: [number, number, number]
     let interiorZones: InteriorZone[]
     let exteriorShapes: ExteriorShape[]
@@ -5498,8 +5505,8 @@ export function addWindmillCottages(
       const builtDoor = buildDynamicDoorPivots(
         {
           name: 'Windmill',
-          hw: 0.33,
-          rectH: 0.595,
+          hw: DOOR_HW,
+          rectH: DOOR_RECT - 0.015,
           sleeveBackDepth: doorSleeveDepth.windmill,
           doubleLeaf: true,
           frameX: sx + Math.sin(doorYaw) * 0.86,
@@ -5517,19 +5524,17 @@ export function addWindmillCottages(
       floorLocalY = 0.13
       doorLocalYaw = doorYaw
       doorLocal = [sx + Math.sin(doorYaw) * 0.95, floorLocalY, sz + Math.cos(doorYaw) * 0.95]
-      doorHalfWidth = 0.345 * sc
       outsideLocal = [sx + Math.sin(doorYaw) * 1.95, 0.12, sz + Math.cos(doorYaw) * 1.95]
       insideLocal = [sx + Math.sin(doorYaw) * 0.12, floorLocalY, sz + Math.cos(doorYaw) * 0.12]
       collisionRadius = 2.28 * sc
       interiorRadius = 1.00 * sc
-      interiorEyeHeight = 1.06 * sc
       lightLocal = [0.16, floorLocalY + 1.56, -0.14]
       const subW = localToWorld(place, sx, floorLocalY, sz)
       const mainW = localToWorld(place, 0.36, floorLocalY, -0.34)
       const passW = localToWorld(place, -0.30, floorLocalY, 0.29)
       interiorZones = [
         { kind: 'circle', cx: subW.x, cz: subW.z, radius: 0.74 * sc },
-        { kind: 'box', cx: passW.x, cz: passW.z, halfW: 0.38 * sc, halfD: 0.82 * sc, yaw: place.yaw + 2.333 },
+        { kind: 'box', cx: passW.x, cz: passW.z, halfW: DOOR_HW * sc, halfD: 0.82 * sc, yaw: place.yaw + 2.333 },
         {
           kind: 'circle',
           cx: mainW.x,
@@ -5548,8 +5553,8 @@ export function addWindmillCottages(
       const builtDoor = buildDynamicDoorPivots(
         {
           name: 'Orange',
-          hw: 0.36,
-          rectH: 0.765,
+          hw: DOOR_HW,
+          rectH: DOOR_RECT - 0.015,
           sleeveBackDepth: doorSleeveDepth.orange,
           doubleLeaf: false,
           frameX: 0,
@@ -5567,12 +5572,10 @@ export function addWindmillCottages(
       floorLocalY = 0.12
       doorLocalYaw = 0
       doorLocal = [0, floorLocalY, 1.71]
-      doorHalfWidth = 0.38 * sc
       outsideLocal = [0, 0.11, 2.55]
       insideLocal = [-0.08, floorLocalY, 0.76]
       collisionRadius = 1.78 * sc
       interiorRadius = 1.38 * sc
-      interiorEyeHeight = 1.12 * sc
       lightLocal = [0, 1.84, -0.08]
       interiorZones = [{ kind: 'circle', cx: place.x, cz: place.z, radius: 1.38 * sc }]
       exteriorShapes = [{ kind: 'circle', cx: place.x, cz: place.z, radius: 1.78 * sc }]
@@ -5582,8 +5585,8 @@ export function addWindmillCottages(
       const builtDoor = buildDynamicDoorPivots(
         {
           name: 'Yellow',
-          hw: 0.36,
-          rectH: 0.765,
+          hw: DOOR_HW,
+          rectH: DOOR_RECT - 0.015,
           sleeveBackDepth: doorSleeveDepth.yellow,
           doubleLeaf: false,
           frameX: 0,
@@ -5601,12 +5604,10 @@ export function addWindmillCottages(
       floorLocalY = 0.12
       doorLocalYaw = 0
       doorLocal = [0, floorLocalY, 1.63]
-      doorHalfWidth = 0.38 * sc
       outsideLocal = [0, 0.11, 2.48]
       insideLocal = [-0.08, floorLocalY, 0.72]
       collisionRadius = 1.74 * sc
       interiorRadius = 1.34 * sc
-      interiorEyeHeight = 1.12 * sc
       lightLocal = [0, 1.84, -0.06]
       interiorZones = [{ kind: 'circle', cx: place.x, cz: place.z, radius: 1.34 * sc }]
       exteriorShapes = [{ kind: 'circle', cx: place.x, cz: place.z, radius: 1.74 * sc }]
@@ -5616,8 +5617,8 @@ export function addWindmillCottages(
       const builtDoor = buildDynamicDoorPivots(
         {
           name: 'Blue',
-          hw: 0.34,
-          rectH: 0.745,
+          hw: DOOR_HW,
+          rectH: DOOR_RECT - 0.015,
           sleeveBackDepth: doorSleeveDepth.blue,
           doubleLeaf: false,
           frameX: 0,
@@ -5635,12 +5636,10 @@ export function addWindmillCottages(
       floorLocalY = 0.12
       doorLocalYaw = 0
       doorLocal = [0, floorLocalY, 1.61]
-      doorHalfWidth = 0.36 * sc
       outsideLocal = [0, 0.11, 2.08]
       insideLocal = [-0.08, floorLocalY, 0.68]
       collisionRadius = 1.70 * sc
       interiorRadius = 1.30 * sc
-      interiorEyeHeight = 1.10 * sc
       lightLocal = [0, 1.80, -0.08]
       interiorZones = [{ kind: 'circle', cx: place.x, cz: place.z, radius: 1.30 * sc }]
       exteriorShapes = [{ kind: 'circle', cx: place.x, cz: place.z, radius: 1.70 * sc }]
@@ -5650,8 +5649,8 @@ export function addWindmillCottages(
       const builtDoor = buildDynamicDoorPivots(
         {
           name: 'HalfTimber',
-          hw: 0.34,
-          rectH: 0.750,
+          hw: DOOR_HW,
+          rectH: DOOR_RECT - 0.015,
           sleeveBackDepth: doorSleeveDepth.halfTimber,
           doubleLeaf: false,
           frameX: -0.38,
@@ -5669,12 +5668,10 @@ export function addWindmillCottages(
       floorLocalY = 0.26
       doorLocalYaw = 0
       doorLocal = [-0.38, floorLocalY, 0.81]
-      doorHalfWidth = 0.35 * sc
       outsideLocal = [-0.38, 0.224, 1.35]
       insideLocal = [-0.46, floorLocalY, 0.04]
       collisionRadius = 1.85 * sc
       interiorRadius = 1.20 * sc
-      interiorEyeHeight = 1.08 * sc
       lightLocal = [-0.14, 1.58, 0.04]
       const hallW = localToWorld(place, -0.38, floorLocalY, 0.04)
       const passW = localToWorld(place, 0.36, floorLocalY, 0.04)
@@ -5765,15 +5762,6 @@ export function addWindmillCottages(
     return {
       fwd: dx * nx + dz * nz,
       lat: dx * nz - dz * nx,
-    }
-  }
-
-  const fromDoorLocal = (info: CottageDoorInteriorInfo, lat: number, fwd: number): { x: number; z: number } => {
-    const nx = info.doorNormal.x
-    const nz = info.doorNormal.z
-    return {
-      x: info.doorWorld.x + fwd * nx + lat * nz,
-      z: info.doorWorld.z + fwd * nz - lat * nx,
     }
   }
 
@@ -6068,8 +6056,9 @@ export function addWindmillCottages(
           nearestDoorIdx = i
         }
         const { lat, fwd } = toDoorLocal(info, px, pz)
-        const inZone = isInsideAnyZone(info, px, pz, -0.02)
-        const inOpenThreshold = (st.doorOpen || st.openAmount >= 0.45) && Math.abs(lat) <= info.doorHalfWidth && fwd >= -0.55 && fwd <= 0.05
+        const inZone = isInsideAnyZone(info, px, pz, 0)
+        const inOpenThreshold = st.openAmount >= OPEN_AMOUNT && Math.abs(lat) <= Math.max(0.14, info.doorHalfWidth - 0.28) &&
+          fwd >= -0.75 && fwd < 0
         const isInside = inZone || inOpenThreshold
         st.playerInside = isInside
         if (isInside && !insideRt) insideRt = rt
@@ -6159,46 +6148,23 @@ export function addWindmillCottages(
         const dNext = Math.hypot(x - info.center.x, z - info.center.z)
         if (dPrev > boundR && dNext > boundR) continue
 
-        const doorPassable = info.state.doorOpen || info.state.openAmount >= 0.45
-        const channelHalfW = Math.max(0.10, info.doorHalfWidth - 0.14)
+        const doorPassable = info.state.openAmount >= OPEN_AMOUNT
+        const channelHalfW = Math.max(0.14, info.doorHalfWidth - pRad)
         const prevD = toDoorLocal(info, prevWx, prevWz)
         const nextD = toDoorLocal(info, x, z)
+        const aligned = doorPassable && Math.abs(prevD.lat) <= channelHalfW && Math.abs(nextD.lat) <= channelHalfW
+        const denom = prevD.fwd - nextD.fwd
+        const crosses = prevD.fwd * nextD.fwd < 0
+        const prevInZone = isInsideAnyZone(info, prevWx, prevWz, 0)
+        const inChannel = aligned && (prevInZone || prevD.fwd >= -0.75) && (!crosses || (Math.abs(denom) > 1e-6 &&
+          Math.abs(prevD.lat + (nextD.lat - prevD.lat) * prevD.fwd / denom) <= channelHalfW))
+        const wasInside = prevInZone ||
+          (doorPassable && Math.abs(prevD.lat) <= channelHalfW && prevD.fwd >= -0.75 && prevD.fwd < 0)
 
-        const prevInZones = isInsideAnyZone(info, prevWx, prevWz, 0.0)
-        const prevInDoorPocket = doorPassable && Math.abs(prevD.lat) <= channelHalfW && prevD.fwd >= -0.75 && prevD.fwd <= 0.08
-        const wasInside = prevInZones || prevInDoorPocket
-
-        // 檢查段 prev -> next 是否有穿越門洞中線 fwd = 0 且落在 |lateral| <= doorHalfWidth - 0.14 通道內
-        let crossedDoorChannel = false
-        if (doorPassable) {
-          if (Math.abs(nextD.lat) <= channelHalfW && nextD.fwd >= -0.75 && nextD.fwd <= 0.95) {
-            crossedDoorChannel = true
-          } else if ((prevD.fwd >= 0 && nextD.fwd < 0) || (prevD.fwd <= 0 && nextD.fwd > 0)) {
-            const tCross = prevD.fwd / Math.max(1e-6, prevD.fwd - nextD.fwd)
-            const crossLat = prevD.lat + (nextD.lat - prevD.lat) * tCross
-            if (Math.abs(crossLat) <= channelHalfW) crossedDoorChannel = true
-          }
-        }
-
-        if (wasInside) {
-          // 已在屋內：若門開且沿門洞通道向外走出則放行
-          if (doorPassable && Math.abs(nextD.lat) <= channelHalfW && nextD.fwd >= -0.75) {
-            if (nextD.fwd > 0.28) {
-              // 已順利步出門外
-              continue
-            }
-            // 正穿越門檻，放行並回報本屋地板高度
-            if (nextD.fwd <= 0.05) {
-              insideKey = info.key
-              floorY = info.floorWorldY
-              eyeHeight = info.interiorEyeHeight
-            }
-            continue
-          }
-
-          // 仍於室內：檢查是否落在合法室內區域聯集（或門開時的門檻入口袋）
-          const inOpenEntry = doorPassable && Math.abs(nextD.lat) <= channelHalfW && nextD.fwd >= -0.75 && nextD.fwd <= 0.28
-          if (!isInsideAnyZone(info, x, z, wallMargin) && !inOpenEntry) {
+        // 門前仍是室外，進出均須從同一條門廊通道穿越。
+        if (inChannel && nextD.fwd >= 0) continue
+        if (wasInside || (inChannel && prevD.fwd >= 0)) {
+          if (!isInsideAnyZone(info, x, z, wallMargin) && !(inChannel && nextD.fwd >= -0.75)) {
             let bestX = x
             let bestZ = z
             let bestD2 = Infinity
@@ -6208,19 +6174,6 @@ export function addWindmillCottages(
                 bestD2 = clamped.distSq
                 bestX = clamped.x
                 bestZ = clamped.z
-              }
-            }
-            if (doorPassable && nextD.fwd > -0.75 && nextD.fwd < 0.35 && Math.abs(nextD.lat) < info.doorHalfWidth + 0.30) {
-              const cLat = MathUtils.clamp(nextD.lat, -channelHalfW, channelHalfW)
-              const cFwd = MathUtils.clamp(nextD.fwd, -0.75, 0.25)
-              const pt = fromDoorLocal(info, cLat, cFwd)
-              const ex = pt.x - x
-              const ez = pt.z - z
-              const d2 = ex * ex + ez * ez
-              if (d2 < bestD2) {
-                bestD2 = d2
-                bestX = pt.x
-                bestZ = pt.z
               }
             }
             x = bestX
@@ -6239,38 +6192,6 @@ export function addWindmillCottages(
           insideKey = info.key
           floorY = info.floorWorldY
           eyeHeight = info.interiorEyeHeight
-          continue
-        }
-
-        // 原在屋外：若門開且對準門洞通道進入室內，則放行並進行室內防穿壁檢查
-        if (doorPassable && crossedDoorChannel) {
-          if (nextD.fwd < 0) {
-            if (!isInsideAnyZone(info, x, z, wallMargin) && !(Math.abs(nextD.lat) <= channelHalfW && nextD.fwd >= -0.75)) {
-              let bestX = x
-              let bestZ = z
-              let bestD2 = Infinity
-              for (const zone of info.interiorZones) {
-                const clamped = clampPointToZone(zone, x, z, wallMargin)
-                if (clamped.distSq < bestD2) {
-                  bestD2 = clamped.distSq
-                  bestX = clamped.x
-                  bestZ = clamped.z
-                }
-              }
-              x = bestX
-              z = bestZ
-              hitWall = true
-            }
-            const obsRes = pushOutObstacles(info, x, z, wallMargin)
-            if (obsRes.hit) {
-              x = obsRes.x
-              z = obsRes.z
-              hitWall = true
-            }
-            insideKey = info.key
-            floorY = info.floorWorldY
-            eyeHeight = info.interiorEyeHeight
-          }
           continue
         }
 

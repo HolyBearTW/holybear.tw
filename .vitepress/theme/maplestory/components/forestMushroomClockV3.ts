@@ -32,6 +32,7 @@ import {
   NoColorSpace,
   Object3D,
   PlaneGeometry,
+  PointLight,
   Quaternion,
   RGBAFormat,
   SRGBColorSpace,
@@ -61,7 +62,23 @@ export interface MushroomClockPlace {
   scale?: number
 }
 
+export interface NearbyCrateInfo {
+  readonly id: number
+  readonly hp: number
+  readonly maxHp: number
+  readonly dist: number
+}
+
+export interface CrateHitResult {
+  readonly id: number
+  readonly hp: number
+  readonly maxHp: number
+  readonly broken: boolean
+}
+
 export interface MushroomClockHandle {
+  nearbyCrate(wx: number, wy: number, wz: number, radius?: number): NearbyCrateInfo | null
+  hitCrate(wx: number, wy: number, wz: number, radius?: number): CrateHitResult | null
   group: Object3D
   update: (t: number, paused: boolean, night?: boolean, bloom?: boolean, dusk?: number) => void
   dispose: () => void
@@ -1545,53 +1562,6 @@ function addMiniMushroom(
   }
 }
 
-/** 新增一個帶木條與對角斜撐的復古小木箱（箱體套用 atlas3-crate.webp，外框斜撐併入靜態木桶）。 */
-function addWoodenCrate(
-  crates: GeoBucket,
-  timber: GeoBucket,
-  metal: GeoBucket,
-  x: number,
-  yBottom: number,
-  z: number,
-  w: number,
-  h: number,
-  d: number,
-  yaw: number,
-): void {
-  const m = new Matrix4().compose(
-    new Vector3(x, yBottom + h / 2, z),
-    new Quaternion().setFromEuler(new Euler(0, yaw, 0)),
-    new Vector3(1, 1, 1),
-  )
-  const sub = (px: number, py: number, pz: number, rx = 0, ry = 0, rz = 0): Matrix4 =>
-    new Matrix4().copy(m).multiply(
-      new Matrix4().compose(new Vector3(px, py, pz), new Quaternion().setFromEuler(new Euler(rx, ry, rz)), new Vector3(1, 1, 1)),
-    )
-
-  // 標準 BoxGeometry 天然六面 [0,1]×[0,1] UV，1:1 映射 atlas3-crate.webp
-  crates.add(new BoxGeometry(w, h, d), { matrix: m }, 0xffffff)
-  const rail = 0.032
-  const out = 0.012
-  for (const sy of [-1, 1]) {
-    const py = sy * (h / 2 - rail / 2)
-    timber.add(new RoundedBoxGeometry(w + out * 2, rail, rail, 1, 0.005), { matrix: sub(0, py, d / 2) }, 0x5d3724)
-    timber.add(new RoundedBoxGeometry(w + out * 2, rail, rail, 1, 0.005), { matrix: sub(0, py, -d / 2) }, 0x5d3724)
-    timber.add(new RoundedBoxGeometry(rail, rail, d + out * 2, 1, 0.005), { matrix: sub(w / 2, py, 0) }, 0x5d3724)
-    timber.add(new RoundedBoxGeometry(rail, rail, d + out * 2, 1, 0.005), { matrix: sub(-w / 2, py, 0) }, 0x5d3724)
-  }
-  for (const sx of [-1, 1]) {
-    for (const sz of [-1, 1]) {
-      timber.add(new RoundedBoxGeometry(rail, h, rail, 1, 0.005), { matrix: sub(sx * (w / 2 - rail / 2), 0, sz * (d / 2 - rail / 2)) }, 0x543120)
-      metal.add(new SphereGeometry(0.008, 6, 5), { matrix: sub(sx * (w / 2 + 0.004), h / 2 - 0.016, sz * (d / 2 + 0.004)) }, 0x6c747c)
-    }
-  }
-  // 前後對角斜木條
-  const diagLen = Math.hypot(w - rail * 1.4, h - rail * 1.4)
-  const diagAng = Math.atan2(h - rail * 1.4, w - rail * 1.4)
-  timber.add(new BoxGeometry(diagLen, 0.026, 0.012), { matrix: sub(0, 0, d / 2 + 0.004, 0, 0, diagAng) }, 0x6d4129)
-  timber.add(new BoxGeometry(diagLen, 0.026, 0.012), { matrix: sub(0, 0, -d / 2 - 0.004, 0, 0, -diagAng) }, 0x6d4129)
-}
-
 /** 計算圓柱塔頸在高度 y 的半徑。 */
 function neckRadiusAt(y: number): number {
   const t = clamp((y - 2.0) / 1.12, 0, 1)
@@ -2016,7 +1986,6 @@ export function addMushroomClockV3(
   const bCarved = new GeoBucket(true)
   const bPlaster = new GeoBucket(true)
   const bTimber = new GeoBucket(true)
-  const bCrate = new GeoBucket(true)
   const bEnamel = new GeoBucket(true)
   const bMetal = new GeoBucket(true)
   const bCap = new GeoBucket(true)
@@ -2139,8 +2108,81 @@ export function addMushroomClockV3(
   }
 
   // 周圍小木箱（左前主箱呼應原圖＋右後小箱，箱體套用 atlas3-crate.webp）與迷你橘菇點綴
-  addWoodenCrate(bCrate, bTimber, bMetal, -0.96, LOWER_COPING_TOP_Y, 1.04, 0.28, 0.26, 0.28, 0.36)
-  addWoodenCrate(bCrate, bTimber, bMetal, 1.14, LOWER_COPING_TOP_Y, -0.82, 0.24, 0.22, 0.24, -0.52)
+  const maxHp = 3
+  function addWoodenCrate(id: number, x: number, z: number, w: number, h: number, d: number, yaw: number) {
+    const group = new Object3D()
+    group.name = `wooden_crate_${id}`
+    group.position.set(x, LOWER_COPING_TOP_Y + h / 2, z)
+    group.rotation.y = yaw
+    root.add(group)
+
+    const body = new GeoBucket(true)
+    const timber = new GeoBucket(true)
+    const metal = new GeoBucket(true)
+    body.add(new BoxGeometry(w - 0.010, h - 0.010, d - 0.010), undefined, 0xffffff)
+    const rail = 0.032
+    const out = 0.012
+    for (const sy of [-1, 1]) {
+      for (const sign of [-1, 1]) {
+        timber.add(new RoundedBoxGeometry(w + out * 2, rail, rail, 1, 0.005), {
+          py: sy * (h / 2 - rail / 2 + 0.002), pz: sign * (d / 2 + out * 0.25),
+        }, 0x5d3724)
+        timber.add(new RoundedBoxGeometry(rail, rail, d - rail * 1.4, 1, 0.005), {
+          py: sy * (h / 2 - rail / 2 + 0.0005), px: sign * (w / 2 + out * 0.25),
+        }, 0x5d3724)
+      }
+    }
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        timber.add(new RoundedBoxGeometry(rail, h - rail * 2 + 0.002, rail, 1, 0.005), {
+          px: sx * (w / 2 - rail * 0.35), pz: sz * (d / 2 - rail * 0.35),
+        }, 0x543120)
+        metal.add(new SphereGeometry(0.008, 6, 5), {
+          px: sx * (w / 2 + out + 0.002), py: h / 2 - rail / 2 + 0.002, pz: sz * (d / 2 + out * 0.25),
+        }, 0x6c747c)
+      }
+    }
+    const diagLen = Math.hypot(w - rail * 2.5, h - rail * 2.5)
+    const diagAng = Math.atan2(h - rail * 2.5, w - rail * 2.5)
+    for (const sign of [-1, 1]) {
+      timber.add(new BoxGeometry(diagLen, 0.026, 0.008), { pz: sign * d / 2, rz: sign * diagAng }, 0x6d4129)
+    }
+    for (const [bucket, mat] of [[body, matCrate], [timber, matTimber], [metal, matMetal]] as const) {
+      const mesh = new Mesh(trackGeo(bucket.build()), mat)
+      mesh.castShadow = mesh.receiveShadow = true
+      group.add(mesh)
+    }
+    const flash = new PointLight(0xffcb79, 0, 1.2)
+    flash.position.copy(group.position)
+    flash.visible = false
+    root.add(flash)
+    return { id, group, flash, hp: maxHp, shake: 0, respawnTimer: 0, pop: 0 }
+  }
+
+  const crates = [
+    addWoodenCrate(0, -0.96, 1.04, 0.28, 0.26, 0.28, 0.36),
+    addWoodenCrate(1, 1.14, -0.82, 0.24, 0.22, 0.24, -0.52),
+  ]
+  const center = new Vector3()
+  const chipGeo = trackGeo(new BoxGeometry(1, 1, 1))
+  const chipMat = new MeshStandardMaterial({ color: 0xbd8048 })
+  ownedMaterials.add(chipMat)
+  const chips: { mesh: Mesh, velocity: Vector3, age: number, size: number }[] = []
+  let lastTime: number | undefined
+
+  function nearbyCrate(wx: number, wy: number, wz: number, radius = 2.8): NearbyCrateInfo | null {
+    root.updateWorldMatrix(true, false)
+    let nearest: NearbyCrateInfo | null = null
+    for (const { id, group, hp } of crates) {
+      if (!hp) continue
+      root.localToWorld(center.copy(group.position))
+      if (Math.abs(wy - center.y) > 2.2) continue
+      const dist = Math.hypot(wx - center.x, wy - center.y, wz - center.z)
+      if (dist <= radius && (!nearest || dist < nearest.dist)) nearest = { id, hp, maxHp, dist }
+    }
+    return nearest
+  }
+
   addMiniMushroom(bPlaster, bCap, -0.72, LOWER_COPING_TOP_Y, 1.24, 1.25, 0.42)
 
   // 2 支復古綠底金邊直立小旗幟木桿、橫桿與小橘菇頂飾（旗布為動態 InstancedMesh）
@@ -2635,7 +2677,7 @@ export function addMushroomClockV3(
   bMetal.add(new LatheGeometry(grommetPts, 28), undefined, 0xd8a62a)
 
   // =========================================================================
-  // 掛載 11 個靜態合併 Mesh（9 個實體投影 + 2 個 noShadow 鐘面／暖光背板）
+  // 掛載 10 個靜態合併 Mesh（8 個實體投影 + 2 個 noShadow 鐘面／暖光背板）
   // =========================================================================
   const addStaticMesh = (name: string, geo: BufferGeometry, mat: Material, cast: boolean, receive: boolean): Mesh => {
     trackGeo(geo)
@@ -2652,7 +2694,6 @@ export function addMushroomClockV3(
   addStaticMesh('static_stone_carved', bCarved.build(), matStoneCarved, true, true)
   addStaticMesh('static_plaster', bPlaster.build(), matPlaster, true, true)
   addStaticMesh('static_timber', bTimber.build(), matTimber, true, true)
-  addStaticMesh('static_crates', bCrate.build(), matCrate, true, true)
   addStaticMesh('static_enamel', bEnamel.build(), matEnamel, true, true)
   addStaticMesh('static_metal', bMetal.build(), matMetal, true, true)
   addStaticMesh('static_mushroom_cap', bCap.build(), matMushroomCap, true, true)
@@ -2981,10 +3022,85 @@ export function addMushroomClockV3(
 
   return {
     group: root,
+    nearbyCrate,
+    hitCrate(wx, wy, wz, radius = 2.8) {
+      const target = nearbyCrate(wx, wy, wz, radius)
+      if (!target) return null
+      const crate = crates[target.id]
+      const broken = --crate.hp === 0
+      crate.shake = 0.28
+      crate.pop = 0
+      if (broken) {
+        crate.group.visible = false
+        crate.respawnTimer = 45
+        crate.flash.visible = true
+        crate.flash.intensity = 0.6
+      }
+      for (let i = 0; i < (broken ? 24 : 8); i++) {
+        const mesh = new Mesh(chipGeo, chipMat)
+        const size = (i < 8 ? 0.035 : 0.105) * (0.7 + Math.random() * 0.6)
+        const angle = Math.random() * Math.PI * 2
+        const speed = 0.6 + Math.random()
+        const velocity = new Vector3(Math.cos(angle) * speed, 0.8 + Math.random() * 1.5, Math.sin(angle) * speed)
+        mesh.position.copy(crate.group.position).addScaledVector(velocity, 0.09)
+        mesh.scale.set(size, size * 0.35, size * 0.18)
+        mesh.rotation.y = angle
+        root.add(mesh)
+        chips.push({ mesh, velocity, age: 0, size })
+      }
+      return { id: crate.id, hp: crate.hp, maxHp, broken }
+    },
     update(t: number, paused: boolean, night = false, bloom = false, dusk = 0): void {
       if (disposed) return
       const sec = syncHands()
+      const dt = lastTime === undefined ? 0 : clamp(t - lastTime, 0, 0.1)
+      lastTime = t
       if (paused) return
+
+      for (const crate of crates) {
+        const { group, flash } = crate
+        if (crate.shake > 0) {
+          crate.shake = Math.max(0, crate.shake - dt)
+          const wave = Math.sin(crate.shake * 72) * (crate.shake / 0.28) ** 2
+          group.rotation.z = wave * 0.14
+          group.scale.setScalar(1 - wave * 0.09)
+          if (flash.visible) {
+            flash.intensity = 0.6 * (crate.shake / 0.28) ** 3
+            flash.visible = crate.shake > 0
+          }
+        }
+        if (crate.respawnTimer > 0) {
+          crate.respawnTimer = Math.max(0, crate.respawnTimer - dt)
+          if (crate.respawnTimer === 0) {
+            crate.hp = maxHp
+            group.visible = true
+            group.scale.setScalar(0)
+            crate.pop = 0.4
+          }
+        } else if (crate.pop > 0) {
+          crate.pop = Math.max(0, crate.pop - dt)
+          const remaining = crate.pop / 0.4
+          group.scale.setScalar(1 - remaining ** 2 * Math.cos((1 - remaining) * Math.PI * 2))
+        }
+      }
+      for (let i = chips.length - 1; i >= 0; i--) {
+        const chip = chips[i]
+        const { mesh, velocity } = chip
+        chip.age += dt
+        if (chip.age >= 0.7) {
+          root.remove(mesh)
+          chips.splice(i, 1)
+          continue
+        }
+        if (mesh.position.y > LOWER_COPING_TOP_Y) {
+          velocity.y -= 9.8 * dt
+          mesh.position.addScaledVector(velocity, dt)
+          mesh.position.y = Math.max(LOWER_COPING_TOP_Y, mesh.position.y)
+          mesh.rotation.x += 12 * dt
+        }
+        const size = chip.size * (1 - (chip.age / 0.7) ** 2)
+        mesh.scale.set(size, size * 0.35, size * 0.18)
+      }
 
       // 日夜、黃昏與 Bloom 發光強度微調
       const bloomBoost = bloom ? 1.18 : 1.0
@@ -3010,6 +3126,9 @@ export function addMushroomClockV3(
       for (const cleanup of asyncCleanups) cleanup()
       asyncCleanups.length = 0
       parent.remove(root)
+      for (const { flash } of crates) flash.dispose()
+      for (const { mesh } of chips) root.remove(mesh)
+      chips.length = 0
       for (const inst of instancedMeshes) inst.dispose()
       for (const geo of geometries) geo.dispose()
       for (const mat of ownedMaterials) mat.dispose()

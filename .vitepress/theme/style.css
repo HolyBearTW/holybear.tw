@@ -4047,7 +4047,9 @@ body.holy-bear-page-enter.holy-bear-route-enter .hb-home-lobby .story-band {
 }
 
 body.holy-bear-page-enter .VPDoc .vp-doc > .hb-home-lobby,
-body.holy-bear-page-enter .VPDoc .vp-doc > .days500 {
+body.holy-bear-page-enter .VPDoc .vp-doc > .days500,
+body.holy-bear-page-enter .VPDoc .vp-doc > .astra.hb-apple-home,
+body.holy-bear-page-enter .astra.hb-apple-home {
   opacity: 1 !important;
   transform: none !important;
   animation: none !important;

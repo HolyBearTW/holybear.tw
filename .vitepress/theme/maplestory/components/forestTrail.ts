@@ -89,7 +89,12 @@ export function addDeck(put: Put, from: number, to: number, height: (z: number) 
     }
     // 循環段的 z=-18 到 -21 加寬成平台，BOSS 就站在這裡。
     const wide = from === 0 && i >= 60 && i <= 70
-    put('plank', plankTint, (rand(i) - .5) * .12, height(z) - .05 + (rand(i + 9) - .5) * .02, z, (wide ? 7.9 : 3.3) + rand(i + 4) * .2, .09, .27, (rand(i + 2) - .5) * .015, 0, Math.atan2(height(z - .3) - height(z), .3))
+    // 入口斜坡沿坡面每板約 .308 m，板面對齊並留約 4 mm 縫，避免遠看時板側忽隱忽現。
+    const rise = height(z - .3) - height(z)
+    const slope = rise > 0
+    put('plank', plankTint, (rand(i) - .5) * .12, height(z) - .05 + (slope ? 0 : (rand(i + 9) - .5) * .02),
+      z, (wide ? 7.9 : 3.3) + rand(i + 4) * .2, .09, slope ? .304 : .27,
+      slope ? 0 : (rand(i + 2) - .5) * .015, 0, Math.atan2(rise, .3))
   }
   for (let z = from, i = 0; z > to + .1; z -= 3, i++) {
     const end = Math.max(to, z - 3), y = height(z)

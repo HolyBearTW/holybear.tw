@@ -74,8 +74,8 @@ html.dark {
 }
 /* Give native controls a low-specificity surface without replacing their artwork. */
 :where(button, input:is([type="button"], [type="submit"], [type="reset"]), [role="button"], a.VPButton):where(:not(
-  .VPNav *, .VPLocalNav *, .VPMenu *, .fuwari-sidebar *, .fuwari-post-meta *, .fuwari-search-panel__results *, .emoji-option, .slash-menu *, .menu-btn,
-  .maple-search-history-panel *, .maple-avatar-button, .forest-viewer *, [data-no-glass], .lg-glass, [data-liquid-glass] *, .pure-liquid-seg *, .lg-track *
+  .VPNav *, .VPLocalNav *, .VPMenu *, .fuwari-sidebar *, .fuwari-calendar *, .fuwari-toolbar *, .fuwari-post-meta *, .fuwari-search-panel__results *, .emoji-option, .slash-menu *, .menu-btn,
+  .hb-apple-home *, .maple-search-history-panel *, .maple-avatar-button, .forest-viewer *, [data-no-glass], .lg-glass, [data-liquid-glass] *, .pure-liquid-seg *, .lg-track *
 )) {
   box-shadow: var(--hb-vote-shadow);
   background-image: var(--hb-vote-glints), var(--hb-vote-fill);
@@ -118,7 +118,6 @@ html body .maple-ui-modal .lg-button__label { white-space: nowrap }
   .lg-button,
   .maple-query-submit,
   .maple-search-best,
-  .fuwari-toolbar button:not(.lg-track *, .pure-liquid-seg *),
   .vote-button,
   a.VPButton,
   #maplestory-root .maple-tool-grid > button,
@@ -142,7 +141,6 @@ html body .maple-ui-modal .lg-button__label { white-space: nowrap }
     .lg-button,
     .maple-query-submit,
     .maple-search-best,
-    .fuwari-toolbar button:not(.lg-track *, .pure-liquid-seg *),
     .vote-button,
     a.VPButton,
     #maplestory-root .maple-tool-grid > button,
@@ -157,7 +155,6 @@ html body .maple-ui-modal .lg-button__label { white-space: nowrap }
   :is(
     .lg-button:not(.lg-button--filled),
     .maple-search-best,
-    .fuwari-toolbar button:not(.lg-track *, .pure-liquid-seg *):not(.active),
     .vote-button:not(.active),
     a.VPButton.alt,
     #maplestory-root .maple-tool-grid > button,
@@ -172,7 +169,6 @@ html body .maple-ui-modal .lg-button__label { white-space: nowrap }
   html.dark :is(
     .lg-button:not(.lg-button--filled),
     .maple-search-best,
-    .fuwari-toolbar button:not(.lg-track *, .pure-liquid-seg *):not(.active),
     .vote-button:not(.active),
     a.VPButton.alt,
     #maplestory-root .maple-tool-grid > button,
@@ -190,7 +186,6 @@ html body .maple-ui-modal .lg-button__label { white-space: nowrap }
     .lg-button,
     .maple-query-submit,
     .maple-search-best,
-    .fuwari-toolbar button:not(.lg-track *, .pure-liquid-seg *),
     .vote-button,
     a.VPButton,
     #maplestory-root .maple-tool-grid > button,
@@ -227,7 +222,7 @@ html body .maple-ui-modal .lg-button__label { white-space: nowrap }
       .maple-survey-submit, .maple-pagination-go-button, .new-post-btn, .pagination-button,
       .opencc-converter-page .copy-button, html:not(.dark) :is(.about-button, .portfolio-button),
       .about-button:not(.about-button--primary), .portfolio-button:not(.portfolio-button--primary), .service-notice-back,
-      .fuwari-toolbar__clear, .fuwari-pagination button, .nav-btn, .close-btn, .reload-btn, .info-btn,
+      .fuwari-pagination button, .nav-btn, .close-btn, .reload-btn, .info-btn,
       .modal-btn, .load-btn, .btn-secondary, .VPButton.alt):not(:disabled, .active, [aria-current], [aria-pressed="true"]) {
     border-radius: 999px !important;
     border: 1px solid var(--hb-control-line) !important;
@@ -257,7 +252,6 @@ html body .maple-ui-modal .lg-button__label { white-space: nowrap }
   :is(.vote-panel .vote-button, .share-container .icon-btn, .maple-tool-grid > button,
       .maple-profile-actions button, .maple-ui-modal .maple-ui-btn, .opencc-converter-page .buttons-group button,
       .editor-with-preview .toolbar-btn, .editor-with-preview .markdown-format-btn,
-      .fuwari-toolbar button:not(.pure-liquid-seg *, .lg-track *, .lg-input__clear),
       .music-container .action-btn:not(.action-btn-big), .maple-query-quick button):not(:disabled, .active, .is-active, [aria-selected=true], [aria-pressed=true], [aria-current], :hover) {
     background: var(--hb-vote-glints), var(--hb-vote-fill), var(--hb-control-fill) !important;
     box-shadow: var(--hb-vote-shadow) !important;

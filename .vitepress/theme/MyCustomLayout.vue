@@ -84,8 +84,12 @@ const isConstrainedDevice = ref(
     typeof document !== 'undefined' && document.documentElement.classList.contains('holy-bear-constrained-device')
 )
 
+const route = useRoute()
 const mobileFallbackBackground = computed(() => {
     const theme = currentBackgroundTheme.value
+    if (theme === 'none' && ['/', '/index.html', '/en/', '/en/index.html'].includes(route.path)) {
+        return isDark.value ? '#000000' : '#fbfbfd'
+    }
     if (theme === 'sunsetskycity') return '#8c6e9e'
     if (theme === 'mapleforest' || theme === 'henesys') return isDark.value ? '#0b1d29' : '#264345'
     const darkFallbackThemes = new Set(['tech', 'gaming', 'gravityfield', 'slow3dfly', 'coretower', 'uponthesky', 'halloween'])
@@ -681,7 +685,6 @@ onUnmounted(() => {
     })
 
     provide('mapleForestControls', ref<HTMLElement | null>(null))
-    const route = useRoute()
     watch(() => route.path, syncScheduledTheme)
 
     const isBlogArticlePage = computed(() => {

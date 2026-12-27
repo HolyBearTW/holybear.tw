@@ -377,6 +377,16 @@ html.dark body.blog-index-page .VPHome .VPButton.alt:hover {
   color: #ffffff !important;
 }
 
+/* 首頁 Spotlight 的全域陰影在站內換頁後仍會從 html 繼承。 */
+html:not(.dark)[data-background-theme] .VPContent:not(:has(.hb-apple-home)) {
+  text-shadow: none;
+}
+
+html:not(.dark) body:is(.theme-mapleforest, .theme-henesys, .theme-uponthesky, .theme-sunsetskycity) .VPHero .name {
+  &, & .clip { text-shadow: none !important; }
+  filter: drop-shadow(0 1px 3px rgb(255 255 255 / 80%)) !important;
+}
+
 /* 深色模式 Hero 主標題保留原本動態漸層效果，避免 text-shadow 覆蓋透明字變黑 */
 html.dark body:is(.blog-index-page, :has(.converter-page)) .VPHero .name {
   background-image: var(--vp-home-hero-name-background, linear-gradient(120deg, #7ceef8, #ffffff, #b0a4ff, #5eead4)) !important;

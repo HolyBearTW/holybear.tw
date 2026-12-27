@@ -21,6 +21,47 @@ import {
 } from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 
+/** 直線移動穿過圓牆時，內外兩個交點都必須在正門內。 */
+export function shopPassageClear(
+  x0: number, z0: number, x: number, z: number, inner: number, outer: number, half: number,
+): boolean {
+  const dx = x - x0
+  const dz = z - z0
+  const len2 = dx * dx + dz * dz
+  if (len2 < 1e-12) return true
+  const mid = -(x0 * dx + z0 * dz) / len2
+  const closest2 = (x0 + mid * dx) ** 2 + (z0 + mid * dz) ** 2
+  const inMouth = (t: number) => t < -1e-7 || t > 1 + 1e-7 ||
+    (z0 + t * dz > 0 && Math.abs(x0 + t * dx) <= half + 1e-7)
+  const clears = (r: number) => {
+    if (closest2 >= r * r) return true
+    const dt = Math.sqrt((r * r - closest2) / len2)
+    return inMouth(mid - dt) && inMouth(mid + dt)
+  }
+  return clears(inner) && clears(outer)
+}
+
+/** 檢查單步跨越旋轉門板，以及擦過門板兩端的情形。 */
+export function crossesShopLeaf(
+  x0: number, z0: number, x: number, z: number,
+  ax: number, az: number, bx: number, bz: number, radius: number,
+): boolean {
+  const dx = x - x0
+  const dz = z - z0
+  const len2 = dx * dx + dz * dz
+  if (len2 < 1e-12) return false
+  const sideA = (ax - x0) * dz - (az - z0) * dx
+  const sideB = (bx - x0) * dz - (bz - z0) * dx
+  const side0 = (x0 - ax) * (bz - az) - (z0 - az) * (bx - ax)
+  const side1 = (x - ax) * (bz - az) - (z - az) * (bx - ax)
+  if (sideA * sideB <= 0 && side0 * side1 < 0) return true
+  const clipsEnd = (ex: number, ez: number) => {
+    const t = ((ex - x0) * dx + (ez - z0) * dz) / len2
+    return t > 0 && t < 1 && Math.hypot(x0 + t * dx - ex, z0 + t * dz - ez) < radius - 1e-7
+  }
+  return clipsEnd(ax, az) || clipsEnd(bx, bz)
+}
+
 export interface WeaponShopPlace {
   x: number
   y: number
@@ -1593,7 +1634,7 @@ export function addWeaponShopV3(
   // 1. 胖嘟嘟雙層奶油橘菇主體（石基座 + 胖肚 + 腰部麻繩 + 雙層橘菇帽 + 14 圓斑）
   // =========================================================================
 
-  // 1a. 石基座：底部實心基盤（頂面 y = 0.13 低於門檻，杜絕草地穿出）＋ 外圍環形石基裙（phi ∈ [0.34, TAU - 0.34] 保留高 y = 0.28，消除門洞下方 16cm 擋腳石塊）
+  // 1a. 石基座：底部實心基盤（頂面 y = 0.13 低於門檻，杜絕草地穿出）＋ 外圍環形石基裙（phi ∈ [0.43, TAU - 0.43] 保留高 y = 0.28，消除門洞下方 16cm 擋腳石塊）
   const basePadProfile: [number, number][] = [
     [1.68, -0.35],
     [1.68, 0.02],
@@ -1618,14 +1659,14 @@ export function addWeaponShopV3(
   const baseGeo = new LatheGeometry(
     baseSkirtProfile.map(([r, y]) => new Vector2(r, y)),
     38,
-    0.34,
-    TAU - 0.68
+    0.43,
+    TAU - 0.86
   )
   baseGeo.computeVertexNormals()
   applyVerticalTintAO(baseGeo, C_STONE_BASE, -0.04, 0.26, 0.62, 1.0)
   put(shop, baseGeo, C_WHITE, 0, 0, 0, 1, 1, 1, stoneCrazyMat)
 
-  // 1b. 微鼓奶油白灰泥胖肚外牆（y = 0.12..1.92 m，精準挖開圓拱真門洞 x = ±0.46 m、直段 y ∈ [0.12, 1.00]、上方弧牆貼合門拱曲線）
+  // 1b. 微鼓奶油白灰泥胖肚外牆（y = 0.12..1.92 m，精準挖開圓拱真門洞 x = ±0.60 m、直段 y ∈ [0.12, 1.28]、上方弧牆貼合門拱曲線）
   const bellyProfile: [number, number, number, number][] = [
     [1.46, 0.12, C_CREAM_WALL, 0.74],
     [1.48, 0.22, C_CREAM_WALL, 0.78],
@@ -1638,14 +1679,14 @@ export function addWeaponShopV3(
     [1.42, 1.72, C_CREAM_WALL, 0.82],
     [1.34, 1.92, C_CREAM_WALL, 0.72]
   ]
-  const bellyGeo = createArchedCylinderWallGeometry(bellyProfile, 0.46, 1.00, false, 44, 20)
+  const bellyGeo = createArchedCylinderWallGeometry(bellyProfile, 0.60, 1.28, false, 44, 20)
   put(shop, bellyGeo, C_WHITE, 0, 0, 0, 1, 1, 1, plasterMat)
 
   // 1c. 主屋腰部纏繞粗雙股麻繩／木環（繞過正面門口兩側收尾於門框柱，形成天然束腰）
   for (const side of [-1, 1]) {
     const segs = 76
-    const startA = 0.34
-    const endA = TAU - 0.34
+    const startA = 0.40
+    const endA = TAU - 0.40
     const pts: Vector3[] = []
     for (let i = 0; i <= segs; i++) {
       const u = i / segs
@@ -1667,12 +1708,12 @@ export function addWeaponShopV3(
     put(shop, ropeGeo, C_WHITE, 0, 0, 0, 1, 1, 1, woodBarkMat)
   }
 
-  // 1d. 超飽滿雙層橘菇主傘帽（敞開底封蓋自 [1.30, 1.88] 起算，讓室內暖木穹頂天花可挑高至 y = 2.45 m）
+  // 1d. 超飽滿雙層橘菇主傘帽（敞開底封蓋自 [1.30, 1.91] 起算，讓室內暖木穹頂天花可挑高至 y = 2.45 m）
   const capProfile: [number, number, number][] = [
-    [1.30, 1.88, 0xc99262],
-    [1.76, 1.80, 0xead0a2],
-    [1.96, 1.78, 0xffe4b2], // idx 2: 帽底暖金發光縫基準圈
-    [2.08, 1.82, 0xffc688],
+    [1.30, 1.91, 0xc99262],
+    [1.76, 1.89, 0xead0a2],
+    [1.96, 1.88, 0xffe4b2], // idx 2: 帽底暖金發光縫基準圈
+    [2.08, 1.90, 0xffc688],
     [2.17, 1.94, 0xf78d47],
     [2.20, 2.12, 0xf07839],
     [2.14, 2.34, 0xec6f35],
@@ -2018,13 +2059,14 @@ export function addWeaponShopV3(
   }
 
   // 3b. 雙層倒角圓拱門框（加厚 doorOuterFrame 貫穿內外牆 z ∈ [1.24, 1.60] 無破面漏縫；活動門扇已移至獨立 doorHingePivot）
-  const doorOuterFrame = createArchFrameGeometry(0.56, 0.90, 0.44, 0.88, 0.0, 0.36, 22, 0.020)
-  const doorInnerFrame = createArchFrameGeometry(0.46, 0.89, 0.40, 0.87, 0.0, 0.08, 22, 0.012)
-  // 扣除倒角後，門套淨半寬 0.420，門扇半寬 0.404，閉合時遮住外側淨半寬 0.388 的止口。
-  const doorLeafRadius = 0.394
+  const clearHalfWidth = 0.52
+  const doorOuterFrame = createArchFrameGeometry(0.70, 1.16, 0.58, 1.16, 0.0, 0.36, 22, 0.020)
+  const doorInnerFrame = createArchFrameGeometry(0.60, 1.16, clearHalfWidth + 0.012, 1.16, 0.0, 0.08, 22, 0.012)
+  // 扣除倒角後，門套淨半寬 0.560，門扇半寬 0.544，閉合時遮住外側淨半寬 0.520 的止口。
+  const doorLeafRadius = 0.534
   const doorLeafBevel = 0.010
   const doorLeafZ = 0.030
-  const doorLeafGeo = createArchGeometry(doorLeafRadius, 0.825, 0.065, 22, doorLeafBevel, true)
+  const doorLeafGeo = createArchGeometry(doorLeafRadius, 1.112, 0.065, 22, doorLeafBevel, true)
   const doorWindowPts: [number, number][] = [
     [0, 0.21], [0.16, 0.15], [0.15, -0.04], [0.10, -0.14],
     [0, -0.22], [-0.10, -0.14], [-0.15, -0.04], [-0.16, 0.15]
@@ -2077,7 +2119,7 @@ export function addWeaponShopV3(
     awningGeo.computeVertexNormals()
   }
   awningGeo.getAttribute('uv').applyMatrix3(new Matrix3().makeScale(2, 1))
-  put(shop, awningGeo, C_WHITE, 0, 0, 1.66, 1.05, 1.0, 0.90, tileRoofMat)
+  put(shop, awningGeo, C_WHITE, 0, 0.40, 1.66, 1.05, 1.0, 0.90, tileRoofMat)
 
   // 小門簷底面內圈細膩暖金發光縫（前半弧開放管 closed = false 且夾持 z >= 1.38）
   {
@@ -2085,7 +2127,7 @@ export function addWeaponShopV3(
     for (let i = 0; i <= AWNING_SEG; i++) {
       const a = AWNING_PHI_START + (AWNING_PHI_LEN * i) / AWNING_SEG
       const rz = Math.max(1.38, 1.66 + 0.64 * 0.90 * Math.cos(a))
-      rimPts.push(new Vector3(0.64 * 1.05 * Math.sin(a), 1.505, rz))
+      rimPts.push(new Vector3(0.64 * 1.05 * Math.sin(a), 1.905, rz))
     }
     const awningRimGeo = createTaperedTube(rimPts, () => 0.012, AWNING_SEG, 6, false, C_GLOW_RIM, -10)
     put(shop, awningRimGeo, C_WHITE, 0, 0, 0, 1, 1, 1, eaveRimGlowMat)
@@ -2093,8 +2135,8 @@ export function addWeaponShopV3(
   // 小門簷正下方內嵌 1 顆柔和暖金發光半球燈泡＋黃銅燈座環
   const bulbGeo = new SphereGeometry(0.135, 20, 10, 0, TAU, PI * 0.5, PI * 0.5)
   tempGeometries.add(bulbGeo)
-  put(shop, unitCylSmooth, C_BRASS, 0, 1.522, 1.98, 0.155, 0.042, 0.155, metalMat)
-  put(shop, bulbGeo, C_GLOW_BULB, 0, 1.504, 1.98, 1.0, 0.72, 1.0, glowMat)
+  put(shop, unitCylSmooth, C_BRASS, 0, 1.922, 2.24, 0.155, 0.042, 0.155, metalMat)
+  put(shop, bulbGeo, C_GLOW_BULB, 0, 1.904, 2.24, 1.0, 0.50, 1.0, glowMat)
 
   // 3d. 門口右側「四把銀亮立劍木架」（實尺寸 RoundedBoxGeometry + 4 把精雕銀鋼長劍；與右門框保持淨空杜絕後撐腿穿入門洞）
   const rack = frame(shop, 1.08, 0.0, 1.74)
@@ -2840,59 +2882,59 @@ export function addWeaponShopV3(
   //     嚴禁 triplanar: true，全數採用 doorTimberMat / signMetalMat / windowGlowMat，castShadow = false, userData.noShadow = true
   const doorHingePivot = new Group()
   doorHingePivot.name = 'door_hinge_pivot'
-  doorHingePivot.position.set(0.380, 0.128, 1.225)
+  doorHingePivot.position.set(0.520, 0.128, 1.225)
   shop.add(doorHingePivot)
 
   const doorCenterX = -doorHingePivot.position.x
   // 含倒角的門底 y = 0.158，比入口壓條高 6mm。
   put(doorHingePivot, doorLeafGeo, C_WALNUT, doorCenterX, 0.040, doorLeafZ, 1, 1, 1, doorTimberMat)
 
-  // 外側（+Z 面）7 條垂直胡桃木拼接門板條
-  for (let i = -3; i <= 3; i++) {
-    const px = i * 0.108
-    const archH = 0.80 + Math.sqrt(doorLeafRadius ** 2 - (Math.abs(px) + 0.047) ** 2)
+  // 外側（+Z 面）9 條垂直胡桃木拼接門板條
+  for (let i = -4; i <= 4; i++) {
+    const px = i * 0.116
+    const archH = 1.087 + Math.sqrt(doorLeafRadius ** 2 - (Math.abs(px) + 0.052) ** 2)
     put(
       doorHingePivot, unitRoundBox, i % 2 === 0 ? C_CEDAR : C_WALNUT,
-      doorCenterX + px, 0.056 + archH * 0.5, 0.068, 0.094, archH - 0.036, 0.024, doorTimberMat
+      doorCenterX + px, 0.056 + archH * 0.5, 0.068, 0.104, archH - 0.036, 0.024, doorTimberMat
     )
-    // 內側（-Z 面）7 條垂直胡桃木拼接門板條
+    // 內側（-Z 面）9 條垂直胡桃木拼接門板條
     put(
       doorHingePivot, unitRoundBox, i % 2 === 0 ? C_WALNUT : C_CEDAR,
-      doorCenterX + px, 0.056 + archH * 0.5, -0.008, 0.094, archH - 0.036, 0.022, doorTimberMat
+      doorCenterX + px, 0.056 + archH * 0.5, -0.008, 0.104, archH - 0.036, 0.022, doorTimberMat
     )
   }
-  // 內側上下 2 道橫向木條加強筋（寬 0.75m 明確包覆垂直門板條外緣 ±0.371m 杜絕端面共面 Z-fighting）
-  put(doorHingePivot, unitRoundBox, C_WALNUT_DARK, doorCenterX, 0.22, -0.018, 0.75, 0.066, 0.020, doorTimberMat)
-  put(doorHingePivot, unitRoundBox, C_WALNUT_DARK, doorCenterX, 0.94, -0.018, 0.75, 0.066, 0.020, doorTimberMat)
+  // 內側上下 2 道橫向木條加強筋（寬 1.04m 明確包覆垂直門板條外緣 ±0.516m 杜絕端面共面 Z-fighting）
+  put(doorHingePivot, unitRoundBox, C_WALNUT_DARK, doorCenterX, 0.22, -0.018, 1.04, 0.066, 0.020, doorTimberMat)
+  put(doorHingePivot, unitRoundBox, C_WALNUT_DARK, doorCenterX, 1.12, -0.018, 1.04, 0.066, 0.020, doorTimberMat)
 
   // 外側與內側 4 顆黃銅角釘
   for (const side of [-1, 1]) {
-    for (const dy of [0.12, 0.94]) {
-      put(doorHingePivot, unitSphereLow, C_BRASS, doorCenterX + side * 0.33, dy, 0.088, 0.025, 0.025, 0.020, signMetalMat)
+    for (const dy of [0.12, 1.12]) {
+      put(doorHingePivot, unitSphereLow, C_BRASS, doorCenterX + side * 0.46, dy, 0.088, 0.025, 0.025, 0.020, signMetalMat)
     }
-    for (const dy of [0.22, 0.94]) {
-      put(doorHingePivot, unitSphereLow, C_BRASS, doorCenterX + side * 0.33, dy, -0.030, 0.022, 0.022, 0.018, signMetalMat)
+    for (const dy of [0.22, 1.12]) {
+      put(doorHingePivot, unitSphereLow, C_BRASS, doorCenterX + side * 0.46, dy, -0.030, 0.022, 0.022, 0.018, signMetalMat)
     }
   }
 
-  // 外側暖金盾形發光窺視窗（對應原世界位置 y = 0.94, z = 1.622 / 1.644）
-  put(doorHingePivot, doorWinFrameGeo, C_BRASS, doorCenterX, 0.82, 0.082, 1.06, 1.06, 1, signMetalMat)
-  put(doorHingePivot, doorWinGlowGeo, C_WHITE, doorCenterX, 0.82, 0.104, 0.84, 0.84, 1, windowGlowMat)
+  // 外側暖金盾形發光窺視窗
+  put(doorHingePivot, doorWinFrameGeo, C_BRASS, doorCenterX, 1.08, 0.082, 1.06, 1.06, 1, signMetalMat)
+  put(doorHingePivot, doorWinGlowGeo, C_WHITE, doorCenterX, 1.08, 0.104, 0.84, 0.84, 1, windowGlowMat)
   // 內側暖金盾形發光窺視窗（-Z 面）
-  put(doorHingePivot, doorWinFrameGeo, C_BRASS, doorCenterX, 0.82, -0.020, 1.04, 1.04, 1, signMetalMat)
-  put(doorHingePivot, doorWinGlowGeo, C_WHITE, doorCenterX, 0.82, -0.038, 0.82, 0.82, 1, windowGlowMat)
+  put(doorHingePivot, doorWinFrameGeo, C_BRASS, doorCenterX, 1.08, -0.020, 1.04, 1.04, 1, signMetalMat)
+  put(doorHingePivot, doorWinGlowGeo, C_WHITE, doorCenterX, 1.08, -0.038, 0.82, 0.82, 1, windowGlowMat)
 
   // 外側黃銅圓門鎖座與橫握門把（左側鎖端）
-  put(doorHingePivot, unitSphere, C_BRASS, doorCenterX - 0.22, 0.50, 0.095, 0.048, 0.048, 0.036, signMetalMat)
-  putBeam(doorHingePivot, [doorCenterX - 0.22, 0.50, 0.128], [doorCenterX - 0.35, 0.50, 0.128], 0.018, C_BRASS, signMetalMat)
-  put(doorHingePivot, unitSphereLow, C_BRASS, doorCenterX - 0.35, 0.50, 0.128, 0.022, 0.022, 0.022, signMetalMat)
+  put(doorHingePivot, unitSphere, C_BRASS, doorCenterX - 0.32, 0.72, 0.095, 0.048, 0.048, 0.036, signMetalMat)
+  putBeam(doorHingePivot, [doorCenterX - 0.32, 0.72, 0.128], [doorCenterX - 0.46, 0.72, 0.128], 0.018, C_BRASS, signMetalMat)
+  put(doorHingePivot, unitSphereLow, C_BRASS, doorCenterX - 0.46, 0.72, 0.128, 0.022, 0.022, 0.022, signMetalMat)
   // 內側黃銅圓門鎖座與橫握門把（-Z 面）
-  put(doorHingePivot, unitSphere, C_BRASS, doorCenterX - 0.22, 0.50, -0.030, 0.044, 0.044, 0.032, signMetalMat)
-  putBeam(doorHingePivot, [doorCenterX - 0.22, 0.50, -0.060], [doorCenterX - 0.35, 0.50, -0.060], 0.017, C_BRASS, signMetalMat)
-  put(doorHingePivot, unitSphereLow, C_BRASS, doorCenterX - 0.35, 0.50, -0.060, 0.021, 0.021, 0.021, signMetalMat)
+  put(doorHingePivot, unitSphere, C_BRASS, doorCenterX - 0.32, 0.72, -0.030, 0.044, 0.044, 0.032, signMetalMat)
+  putBeam(doorHingePivot, [doorCenterX - 0.32, 0.72, -0.060], [doorCenterX - 0.46, 0.72, -0.060], 0.017, C_BRASS, signMetalMat)
+  put(doorHingePivot, unitSphereLow, C_BRASS, doorCenterX - 0.46, 0.72, -0.060, 0.021, 0.021, 0.021, signMetalMat)
 
   // 內側右側（樞軸側）2 組鍛造黃銅鉸鏈片（軸套＋長條葉片＋鉚釘）
-  for (const hy of [0.24, 0.80]) {
+  for (const hy of [0.24, 1.06]) {
     put(doorHingePivot, unitCylSmooth, C_BRASS, -0.004, hy, -0.010, 0.018, 0.108, 0.018, signMetalMat)
     put(doorHingePivot, unitRoundBox, C_BRASS, -0.108, hy, -0.024, 0.205, 0.052, 0.016, signMetalMat)
     put(doorHingePivot, unitSphereLow, C_IRON_DARK, -0.062, hy, -0.034, 0.012, 0.012, 0.010, signMetalMat)
@@ -2932,7 +2974,7 @@ export function addWeaponShopV3(
     const t = clamp((yc - p0[1]) / Math.max(1e-6, p1[1] - p0[1]), 0, 1)
     return lerp(p0[0], p1[0], t)
   }
-  const interiorWallGeo = createArchedCylinderWallGeometry(interiorBellyProfile, 0.46, 1.00, true, 44, 20)
+  const interiorWallGeo = createArchedCylinderWallGeometry(interiorBellyProfile, 0.60, 1.28, true, 44, 20)
   put(interiorGroup, interiorWallGeo, C_WHITE, 0, 0, 0, 1, 1, 1, plasterMat)
 
   // 8b. 原木拼接圓地板（y = 0.145 m, r = 1.48 m，13 條交錯深淺暖木板條，前緣切齊 z <= 1.44 不凸出屋外）
@@ -2965,7 +3007,7 @@ export function addWeaponShopV3(
     put(interiorGroup, unitRoundBox, C_WALNUT_DARK, 0, 0.144, 1.42, 0.88, 0.016, 0.075, timberMat)
   }
 
-  // 8c. 環牆胡桃木腰板（y = 0.15..0.68 m，避開正門洞 phi ∈ [0.34, TAU - 0.34]）＋ 6 根弧形原木壁柱
+  // 8c. 環牆胡桃木腰板（y = 0.15..0.68 m，避開正門洞 |x| < 0.60）＋ 6 根弧形原木壁柱
   {
     const wainscotProfile: [number, number, number, number][] = [
       [1.318, 0.145, C_WALNUT_DARK, 0.78],
@@ -2984,14 +3026,14 @@ export function addWeaponShopV3(
     const cTmp = new Color()
     for (let row = 0; row < nRows; row++) {
       const [r, y, hex, ao] = wainscotProfile[row]
-      const phiCut = Math.asin(clamp(0.46 / Math.max(1e-6, r), 0, 0.999))
+      const phiCut = Math.asin(clamp(0.60 / Math.max(1e-6, r), 0, 0.999))
       const invR = 1 / Math.max(1e-6, r)
       cTmp.setHex(hex)
       for (let col = 0; col <= segU; col++) {
         const u = col / segU
         const phi = lerp(phiCut, TAU - phiCut, u)
-        const x = col === 0 ? 0.46 : col === segU ? -0.46 : r * Math.sin(phi)
-        const z = col === 0 || col === segU ? Math.sqrt(Math.max(0, r * r - 0.46 * 0.46)) : r * Math.cos(phi)
+        const x = col === 0 ? 0.60 : col === segU ? -0.60 : r * Math.sin(phi)
+        const z = col === 0 || col === segU ? Math.sqrt(Math.max(0, r * r - 0.60 * 0.60)) : r * Math.cos(phi)
         // 每條垂直木板節奏輕微明暗交替
         const boardShade = col % 2 === 0 ? 1.0 : 0.91
         wPos.push(x, y, z)
@@ -3015,9 +3057,9 @@ export function addWeaponShopV3(
     wainscotGeo.setAttribute('color', new Float32BufferAttribute(wCol, 3))
     put(interiorGroup, wainscotGeo, C_WHITE, 0, 0, 0, 1, 1, 1, timberMat)
 
-    // 腰板頂壓條與底踢腳線（弧形管條，依管徑收尾於門框柱側面 |x| >= 0.46 杜絕凸入門洞）
-    const railTopPhi = Math.asin(clamp(0.485 / 1.442, 0, 0.999))
-    const railBotPhi = Math.asin(clamp(0.49 / 1.312, 0, 0.999))
+    // 腰板頂壓條與底踢腳線（弧形管條，依管徑收尾於門框柱側面 |x| >= 0.60 杜絕凸入門洞）
+    const railTopPhi = Math.asin(clamp(0.625 / 1.442, 0, 0.999))
+    const railBotPhi = Math.asin(clamp(0.63 / 1.312, 0, 0.999))
     const railPtsTop: Vector3[] = []
     const railPtsBot: Vector3[] = []
     for (let i = 0; i <= 36; i++) {
@@ -4181,7 +4223,6 @@ export function addWeaponShopV3(
   // =========================================================================
   const DOOR_OPEN_ANGLE = -PI / 2
   const DOOR_OPEN_PASS_THRESHOLD = 0.55
-  const DOOR_HALF_PASS = 0.30
   const OUTER_WALL_R = 1.68
   const INNER_WALL_R = 1.38
   const FLOOR_LOCAL_Y = 0.145
@@ -4383,7 +4424,8 @@ export function addWeaponShopV3(
 
     const prevR = Math.hypot(prevL.lx, prevL.lz)
     const wasInside = prevR < 1.42
-    const wasInDoorway = Math.abs(prevL.lx) <= DOOR_HALF_PASS + 0.06 && prevL.lz >= zMinPass && prevL.lz <= zMaxPass
+    const halfPass = clearHalfWidth - pr
+    const wasInDoorway = Math.abs(prevL.lx) <= halfPass && prevL.lz >= zMinPass && prevL.lz <= zMaxPass
 
     // 碰撞線段跟隨門板中線旋轉，入口判定仍沿用 DOOR_LOCAL_Z。
     const pushOutOfDoor = () => {
@@ -4393,8 +4435,14 @@ export function addWeaponShopV3(
       const cx = doorHingePivot.position.x + doorCenterX * cos + doorLeafZ * sin
       const cz = doorHingePivot.position.z - doorCenterX * sin + doorLeafZ * cos
       const halfWidth = doorLeafRadius + doorLeafBevel
-      return pushOutOfSegment(nx, nz, cx + halfWidth * cos, cz - halfWidth * sin,
-        cx - halfWidth * cos, cz + halfWidth * sin, pr + 0.04)
+      const ax = cx + halfWidth * cos
+      const az = cz - halfWidth * sin
+      const bx = cx - halfWidth * cos
+      const bz = cz + halfWidth * sin
+      if (crossesShopLeaf(prevL.lx, prevL.lz, nx, nz, ax, az, bx, bz, pr + 0.04)) {
+        return { x: prevL.lx, z: prevL.lz, hit: true }
+      }
+      return pushOutOfSegment(nx, nz, ax, az, bx, bz, pr + 0.04)
     }
 
     const resolveInteriorObstacles = (allowDoorExit: boolean): void => {
@@ -4428,7 +4476,7 @@ export function addWeaponShopV3(
         }
         // 室內圓牆滑牆約束（門開且對準門洞出口處放行出門）
         const nr = Math.hypot(nx, nz)
-        const exitingDoor = allowDoorExit && Math.abs(nx) <= DOOR_HALF_PASS && nz >= zMinPass
+        const exitingDoor = allowDoorExit && Math.abs(nx) <= halfPass && nz >= zMinPass
         if (nr > rInner && !exitingDoor) {
           const k = rInner / nr
           nx *= k
@@ -4438,7 +4486,7 @@ export function addWeaponShopV3(
       }
     }
 
-    if (doorOpen < DOOR_OPEN_PASS_THRESHOLD) {
+    if (doorOpen < DOOR_OPEN_PASS_THRESHOLD || halfPass < 0) {
       // 門關：屋外以封閉圓 r = 1.68 + playerRadius 滑牆阻擋；屋內鎖於室內圓與陳設內
       if (!wasInside) {
         const nr = Math.hypot(nx, nz)
@@ -4457,30 +4505,26 @@ export function addWeaponShopV3(
         resolveInteriorObstacles(false)
       }
     } else {
-      // 門開 >= 0.55：放行門洞通道 |lx| <= 0.30, lz ∈ [1.10, 1.85]（並與內外圓半徑無縫銜接）
-      const inDoorCorridor = Math.abs(nx) <= DOOR_HALF_PASS && nz >= zMinPass && nz <= zMaxPass
+      const inDoorCorridor = Math.abs(nx) <= halfPass && nz >= zMinPass && nz <= zMaxPass
       const inCorridorZ = nz >= zMinPass && nz <= zMaxPass
-      // 偵測單步跨越門洞開口（支援大步穿門，同時禁止從側牆/後牆瞬移穿牆）
-      let crossedDoorway = false
-      if ((prevL.lz > DOOR_LOCAL_Z && nz < DOOR_LOCAL_Z) || (prevL.lz < DOOR_LOCAL_Z && nz > DOOR_LOCAL_Z)) {
-        const denom = nz - prevL.lz
-        if (Math.abs(denom) > 1e-6) {
-          const tCross = (DOOR_LOCAL_Z - prevL.lz) / denom
-          const xAtDoor = lerp(prevL.lx, nx, clamp(tCross, 0, 1))
-          crossedDoorway = Math.abs(xAtDoor) <= DOOR_HALF_PASS + 0.05
-        }
-      }
-
-      if (inDoorCorridor) {
+      const clear = shopPassageClear(prevL.lx, prevL.lz, nx, nz, rInner, rOuter, halfPass)
+      if (!clear && (inDoorCorridor || (wasInside && nz > zMinPass && Math.abs(nx) <= halfPass))) {
+        nx = prevL.lx
+        nz = prevL.lz
+        hitWall = true
+      } else if (clear && nz > zMaxPass && (wasInside || wasInDoorway)) {
+        const res = pushOutOfDoor()
+        if (res.hit) { nx = res.x; nz = res.z; hitWall = true }
+      } else if (inDoorCorridor) {
         // 走廊放行，僅做開門扇線段防穿過檢查
         const res = pushOutOfDoor()
         if (res.hit) { nx = res.x; nz = res.z; hitWall = true }
       } else if (wasInDoorway && inCorridorZ && Math.abs(nx) < 0.65) {
         // 門廊內側撞左右門框柱 → 平滑滑牆貼門框
-        nx = clamp(nx, -DOOR_HALF_PASS, DOOR_HALF_PASS)
+        nx = clamp(nx, -halfPass, halfPass)
         hitWall = true
-      } else if (wasInside || (crossedDoorway && Math.hypot(nx, nz) < 1.42)) {
-        resolveInteriorObstacles(true)
+      } else if (wasInside || (clear && Math.hypot(nx, nz) <= rInner)) {
+        resolveInteriorObstacles(clear)
       } else {
         // 屋外繞行滑牆阻擋
         const nr = Math.hypot(nx, nz)
@@ -4498,6 +4542,13 @@ export function addWeaponShopV3(
       }
     }
 
+    // 門板推離後仍須留在門柱之間。
+    if (nz >= zMinPass && Math.hypot(nx, nz) < rOuter - 1e-7 &&
+        Math.hypot(nx, nz) > rInner + 1e-7 && Math.abs(nx) > halfPass + 1e-7) {
+      nx = prevL.lx
+      nz = prevL.lz
+      hitWall = true
+    }
     const outW = localToWorldXZ(nx, nz)
     const finalR = Math.hypot(nx, nz)
     const insideNow = finalR < 1.42

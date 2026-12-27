@@ -20,8 +20,8 @@ const MAX_POTIONS = 999
 const MAX_BONUS_HEARTS = 8
 const MAX_SHOP_HEARTS = 2
 
-const VALID_WEAPONS = new Set(['mapleSword', 'elvenBow', 'workGlove'])
-const VALID_ARMORS = new Set(['featherBoots', 'paladinPlate'])
+const VALID_WEAPONS = new Set(['mapleSword', 'elvenBow', 'workGlove', 'beginnerSword'])
+const VALID_ARMORS = new Set(['featherBoots', 'paladinPlate', 'beginnerTunic'])
 const VALID_GEAR = new Set([...VALID_WEAPONS, ...VALID_ARMORS])
 
 function fnv1a32Hex(input: string): string {

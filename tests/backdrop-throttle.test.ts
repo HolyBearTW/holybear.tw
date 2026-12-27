@@ -77,6 +77,14 @@ it('keeps the backdrop moving behind search but pauses for a second modal', asyn
   expect(document.documentElement.classList.contains('hb-backdrop-paused')).toBe(false)
 })
 
+it('keeps the backdrop live behind the theme picker dialog for instant preview', async () => {
+  cleanup.push(subscribeBackdropActivity(vi.fn()))
+  document.body.innerHTML = '<dialog class="hb-picker" open></dialog>'
+  await Promise.resolve()
+  expect(getBackdropActivity()).toEqual(idle)
+  expect(document.documentElement.classList.contains('hb-backdrop-paused')).toBe(false)
+})
+
 it('caps result pages to 30 fps without pausing during scroll and resets when leaving results', async () => {
   const main = document.createElement('main')
   document.body.append(main)

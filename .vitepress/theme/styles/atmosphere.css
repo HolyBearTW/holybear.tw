@@ -102,7 +102,7 @@ html.dark body:has(.hb-bits) #app .Layout:has(.opencc-converter-page) :is(.VPHer
 /* Keep the artwork at full opacity and protect foreground text. */
 html[data-background-theme] body:has(.hb-bits) #app {
   --scene-halo: #fff;
-  & .astra h1 {
+  & .astra:not(.hb-apple-home) h1 {
     filter: drop-shadow(0 0 2px var(--scene-halo)) drop-shadow(0 1px 5px var(--scene-halo));
   }
   & .VPNavBar.top :is(.VPNavBarTitle .title, .VPNavBarMenuLink, .VPFlyout > .button) {
@@ -217,13 +217,13 @@ html[data-background-theme] body #app .VPNav .VPNavBar.top > .wrapper {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
-html body.theme-mapleforest .astra {
+html body.theme-mapleforest .astra:not(.hb-apple-home) {
   --title-ink: #fff;
   --title-start: #9bfff1;
   --title-end: #89dfff;
   --mark-shadow: #032839;
 }
-html body.theme-mapleforest .astra h1 {
+html body.theme-mapleforest .astra:not(.hb-apple-home) h1 {
   filter: drop-shadow(0 2px 2px #062a38) drop-shadow(0 3px 12px #062a38bd);
 }
 

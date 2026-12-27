@@ -5,7 +5,7 @@ type Activity = Readonly<typeof idle>
 const subscribers = new Set<(activity: Activity) => void>()
 let activity: Activity = idle
 let observer: MutationObserver | undefined
-const modalSelector = ':is(dialog[open], .maple-ui-modal, .maple-tools-dialog, [role="dialog"][aria-modal="true"]):not(.fuwari-search-panel, dialog:not([open]), [hidden], [aria-hidden="true"])'
+const modalSelector = ':is(dialog[open], .maple-ui-modal, .maple-tools-dialog, [role="dialog"][aria-modal="true"]):not(.fuwari-search-panel, .hb-picker, dialog:not([open]), [hidden], [aria-hidden="true"])'
 const resultSelector = '[data-maple-result="true"]'
 const markers = modalSelector + ', ' + resultSelector
 
@@ -116,4 +116,19 @@ export function subscribeBackdropActivity(notify: (activity: Activity) => void) 
 
 export function useBackdropActivity() {
   onScopeDispose(subscribeBackdropActivity(() => {}))
+}
+
+if (import.meta.hot) {
+  import.meta.hot.dispose(() => {
+    observer?.disconnect()
+    observer = undefined
+    if (frame) window.cancelAnimationFrame(frame)
+    frame = nextDraw = 0
+    pending.clear()
+    subscribers.clear()
+    if (typeof document !== 'undefined') {
+      document.documentElement.classList.remove('hb-backdrop-paused')
+    }
+    activity = idle
+  })
 }

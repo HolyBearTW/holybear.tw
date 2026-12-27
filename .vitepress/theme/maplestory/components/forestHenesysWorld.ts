@@ -941,10 +941,10 @@ export function isInConnectorMouth(x: number, z: number): boolean {
     const abz = bz - az
     const l2 = abx * abx + abz * abz
     const u = ((x - ax) * abx + (z - az) * abz) / l2
-    if (u < -0.06 || u > 1.06) continue
+    if (u < -0.08 || u > 1.08) continue
     const t = clamp(u, 0, 1)
     const d = Math.hypot(x - (ax + abx * t), z - (az + abz * t))
-    if (d <= 0.62) return true
+    if (d <= 0.90) return true
   }
   return false
 }

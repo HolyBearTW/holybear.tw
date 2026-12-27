@@ -584,7 +584,9 @@ function buildHouse(
 
   // 環牆：切線灰泥板逐段拼，門與三扇窗留真洞口（不再是實心牆＋塗色窗）。
   const da = theme.doorAngle
-  const R = 1.3, wallBot = .04, wallTop = 1.86
+  // 近景門楣底距木地板 1.50 m，屋簷與天花板等量上移，陽台和窗台保留原高度。
+  const lift = doors ? 1.50 / scale - (1.48 - .145) : 0
+  const R = 1.3, wallBot = .04, wallTop = 1.86 + lift
   let plankIdx = 0
   const arc = (from: number, to: number, bot: number, top: number) => {
     const steps = Math.max(1, Math.ceil((to - from) / .2))
@@ -596,7 +598,7 @@ function buildHouse(
     }
   }
   for (const [from, to] of [[.3, .7], [1.18, 2.9], [-2.9, -1.18], [-.7, -.3]] as const) arc(from, to, wallBot, wallTop)
-  arc(-.3, .3, 1.52, wallTop)
+  arc(-.3, .3, 1.52 + lift, wallTop)
   for (const c of [-.94, .94, Math.PI]) {
     arc(c - .24, c + .24, wallBot, .58)
     arc(c - .24, c + .24, 1.42, wallTop)
@@ -605,12 +607,13 @@ function buildHouse(
   for (let i = 0; i < 16; i++) {
     const a = da + i * Math.PI / 8
     if (i) P(mats.bark, 'box', Math.sin(a) * 1.32, .13, Math.cos(a) * 1.32, .54, .2, .2, 0, a)
-    P(mats.woodDark, 'box', Math.sin(a) * 1.32, 1.9, Math.cos(a) * 1.32, .54, .13, .2, 0, a)
+    P(mats.woodDark, 'box', Math.sin(a) * 1.32, 1.9 + lift, Math.cos(a) * 1.32, .54, .13, .2, 0, a)
   }
   for (const rel of [-1.55, -.52, .52, 1.55, 2.45, -2.45]) {
     const a = da + rel
-    P(mats.bark, 'box', Math.sin(a) * 1.33, .96, Math.cos(a) * 1.33, .15, 1.84, .17, 0, a)
+    P(mats.bark, 'box', Math.sin(a) * 1.33, .96 + lift / 2, Math.cos(a) * 1.33, .15, 1.84 + lift, .17, 0, a)
   }
+  cy += lift * scale
   P(mats.mossDark, 'cyl', 0, 1.99, 0, 2.86, 0.1, 2.86)
   // 室內暖木天花板底襯與放射狀木椽樑，完全遮住上方 mossDark 圓盤，抬頭可見溫馨木構穹頂。
   P(mats.wood, 'cyl', 0, 1.915, 0, 2.52, 0.05, 2.52)
@@ -621,6 +624,7 @@ function buildHouse(
   }
   P(mats.woodDark, 'torus', 0, 1.86, 0, 2.42, 2.42, 0.42, 0, 0, Math.PI / 2)
 
+  cy -= lift * scale
   // 室內：木地板、地毯、桌燈、凳子、立體實木書櫃、床、吊燈——透窗與門縫可見。
   const nx = Math.sin(da), nz = Math.cos(da), tx = Math.cos(da), tz = -Math.sin(da)
   const local = (lx: number, lz: number): [number, number] => [tx * lx + nx * lz, tz * lx + nz * lz]
@@ -671,7 +675,7 @@ function buildHouse(
   P(mats.quilt, 'box', bedX, .5, bedZ, .7, .14, .95, 0, da)
   const [pilX, pilZ] = local(-.68, -1.05)
   P(mats.cream, 'ball', pilX, .58, pilZ, .44, .16, .3, 0, da)
-  P(mats.bark, 'cyl', 0, 1.68, 0, .035, .42, .035)
+  P(mats.bark, 'cyl', 0, 1.68 + lift / 2, 0, .035, .42 + lift, .035)
   P(mats.glow, 'ball', 0, 1.4, 0, .2, .24, .2)
 
   // 門（重設計）：框柱外緣 ±.45 蓋過牆洞邊（±.384）、框深 .3 包住牆厚，門框與牆洞齊平不漏縫；
@@ -679,13 +683,14 @@ function buildHouse(
   // 把手／窗環／窗櫺一律以門扇自身座標定位（u 沿門面、v 沿門面法線），不再用牆面法線偏移而懸空錯位。
   for (const sign of [-1, 1]) {
     const [fx, fz] = local(sign * .36, 1.27)
-    P(mats.bark, 'box', fx, .83, fz, .18, 1.66, .3, 0, da)
+    P(mats.bark, 'box', fx, .83 + lift / 2, fz, .18, 1.66 + lift, .3, 0, da)
     // 外倒角木框邊條與柱腳木座
     const [tx2, tz2] = local(sign * .335, 1.38)
-    P(mats.wood, 'box', tx2, .81, tz2, .075, 1.54, .095, 0, da)
+    P(mats.wood, 'box', tx2, .81 + lift / 2, tz2, .075, 1.54 + lift, .095, 0, da)
     const [plX, plZ] = local(sign * .355, 1.37)
     P(mats.woodDark, 'box', plX, .14, plZ, .19, .18, .16, 0, da)
   }
+  cy += lift * scale
   const [headX, headZ] = local(0, 1.27)
   P(mats.bark, 'box', headX, 1.58, headZ, .95, .2, .35, 0, da)
   // 門楣雙層飾條＋中央鍵石＋兩端黃銅裝飾釘
@@ -699,6 +704,7 @@ function buildHouse(
     const [rivX, rivZ] = local(sign * .39, 1.455)
     P(mats.brass, 'ball', rivX, 1.57, rivZ, .05, .05, .04)
   }
+  cy -= lift * scale
   const [sillX, sillZ] = local(0, 1.27)
   P(mats.bark, 'box', sillX, .07, sillZ, .94, .14, .34, 0, da)
   const ajar = doors ? 0 : .55
@@ -708,6 +714,8 @@ function buildHouse(
     col = new Map()
     const hinge = new Object3D()
     hinge.position.set(cx + hingeX * scale, cy, cz + hingeZ * scale)
+    hinge.scale.y = 1 + lift / 1.32
+    hinge.position.y += .15 * scale
     doors.push({ x: cx, y: cy, z: cz, angle: da, scale, hinge, parts: col })
   }
   const dirX = Math.cos(da - ajar), dirZ = -Math.sin(da - ajar)
@@ -743,6 +751,7 @@ function buildHouse(
   col = walls
   const [stepX, stepZ] = local(0, 1.52)
   P(mats.wood, 'box', stepX, .07, stepZ, .88, .12, .36, 0, da)
+  cy += lift * scale
   // 曲面菇帽門簷：單一圓頂菇帽（非平板）＋菌褶底盤＋斑點，雙木托架接回牆面。
   const [awnX, awnZ] = local(0, 1.62)
   P(mats.gill, 'cyl', awnX, 1.72, awnZ, 1.54, .07, 1.12, 0, da)
@@ -757,6 +766,7 @@ function buildHouse(
     seg(mats.bark, bx, 1.3, bz, ex, 1.7, ez, .07)
     P(mats.bark, 'box', bx, 1.42, bz, .12, .34, .21, 0, da)
   }
+  cy -= lift * scale
   // 窗：木框、拱飾、十字格柵、真玻璃、花槽（背面窗花槽較小）。
   for (const rel of [-.94, .94, Math.PI]) {
     const a = da + rel
@@ -791,6 +801,7 @@ function buildHouse(
       bs * 1.78 + bc * sign * .3, 2.02, bc * 1.78 - bs * sign * .3, .025)
   P(mats.brass, 'cone', bs * 1.52, .74, bc * 1.52, .12, .18, .12, Math.PI)
 
+  cy += lift * scale
   // 屋簷：獨立菌褶底盤＋帽緣包邊（單一菇帽的下緣，不再疊盤）。
   P(mats.gill, 'cyl', 0, 1.94, 0, 4.39, 0.14, 4.39)
   P(mats.bark, 'torus', 0, 1.99, 0, 4.38, 4.38, 0.55, 0, 0, Math.PI / 2)
@@ -955,7 +966,7 @@ export function addVillage(put: Put, tag?: HouseTagFn, parent?: Object3D) {
 
   // 右橋頭以短階銜接主屋陽台。
   for (let i = 0; i < 3; i++) {
-    wood('plank', HONEY, 4.12 + i * .195, -1.12 + i * .205, .35, .196, .21, 1.42)
+    wood('plank', HONEY, 4.12 + i * .195, -1.12 + i * .205, .35, .194, .21, 1.42)
   }
   putSegment(timber, WOOD, 4.12, -1.29, .35, 5.12, -.89, .35, .18)
   // 短階西端斜撐接回吊橋樹幹，不讓端頭懸空。

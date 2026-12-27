@@ -54,6 +54,7 @@ import {
 } from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { createNpc3DModel, type Npc3DModelHandle } from './forestNpcModels'
+import { crossesShopLeaf, shopPassageClear } from './forestWeaponShopV3'
 import type { InteriorLight } from './forestScene'
 
 export type TownShopKey = 'potionShop' | 'hairSalon' | 'beautyShop' | 'freeMarket'
@@ -1567,8 +1568,8 @@ function buildAnimatedArchDoor(
     const pane = bake.put(leaf, prims.disc, 0xffedb8, cx, peekY, side * 0.050, 0.105, 1, 0.105, mats.windowGlowMat)
     pane.rotation.x = side > 0 ? PI * 0.5 : -PI * 0.5
     // 黃銅把手與鎖座
-    bake.put(leaf, prims.sphere, C_BRASS, cx - leafHalfW * 0.62, 0.58, side * 0.060, 0.034, 0.034, 0.026, mats.dynMetal)
-    bake.put(leaf, prims.cylSmooth, C_BRASS, cx - leafHalfW * 0.62, 0.58, side * 0.074, 0.014, 0.072, 0.014, mats.dynMetal).rotation.z = PI * 0.5
+    bake.put(leaf, prims.sphere, C_BRASS, cx - leafHalfW * 0.62, 0.72, side * 0.060, 0.034, 0.034, 0.026, mats.dynMetal)
+    bake.put(leaf, prims.cylSmooth, C_BRASS, cx - leafHalfW * 0.62, 0.72, side * 0.074, 0.014, 0.072, 0.014, mats.dynMetal).rotation.z = PI * 0.5
   }
   // 鉸鏈軸套
   for (const hy of [0.24, leafSpring - 0.08]) {
@@ -1688,7 +1689,7 @@ function buildMushroomShopShell(
   const doorLocalZ = 1.66
   const outerWallR = 1.92
   const doorHalfW = MUSHROOM_DOOR_HALF_WIDTH
-  const doorSpringY = 1.06
+  const doorSpringY = 1.36
 
   // 外牆剖面（y ∈ [0.14, 2.28] 均精準開真圓拱門洞）
   const outerProfile: readonly WallProfileRow[] = [
@@ -1748,8 +1749,8 @@ function buildMushroomShopShell(
   const doorFrameGeo = createArchFrameGeometry(doorHalfW + 0.16, doorSpringY - floorY, doorHalfW + 0.024, doorSpringY - floorY, 0, 0.24, 28, 0.015)
   extBake.put(exteriorGroup, doorFrameGeo, opts.trimHex, 0, floorY, 1.82, 1, 1, 1, mats.timber)
 
-  const eave = extBake.frame(exteriorGroup, 0, 1.78, 2.05)
-  const eaveRoof = extBake.put(eave, prims.roundBox, opts.trimHex, 0, 0.10, -0.08, 1.36, 0.08, 0.30, mats.timber)
+  const eave = extBake.frame(exteriorGroup, 0, 1.95, 2.05)
+  const eaveRoof = extBake.put(eave, prims.roundBox, opts.trimHex, 0, 0.065, -0.08, 1.36, 0.06, 0.30, mats.timber)
   eaveRoof.rotation.x = 0.26
   for (const sx of [-0.56, 0.56]) {
     const brace = extBake.put(eave, prims.roundBox, C_OAK_DARK, sx, -0.06, -0.06, 0.07, 0.30, 0.08, mats.timber)
@@ -1792,8 +1793,8 @@ function buildMushroomShopShell(
   }
   extBake.put(exteriorGroup, prims.cylSmooth, opts.trimHex, 0.92, 4.10, -0.78, 0.22, 0.62, 0.22, mats.stoneCarved)
   extBake.put(exteriorGroup, prims.cylSmooth, C_STONE_LIGHT, 0.92, 4.42, -0.78, 0.28, 0.12, 0.28, mats.stoneCarved)
-  extBake.put(exteriorGroup, prims.cyl, C_IRON, 0, 2.08, 2.49, 0.025, 1.10, 0.025, mats.iron).rotation.z = PI * 0.5
-  for (const sx of [-0.52, 0.52]) {
+  extBake.put(exteriorGroup, prims.cyl, C_IRON, 0, 2.08, 2.49, 0.025, 0.76, 0.025, mats.iron).rotation.z = PI * 0.5
+  for (const sx of [-0.34, 0.34]) {
     extBake.put(exteriorGroup, prims.cyl, C_IRON, sx, 2.08, 2.10, 0.022, 0.82, 0.022, mats.iron).rotation.x = PI * 0.5
   }
 
@@ -1837,9 +1838,9 @@ function buildMushroomShopShell(
     prims,
     mats,
     opts.signMat,
-    [0, 2.07, 2.49],
-    1.07,
-    0.705,
+    [0, 2.08, 2.49],
+    0.68,
+    0.448,
     0.08,
     opts.label,
   )
@@ -2041,7 +2042,7 @@ function buildPotionShop(
     doorLocalZ: shell.doorLocalZ,
     doorHalfPass: MUSHROOM_DOOR_HALF_WIDTH,
     floorLocalY: shell.floorLocalY,
-    eyeOffset: 1.26,
+    eyeOffset: 1.10,
     lightLocalY: 1.88,
     obstacles: [
       { minX: -0.82, maxX: 0.82, minZ: -1.48, maxZ: -0.30 },
@@ -2191,7 +2192,7 @@ function buildHairSalon(
     doorLocalZ: shell.doorLocalZ,
     doorHalfPass: MUSHROOM_DOOR_HALF_WIDTH,
     floorLocalY: shell.floorLocalY,
-    eyeOffset: 1.26,
+    eyeOffset: 1.10,
     lightLocalY: 1.88,
     obstacles: [
       { minX: -0.90, maxX: 0.90, minZ: -1.46, maxZ: -0.78 },
@@ -2340,7 +2341,7 @@ function buildBeautyShop(
     doorLocalZ: shell.doorLocalZ,
     doorHalfPass: MUSHROOM_DOOR_HALF_WIDTH,
     floorLocalY: shell.floorLocalY,
-    eyeOffset: 1.26,
+    eyeOffset: 1.10,
     lightLocalY: 1.88,
     obstacles: [
       { minX: -0.82, maxX: 0.82, minZ: -1.46, maxZ: -0.70 },
@@ -3035,7 +3036,7 @@ export function addHenesysTownShops(
 
       const prevR = Math.hypot(prevL.lx, prevL.lz)
       const wasInside = prevR < rt.innerWallR + 0.06
-      const wasInDoorway = Math.abs(prevL.lx) <= halfPass + 0.08 && prevL.lz >= zMinPass && prevL.lz <= zMaxPass
+      const wasInDoorway = Math.abs(prevL.lx) <= halfPass + (rt.alwaysOpen ? 0.08 : 0) && prevL.lz >= zMinPass && prevL.lz <= zMaxPass
 
       const resolveCircle = (circle: { x: number; z: number; radius: number }): void => {
         const dx = lx - circle.x
@@ -3108,7 +3109,7 @@ export function addHenesysTownShops(
         const inDoorCorridor = Math.abs(lx) <= halfPass && lz >= zMinPass && lz <= zMaxPass
         const inCorridorZ = lz >= zMinPass && lz <= zMaxPass
         let crossedDoorway = false
-        if ((prevL.lz > rt.doorLocalZ && lz < rt.doorLocalZ) || (prevL.lz < rt.doorLocalZ && lz > rt.doorLocalZ)) {
+        if ((prevL.lz - rt.doorLocalZ) * (lz - rt.doorLocalZ) <= 0) {
           const denom = lz - prevL.lz
           if (Math.abs(denom) > 1e-6) {
             const tCross = clamp((rt.doorLocalZ - prevL.lz) / denom, 0, 1)
@@ -3117,13 +3118,18 @@ export function addHenesysTownShops(
           }
         }
 
-        if (inDoorCorridor) {
+        const clear = rt.alwaysOpen || shopPassageClear(prevL.lx, prevL.lz, lx, lz, rInner, rOuter, halfPass)
+        if (!clear && (inDoorCorridor || (wasInside && lz > zMinPass && Math.abs(lx) <= halfPass))) {
+          lx = prevL.lx
+          lz = prevL.lz
+          hit = true
+        } else if (inDoorCorridor || (!rt.alwaysOpen && clear && lz > zMaxPass && (wasInside || wasInDoorway))) {
           // 門洞寬闊放行
         } else if (wasInDoorway && inCorridorZ && Math.abs(lx) < halfPass + 0.45) {
           lx = clamp(lx, -halfPass, halfPass)
           hit = true
-        } else if (wasInside || (crossedDoorway && Math.hypot(lx, lz) < rt.innerWallR + 0.10)) {
-          resolveInterior(true)
+        } else if (wasInside || (clear && (crossedDoorway || (!rt.alwaysOpen && wasInDoorway)) && Math.hypot(lx, lz) < rt.innerWallR + 0.10)) {
+          resolveInterior(clear)
         } else {
           const nr = Math.hypot(lx, lz)
           if (nr < rOuter) {
@@ -3153,13 +3159,10 @@ export function addHenesysTownShops(
         const dz = lz - (az + along * uz)
         const dist = Math.hypot(dx, dz)
         const clearance = pr + 0.045
-        const prevSide = (prevL.lx - ax) * uz - (prevL.lz - az) * ux
-        const side = dx * uz - dz * ux
-        if (along > 0 && along < leafLength && prevSide * side < 0) {
-          // 單步跨過門板時，留在進入碰撞前的那一面。
-          const push = Math.sign(prevSide) * clearance - side
-          lx += push * uz
-          lz -= push * ux
+        if (crossesShopLeaf(prevL.lx, prevL.lz, lx, lz, ax, az,
+          ax + ux * leafLength, az + uz * leafLength, clearance)) {
+          lx = prevL.lx
+          lz = prevL.lz
           hit = true
         } else if (dist < clearance) {
           const push = clearance - dist
@@ -3169,6 +3172,13 @@ export function addHenesysTownShops(
         }
       }
 
+      const radius = Math.hypot(lx, lz)
+      if (!rt.alwaysOpen && radius < rOuter - 1e-7 && radius > rInner + 1e-7 &&
+          (lz < zMinPass || Math.abs(lx) > halfPass + 1e-7)) {
+        lx = prevL.lx
+        lz = prevL.lz
+        hit = true
+      }
       const outW = localToWorldXZ(rt.spec, lx, lz)
       x = outW.wx
       z = outW.wz

@@ -42,7 +42,8 @@ import { addCabinLunarNewYear } from './forestCabinLunarNewYear'
 import { addBanners } from './forestBanners'
 import { addCupidPark } from './forestCupidPark'
 import { addHeroMushroomHouseExterior } from './forestHeroMushroomHouse'
-import { addMushroomClockV3 } from './forestMushroomClockV3'
+import { addMushroomClockV3, type NearbyCrateInfo, type CrateHitResult } from './forestMushroomClockV3'
+export type { NearbyCrateInfo, CrateHitResult }
 import { addWeaponShopV3 } from './forestWeaponShopV3'
 import { addWindmillCottages } from './forestWindmillCottages'
 import { addHenesysNature, type HenesysNatureHandle } from './forestHenesysNature'
@@ -51,6 +52,26 @@ import {
   DECK_OFFSET, queryBridge, sampleHenesysGroundY, sampleHenesysGroundWalkY, isOnHenesysBridge, nearestHenesysStopIndex, henesysNorthEdge, isInConnectorMouth, PARK_ENTRY_U, PARK_EXIT_U, resolveHenesysWorldCollision, ROPE_BRIDGE_DIR, sampleHenesysWalkY, SHORT_BRIDGE_DIR, eastLink, parkBranchLength, parkFront, parkBack, sampleParkBranch, westLink, ropeBridge, shortBridge, type HenesysStop, type HenesysWorldHandle,
 } from './forestHenesysWorld'
 
+
+export function computeBackdropCameraPose(southView: boolean, aspect: number, x: number, y: number, t: number, scrollProgress = 0) {
+  const p = MathUtils.smoothstep(scrollProgress, 0, 1)
+  const bob = Math.sin(t * .35) * .08
+  if (southView) {
+    const [px, py, pz] = HENESYS_LAYOUT.southView.position
+    const [tx, ty, tz] = HENESYS_LAYOUT.southView.target
+    const advance = .3 * p
+    return {
+      position: [px - x * 1.1 + (tx - px) * advance, py + y * .45 + bob + (ty - py) * advance, pz + (tz - pz) * advance],
+      target: [tx - x * .4, ty - y * .35, tz],
+    } as const
+  }
+  const center = MathUtils.clamp((1.5 - aspect) * 1.8, 0, 1) * 6.6
+  const arc = Math.sin(Math.PI * p)
+  return {
+    position: [center + x * 1.45 + .85 * arc, 2.2 + y * .68 + bob + .95 * arc, 14.75 - 7.95 * p],
+    target: [center + x * .36 + .35 * arc, 2.45 - y * .48, 0 - 8.5 * p],
+  } as const
+}
 
 type Walk = {
   x: number; z: number; vx: number; vz: number; sway: number; bob: number
@@ -299,7 +320,7 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
   // selecting a different strip of the same atlas for adjacent instances.
   const deckWood = new TextureLoader().load(deckUrl, onTextureLoad)
   deckWood.colorSpace = SRGBColorSpace
-  deckWood.anisotropy = Math.min(4, maxAniso)
+  deckWood.anisotropy = Math.min(8, maxAniso)
   const deckNormal = new TextureLoader().load(normalUrl, onTextureLoad)
   const deckRoughness = new TextureLoader().load(roughnessUrl, onTextureLoad)
   deckNormal.colorSpace = deckRoughness.colorSpace = NoColorSpace
@@ -378,7 +399,8 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
     put('plank', 0xbc8253, px, top - .06, pz, 1.12, .12, .303, 0, eastYaw)
     for (const side of [-1, 1]) {
       const sx = px + side * ez * .51, sz = pz - side * ex * .51
-      westWood('box', 0x75462c, sx, top - .175, sz, .1, .17, .325, 0, eastYaw)
+      // 托木外緣內縮 4 mm，避開與踏板側面重疊的 3 cm 高區段。
+      westWood('box', 0x75462c, sx, top - .175, sz, .092, .17, .325, 0, eastYaw)
       if (i === 2 || i === 7) westWood('log', 0x75462c, sx, top - 1.14, sz, .13, 2.1, .13)
     }
   }
@@ -1269,6 +1291,7 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
   }
 
   const wsAnchor = weaponShop.getDoorAnchor()
+  const shopScale = Math.hypot(wsAnchor.outsideX - wsAnchor.insideX, wsAnchor.outsideZ - wsAnchor.insideZ) / 1.30
   // 圖書館與培訓中心自行處理雙向感應與手動關門，避免商店的室外靠近判定覆寫室內開門。
   const entrances = [
     {
@@ -1283,10 +1306,10 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
 
   const NEAR_TREEHOUSES = [
     // 左上藍屋、左下石榴紅屋、右下藍主屋（牆心與陽台不同心！）、右上石榴紅屋（同步 forestVillage 加寬陽台與正門朝向）
-    { bx: -5.38, bz: 0.45, br: 1.80, y: 2.08, eye: 1.04, wx: -5.38, wz: 0.45, wallR: 0.94, scale: 0.72, doorA: 0.55, gaps: [.9, 1.38] },
-    { bx: -8.55, bz: -0.08, br: 2.02, y: -0.69, eye: 1.05, wx: -8.55, wz: -0.08, wallR: 1.09, scale: 0.84, doorA: 0.52, gaps: [1.12] },
-    { bx: 6.40, bz: 1.25, br: 2.30, y: -0.57, eye: 1.05, wx: 6.72, wz: 0.87, wallR: 1.17, scale: 0.90, doorA: -0.14, gaps: [.42, .8, 1.18] },
-    { bx: 9.65, bz: 1.05, br: 1.98, y: 2.41, eye: 1.04, wx: 9.65, wz: 1.05, wallR: 1.07, scale: 0.82, doorA: 0.0, gaps: [-.68, .654] },
+    { bx: -5.38, bz: 0.45, br: 1.80, baseY: 2.02, y: 2.08, eye: 1.04, wx: -5.38, wz: 0.45, wallR: 0.94, scale: 0.72, doorA: 0.55, gaps: [.9, 1.38] },
+    { bx: -8.55, bz: -0.08, br: 2.02, baseY: -.76, y: -0.69, eye: 1.05, wx: -8.55, wz: -0.08, wallR: 1.09, scale: 0.84, doorA: 0.52, gaps: [1.12] },
+    { bx: 6.40, bz: 1.25, br: 2.30, baseY: -.64, y: -0.57, eye: 1.05, wx: 6.72, wz: 0.87, wallR: 1.17, scale: 0.90, doorA: -0.14, gaps: [.42, .8, 1.18] },
+    { bx: 9.65, bz: 1.05, br: 1.98, baseY: 2.34, y: 2.41, eye: 1.04, wx: 9.65, wz: 1.05, wallR: 1.07, scale: 0.82, doorA: 0.0, gaps: [-.68, .654] },
   ] as const
   const nearDoorOpen = NEAR_TREEHOUSES.map(() => 0)
 
@@ -1320,10 +1343,10 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
   const CANOPY_DX = 8.62, CANOPY_DZ = -1.44, CANOPY_L2 = CANOPY_DX * CANOPY_DX + CANOPY_DZ * CANOPY_DZ
   const LOWER_DX = 8.78, LOWER_DZ = -1.10, LOWER_L2 = LOWER_DX * LOWER_DX + LOWER_DZ * LOWER_DZ
 
-  const isInCottageInteriorZones = (c: (typeof windmillCottages.cottages)[number], px: number, pz: number, pad = 0): boolean => {
+  const isInCottageInteriorZones = (c: (typeof windmillCottages.cottages)[number], px: number, pz: number): boolean => {
     for (const z of c.interiorZones) {
       if (z.kind === 'circle') {
-        const r = Math.max(0.05, (z.radius ?? 1) + pad)
+        const r = Math.max(0.05, z.radius ?? 1)
         if ((px - z.cx) ** 2 + (pz - z.cz) ** 2 <= r * r) return true
       } else {
         const yaw = z.yaw ?? 0
@@ -1331,7 +1354,7 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
         const dx = px - z.cx, dz = pz - z.cz
         const lx = dx * cs - dz * sn
         const lz = dx * sn + dz * cs
-        if (Math.abs(lx) <= (z.halfW ?? 0.5) + pad && Math.abs(lz) <= (z.halfD ?? 0.5) + pad) return true
+        if (Math.abs(lx) <= (z.halfW ?? 0.5) && Math.abs(lz) <= (z.halfD ?? 0.5)) return true
       }
     }
     return false
@@ -1418,7 +1441,8 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
     // 4. 4 棟近景樹屋陽台環形平台（＋右下藍主屋梯腳橫木平台）
     for (const h of NEAR_TREEHOUSES) {
       if ((px - h.bx) ** 2 + (pz - h.bz) ** 2 <= h.br * h.br) {
-        hits.push({ y: h.y, eyeOffset: h.eye, kind: 'balcony', zone: 'forest' })
+        const indoors = Math.hypot(px - h.wx, pz - h.wz) <= h.wallR
+        hits.push({ y: indoors ? h.baseY + .145 * h.scale : h.y, eyeOffset: h.eye, kind: 'balcony', zone: 'forest' })
       }
     }
     if (px >= 7.15 && px <= 8.65 && pz >= 1.85 && pz <= 2.80) {
@@ -1459,9 +1483,19 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
       const zNorthEdge = henesysNorthEdge(px)
       const inPorchBridgeBlend = Math.abs(px) <= 1.75 && pz >= 1.0 && pz <= 2.85
       if (pz >= zNorthEdge || inPorchBridgeBlend) {
+        let groundEye = HENESYS_EYE_HEIGHT
+        for (const e of entrances) {
+          const edx = px - e.doorX, edz = pz - e.doorZ
+          const fwd = edx * e.nx + edz * e.nz
+          const lat = Math.abs(edx * e.nz - edz * e.nx)
+          if (fwd >= -0.25 && fwd < 1.8 && lat < 1.25) {
+            const t = MathUtils.smoothstep(fwd, 0.1, 1.8)
+            groundEye = Math.min(groundEye, MathUtils.lerp(1.06, HENESYS_EYE_HEIGHT, t))
+          }
+        }
         const bridge = queryBridge(px, pz)
-        if (bridge) hits.push({ y: bridge.deckY + DECK_OFFSET, eyeOffset: HENESYS_EYE_HEIGHT, kind: 'bridge', zone: 'henesys' })
-        hits.push({ y: sampleHenesysGroundWalkY(px, pz), eyeOffset: HENESYS_EYE_HEIGHT, kind: 'henesys', zone: 'henesys' })
+        if (bridge) hits.push({ y: bridge.deckY + DECK_OFFSET, eyeOffset: groundEye, kind: 'bridge', zone: 'henesys' })
+        hits.push({ y: sampleHenesysGroundWalkY(px, pz), eyeOffset: groundEye, kind: 'henesys', zone: 'henesys' })
       }
     }
 
@@ -1470,16 +1504,19 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
     for (const hit of bowmanSchool.getFloorHits(px, pz, _feetY)) hits.push({ ...hit, zone: 'henesys' })
     for (const hit of magicLibrary.getFloorHits(px, pz, _feetY)) hits.push({ ...hit, zone: 'forest' })
     // 10. 6 棟可開門進入村屋室內地板（武器商店 + 風車磨坊 + 4 棟童話民居）
-    if (weaponShop.isInside(px, pz) || (weaponShop.getDoorOpen() >= 0.45 && Math.hypot(px - wsAnchor.doorX, pz - wsAnchor.doorZ) <= 0.90)) {
-      hits.push({ y: wsAnchor.doorY, eyeOffset: 1.18, kind: 'villageRoom', zone: 'henesys' })
+    const { nx, nz } = entrances[0]
+    const dx = px - wsAnchor.doorX, dz = pz - wsAnchor.doorZ
+    const forward = dx * nx + dz * nz
+    if (weaponShop.isInside(px, pz) || (weaponShop.getDoorOpen() >= .55
+      && forward >= -.44 * shopScale && forward < 0 && Math.abs(dx * nz - dz * nx) <= .52 * shopScale - PLAYER_R)) {
+      hits.push({ y: wsAnchor.doorY, eyeOffset: 1.08, kind: 'villageRoom', zone: 'henesys' })
     }
     for (const c of windmillCottages.cottages) {
-      const doorPassable = c.state.doorOpen || c.state.openAmount >= 0.45
-      if (
-        c.state.playerInside
-        || isInCottageInteriorZones(c, px, pz, 0.08)
-        || (doorPassable && Math.hypot(px - c.doorWorld.x, pz - c.doorWorld.z) <= 0.85)
-      ) {
+      const dx = px - c.doorWorld.x, dz = pz - c.doorWorld.z
+      const forward = dx * c.doorNormal.x + dz * c.doorNormal.z
+      const lateral = dx * c.doorNormal.z - dz * c.doorNormal.x
+      if (isInCottageInteriorZones(c, px, pz) || (c.state.openAmount >= .55
+        && forward >= -.75 && forward < 0 && Math.abs(lateral) <= Math.max(.14, c.doorHalfWidth - PLAYER_R))) {
         hits.push({ y: c.floorWorldY, eyeOffset: c.interiorEyeHeight, kind: 'villageRoom', zone: 'henesys' })
       }
     }
@@ -1550,7 +1587,7 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
     let underfoot: (typeof CONNECTOR_DECKS)[number] | undefined
     let heightGap = .45
     for (const c of CONNECTOR_DECKS) {
-      const deck = c.surface(prevX, prevZ, .62)
+      const deck = c.surface(prevX, prevZ, CONNECTOR_HALF_WIDTH)
       if (deck && Math.abs(deck.y - feetY) < heightGap) {
         underfoot = c
         heightGap = Math.abs(deck.y - feetY)
@@ -1565,7 +1602,16 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
       const prev = (prevX - c.ax) * nx + (prevZ - c.az) * nz
       const next = (cx - c.ax) * nx + (cz - c.az) * nz
       // 斜接石板翼時，護欄不能橫斷同高度的實地。往谷側走仍受完整護欄限制。
-      if (Math.abs(next) <= .88 && cz >= henesysNorthEdge(cx) && Math.abs(feetY - sampleHenesysGroundWalkY(cx, cz)) <= .25) continue
+      if (Math.abs(next) <= .90 && cz >= henesysNorthEdge(cx) && Math.abs(feetY - sampleHenesysGroundWalkY(cx, cz)) <= .35) continue
+      // 開放木階（westLink / eastLink）無高護欄，讓寬踏面內側順暢下到廣場，避免 0.56~0.86m 夾縫卡死。
+      const isOpenStair = c.key === 'westLink' || c.key === 'eastLink'
+      if (isOpenStair && Math.abs(prev) <= CONNECTOR_HALF_WIDTH) {
+        const clamped = MathUtils.clamp(next, -.76, .76)
+        const delta = clamped - next
+        cx += delta * nx
+        cz += delta * nz
+        continue
+      }
       const delta = rail(prev, next, .56, .88) - next
       cx += delta * nx
       cz += delta * nz
@@ -1622,7 +1668,7 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
       && (cx - h.bx) ** 2 + (cz - h.bz) ** 2 <= (h.br + 0.35) ** 2
     ) || (feetY >= -1.1 && feetY <= 1.2 && cx >= 7.0 && cx <= 8.85 && cz >= 1.65 && cz <= 3.0)
       || (feetY >= -2.55 && ((cx - 7.2) ** 2 + (cz - 3.7) ** 2 <= 1.45 ** 2 || (cx - 11.0) ** 2 + (cz - 2.86) ** 2 <= 1.45 ** 2))
-    const onConn = cz < 4.35 && feetY > -2.5 && isInConnectorMouth(cx, cz)
+    const onConn = (underfoot !== undefined || (cz < 5.65 && feetY > -2.5 && isInConnectorMouth(cx, cz)))
     const useHenesysCol = (feetY < 1.9 || cz > 10 || Math.abs(cx) > 14) && cz >= 1.05 && !inPorchCenter && rCandCabin >= 4.28 && !onConn && !onNearTreehouse
 
     if (useHenesysCol) {
@@ -1663,18 +1709,14 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
       cx = schoolStep.x
       cz = schoolStep.z
     } else {
-      const lib = magicLibrary.resolveCollision(prevX, prevZ, cx, cz, feetY, airborne, PLAYER_R)
-      cx = lib.x
-      cz = lib.z
-      if (lib.inside) insideHouseKey = 'magicLibrary'
       // 魔法森林區：4 棟近景樹屋雙面環牆碰撞（留真實門洞缺口，開放世界可直接步行進出室內！）
-      for (const h of NEAR_TREEHOUSES) {
+      for (const [i, h] of NEAR_TREEHOUSES.entries()) {
         if (feetY < h.y - 0.8 || feetY > h.y + 2.2) continue
         const dx = cx - h.wx, dz = cz - h.wz
         const radius = Math.hypot(dx, dz)
         const forward = dx * Math.sin(h.doorA) + dz * Math.cos(h.doorA)
         const side = dx * Math.cos(h.doorA) - dz * Math.sin(h.doorA)
-        if (forward > 0 && Math.abs(side) <= Math.max(0.28, 0.36 * h.scale)) continue
+        if (nearDoorOpen[i] >= .8 && forward > 0 && Math.abs(side) <= .26 * h.scale) continue
         const inside = Math.hypot(prevX - h.wx, prevZ - h.wz) < h.wallR
         const limit = h.wallR + (inside ? -0.18 : 0.19)
         if (radius > 1e-6 && (inside ? radius > limit : radius < limit)) {
@@ -1682,22 +1724,25 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
           cz = h.wz + (dz * limit) / radius
         }
       }
-      // 聖小熊小屋牆圓（留大門洞 |x| <= 0.80, z < 3.4）
-      if (feetY < 0.8 && rCandCabin < 4.27) {
-        const prevR = Math.hypot(prevX, prevZ - 5.55)
-        const curR = rCandCabin
-        const inDoor = Math.abs(cx) <= 0.80 && cz < 3.4
-        if (!inDoor) {
-          if (prevR < 3.28 && curR > 3.12) {
-            const k = 3.12 / Math.max(1e-6, curR)
-            cx *= k
-            cz = 5.55 + (cz - 5.55) * k
-          } else if (prevR >= 3.28) {
-            const k = 4.27 / Math.max(1e-6, curR)
-            cx *= k
-            cz = 5.55 + (cz - 5.55) * k
-          }
-        }
+    }
+
+    if (Math.hypot(cx - library.x, cz - library.z) < 12) {
+      const lib = magicLibrary.resolveCollision(prevX, prevZ, cx, cz, feetY, airborne, PLAYER_R)
+      cx = lib.x
+      cz = lib.z
+      if (lib.inside) insideHouseKey = 'magicLibrary'
+    }
+
+    // 小屋雙扇門固定敞開。門廊在牆外，只有穿越正面牆體時才收窄到門框。
+    const cabinR = Math.hypot(cx, cz - 5.55)
+    if (feetY < .8 && Math.abs(cx) <= 1.28 && prevZ <= 2.2 && cz > 2.2 && Math.abs(cx) > .80) {
+      cz = 2.2
+    } else if (feetY < .8 && cabinR < 4.27 && !(Math.abs(cx) <= 1.28 && cz <= 2.2) && !(Math.abs(cx) <= .80 && cz < 3.4)) {
+      const inside = Math.hypot(prevX, prevZ - 5.55) < 3.28
+      const limit = inside ? 3.12 : 4.27
+      if (!inside || cabinR > limit) {
+        cx *= limit / cabinR
+        cz = 5.55 + (cz - 5.55) * limit / cabinR
       }
     }
 
@@ -2100,6 +2145,8 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
     toggleNearbyVillageDoor,
     getVillageStopPose, getNearbyNpc, MAGIC_LIBRARY_STAND_POSE, MAGIC_LIBRARY_TELESCOPE_VIEW,
     isNearTelescope(wx: number, feetY: number, wz: number) { return magicLibrary.isNearTelescope(wx, feetY, wz) },
+    nearbyCrate(px: number, py: number, pz: number, radius = 2.8) { return mushroomClock.nearbyCrate(px, py, pz, radius) },
+    hitCrate(px: number, py: number, pz: number, radius = 2.8) { return mushroomClock.hitCrate(px, py, pz, radius) },
     nearbyMonster(px: number, py: number, pz: number, radius = 3.3) { return monsters.nearby(px, py, pz, radius) },
     huntMonster(px: number, py: number, pz: number, radius = 3.3, rawAtk = 8) { return monsters.hunt(px, py, pz, radius, rawAtk) },
     getNearbyLadder,
@@ -2174,7 +2221,7 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
         const pos = bridge.pose(walk.across)
         const camYaw = -pos[3] - walk.pan - lookX
         const [tx, tz] = routeTangent(bridge, walk.across)
-        const along = routeStep(forward, camYaw, tx, tz, west ? .18 : .5)
+        const along = routeStep(forward, camYaw, tx, tz, west || east ? .18 : .5)
         if (west && walk.across <= WEST_LADDER_RANGE) {
           const [lx, lz] = unitXZ(pos, LEFT_LADDER_FOOT)
           const facing = routeDot(camYaw, lx, lz)
@@ -2462,7 +2509,7 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
         if (walk.height === 1 && !vertical && (walk.path === 2 || walk.path === 3)) {
           const u = walk.path === 3 ? 1 : walk.across
           const [tx, tz] = routeTangent(upperBalcony, u)
-          const dir = routeStep(forward, -upperBalcony.pose(u)[3] - walk.pan - lookX, tx, tz, .45)
+          const dir = routeStep(forward, -upperBalcony.pose(u)[3] - walk.pan - lookX, tx, tz, .20)
           if (walk.path === 3 && dir < 0) {
             walk.path = 2
             walk.across = 1
@@ -2641,7 +2688,7 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
     palette(dark: boolean) {
       applyPalette(dark)
     },
-    draw(t:number,x:number,y:number,exploring:boolean,walk:Walk,weather:Weather,paused:boolean,backdrop:Backdrop='forest', drownProgress = 0, frameMs = 0) {
+    draw(t:number,x:number,y:number,exploring:boolean,walk:Walk,weather:Weather,paused:boolean,backdrop:Backdrop='forest', drownProgress = 0, frameMs = 0, scrollProgress = 0) {
       const slowFps = sampleFrame(frameMs, exploring, paused)
       const announce = notify(frameMs, slowFps > 0, paused)
       if (slowFps) reduceLoad(slowFps, announce)
@@ -2653,16 +2700,9 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
       layers[1].visible = exploring && !usingScope
       layers[2].visible = false
       if (!exploring) {
-        if (southView) {
-          const [px, py, pz] = HENESYS_LAYOUT.southView.position
-          const [tx, ty, tz] = HENESYS_LAYOUT.southView.target
-          camera.position.set(px - x * 1.1, py + y * 0.45 + Math.sin(t * .35) * .08, pz)
-          camera.lookAt(tx - x * 0.4, ty - y * 0.35, tz)
-        } else {
-          const center = MathUtils.clamp((1.5-camera.aspect)*1.8,0,1)*6.6
-          camera.position.set(center+x*1.45,2.2+y*.68+Math.sin(t*.35)*.08,14.75)
-          camera.lookAt(center+x*.36,2.45-y*.48,0)
-        }
+        const pose = computeBackdropCameraPose(southView, camera.aspect, x, y, t, scrollProgress)
+        camera.position.set(...pose.position)
+        camera.lookAt(...pose.target)
       } else if (usingScope) {
         // 由二樓望遠鏡切換至樹冠上方的星象視點，俯仰與方位完全由望遠鏡控制。
         camera.position.set(MAGIC_LIBRARY_TELESCOPE_VIEW.x, MAGIC_LIBRARY_TELESCOPE_VIEW.y, MAGIC_LIBRARY_TELESCOPE_VIEW.z)
