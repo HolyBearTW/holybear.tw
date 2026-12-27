@@ -79,3 +79,76 @@ export async function fetchPopularPosts(
   return ranked.sort((a, b) => Number(isFeaturedPost(b)) - Number(isFeaturedPost(a))
     || b.views - a.views || compareCoverAndDate(a, b)).slice(0, limit)
 }
+
+export interface HomePowerRankingEntry {
+  rank: number
+  characterName: string
+  worldName: string
+  jobName: string
+  level: number
+  combatPower: number
+}
+
+export interface HomePowerRankingSummary {
+  total: number
+  items: HomePowerRankingEntry[]
+  source: 'live' | 'snapshot'
+}
+
+function parseRanking(data: unknown, limit: number, source: HomePowerRankingSummary['source']): HomePowerRankingSummary | null {
+  if (!data || typeof data !== 'object' || !('items' in data) || !Array.isArray(data.items) || !data.items.length) return null
+  const items: HomePowerRankingEntry[] = []
+  const clean = (value: unknown) => typeof value === 'string' ? value.trim() : ''
+  for (const row of data.items) {
+    const characterName = clean(row?.characterName)
+    if (!characterName || !Number.isSafeInteger(row.combatPower) || row.combatPower <= 0) return null
+    if (items.length < limit) {
+      items.push({
+        rank: items.length + 1,
+        characterName,
+        worldName: clean(row.worldName),
+        jobName: clean(row.jobName),
+        level: Number.isSafeInteger(row.level) ? row.level : 0,
+        combatPower: row.combatPower,
+      })
+    }
+  }
+  const total = 'total' in data ? Number(data.total) : NaN
+  return { total: Number.isSafeInteger(total) && total >= items.length ? total : data.items.length, items, source }
+}
+
+export async function fetchHomePowerRanking(snapshotUrl: string, limit = 4): Promise<HomePowerRankingSummary | null> {
+  if (typeof window === 'undefined' || !Number.isSafeInteger(limit) || limit < 1) return null
+  const controller = new AbortController()
+  const timeout = window.setTimeout(() => controller.abort(), 3500)
+  try {
+    const res = await fetch(`/api/rankings/combat-power?page=1&pageSize=${limit}`, {
+      cache: 'no-store', signal: controller.signal,
+    })
+    if (res.ok) {
+      const live = parseRanking(await res.json(), limit, 'live')
+      if (live) return live
+    }
+  } catch {
+    // Local development and maintenance can leave the API unavailable.
+  } finally {
+    window.clearTimeout(timeout)
+  }
+  try {
+    const res = await fetch(snapshotUrl, { cache: 'no-cache' })
+    return res.ok ? parseRanking(await res.json(), limit, 'snapshot') : null
+  } catch {
+    return null
+  }
+}
+
+export function formatCombatPowerShort(power: number, en: boolean): string {
+  if (en) {
+    if (power >= 1e9) return `${(power / 1e9).toFixed(2)}B`
+    if (power >= 1e6) return `${(power / 1e6).toFixed(1)}M`
+  } else {
+    if (power >= 1e8) return `${(power / 1e8).toFixed(2)} 億`
+    if (power >= 1e4) return `${Math.round(power / 1e4).toLocaleString()} 萬`
+  }
+  return power.toLocaleString()
+}

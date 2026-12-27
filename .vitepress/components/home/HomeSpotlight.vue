@@ -363,7 +363,10 @@ onUnmounted(() => {
 
     <div class="hb-spotlight-copy">
       <p class="hb-spotlight-kicker">HOLYBEARTW · INDEPENDENT BUILDER</p>
-      <h2>{{ en ? 'Turning curiosity into tools, and a personal site into a world.' : '把興趣寫成工具，把網站打造成世界。' }}</h2>
+      <h2>
+        <template v-if="en"><span>Tools born from passion,</span> <span>a site built like a world.</span></template>
+        <template v-else><span>把興趣寫成工具，</span><span>把網站打造成世界。</span></template>
+      </h2>
       <p class="hb-spotlight-lead">
         <template v-if="en">
           <a :href="withBase('/en/company')">HolyBearTW</a> builds web tools and interactive experiences for players and makers.
@@ -407,7 +410,7 @@ onUnmounted(() => {
   gap: clamp(28px, 4vw, 64px);
   width: min(1180px, 92%);
   margin: 0 auto;
-  padding: clamp(48px, 8vw, 96px) 0;
+  padding: clamp(28px, 4vw, 48px) 0 clamp(24px, 3.5vw, 40px);
   color: var(--ink);
   text-shadow: var(--hb-home-shadow, none);
   font-variant-numeric: tabular-nums;
@@ -415,7 +418,7 @@ onUnmounted(() => {
 .hb-spotlight-stage {
   position: relative;
   isolation: isolate;
-  min-height: min(72vh, 640px);
+  min-height: auto;
   display: grid;
   place-items: center;
   perspective: 1000px;
@@ -426,13 +429,13 @@ onUnmounted(() => {
   z-index: 0;
   pointer-events: none;
   background:
-    radial-gradient(ellipse 56% 60% at 50% 46%, rgb(0 8 16 / 50%) 0%, rgb(0 10 18 / 26%) 34%, rgb(0 8 14 / 10%) 62%, rgb(0 8 14 / 3%) 82%, transparent 100%);
+    radial-gradient(ellipse 56% 60% at 50% 50%, rgb(0 8 16 / 50%) 0%, rgb(0 10 18 / 26%) 34%, rgb(0 8 14 / 10%) 62%, rgb(0 8 14 / 3%) 82%, transparent 100%);
 }
 .hb-spotlight-frame {
   position: relative;
   z-index: 1;
   width: min(100%, 560px);
-  aspect-ratio: 1;
+  aspect-ratio: 3 / 2;
 }
 .hb-spotlight-rig {
   position: relative;
@@ -445,7 +448,7 @@ onUnmounted(() => {
 }
 .hb-spotlight-pool {
   position: absolute;
-  inset: 8% 6% 12%;
+  inset: 10% 6%;
   pointer-events: none;
   background: radial-gradient(ellipse 68% 72% at 50% 46%, rgb(4 10 18 / 46%) 0%, rgb(4 10 18 / 18%) 46%, rgb(4 10 18 / 6%) 72%, transparent 100%);
   filter: blur(14px);
@@ -590,6 +593,7 @@ onUnmounted(() => {
   text-wrap: pretty;
   text-shadow: var(--hb-home-shadow, none);
 }
+.hb-spotlight-copy h2 span { display: inline-block; }
 .hb-spotlight-lead {
   margin: 0 0 28px;
   max-width: 36em;
@@ -672,33 +676,65 @@ onUnmounted(() => {
   .hb-glass-cta { transition: transform .22s ease, border-color .22s ease; }
   .hb-glass-cta:hover { transform: translateY(-2px); border-color: var(--accent); }
 }
+@media (width > 900px) {
+  .hb-spotlight-stage { align-self: end; }
+}
 @media (max-width: 900px) {
   .hb-spotlight-section {
+    --ink: var(--hb-surface-ink, #091d2c);
+    --sub: var(--hb-surface-muted, #2f4558);
+    width: calc(100% - 28px);
     grid-template-columns: minmax(0, 1fr);
-    gap: 28px;
-    padding: 40px 0 56px;
+    margin: 18px auto 14px;
+    padding: 14px 16px 22px;
+    gap: 18px;
+    border-radius: 26px;
+    border: 1px solid var(--hb-surface-edge, var(--line));
+    background: var(--hb-surface-fill, rgb(245 251 255 / 72%));
+    -webkit-backdrop-filter: var(--hb-surface-filter, blur(10px) saturate(135%));
+    backdrop-filter: var(--hb-surface-filter, blur(10px) saturate(135%));
+    box-shadow: var(--hb-surface-shadow, 0 8px 28px #0924390a);
+    text-shadow: none;
   }
   .hb-spotlight-stage { min-height: 0; }
-  .hb-spotlight-frame { width: min(100%, 420px); }
+  .hb-spotlight-frame { width: 100%; }
+  .hb-spotlight-photo { border-radius: 18px; }
+  .hb-spotlight-halo,
+  .hb-spotlight-vignette,
+  .hb-spotlight-pool { display: none; }
   .hb-spotlight-copy { text-align: left; }
-}
-@media (max-width: 560px) {
+  .hb-spotlight-copy::before { display: none !important; }
+  .hb-spotlight-copy,
+  .hb-spotlight-copy :is(h2, p, a, span, strong, article) {
+    text-shadow: none !important;
+  }
+  .hb-spotlight-copy h2 {
+    font-size: clamp(23px, 6.4vw, 30px);
+    line-height: 1.24;
+  }
   .hb-spotlight-stats {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 16px;
-    padding-top: 18px;
+    margin-bottom: 0;
+    padding-top: 16px;
+    border-top: 1px solid color-mix(in srgb, var(--hb-surface-ink, currentColor) 14%, transparent);
   }
-  .hb-spotlight-card,
+  .hb-spotlight-card {
+    padding: 2px 8px;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
   .hb-spotlight-card + .hb-spotlight-card {
-    padding: 14px 0 0;
-    border-left: 0;
-    border-top: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+    padding-left: 8px;
+    border-left: 1px solid color-mix(in srgb, var(--hb-surface-ink, currentColor) 14%, transparent);
   }
-  .hb-spotlight-card:first-child {
-    padding-top: 0;
-    border-top: 0;
+  .hb-spotlight-card strong { font-size: clamp(22px, 6.2vw, 28px); }
+  .hb-spotlight-card span {
+    font-size: 11.5px;
+    line-height: 1.35;
   }
-  .hb-spotlight-copy h2 { font-size: clamp(26px, 8vw, 34px); }
+  .hb-spotlight-actions {
+    margin-top: 18px;
+    flex-wrap: nowrap;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .hb-spotlight-rig,

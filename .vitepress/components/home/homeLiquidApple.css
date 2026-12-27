@@ -1,6 +1,10 @@
 .astra.hb-apple-home,
 .astra.hb-apple-home :is(h1, h2, h3, .hb-vision-line, .hb-hero-description) {
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei UI", "Helvetica Neue", sans-serif;
+  font-family: "LINESeed", var(--vp-font-family-base), -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei UI", sans-serif;
+}
+
+body:has(.hb-apple-home) #app .BlogVPFooter {
+  padding-top: 20px !important;
 }
 
 .astra.hb-apple-home {
@@ -16,7 +20,7 @@
   --hb-cta-fill: rgb(235 249 255 / 75%);
   --hb-cta-ink: #06263b;
   color: var(--hb-home-title);
-  padding-bottom: calc(9rem + env(safe-area-inset-bottom));
+  padding-bottom: calc(0.5rem + env(safe-area-inset-bottom));
 }
 
 html.dark .astra.hb-apple-home {
@@ -199,6 +203,8 @@ html:not(.dark)[data-background-theme="none"] .astra.hb-apple-home {
 }
 
 .hb-hero-title-wrap {
+  --sparkle-start: #00FFEE;
+  --sparkle-end: #8F70FF;
   --title-base: #ffffff;
   --title-body: linear-gradient(110deg, #C1836C 0%, #F7E1C4 16%, #8F70FF 36%, #00FFEE 56%, #33FFFF 74%, #F7E1C4 88%, #C1836C 100%);
   --title-surface: linear-gradient(180deg, rgb(255 255 255 / 54%) 0%, rgb(255 255 255 / 14%) 42%, rgb(255 255 255 / 0%) 58%, rgb(220 250 255 / 22%) 100%);
@@ -232,6 +238,8 @@ html:not(.dark)[data-background-theme]:not(
   --hb-vision-shadow: var(--hb-home-shadow);
 
   & .hb-hero-title-wrap {
+    --sparkle-start: #0095a0;
+    --sparkle-end: #5938c7;
     --title-base: #1d1d1f;
     --title-body: var(--gem-body);
     --title-glint: var(--gem-glint);
@@ -242,6 +250,8 @@ html:not(.dark)[data-background-theme]:not(
 
 html:not(.dark)[data-background-theme="none"] .hb-hero-title-wrap {
   filter: none;
+  --sparkle-start: #0095a0;
+  --sparkle-end: #5938c7;
   --title-base: #1d1d1f;
   --title-body: var(--gem-body);
   --title-glint: var(--gem-glint);
@@ -315,10 +325,46 @@ html:not(.dark)[data-background-theme="none"] .hb-hero-title-wrap {
 
 .hb-hero-sparkle {
   position: absolute;
-  top: -.12em;
-  right: -.24em;
-  width: .22em;
-  opacity: .8;
+  top: -.24em;
+  right: -.38em;
+  width: .42em;
+  height: .42em;
+  overflow: visible;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 3px rgb(4 24 42 / 45%)) drop-shadow(0 0 8px color-mix(in srgb, var(--sparkle-start, #00FFEE) 68%, white));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hb-hero-sparkle > :is(g, path, circle) {
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+
+  .hb-hero-sparkle .gem {
+    animation: hb-sparkle-breathe 3s ease-in-out infinite alternate;
+  }
+
+  .hb-hero-sparkle .satellite {
+    animation: hb-sparkle-flash 1.9s ease-in-out -1.4s infinite alternate;
+  }
+
+  .hb-hero-sparkle .dust {
+    animation: hb-sparkle-flash 2.4s ease-in-out -.5s infinite alternate;
+  }
+
+  .astra.paused .hb-hero-sparkle > * {
+    animation-play-state: paused;
+  }
+}
+
+@keyframes hb-sparkle-breathe {
+  from { transform: rotate(-4deg) scale(.95); }
+  to { transform: rotate(4deg) scale(1.07); }
+}
+
+@keyframes hb-sparkle-flash {
+  from { opacity: .45; transform: scale(.72); }
+  to { opacity: 1; transform: scale(1.16); }
 }
 
 .astra.hb-apple-home .hb-hero-description {
@@ -464,7 +510,7 @@ html:not(.dark)[data-background-theme="none"] .astra.hb-apple-home .hb-hero-guid
   inset: 0;
   pointer-events: none;
   z-index: 0;
-  background: radial-gradient(ellipse 68% 58% at 50% 50%, rgb(4 16 28 / 46%) 0%, rgb(4 16 28 / 22%) 56%, transparent 100%);
+  background: radial-gradient(ellipse 86% 62% at 50% 50%, rgb(4 16 28 / 48%) 0%, rgb(4 16 28 / 24%) 46%, rgb(4 16 28 / 6%) 74%, transparent 98%);
 }
 
 .astra.hb-apple-home .hb-vision-inner {
@@ -595,9 +641,9 @@ html:is(
   }
 }
 
-/* Keep the stages in normal flow and supplement their existing 4vw gutters. */
+/* Keep stages full-bleed so background veils and horizontal rails never clip at artificial gutters. */
 .astra.hb-apple-home {
-  padding-inline: max(0px, 62px - 4vw);
+  padding-inline: 0;
 }
 
 @media (max-width: 1199px) {
@@ -724,8 +770,28 @@ html:is(
 }
 
 @media (max-width: 767px) {
+  .astra.hb-apple-home .hb-hero-stage {
+    padding: 2.5rem 20px max(6.5rem, 18svh);
+  }
+
+  .astra.hb-apple-home .hb-hero-brand {
+    font-size: .875rem;
+    margin-bottom: 1.35rem;
+  }
+
+  .astra.hb-apple-home .hb-hero-brand img {
+    width: 44px;
+    height: 44px;
+  }
+
   .astra.hb-apple-home .hb-hero-stage h1 {
     flex-direction: column;
+    font-size: clamp(3.85rem, 19vw, 5.2rem);
+    line-height: 1.1;
+  }
+
+  .astra.hb-apple-home .hb-hero-stage h1:lang(en) {
+    font-size: clamp(2.85rem, 12.8vw, 4.2rem);
   }
 
   .astra.hb-apple-home .hb-hero-stage .hb-hero-title-line {
@@ -734,8 +800,62 @@ html:is(
     --palette-end: 100%;
   }
 
+  .astra.hb-apple-home .hb-hero-description {
+    font-size: clamp(1.12rem, 4.5vw, 1.32rem);
+    margin: 1.45rem 0 2rem;
+  }
+
+  .astra.hb-apple-home .hb-vision-section {
+    min-height: min(74svh, 580px);
+    padding: 3.5rem 22px;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .astra.hb-apple-home .hb-vision-section {
+      min-height: 210svh;
+      display: block;
+      padding: 0;
+    }
+
+    .astra.hb-apple-home .hb-vision-section::before {
+      content: none;
+    }
+
+    .astra.hb-apple-home .hb-vision-inner {
+      position: sticky;
+      top: var(--vp-nav-height, 64px);
+      min-height: calc(100svh - var(--vp-nav-height, 64px));
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 2rem 18px;
+      isolation: isolate;
+    }
+
+    .astra.hb-apple-home .hb-vision-inner::before {
+      content: var(--hb-vision-veil, "");
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: -1;
+      background: radial-gradient(ellipse 50% 50%, rgb(4 16 28 / 48%), rgb(4 16 28 / 24%) 46%, rgb(4 16 28 / 6%) 74%, transparent 100%);
+    }
+  }
+
+  .astra.hb-apple-home .hb-vision-eyebrow {
+    font-size: .8125rem;
+    margin-bottom: 1.65rem;
+  }
+
+  .astra.hb-apple-home .hb-vision-line {
+    margin: .4em 0;
+    font-size: clamp(1.85rem, 7.6vw, 2.45rem);
+    line-height: 1.34;
+  }
+
   .astra.hb-apple-home {
-    padding-inline: calc(58px - 4vw);
+    padding-inline: 0;
   }
 
   html:has(body.theme-mapleforest #app .hb-apple-home) {

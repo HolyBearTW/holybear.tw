@@ -229,7 +229,7 @@ onUnmounted(() => {
   --wash: color-mix(in srgb, var(--accent) 6%, transparent);
   width: min(1180px, 100%);
   margin: 0 auto;
-  padding: clamp(40px, 7vw, 88px) 0 clamp(56px, 8vw, 104px);
+  padding: clamp(20px, 3vw, 36px) 0 clamp(8px, 1.5vw, 18px);
   color: var(--ink);
   text-shadow: var(--hb-home-shadow, none);
   font-variant-numeric: tabular-nums;
@@ -296,7 +296,7 @@ onUnmounted(() => {
   overflow-y: hidden;
   scroll-snap-type: x mandatory;
   scroll-padding-inline: max(4vw, calc((100% - 1180px) / 2));
-  padding: 8px max(4vw, calc((100% - 1180px) / 2)) 18px;
+  padding: 8px max(4vw, calc((100% - 1180px) / 2)) 12px;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-x: contain;
   scrollbar-width: none;
@@ -507,12 +507,20 @@ onUnmounted(() => {
   .hb-glass-cta:hover:not(:disabled) { transform: translateY(-1px); border-color: var(--accent); }
 }
 @media (max-width: 850px) {
+  .hb-journal-section {
+    padding: 20px 0 12px;
+  }
   .hb-journal-head {
+    width: calc(100% - 28px);
     flex-direction: column;
     align-items: flex-start;
   }
+  .hb-journal-rail {
+    scroll-padding-inline: 14px;
+    padding: 8px 14px 12px;
+  }
   .hb-journal-nav { display: none; }
-  .hb-journal-card { flex-basis: min(82vw, 300px); }
+  .hb-journal-card { flex-basis: min(84vw, 336px); }
 }
 @media (prefers-reduced-motion: reduce) {
   .hb-journal-card,

@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { vGlass } from '../../theme/fuwari/utils/liquidGlass'
 import { withBase } from 'vitepress'
-import { ref } from 'vue'
-import { hasRealCoverImage, formatHomeDate, type HomePostItem } from './homeData'
+import { computed, ref } from 'vue'
+import { formatCombatPowerShort, type HomePowerRankingSummary, hasRealCoverImage, formatHomeDate, type HomePostItem } from './homeData'
 
-defineProps<{ en: boolean; latestPost: HomePostItem | null; has3dScene: boolean }>()
+const props = defineProps<{ ranking: HomePowerRankingSummary | null; en: boolean; latestPost: HomePostItem | null; has3dScene: boolean }>()
+const topEntry = computed(() => props.ranking?.items[0])
 const failedCover = ref<string>()
 const emit = defineEmits<{ (e: 'roam'): void }>()
 </script>
@@ -13,15 +14,21 @@ const emit = defineEmits<{ (e: 'roam'): void }>()
   <section class="hb-bento-section" :aria-label="en ? 'Highlights' : '精選功能'">
     <header class="hb-bento-head">
       <small>{{ en ? 'CRAFT & ECOSYSTEM' : 'CRAFT · 精選工坊' }}</small>
-      <h2>{{ en ? 'Built for clarity.' : '每一件工具，' }}<span>{{ en ? ' Crafted for play.' : '為細節而生。' }}</span></h2>
+      <h2><span>{{ en ? 'Built for clarity.' : '每一件工具，' }}</span><span>{{ en ? ' Crafted for play.' : '為細節而生。' }}</span></h2>
     </header>
 
     <article class="hb-bento-card hb-glass-surface analysis">
       <h2>{{ en ? 'MapleStory Combat Power' : '新楓之谷戰力分析' }}</h2>
       <p>{{ en ? 'Compare gear and see how each stat shapes your build.' : '對照裝備與能力值，看清每次換裝的差異。' }}</p>
       <div class="dashboard">
-        <small>{{ en ? 'Combat power · Sample' : '戰鬥力 · 範例' }}</small>
-        <strong class="hb-bento-counter" data-target="86432105">86,432,105</strong>
+        <small v-if="ranking && topEntry">
+          {{ en ? `Power Ranking #1 · ${ranking.total.toLocaleString()} characters` : `近期戰力榜 #1 · 已收錄 ${ranking.total.toLocaleString()} 名角色` }}
+        </small>
+        <small v-else>{{ en ? 'Power Ranking · Loading…' : '近期戰力榜 · 載入中…' }}</small>
+        <strong class="hb-bento-counter" :data-target="topEntry?.combatPower || 0">{{ topEntry?.combatPower.toLocaleString() ?? '—' }}</strong>
+        <div v-if="topEntry" class="leader-meta">
+          👑 {{ topEntry.characterName }} · {{ topEntry.worldName }} · Lv.{{ topEntry.level }} {{ topEntry.jobName }}
+        </div>
         <div class="metrics">
           <svg viewBox="-108 -102 216 204" aria-hidden="true" fill="none">
             <g stroke="currentColor" stroke-opacity=".21">
@@ -38,12 +45,17 @@ const emit = defineEmits<{ (e: 'roam'): void }>()
               </g>
             </g>
           </svg>
-          <dl>
-            <div><dt>{{ en ? 'Star Force' : '星力' }}</dt><dd>328 ★</dd></div>
-            <div><dt>{{ en ? 'Boss damage' : '首領傷害' }}</dt><dd>412%</dd></div>
-            <div><dt>{{ en ? 'Ignore DEF' : '無視防禦' }}</dt><dd>96.4%</dd></div>
-            <div><dt>{{ en ? 'Crit damage' : '爆擊傷害' }}</dt><dd>108.5%</dd></div>
+          <dl v-if="ranking && topEntry" class="ranking-list">
+            <div v-for="entry in ranking.items" :key="entry.rank">
+              <dt>
+                <span class="rank-badge" :data-rank="entry.rank">#{{ entry.rank }}</span>
+                <span class="rank-name">{{ entry.characterName }}</span>
+                <em class="rank-job">{{ entry.jobName }}</em>
+              </dt>
+              <dd>{{ formatCombatPowerShort(entry.combatPower, en) }}</dd>
+            </div>
           </dl>
+          <p v-else>{{ en ? 'Open the tool for the latest rankings' : '進入戰力工具查看最新排行' }}</p>
         </div>
       </div>
       <a v-glass="'lens'" class="hb-glass-cta lg-glass" :href="withBase('/maplestory')">
@@ -132,7 +144,7 @@ html.dark .hb-bento-section {
   text-shadow: var(--hb-home-shadow);
   margin-bottom: 12px;
 }
-.hb-bento-head small { color: var(--hb-home-muted); font: 650 12px/1.5 system-ui; letter-spacing: .14em; }
+.hb-bento-head small { color: var(--hb-home-muted); font-size: 12px; font-weight: 650; line-height: 1.5; letter-spacing: .14em; }
 .hb-bento-head h2 {
   margin: 10px 0 0;
   padding: 0;
@@ -188,6 +200,7 @@ html.dark .hb-bento-card :is(p, dt, small, .places) {
 }
 .hb-bento-card small { font-size: 13px; font-weight: 600; }
 .dashboard {
+  grid-template-columns: minmax(0, 1fr);
   flex: 1;
   display: grid;
   align-content: center;
@@ -197,13 +210,30 @@ html.dark .hb-bento-card :is(p, dt, small, .places) {
   background: radial-gradient(ellipse at 25% 60%, var(--wash), transparent 65%);
 }
 .hb-radar-shape { transform-origin: center; }
-.dashboard strong { font-size: clamp(32px, 3.4vw, 50px); line-height: 1.2; letter-spacing: -.04em; }
-.metrics { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 12px; }
+.dashboard strong { white-space: nowrap; font-size: clamp(26px, 2.7vw, 44px); line-height: 1.2; letter-spacing: -.04em; }
+.metrics { display: grid; grid-template-columns: minmax(0, 1fr) minmax(270px, 1.45fr); align-items: center; gap: 12px; }
 .metrics svg { width: 100%; color: var(--accent); }
-dl div, .journal small { display: flex; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
-dl div { padding: 8px 0; font-size: 13px; }
+.journal small { display: flex; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+.leader-meta, .rank-name, .rank-job { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.leader-meta { margin: 5px 0 12px; color: var(--hb-surface-muted, var(--ink)); font-size: 13px; }
+.ranking-list, .ranking-list dt { min-width: 0; }
+.ranking-list dt { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 9px; }
+.rank-badge {
+  grid-row: span 2;
+  padding: 2px 6px;
+  border-radius: 8px;
+  background: var(--line);
+  font-size: 12px;
+  font-weight: 700;
+}
+.rank-badge[data-rank="1"] { background: #ffe3a1; color: #754300; }
+.rank-badge[data-rank="2"] { background: #e2eaf4; color: #394a60; }
+.rank-badge[data-rank="3"] { background: #f4c9ab; color: #733819; }
+.rank-name { font-weight: 650; color: var(--hb-surface-ink, var(--ink)); }
+.rank-job { font-style: normal; font-size: 12px; }
+dl div { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0; font-size: 13px; }
 dl div + div { border-top: 1px solid var(--line); }
-dd { margin: 0; font-weight: 650; }
+dd { white-space: nowrap; font-variant-numeric: tabular-nums; margin: 0; font-weight: 650; }
 .walk-viewfinder {
   position: relative;
   min-height: 104px;
@@ -308,9 +338,16 @@ dd { margin: 0; font-weight: 650; }
   .hb-bento-card:last-child { grid-column: span 6; }
 }
 @media (max-width: 680px) {
-  .hb-bento-section { grid-template-columns: minmax(0, 1fr); }
+  .hb-bento-section {
+    width: calc(100% - 28px);
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .hb-bento-head h2 { font-size: clamp(1.85rem, 7.6vw, 2.35rem); }
+  .hb-bento-card { --pad: 22px; border-radius: 24px; }
   .hb-bento-section .hb-bento-card { grid-column: 1; }
-  .metrics { grid-template-columns: 1fr; }
-  .metrics svg { max-height: 180px; }
+  .metrics { grid-template-columns: minmax(0, 1fr); }
+  .metrics svg { max-height: 130px; }
+  .places { font-size: 13px; }
 }
 </style>

@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from 'vue'
+import { onMounted, onUnmounted, ref, useId } from 'vue'
 import { vGlass } from '../../theme/fuwari/utils/liquidGlass'
+
+const sparkleId = 'hb-hero-sparkle-' + useId()
 
 defineProps<{
   en: boolean
@@ -47,8 +49,20 @@ const lines = [
           <span class="hb-hero-title-mask">
             <span class="hb-hero-title-line">{{ en ? 'Secret Base' : '秘密基地' }}</span>
           </span>
-          <svg class="hb-hero-sparkle" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M12 0C13.3 9 15 10.7 24 12 15 13.3 13.3 15 12 24 10.7 15 9 13.3 0 12 9 10.7 10.7 9 12 0Z" />
+          <svg class="hb-hero-sparkle" aria-hidden="true" viewBox="0 0 64 64">
+            <defs>
+              <radialGradient :id="sparkleId">
+                <stop stop-color="#fff" />
+                <stop offset=".46" stop-color="var(--sparkle-start, #00FFEE)" />
+                <stop offset="1" stop-color="var(--sparkle-end, #8F70FF)" />
+              </radialGradient>
+            </defs>
+            <g class="gem">
+              <path :fill="`url(#${sparkleId})`" d="M27 3C30 26 31 28 51 32C31 35 30 38 27 61C24 38 23 35 3 32C23 28 24 26 27 3Z" />
+              <path fill="#fff" opacity=".84" d="M27 12L28 31L44 32L28 33L27 52L26 33L10 32L26 31Z" />
+            </g>
+            <path class="satellite" :fill="`url(#${sparkleId})`" d="M53 2C54 10 55 11 61 12C55 13 54 14 53 22C52 14 51 13 45 12C51 11 52 10 53 2Z" />
+            <circle class="dust" cx="8" cy="51" r="3" :fill="`url(#${sparkleId})`" />
           </svg>
         </span>
       </h1>
