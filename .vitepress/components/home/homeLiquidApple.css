@@ -237,7 +237,7 @@ html:not(.dark)[data-background-theme]:not(
   --hb-vision-veil: none;
   --hb-vision-shadow: var(--hb-home-shadow);
 
-  & .hb-hero-title-wrap {
+  & .hb-hero-stage:not(.has-hero-video) .hb-hero-title-wrap {
     --sparkle-start: #0095a0;
     --sparkle-end: #5938c7;
     --title-base: #1d1d1f;
@@ -501,6 +501,7 @@ html:not(.dark)[data-background-theme="none"] .astra.hb-apple-home .hb-hero-guid
 
 .astra.hb-apple-home .hb-vision-section {
   position: relative;
+  z-index: 1;
   isolation: isolate;
 }
 
@@ -866,4 +867,156 @@ html:is(
   html.dark:has(body.theme-mapleforest #app .hb-apple-home) {
     --hb-mobile-fallback-bg: #0b1d29;
   }
+}
+
+.astra.hb-apple-home .hb-hero-stage.has-hero-video {
+  /* The nav occupies the same space via mobile flow or desktop content padding. */
+  margin-top: calc(-1 * var(--vp-nav-height, 64px));
+  min-height: 100svh;
+  min-height: 100dvh;
+  padding-top: calc(4rem + var(--vp-nav-height, 64px));
+  @media (max-width: 767px) {
+    padding-top: calc(2.5rem + var(--vp-nav-height, 64px));
+  }
+  --hb-home-title: #fff;
+  --hb-home-muted: #f5fbff;
+  --hb-home-shadow: 0 1px 4px #000c, 0 3px 18px #021027cc;
+  padding-bottom: max(8rem, 18svh);
+  isolation: isolate;
+}
+
+.has-hero-video > :is(.hb-hero-brand, .hb-hero-title-wrap, .hb-hero-description, .hb-hero-actions, .hb-hero-guide, .hb-hero-video-dock) {
+  z-index: 2;
+}
+
+.has-hero-video .hb-hero-title-wrap {
+  --title-body: linear-gradient(110deg, #fff, #baf6ff 18%, #d6cdff 36%, #fff 54%, #86faff 75%, #fff);
+}
+
+html body:has(.hb-hero-stage.has-hero-video) #app .VPNav .VPNavBar.top {
+  & :is(.VPNavBarTitle .title, .VPNavBarMenuLink, .VPFlyout > .button, .VPSocialLink) {
+    color: #fff !important;
+    text-shadow: 0 1px 4px #0009;
+  }
+
+  @media (max-width: 767px) {
+    & .VPNavBarSearchButton .vpi-search { color: #fff !important; }
+    & .VPNavBarHamburger .container > span { background-color: #fff !important; }
+  }
+}
+
+.hb-hero-video-wrap {
+  --fade-height: 140px;
+  position: absolute;
+  inset: 0 0 calc(-1 * var(--fade-height));
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  --fade-mask: linear-gradient(#000 calc(100% - var(--fade-height)), transparent);
+  -webkit-mask-image: var(--fade-mask);
+  mask-image: var(--fade-mask);
+}
+
+.hb-hero-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 38%;
+}
+
+.hb-hero-video-scrim {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(#020919b3, transparent 16%),
+    radial-gradient(ellipse at 50% 44%, #04132840, #030b1a12 52%, #01071499),
+    linear-gradient(transparent 12%, #03112745 52%, #020a1b85 86%);
+}
+
+.hb-hero-video-dock {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-top: 16px;
+  padding: 4px;
+  border: 1px solid #ffffff42;
+  border-radius: 999px;
+  background: #08152685;
+  backdrop-filter: blur(20px) saturate(150%);
+  box-shadow: inset 0 1px 1px #ffffff35, 0 5px 20px #0003;
+}
+
+.hb-hero-video-dock button,
+.hb-cinema-bar button {
+  flex: none;
+  min-width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  color: white;
+  background: #ffffff12;
+  cursor: pointer;
+  font-size: 16px;
+}
+
+.hb-hero-video-dock button:first-child {
+  padding-inline: 14px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.hb-hero-video-dock button:is(:hover, :focus-visible),
+.hb-cinema-bar button:is(:hover, :focus-visible) {
+  background: #ffffff38;
+}
+
+html:has(.hb-cinema-dialog[open]) {
+  overflow: hidden;
+}
+
+.hb-cinema-dialog {
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: #fff;
+  background: transparent;
+}
+
+.hb-cinema-dialog[open] {
+  display: grid;
+  place-items: center;
+}
+
+.hb-cinema-dialog::backdrop {
+  background: rgb(0 2 8 / 88%);
+  backdrop-filter: blur(18px);
+}
+
+.hb-cinema-panel {
+  width: min(1160px, 94vw, calc((100dvh - 88px) * 16 / 9));
+}
+
+.hb-cinema-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  font-size: clamp(14px, 2vw, 18px);
+  line-height: 1.4;
+  text-align: left;
+}
+
+.hb-cinema-panel video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
+  overflow: hidden;
+  border-radius: 20px;
+  background: black;
 }

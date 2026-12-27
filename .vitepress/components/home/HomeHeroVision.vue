@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, useId } from 'vue'
+import { onBeforeUnmount, onMounted, onUnmounted, ref, useId, watch } from 'vue'
+import { withBase } from 'vitepress'
 import { vGlass } from '../../theme/fuwari/utils/liquidGlass'
 
 const sparkleId = 'hb-hero-sparkle-' + useId()
@@ -15,6 +16,111 @@ const emit = defineEmits<{
   (e: 'explore'): void
   (e: 'roam'): void
 }>()
+
+const videoSrc = withBase('/media/holybear-hero-battle.mp4')
+const posterSrc = withBase('/media/holybear-hero-battle-poster.webp')
+const stageRef = ref<HTMLElement>()
+const heroVideoRef = ref<HTMLVideoElement>()
+const cinemaDialogRef = ref<HTMLDialogElement>()
+const cinemaVideoRef = ref<HTMLVideoElement>()
+const heroMuted = ref(true)
+const playing = ref(false)
+const reducedMotion = ref(true)
+const inView = ref(false)
+const userPaused = ref(false)
+let observer: IntersectionObserver
+let motion: MediaQueryList
+
+function pauseBgm() {
+  document.querySelectorAll('audio').forEach(audio => {
+    if (!audio.paused) audio.pause()
+  })
+}
+
+function handleAudioPlay(event: Event) {
+  if (!(event.target instanceof HTMLAudioElement)) return
+  if (cinemaDialogRef.value?.open) event.target.pause()
+  else if (!heroMuted.value) heroMuted.value = true
+}
+
+function syncHero() {
+  const video = heroVideoRef.value
+  if (!video) return
+  if (!inView.value || document.hidden || userPaused.value || reducedMotion.value || cinemaDialogRef.value?.open) {
+    video.pause()
+    return
+  }
+  if (!heroMuted.value) pauseBgm()
+  video.play().catch(() => { playing.value = !video.paused })
+}
+
+function updateMotion() {
+  reducedMotion.value = motion.matches
+  syncHero()
+}
+
+function togglePlayback() {
+  userPaused.value = playing.value
+  if (!userPaused.value) reducedMotion.value = false
+  syncHero()
+}
+
+function toggleSound() {
+  if (heroMuted.value) pauseBgm()
+  heroMuted.value = !heroMuted.value
+  heroVideoRef.value!.muted = heroMuted.value
+}
+
+function openCinema() {
+  heroVideoRef.value!.pause()
+  heroMuted.value = true
+  pauseBgm()
+  cinemaDialogRef.value!.showModal()
+  const film = cinemaVideoRef.value!
+  film.currentTime = 0
+  film.muted = false
+  // Native controls remain available if the browser blocks playback.
+  film.play().catch(() => {})
+}
+
+function closeCinema() {
+  cinemaVideoRef.value?.pause()
+  cinemaDialogRef.value?.close()
+  syncHero()
+}
+
+watch(heroVideoRef, video => {
+  if (video) syncHero()
+  else {
+    heroMuted.value = true
+    playing.value = false
+  }
+})
+
+onMounted(() => {
+  motion = window.matchMedia('(prefers-reduced-motion: reduce)')
+  updateMotion()
+  motion.addEventListener('change', updateMotion)
+  observer = new IntersectionObserver(([entry]) => {
+    inView.value = entry.isIntersecting
+    syncHero()
+  })
+  observer.observe(stageRef.value!)
+  document.addEventListener('play', handleAudioPlay, true)
+  document.addEventListener('visibilitychange', syncHero)
+})
+
+onBeforeUnmount(() => {
+  observer.disconnect()
+  motion.removeEventListener('change', updateMotion)
+  document.removeEventListener('play', handleAudioPlay, true)
+  document.removeEventListener('visibilitychange', syncHero)
+  for (const video of [heroVideoRef.value, cinemaVideoRef.value]) {
+    video?.pause()
+    video?.removeAttribute('src')
+    video?.load()
+  }
+})
 
 const scrolled = ref(false)
 function updateGuide() {
@@ -35,7 +141,13 @@ const lines = [
 </script>
 
 <template>
-  <section class="hb-hero-stage">
+  <section ref="stageRef" class="hb-hero-stage" :class="{ 'has-hero-video': themeId !== 'none' }">
+    <div v-if="themeId !== 'none'" class="hb-hero-video-wrap" aria-hidden="true">
+      <video ref="heroVideoRef" class="hb-hero-video" :src="videoSrc" :poster="posterSrc"
+        :autoplay="inView && !reducedMotion && !userPaused" :muted="heroMuted" loop playsinline preload="metadata"
+        @play="playing = true" @pause="playing = false" />
+      <div class="hb-hero-video-scrim" />
+    </div>
     <div class="hb-hero-brand hb-hero-reveal">
       <img class="no-zoom" :data-season="themeId" :src="logo" width="36" height="36" alt="">
       HOLYBEAR.TW
@@ -79,6 +191,31 @@ const lines = [
         {{ en ? 'Explore ↓' : '向下探索 ↓' }}
       </button>
     </div>
+    <template v-if="themeId !== 'none'">
+      <div class="hb-hero-video-dock">
+        <button data-no-glass type="button" aria-haspopup="dialog" @click="openCinema">
+          🎬 {{ en ? 'Watch Full Film' : '劇院完整觀看' }}
+        </button>
+        <button data-no-glass type="button" @click="toggleSound"
+          :aria-label="heroMuted ? (en ? 'Unmute' : '開啟影片聲音') : (en ? 'Mute' : '靜音')">
+          {{ heroMuted ? '🔇' : '🔊' }}
+        </button>
+        <button data-no-glass type="button" @click="togglePlayback"
+          :aria-label="playing ? (en ? 'Pause' : '暫停影片') : (en ? 'Play' : '播放影片')">
+          {{ playing ? '⏸' : '▶' }}
+        </button>
+      </div>
+      <dialog ref="cinemaDialogRef" class="hb-cinema-dialog" aria-labelledby="hb-film-title"
+        @cancel.prevent="closeCinema" @click.self="closeCinema">
+        <div class="hb-cinema-panel">
+          <div class="hb-cinema-bar">
+            <span id="hb-film-title">{{ en ? 'HolyBear × Hoyoung · Battle of Ellinia (Full 67s)' : '聖小熊 × 虎影 · 魔法森林之戰（完整 67 秒）' }}</span>
+            <button data-no-glass type="button" :aria-label="en ? 'Close' : '關閉'" @click="closeCinema">✕</button>
+          </div>
+          <video ref="cinemaVideoRef" :src="videoSrc" :poster="posterSrc" controls playsinline preload="none" />
+        </div>
+      </dialog>
+    </template>
     <button
       data-no-glass
       type="button"
