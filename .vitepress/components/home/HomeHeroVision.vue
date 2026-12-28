@@ -213,6 +213,7 @@ const lines = [
             <button data-no-glass type="button" :aria-label="en ? 'Close' : '關閉'" @click="closeCinema">✕</button>
           </div>
           <video ref="cinemaVideoRef" :src="videoSrc" :poster="posterSrc" controls playsinline preload="none" />
+          <p class="hb-cinema-credit">Music: "The March of the Final Battle" by MusicLFiles (CC BY)</p>
         </div>
       </dialog>
     </template>

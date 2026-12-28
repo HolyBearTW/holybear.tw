@@ -997,7 +997,7 @@ html:has(.hb-cinema-dialog[open]) {
 }
 
 .hb-cinema-panel {
-  width: min(1160px, 94vw, calc((100dvh - 88px) * 16 / 9));
+  width: min(1160px, 94vw, calc((100dvh - 112px) * 16 / 9));
 }
 
 .hb-cinema-bar {
@@ -1019,4 +1019,13 @@ html:has(.hb-cinema-dialog[open]) {
   overflow: hidden;
   border-radius: 20px;
   background: black;
+}
+
+.hb-cinema-credit {
+  margin: 8px 4px 0;
+  color: rgb(255 255 255 / 62%);
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: right;
+  text-shadow: none;
 }
