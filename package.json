@@ -52,7 +52,7 @@
     "swiper": "^14.5.0",
     "three": "^0.188.0",
     "turndown": "^7.2.5",
-    "vgpu": "^0.7.0",
+    "vgpu": "^0.7.1",
     "vue-chartjs": "^5.3.7"
   },
   "overrides": {
