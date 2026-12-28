@@ -1862,39 +1862,39 @@
   resolved "https://registry.npmjs.org/@ungap/structured-clone/-/structured-clone-1.3.0.tgz"
   integrity sha512-WmoN8qaIAo7WTYWbAZuG8PYEhn5fkz7dZrqTBZ7dtt//lL2Gwms1IcnQ5yHqjDfX8Ft5j4YzDM23f87zBfDe9g==
 
-"@vgpu/adapter-mock@0.7.0":
-  version "0.7.0"
-  resolved "https://registry.yarnpkg.com/@vgpu/adapter-mock/-/adapter-mock-0.7.0.tgz#1b9e77af316736d67b220d845b8a52fd88bd25bd"
-  integrity sha512-7EF20BrECSlJ1HZUPIGba48eS9XSyyWXc0kBZZqlyWEPHz62v61E1fmnX+ceBTqQTNXlCsWQA/+0eIWB1VQekg==
+"@vgpu/adapter-mock@0.7.1":
+  version "0.7.1"
+  resolved "https://registry.yarnpkg.com/@vgpu/adapter-mock/-/adapter-mock-0.7.1.tgz#861fdaf6af7f18874bdad9ae826abe833c86a638"
+  integrity sha512-A9SXOp6Yvs98g+4eZSmazYBrG7RjAd+p7mMdLL1bwS9BqK2USEYOTf4+KeULqtnA7yy+phwLpqm5+ZnoAGHf5Q==
   dependencies:
-    "@vgpu/core" "0.7.0"
+    "@vgpu/core" "0.7.1"
 
-"@vgpu/adapter-node@0.7.0":
-  version "0.7.0"
-  resolved "https://registry.yarnpkg.com/@vgpu/adapter-node/-/adapter-node-0.7.0.tgz#9ca146d6c021fa8ae3d207e910b4760d4d1192de"
-  integrity sha512-Vkvd30e4NitTigoLZaAniK+X8CyuerzvsGpN4ueadgSNmWy6FJm+mZ/nOMulik1n6N6ahRvjVyeSdwDNsB0/Qg==
+"@vgpu/adapter-node@0.7.1":
+  version "0.7.1"
+  resolved "https://registry.yarnpkg.com/@vgpu/adapter-node/-/adapter-node-0.7.1.tgz#f8e5bf373d2eeb634a2dbceba26a3da8d0703272"
+  integrity sha512-t933oqkTyw3jR9H521h3x+e2DjObCtCU+wRVD5DLME4JgqiCUvCV2DoW4Kz57w2L02xJ6qUjbBn8jJ2+0VjI+Q==
   dependencies:
-    "@vgpu/core" "0.7.0"
+    "@vgpu/core" "0.7.1"
     webgpu "0.4.0"
 
-"@vgpu/core@0.7.0":
-  version "0.7.0"
-  resolved "https://registry.yarnpkg.com/@vgpu/core/-/core-0.7.0.tgz#e208fc8deb789d4dcf18fa3c1a74f4c62ab4c6fe"
-  integrity sha512-YQ68gry4MNeHFbla1SoYxIhxr68/dcMCkG0Hq9WNNPtq19O8iW0Uz2Kx26kut9q+f4MeVb32gLXGE80Y0hSXFw==
+"@vgpu/core@0.7.1":
+  version "0.7.1"
+  resolved "https://registry.yarnpkg.com/@vgpu/core/-/core-0.7.1.tgz#5a0c814ce2a207db880f51f7292d9d3017500d21"
+  integrity sha512-FFPhypnljvrUXehC+qD9TeXEFy1RhpMR4BZgA8rSp+Zf5vjdgYiseEwW9kXkxScKsXOwxRZhX0p3B03qHZ+iTg==
   dependencies:
-    "@vgpu/wgsl" "0.7.0"
+    "@vgpu/wgsl" "0.7.1"
 
-"@vgpu/wgsl-std@0.7.0":
-  version "0.7.0"
-  resolved "https://registry.yarnpkg.com/@vgpu/wgsl-std/-/wgsl-std-0.7.0.tgz#550b914a26af618689bd2c2a9eac0eedf452dfa1"
-  integrity sha512-hgGlp+GEc1gUJvaVBU5baTK76upvKZrbBX0pdVTfo58W2bXojNxr9QmBiVvRLGiDA8GQZxvQfndhG8mKS94iLg==
+"@vgpu/wgsl-std@0.7.1":
+  version "0.7.1"
+  resolved "https://registry.yarnpkg.com/@vgpu/wgsl-std/-/wgsl-std-0.7.1.tgz#a7458103a39272f5b91613c65fe41806483e5308"
+  integrity sha512-W9aoVpXEKNlkg30IOaWxDCLweTWbIrVpyb5mgdGDaDZU3em21d0cs8MZ0r3V040fXXid7I0OpDpjzcjd/bdNJg==
 
-"@vgpu/wgsl@0.7.0":
-  version "0.7.0"
-  resolved "https://registry.yarnpkg.com/@vgpu/wgsl/-/wgsl-0.7.0.tgz#c147943aae21925f0292505d906d5d039cea1d4f"
-  integrity sha512-wlfaiiOlff/aT3FjygTD/RCB1NxtgXF0sNd9NmfmaFSe0ix6pRuNHLB2LD1Ws3fsCFiVyg1lmxdIjmABgSofQA==
+"@vgpu/wgsl@0.7.1":
+  version "0.7.1"
+  resolved "https://registry.yarnpkg.com/@vgpu/wgsl/-/wgsl-0.7.1.tgz#316386a7b35d9dc8d2578402dad2b8e41a80621e"
+  integrity sha512-s9DHJiMWfltMGj9zlLIcBXAJBOW96Wh+6hEjLwHQtlJKljKnhVCaup1STI0M/pzj3+bAQH5LWKKLCVWc+Ey4IQ==
   dependencies:
-    "@vgpu/wgsl-std" "0.7.0"
+    "@vgpu/wgsl-std" "0.7.1"
 
 "@vitejs/plugin-react@6.0.5":
   version "6.0.5"
@@ -4718,17 +4718,17 @@ vfile@^6.0.0:
     "@types/unist" "^3.0.0"
     vfile-message "^4.0.0"
 
-vgpu@^0.7.0:
-  version "0.7.0"
-  resolved "https://registry.yarnpkg.com/vgpu/-/vgpu-0.7.0.tgz#09f3688bfa3fca4c0e474979f4c7b3e00ba460c0"
-  integrity sha512-S3kedMKBznJ+RSje3sIwptRE1Xq2If4rPEMxLykClC7eYiLFWoXCkX6Mh49CegMS0SYpKnlIKF/qfGbLnjCxSg==
+vgpu@^0.7.1:
+  version "0.7.1"
+  resolved "https://registry.yarnpkg.com/vgpu/-/vgpu-0.7.1.tgz#c1413190a8ad2eaf215af456caacbcf7d1c05aba"
+  integrity sha512-nVP/R+yUupLwEE2tFT0p9ER5BwCiUtApxwYxf4j09NOXCOTWtIBJb8MeROllvqyX1AreOmncwVfYnUQKog9zgA==
   dependencies:
     "@modelcontextprotocol/server" "2.0.0"
-    "@vgpu/adapter-mock" "0.7.0"
-    "@vgpu/adapter-node" "0.7.0"
-    "@vgpu/core" "0.7.0"
-    "@vgpu/wgsl" "0.7.0"
-    "@vgpu/wgsl-std" "0.7.0"
+    "@vgpu/adapter-mock" "0.7.1"
+    "@vgpu/adapter-node" "0.7.1"
+    "@vgpu/core" "0.7.1"
+    "@vgpu/wgsl" "0.7.1"
+    "@vgpu/wgsl-std" "0.7.1"
     "@webgpu/types" "^0.1.69"
     pixelmatch "^7.2.0"
     pngjs "^7.0.0"
