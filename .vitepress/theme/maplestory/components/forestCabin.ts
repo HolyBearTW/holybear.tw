@@ -16,6 +16,7 @@ import forestFernGlowUrl from '../assets/pbr/forest-fern-glow.webp?url'
 import grassTuftUrl from '../assets/pbr/grass-tuft.webp?url'
 import fabricWovenUrl from '../assets/pbr/fabric-woven.webp?url'
 import portraitUrl from '../assets/cabin-holybear-portrait.webp?url'
+import hugPortraitUrl from '../assets/cabin-hug-portrait.webp?url'
 import glenUrl from '../assets/cabin-glen.webp?url'
 import woodUrl from '../assets/cabin-wood.webp?url'
 import cabin2WoodUrl from '../assets/loft-oak.webp?url'
@@ -1169,15 +1170,15 @@ function addCustomMushroomMeshes(
       chunkyPost(px, pz, FLOOR_Y, LOFT_Y - 0.15)
     }
     chunkyPost(2.60, 6.35, FLOOR_Y, LOFT_Y - 0.15, 0.09) // 柱心移入樓板邊緣內（舊版 2.72 在板外、僅菇帽擦邊）
-    // 壁爐煙罩穿樓板收邊（石砌領口，煙罩直通屋頂不被樓板切斷）
+    // 壁爐煙罩收在樓板面下，保留一樓原有下緣與石紋比例。
     const collarTex = loadTex(chimneyStoneUrl)
-    collarTex.wrapS = RepeatWrapping; collarTex.wrapT = RepeatWrapping; collarTex.repeat.set(2, 1)
-    const collar = box(makeMat({ kind: null, map: collarTex, roughness: 0.92 }), 2.02, LOFT_Y, 7.16, 0.90, 0.20, 0.40, 0.88)
+    collarTex.wrapS = RepeatWrapping; collarTex.wrapT = RepeatWrapping; collarTex.repeat.set(2, 0.45)
+    const collar = box(makeMat({ kind: null, map: collarTex, roughness: 0.92 }), 2.02, LOFT_Y - 0.055, 7.16, 0.90, 0.09, 0.40, 0.88)
     collar.rotation.y = 0.88
-    // 煙罩延伸段：傘帽上移後補齊壁爐煙罩至屋頂煙囪，不留斷口
+    // 煙罩延伸段從 y=1.275 接到板面下 1cm，避免與木地板共面
     const breastTex = loadTex(chimneyStoneUrl)
-    breastTex.wrapS = RepeatWrapping; breastTex.wrapT = RepeatWrapping; breastTex.repeat.set(1, 3)
-    const breastExt = box(makeMat({ kind: null, map: breastTex, color: 0xb8b0a4, roughness: 0.92 }), 2.15, 2.30, 7.27, 0.60, 2.05, 0.30, 0.88)
+    breastTex.wrapS = RepeatWrapping; breastTex.wrapT = RepeatWrapping; breastTex.repeat.set(1, 3 * 0.165 / 2.05)
+    const breastExt = box(makeMat({ kind: null, map: breastTex, color: 0xb8b0a4, roughness: 0.92 }), 2.15, 1.3575, 7.27, 0.60, 0.165, 0.30, 0.88)
     breastExt.rotation.y = 0.88
     // 木階中心線與漫遊同步。兩側梯樑嵌入最上階，梯口留出畫廊通道。
     {
@@ -1460,6 +1461,27 @@ function addCustomMushroomMeshes(
       const face = addMesh(new PlaneGeometry(width, height), art,
         px + .061 * Math.sin(yaw), py, pz + .061 * Math.cos(yaw), yaw)
       face.name = '帥氣的聖小熊'
+    }
+    // 二樓北側弧牆：聖小熊與虎影相擁合照（胡桃雕花木外框＋仿古鎏金內框，雙木撐貼合弧牆）
+    {
+      const phi = 186 * DEG
+      const yaw = phi + Math.PI
+      const px = 2.66 * Math.sin(phi), pz = CZ + 2.66 * Math.cos(phi)
+      const py = 2.24, width = .84, height = 1.05
+      const oak = tMat(carvingUrl, .6, .4)
+      const gilt = agedBrassMat
+      const art = tMat(hugPortraitUrl)
+      art.emissiveMap = art.map
+      art.emissive.setHex(0xffffff)
+      art.emissiveIntensity = .24
+      for (const side of [-1, 1]) {
+        boxL(px, pz, yaw, side * .28, py, -.16, .075, .78, .28, oak)
+      }
+      boxL(px, pz, yaw, 0, py, 0, width + .13, height + .13, .076, oak)
+      boxL(px, pz, yaw, 0, py, .044, width + .044, height + .044, .016, gilt)
+      const face = addMesh(new PlaneGeometry(width, height), art,
+        px + .056 * Math.sin(yaw), py, pz + .056 * Math.cos(yaw), yaw)
+      face.name = '聖小熊與虎影合照'
     }
     // Upholstery is the actual mesh, with no solid-colour shell underneath.
     {
@@ -2187,10 +2209,10 @@ function addCustomMushroomMeshes(
         chim(2.22, 3.86, 0.444, 0.104, 0.484, stoneLightA)
       }
 
-      // --- 壁爐上段煙罩（領口/延伸段材質已在閣樓區塊改石紋）+ 劈柴疊（樹皮側 + 年輪端面）---
+      // --- 壁爐上段煙罩（頂端埋入樓板）+ 劈柴疊（樹皮側 + 年輪端面）---
       {
         boxL(2.02, 7.16, 0.88, 0, FLOOR_Y + 2.26, 0.15, 0.784, 0.724, 0.284, stoneMatA)
-        boxL(2.02, 7.16, 0.88, 0, FLOOR_Y + 2.94, 0.17, 0.624, 0.684, 0.234, stoneDarkA)
+        boxL(2.02, 7.16, 0.88, 0, FLOOR_Y + 2.884, 0.17, 0.624, 0.572, 0.234, stoneDarkA)
         for (let i = 0; i < 5; i++) {
           const row = i < 3 ? 0 : 1
           const col = i < 3 ? i - 1 : i - 3.5

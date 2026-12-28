@@ -111,14 +111,46 @@ export interface HenesysTownShopsOpts {
   onTextureLoad?: () => void
 }
 
+export type OutdoorPotionRewardKind = 'redPotion' | 'bluePotion' | 'elixir'
+
+export interface OutdoorPotionInfo {
+  remaining: number
+  total: number
+  nextKind: OutdoorPotionRewardKind
+  dist: number
+  x: number
+  y: number
+  z: number
+}
+
+export interface OutdoorPotionPilferResult {
+  taken: boolean
+  kind: OutdoorPotionRewardKind | null
+  remaining: number
+  total: number
+}
+
+interface OutdoorBottle {
+  group: Group
+  kind: OutdoorPotionRewardKind
+  timer: number
+}
+
+const DISPLAY = { x: -1.24, y: 0.44, z: 1.88, yaw: 0.32 }
+const RESPAWN_SEC = 50
+const POP_SEC = 0.25
+
 export interface HenesysTownShopsHandle {
   group: Object3D
   interiorLight: InteriorLight
   specs: readonly TownShopSpec[]
+  nearbyOutdoorPotion: (px: number, py: number, pz: number, radius?: number) => OutdoorPotionInfo | null
+  pilferOutdoorPotion: (px: number, py: number, pz: number, radius?: number) => OutdoorPotionPilferResult
+  confiscateOutdoorPotions: () => void
   getDoorAnchor: (key: TownShopKey) => TownShopDoorAnchor
   getNearestDoor: (wx: number, wz: number, maxDist?: number) => NearestTownShopDoor | null
   toggleDoor: (key: TownShopKey, immediate?: boolean) => boolean
-  getInsideShop: (wx: number, wz: number) => TownShopSpec | null
+  getInsideShop: (wx: number, wz: number, strict?: boolean) => TownShopSpec | null
   getFloorHeightAt: (wx: number, wz: number) => TownShopFloorHeight | null
   resolveCollision: (
     prevWx: number,
@@ -1893,6 +1925,7 @@ function buildPotionShop(
   parent: Group,
   makeBake: () => BakeSession,
   prims: SharedPrimitives,
+  bottles: OutdoorBottle[],
   mats: ShopMaterials,
 ): ShopRuntime {
   const extBake = makeBake()
@@ -1930,15 +1963,10 @@ function buildPotionShop(
   })
 
   {
-    const crate = extBake.frame(exteriorGroup, -1.24, 0.0, 1.88)
-    crate.rotation.y = 0.32
+    const crate = extBake.frame(exteriorGroup, DISPLAY.x, 0, DISPLAY.z)
+    crate.rotation.y = DISPLAY.yaw
     extBake.put(crate, prims.roundBox, C_OAK_LIGHT, 0, 0.22, 0, 0.56, 0.44, 0.44, mats.timber)
     extBake.put(crate, prims.roundBox, C_OAK_DARK, 0, 0.42, 0, 0.58, 0.06, 0.46, mats.timber)
-    addPotionBottle(crate, extBake, prims, mats, -0.15, 0.44, 0.04, 1.05, C_POTION_RED)
-    addPotionBottle(crate, extBake, prims, mats, 0.0, 0.44, -0.05, 1.12, C_POTION_BLUE)
-    addPotionBottle(crate, extBake, prims, mats, 0.15, 0.44, 0.05, 0.98, C_POTION_GREEN)
-    addPotionBottle(crate, extBake, prims, mats, -0.06, 0.44, 0.11, 0.90, C_POTION_ORANGE)
-
     const quiver = extBake.frame(exteriorGroup, POTION_OUTER_QUIVER.x, 0, POTION_OUTER_QUIVER.z)
     extBake.put(quiver, prims.cylSmooth, C_OAK, 0, 0.34, 0, 0.28, 0.68, 0.28, mats.timber)
     extBake.put(quiver, prims.torus, C_IRON, 0, 0.18, 0, 0.29, 0.29, 0.29, mats.iron).rotation.x = PI * 0.5
@@ -1957,6 +1985,27 @@ function buildPotionShop(
     }
   }
   extBake.assemble(exteriorGroup, false, 'potion_ext')
+
+  // assemble clears its base, so attach the bottles after baking the crate.
+  const display = new Group()
+  display.position.set(DISPLAY.x, DISPLAY.y, DISPLAY.z)
+  display.rotation.y = DISPLAY.yaw
+  exteriorGroup.add(display)
+  const stock = (x: number, z: number, scale: number, color: number, kind: OutdoorPotionRewardKind) => {
+    const group = new Group()
+    group.name = `potion_display_${bottles.length}`
+    group.position.set(x, 0, z)
+    display.add(group)
+    const bake = makeBake()
+    addPotionBottle(group, bake, prims, mats, 0, 0, 0, scale, color)
+    bake.assemble(group, false, group.name)
+    bottles.push({ group, kind, timer: -POP_SEC })
+  }
+  stock(-0.15, 0.04, 1.05, C_POTION_RED, 'redPotion')
+  stock(0, -0.05, 1.12, C_POTION_BLUE, 'bluePotion')
+  stock(0.15, 0.05, 0.98, C_POTION_GREEN, 'elixir')
+  stock(-0.06, 0.11, 0.90, C_POTION_ORANGE, 'redPotion')
+
 
   const shelfAngles = [-1.45, 1.45]
   const potionPalette = [
@@ -2823,13 +2872,14 @@ export function addHenesysTownShops(
     return { ...base, x, y, z, yaw }
   })
 
+  const bottles: OutdoorBottle[] = []
   const runtimes: ShopRuntime[] = []
   const byKey = new Map<TownShopKey, ShopRuntime>()
 
   for (const spec of resolvedSpecs) {
     let rt: ShopRuntime
     if (spec.key === 'potionShop') {
-      rt = buildPotionShop(spec, root, makeBake, prims, mats)
+      rt = buildPotionShop(spec, root, makeBake, prims, bottles, mats)
     } else if (spec.key === 'hairSalon') {
       rt = buildHairSalon(spec, root, makeBake, prims, mats)
     } else if (spec.key === 'beautyShop') {
@@ -2943,11 +2993,17 @@ export function addHenesysTownShops(
     return nextOpen
   }
 
-  const getInsideShop = (wx: number, wz: number): TownShopSpec | null => {
+  const getInsideShop = (wx: number, wz: number, strict = false): TownShopSpec | null => {
     for (const rt of runtimes) {
-      const { lx, lz } = worldToLocalXZ(rt.spec, wx, wz)
-      if (Math.hypot(lx, lz) < rt.innerWallR + 0.06) {
-        return rt.spec
+      const dx = wx - rt.spec.x, dz = wz - rt.spec.z
+      if (Math.hypot(dx, dz) < rt.innerWallR + (strict ? 0 : 0.06)) return rt.spec
+      if (strict && !rt.alwaysOpen) continue
+      const c = Math.cos(rt.spec.yaw), s = Math.sin(rt.spec.yaw)
+      const lx = dx * c - dz * s, lz = dx * s + dz * c
+      if (strict) {
+        // Only the market has a permanently open archway.
+        if (Math.abs(lx) <= rt.doorHalfPass && lz >= rt.innerWallR - 0.15 && lz <= rt.doorLocalZ + 0.40) return rt.spec
+        continue
       }
       const doorPassable = rt.alwaysOpen || rt.doorOpen >= DOOR_PASS_THRESHOLD
       if (doorPassable && Math.abs(lx) <= rt.doorHalfPass + 0.06 && lz >= rt.innerWallR - 0.15 && lz <= rt.doorLocalZ + 0.06) {
@@ -2955,6 +3011,68 @@ export function addHenesysTownShops(
       }
     }
     return null
+  }
+
+  const potionSpec = byKey.get('potionShop')!.spec
+  const { wx: x, wz: z } = localToWorldXZ(potionSpec, DISPLAY.x, DISPLAY.z)
+  const y = potionSpec.y + DISPLAY.y
+  const total = bottles.length
+  let remaining = total
+  let restocking = false
+
+  const nextBottle = (px: number, py: number, pz: number, radius: number) => {
+    if (disposed || !remaining || Math.abs(py - y) > 1.4 || Math.hypot(px - x, pz - z) > radius
+      || getInsideShop(px, pz)?.key === 'potionShop') return null
+    for (let i = 0; i < total; i++) if (bottles[i].group.visible) return bottles[i]
+    return null
+  }
+
+  const nearbyOutdoorPotion = (px: number, py: number, pz: number, radius = 2.15): OutdoorPotionInfo | null => {
+    const bottle = nextBottle(px, py, pz, radius)
+    return bottle ? { remaining, total, nextKind: bottle.kind, dist: Math.hypot(px - x, pz - z), x, y, z } : null
+  }
+
+  const hideBottle = (bottle: OutdoorBottle) => {
+    bottle.group.visible = false
+    bottle.timer = RESPAWN_SEC
+    remaining--
+    restocking = true
+  }
+
+  const pilferOutdoorPotion = (px: number, py: number, pz: number, radius = 2.15): OutdoorPotionPilferResult => {
+    const bottle = nextBottle(px, py, pz, radius)
+    if (bottle) hideBottle(bottle)
+    return { taken: !!bottle, kind: bottle?.kind ?? null, remaining, total }
+  }
+
+  const confiscateOutdoorPotions = () => {
+    for (const bottle of bottles) if (bottle.group.visible) hideBottle(bottle)
+  }
+
+  const updateBottles = (dt: number) => {
+    restocking = false
+    for (let i = 0; i < total; i++) {
+      const bottle = bottles[i]
+      // Positive counts down to stock, negative tracks the pop through -POP_SEC.
+      if (bottle.timer === -POP_SEC) continue
+      bottle.timer -= dt
+      if (bottle.timer > 0) {
+        restocking = true
+        continue
+      }
+      if (!bottle.group.visible) {
+        bottle.group.visible = true
+        remaining++
+      }
+      if (bottle.timer <= -POP_SEC) {
+        bottle.group.scale.setScalar(1)
+        bottle.timer = -POP_SEC
+      } else {
+        const u = 1 + bottle.timer / POP_SEC
+        bottle.group.scale.setScalar(1 + u * u * (1.7 - 2.6 * u))
+        restocking = true
+      }
+    }
   }
 
   const getFloorHeightAt = (wx: number, wz: number): TownShopFloorHeight | null => {
@@ -3204,6 +3322,7 @@ export function addHenesysTownShops(
     cameraPos?: { x: number; y: number; z: number },
   ): void => {
     if (disposed) return
+    if (restocking && !paused && dt > 0) updateBottles(dt)
     lastPaused = paused
     lastCamPos = cameraPos ? { x: cameraPos.x, y: cameraPos.y, z: cameraPos.z } : null
     const safeDt = paused ? 0 : clamp(dt, 0, 0.25)
@@ -3304,6 +3423,7 @@ export function addHenesysTownShops(
     ownedGeometries.clear()
     ownedMaterials.clear()
     ownedTextures.clear()
+    bottles.length = 0
     runtimes.length = 0
     byKey.clear()
     root.clear()
@@ -3313,6 +3433,9 @@ export function addHenesysTownShops(
     group: root,
     interiorLight,
     specs: resolvedSpecs,
+    nearbyOutdoorPotion,
+    pilferOutdoorPotion,
+    confiscateOutdoorPotions,
     getDoorAnchor,
     getNearestDoor,
     toggleDoor,

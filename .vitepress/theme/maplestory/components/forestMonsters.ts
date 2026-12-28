@@ -94,7 +94,7 @@ const MONSTER_LOOT: readonly { zh: string; en: string; mesos: number; hp: number
   { zh: '超級綠水靈', en: 'King Slime', mesos: 500, hp: 400, def: 12, chaseSpeed: 1.52 },
 ]
 export type NearbyMonsterInfo = { zh: string; en: string; mesos: number; hp: number; maxHp: number; def: number; dist: number; aggro: boolean }
-export type MonsterHitResult = NearbyMonsterInfo & { dmg: number; killed: boolean }
+export type MonsterHitResult = NearbyMonsterInfo & { dmg: number; killed: boolean; x: number; y: number; z: number }
 
 const PACE = .5
 const bridge = (x: number) => Math.cosh(x * .25) - 2.69
@@ -240,24 +240,29 @@ export function addMonsters(scene: Scene, sections: Object3D[], onLoad: () => vo
       mesh, parent, uv: plane.getAttribute('uv'), corners: plane.getAttribute('position'),
       shown: -1, kind, x0, z0, x1, z1, period, walk, ground, mode, offset: index * 4.7,
       hp: spec.hp, maxHp: spec.hp, defeatedUntil: 0, hitUntil: 0,
+      frozenRemaining: 0, originalColor: mesh.material.color.clone(),
       curX: x0, curZ: z0, aggroUntil: 0, returning: false,
       faceVx: x1 - x0, faceVz: z1 - z0, chasePhase: 0,
     }
   })
   let lastMoveTime = 0
   let darkLight = false
-  const worldPos = (m: (typeof monsters)[number]) => ({
-    x: m.mesh.position.x * m.parent.scale.x + m.parent.position.x,
-    y: m.mesh.position.y + m.parent.position.y,
-    z: m.mesh.position.z + m.parent.position.z,
-  })
-  const pickNearest = (px: number, py: number, pz: number, radius = 3.3) => {
+  // Contact checks for both heroes share scratch coordinates. Returned hits copy the values.
+  const position = { x: 0, y: 0, z: 0 }
+  const worldPos = (m: (typeof monsters)[number]) => {
+    position.x = m.mesh.position.x * m.parent.scale.x + m.parent.position.x
+    position.y = m.mesh.position.y + m.parent.position.y
+    position.z = m.mesh.position.z + m.parent.position.z
+    return position
+  }
+  const pickNearest = (px: number, py: number, pz: number, radius = 3.3, contactOnly = false) => {
     let best: (typeof monsters)[number] | null = null
     let bestDist = Infinity
     for (const m of monsters) {
+      if (contactOnly && m.frozenRemaining > 0) continue
       if (lastMoveTime < m.defeatedUntil || !m.mesh.material.visible) continue
       const wp = worldPos(m)
-      if (Math.abs(wp.y - py) > 2.4) continue
+      if (Math.abs(wp.y - py) > 1.65) continue
       const d = Math.hypot(wp.x - px, wp.z - pz)
       if (d <= radius && d < bestDist) {
         best = m
@@ -265,6 +270,46 @@ export function addMonsters(scene: Scene, sections: Object3D[], onLoad: () => vo
       }
     }
     return best ? { m: best, dist: bestDist } : null
+  }
+  function damage(m: (typeof monsters)[number], px: number, pz: number, dist: number, rawAtk: number): MonsterHitResult {
+    const wp = worldPos(m)
+    const info = MONSTER_LOOT[m.kind] ?? MONSTER_LOOT[0]
+    const dmg = Math.max(1, Math.round(rawAtk - info.def))
+    m.hp = Math.max(0, m.hp - dmg)
+    m.hitUntil = lastMoveTime + 0.28
+    const killed = m.hp <= 0
+    if (killed) {
+      m.frozenRemaining = 0
+      m.defeatedUntil = lastMoveTime + 7.5
+      m.aggroUntil = 0
+      m.returning = false
+    } else {
+      // 被打後進入 10 秒仇恨追蹤狀態（每次受擊刷新），並附帶一點受擊後退感
+      m.aggroUntil = lastMoveTime + 10.0
+      m.returning = false
+      const kx = wp.x - px
+      const kz = wp.z - pz
+      const kd = Math.hypot(kx, kz)
+      if (!m.frozenRemaining && kd > 1e-4) {
+        const push = m.kind === 10 ? 0.14 : 0.26
+        const sgn = m.parent.scale.x < 0 ? -1 : 1
+        const nx = m.curX + (kx / kd) * push * sgn
+        const nz = m.curZ + (kz / kd) * push
+        if (m.mode === 'henesys') {
+          if (isHenesysChaseWalkable(nx, nz)) { m.curX = nx; m.curZ = nz }
+        } else if (m.mode === 'bridge') {
+          m.curX = MathUtils.clamp(nx, -3.95, 3.95)
+        } else {
+          const xMin = m.kind === 10 ? -1.1 : -1.18
+          const xMax = m.kind === 10 ? 1.65 : 1.18
+          const zMin = m.parent === scene ? -27.2 : m.kind === 10 ? -21.2 : -21.4
+          const zMax = m.parent === scene ? -3.6 : m.kind === 10 ? -16.6 : -1.2
+          m.curX = MathUtils.clamp(nx, xMin, xMax)
+          m.curZ = MathUtils.clamp(nz, zMin, zMax)
+        }
+      }
+    }
+    return { ...wp, zh: info.zh, en: info.en, mesos: info.mesos, hp: m.hp, maxHp: m.maxHp, def: info.def, dist, aggro: !killed, dmg, killed }
   }
   const fade = (material: MeshBasicMaterial, opacity: number) => {
     material.visible = opacity > 0
@@ -274,12 +319,38 @@ export function addMonsters(scene: Scene, sections: Object3D[], onLoad: () => vo
     material.depthWrite = opacity >= 1
   }
   return {
+    freezeInRadius(x: number, z: number, radius: number, durationSec: number, y?: number) {
+      const targets: Array<{ id: number; x: number; y: number; z: number; radius: number; zh: string; en: string }> = []
+      if (durationSec <= 0) return targets
+      for (const [id, m] of monsters.entries()) {
+        if (m.hp <= 0 || !m.parent.visible || !m.mesh.visible || !m.mesh.material.visible) continue
+        const wp = worldPos(m)
+        if (Math.hypot(wp.x - x, wp.z - z) > radius || (y !== undefined && Math.abs(wp.y - y) > 1.65)) continue
+        if (!m.frozenRemaining) m.originalColor.copy(m.mesh.material.color)
+        m.frozenRemaining = Math.max(m.frozenRemaining, durationSec)
+        m.mesh.material.color.setHex(0x8be9ff)
+        const { zh, en } = MONSTER_LOOT[m.kind]
+        targets.push({ id, ...wp, radius: Math.abs(m.mesh.scale.x) / 2, zh, en })
+      }
+      return targets
+    },
+    isMonsterFrozen(meshOrIndex: unknown) {
+      const m = typeof meshOrIndex === 'number' ? monsters[meshOrIndex] : monsters.find(m => m.mesh === meshOrIndex)
+      return (m?.frozenRemaining ?? 0) > 0
+    },
+    clearFreeze() {
+      for (const m of monsters) {
+        if (!m.frozenRemaining) continue
+        m.frozenRemaining = 0
+        m.mesh.material.color.copy(m.originalColor)
+      }
+    },
     light(dark: boolean) {
       darkLight = dark
-      for (const { mesh } of monsters) mesh.material.color.setHex(dark ? 0x8ca6cc : 0xffffff)
+      for (const m of monsters) (m.frozenRemaining ? m.originalColor : m.mesh.material.color).setHex(dark ? 0x8ca6cc : 0xffffff)
     },
-    nearby(px: number, py: number, pz: number, radius = 3.3): NearbyMonsterInfo | null {
-      const hit = pickNearest(px, py, pz, radius)
+    nearby(px: number, py: number, pz: number, radius = 3.3, contactOnly = false): NearbyMonsterInfo | null {
+      const hit = pickNearest(px, py, pz, radius, contactOnly)
       if (!hit) return null
       const info = MONSTER_LOOT[hit.m.kind] ?? MONSTER_LOOT[0]
       return { zh: info.zh, en: info.en, mesos: info.mesos, hp: hit.m.hp, maxHp: hit.m.maxHp, def: info.def, dist: hit.dist, aggro: lastMoveTime < hit.m.aggroUntil }
@@ -287,49 +358,42 @@ export function addMonsters(scene: Scene, sections: Object3D[], onLoad: () => vo
     hunt(px: number, py: number, pz: number, radius = 3.3, rawAtk = 8): MonsterHitResult | null {
       const hit = pickNearest(px, py, pz, radius)
       if (!hit) return null
-      const m = hit.m
-      const info = MONSTER_LOOT[m.kind] ?? MONSTER_LOOT[0]
-      const dmg = Math.max(1, Math.round(rawAtk - info.def))
-      m.hp = Math.max(0, m.hp - dmg)
-      m.hitUntil = lastMoveTime + 0.28
-      const killed = m.hp <= 0
-      if (killed) {
-        m.defeatedUntil = lastMoveTime + 7.5
-        m.aggroUntil = 0
-        m.returning = false
-      } else {
-        // 被打後進入 10 秒仇恨追蹤狀態（每次受擊刷新），並附帶一點受擊後退感
-        m.aggroUntil = lastMoveTime + 10.0
-        m.returning = false
+      return damage(hit.m, px, pz, hit.dist, rawAtk)
+    },
+    provoke(px: number, py: number, pz: number, radius = 3.3): NearbyMonsterInfo | null {
+      const hit = pickNearest(px, py, pz, radius)
+      if (!hit) return null
+      hit.m.aggroUntil = lastMoveTime + 10.0
+      hit.m.returning = false
+      const info = MONSTER_LOOT[hit.m.kind] ?? MONSTER_LOOT[0]
+      return { zh: info.zh, en: info.en, mesos: info.mesos, hp: hit.m.hp, maxHp: hit.m.maxHp, def: info.def, dist: hit.dist, aggro: true }
+    },
+    damageInRadius(px: number, py: number, pz: number, radius: number, rawAtk: number): MonsterHitResult[] {
+      const hits: MonsterHitResult[] = []
+      for (const m of monsters) {
+        if (m.hp <= 0 || !m.parent.visible || !m.mesh.visible || !m.mesh.material.visible) continue
         const wp = worldPos(m)
-        const kx = wp.x - px
-        const kz = wp.z - pz
-        const kd = Math.hypot(kx, kz)
-        if (kd > 1e-4) {
-          const push = m.kind === 10 ? 0.14 : 0.26
-          const sgn = m.parent.scale.x < 0 ? -1 : 1
-          const nx = m.curX + (kx / kd) * push * sgn
-          const nz = m.curZ + (kz / kd) * push
-          if (m.mode === 'henesys') {
-            if (isHenesysChaseWalkable(nx, nz)) { m.curX = nx; m.curZ = nz }
-          } else if (m.mode === 'bridge') {
-            m.curX = MathUtils.clamp(nx, -3.95, 3.95)
-          } else {
-            const xMin = m.kind === 10 ? -1.1 : -1.18
-            const xMax = m.kind === 10 ? 1.65 : 1.18
-            const zMin = m.parent === scene ? -27.2 : m.kind === 10 ? -21.2 : -21.4
-            const zMax = m.parent === scene ? -3.6 : m.kind === 10 ? -16.6 : -1.2
-            m.curX = MathUtils.clamp(nx, xMin, xMax)
-            m.curZ = MathUtils.clamp(nz, zMin, zMax)
-          }
-        }
+        const dist = Math.hypot(wp.x - px, wp.z - pz)
+        if (dist <= radius && Math.abs(wp.y - py) <= 1.65) hits.push(damage(m, px, pz, dist, rawAtk))
       }
-      return { zh: info.zh, en: info.en, mesos: info.mesos, hp: m.hp, maxHp: m.maxHp, def: info.def, dist: hit.dist, aggro: !killed, dmg, killed }
+      return hits
     },
     move(time: number, opacity: number, eye?: { x: number; y?: number; z: number }) {
-      const dt = lastMoveTime > 0 ? MathUtils.clamp(time - lastMoveTime, 0, 0.12) : 0
+      const elapsedTime = time - lastMoveTime
+      const dt = lastMoveTime > 0 ? MathUtils.clamp(elapsedTime, 0, 0.12) : 0
+      const freezeDt = MathUtils.clamp(elapsedTime, 0, 0.1)
       lastMoveTime = time
       for (const monster of monsters) {
+        const wasFrozen = monster.frozenRemaining > 0
+        if (wasFrozen) {
+          monster.frozenRemaining = Math.max(0, monster.frozenRemaining - freezeDt)
+          if (monster.frozenRemaining > 0) {
+            // 巡邏使用絕對時間，扣除定格時間以免解凍時瞬移。
+            monster.offset = MathUtils.euclideanModulo(monster.offset - elapsedTime, monster.period)
+            fade(monster.mesh.material, opacity)
+            continue
+          }
+        }
         const { mesh, parent, uv, corners, kind, x0, z0, x1, z1, period, walk, ground, mode, offset } = monster
         const spec = MONSTER_LOOT[kind] ?? MONSTER_LOOT[0]
         if (time < monster.defeatedUntil) {
@@ -473,7 +537,9 @@ export function addMonsters(scene: Scene, sections: Object3D[], onLoad: () => vo
         }
 
         // 受擊閃金白 → 仇恨追擊帶微怒暖紅 → 平常正常色調
-        if (time < monster.hitUntil) {
+        if (wasFrozen) {
+          mesh.material.color.copy(monster.originalColor)
+        } else if (time < monster.hitUntil) {
           mesh.material.color.setHex(0xffe08a)
         } else if (chasing) {
           mesh.material.color.setHex(darkLight ? 0xc698b8 : 0xffd2c8)

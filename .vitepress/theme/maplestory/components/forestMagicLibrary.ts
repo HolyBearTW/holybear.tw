@@ -2792,8 +2792,7 @@ export function addForestMagicLibrary(
   })
 
   const isInside = (wx: number, wz: number): boolean => {
-    const { lx, lz } = worldToLocalXZ(wx, wz)
-    return Math.hypot(lx, lz) < INNER_R + 0.05
+    return Math.hypot(wx - MAGIC_LIBRARY_CENTER.x, wz - MAGIC_LIBRARY_CENTER.z) < INNER_R + 0.05
   }
 
   const isNearDoor = (wx: number, wz: number, maxDist = 2.40): boolean => {

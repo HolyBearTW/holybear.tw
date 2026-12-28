@@ -3,7 +3,7 @@ import {
   CylinderGeometry, DoubleSide, ExtrudeGeometry, Group, InstancedMesh, Mesh, MeshBasicMaterial, MeshStandardMaterial,
   PlaneGeometry, PointLight, Shape, SphereGeometry,
   RepeatWrapping, SRGBColorSpace, TextureLoader, TorusGeometry, TubeGeometry, Vector3,
-  type BufferGeometry, type Material, type Matrix4, type Object3D, type Texture,
+  BufferAttribute, BufferGeometry, Points, PointsMaterial, Sphere, type Material, type Matrix4, type Object3D, type Texture,
 } from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import atlasTvUrl from '../assets/atlas-tv.webp?url'
@@ -54,12 +54,18 @@ function rect(c: Pen, color: string, x: number, y: number, w: number, h: number,
   c.fill()
 }
 
-/** 掛到未旋轉的 homeCabin，所有擺位皆使用世界座標，機器局部 +Z 為正面。 */
-export function addCabinAppliances(parent: Object3D): {
+export interface CabinAppliances {
   fireLight: PointLight
-  update(t: number, paused: boolean): void
+  update(t: number, paused: boolean, lowQuality?: boolean): void
+  isNearHearth(px: number, py: number, pz: number, radius?: number): boolean
+  hearthDistance(px: number, py: number, pz: number): number
+  stokeFire(): { stoked: boolean; cooldownRemaining: number }
+  getStokeLevel(): number
   dispose(): void
-} {
+}
+
+/** 掛到未旋轉的 homeCabin，所有擺位皆使用世界座標，機器局部 +Z 為正面。 */
+export function addCabinAppliances(parent: Object3D): CabinAppliances {
   const geometries = new Set<BufferGeometry>()
   const materials = new Set<Material>()
   const textures = new Set<Texture>()
@@ -460,6 +466,72 @@ export function addCabinAppliances(parent: Object3D): {
   // 局部 -Z 朝廳心；爐口 lx∈[-0.30,0.30]、y∈[FLOOR_Y+0.11,FLOOR_Y+0.92]、前緣 lz=-0.20）。
   // 借本檔 update(t) 迴圈跳動，不另開 rAF；壁爐架上方煙罩只剩石紋（見 forestCabin）。
   const fire = group(root, 'fireplaceFlame', 2.02, FLOOR_Y, 7.16, 0.88)
+  const EMBER_COUNT = 28
+  const positions = new Float32Array(EMBER_COUNT * 3)
+  const colors = new Float32Array(positions.length)
+  const life = new Float32Array(EMBER_COUNT)
+  const maxLife = new Float32Array(EMBER_COUNT)
+  const vx = new Float32Array(EMBER_COUNT)
+  const vy = new Float32Array(EMBER_COUNT)
+  const vz = new Float32Array(EMBER_COUNT)
+  const phase = new Float32Array(EMBER_COUNT)
+  const seed = new Float32Array(EMBER_COUNT)
+  const emberGeo = new BufferGeometry()
+  const posAttr = new BufferAttribute(positions, 3)
+  const colAttr = new BufferAttribute(colors, 3)
+  emberGeo.setAttribute('position', posAttr)
+  emberGeo.setAttribute('color', colAttr)
+  emberGeo.setDrawRange(0, EMBER_COUNT)
+  emberGeo.boundingSphere = new Sphere(new Vector3(0, 0.48, 0), 0.48)
+  const sparks = new PointsMaterial({
+    size: 0.042, sizeAttenuation: true, vertexColors: true, transparent: true,
+    opacity: 0.92, depthWrite: false, blending: AdditiveBlending,
+  })
+  if (typeof document !== 'undefined') {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 32
+    const ctx = canvas.getContext('2d')
+    if (ctx) {
+      const gradient = ctx.createRadialGradient(16, 16, 1, 16, 16, 16)
+      gradient.addColorStop(0, '#fff')
+      gradient.addColorStop(0.35, '#ffffff88')
+      gradient.addColorStop(1, '#ffffff00')
+      ctx.fillStyle = gradient
+      ctx.fillRect(0, 0, 32, 32)
+      sparks.map = new CanvasTexture(canvas)
+      textures.add(sparks.map)
+    }
+  }
+  const embers = new Points(emberGeo, sparks)
+  embers.name = 'hearthEmbers'
+  embers.renderOrder = 4
+  fire.add(embers)
+  geometries.add(emberGeo)
+  materials.add(sparks)
+
+  function resetEmber(i: number, burst = false) {
+    const j = i * 3
+    positions[j] = Math.random() * 0.4 - 0.2
+    positions[j + 1] = 0.14 + Math.random() * 0.1
+    positions[j + 2] = Math.random() * 0.14 - 0.08
+    life[i] = 0
+    maxLife[i] = 0.85 + Math.random() * 1.65
+    vx[i] = (Math.random() - 0.5) * (burst ? 0.18 : 0.05)
+    vy[i] = (0.22 + Math.random() * 0.26) * (burst ? 1.7 + Math.random() * 0.6 : 1)
+    vz[i] = (Math.random() - 0.5) * 0.03
+    phase[i] = Math.random() * 2 * PI
+    seed[i] = Math.random()
+  }
+  for (let i = 0; i < EMBER_COUNT; i++) {
+    resetEmber(i)
+    life[i] = Math.random() * Math.min(maxLife[i], 0.56 / vy[i])
+    positions[i * 3 + 1] += life[i] * vy[i]
+  }
+  let lastTime = 0
+  let firstFrame = true
+  let nextStokeAt = 0
+  let stokeBoost = 0
+  let glowPlane: Mesh<PlaneGeometry, MeshBasicMaterial> | undefined
   const flameTongues: { node: Group; mat: MeshBasicMaterial; phase: number; baseScale: number; baseOpacity: number }[] = []
   let hearthPoolMesh: Mesh<BufferGeometry, MeshBasicMaterial> | null = null
   {
@@ -480,7 +552,7 @@ export function addCabinAppliances(parent: Object3D): {
         const glowMat = new MeshBasicMaterial({
           map: glowMap, transparent: true, opacity: 0.85, depthWrite: false, blending: AdditiveBlending,
         })
-        const glowPlane = new Mesh(new PlaneGeometry(0.58, 0.68), glowMat)
+        glowPlane = new Mesh(new PlaneGeometry(0.58, 0.68), glowMat)
         glowPlane.position.set(0, 0.44, 0.115) // 貼爐背牆 (lz=+0.135) 前 0.02
         glowPlane.rotation.y = PI
         glowPlane.renderOrder = 2
@@ -613,11 +685,49 @@ export function addCabinAppliances(parent: Object3D): {
 
   return {
     fireLight,
-    update(t, paused) {
+    isNearHearth(px, py, pz, radius = 2.35) {
+      return parent.visible && Math.hypot(px, pz - CZ) <= 3.12
+        && py >= FLOOR_Y - 0.5 && py <= FLOOR_Y + 1.35
+        && Math.hypot(px - fire.position.x, pz - fire.position.z) <= radius
+    },
+    hearthDistance(px, py, pz) {
+      return Math.hypot(px - fire.position.x, py - (FLOOR_Y + 0.35), pz - fire.position.z)
+    },
+    stokeFire() {
+      if (lastTime < nextStokeAt) return { stoked: false, cooldownRemaining: nextStokeAt - lastTime }
+      nextStokeAt = lastTime + 1.8
+      stokeBoost = 1
+      for (let i = 0; i < EMBER_COUNT; i += 2) resetEmber(i + (Math.random() < 0.5 ? 0 : 1), true)
+      return { stoked: true, cooldownRemaining: 0 }
+    },
+    getStokeLevel: () => stokeBoost,
+    update(t, paused, lowQuality = false) {
       if (!parent.visible || paused) {
         fireLight.intensity = parent.visible ? fireIntensity : 0
         return
       }
+      const elapsed = t - lastTime
+      const dt = firstFrame || elapsed > 0.25 || elapsed < 0 ? 1 / 60 : Math.min(elapsed, 0.05)
+      firstFrame = false
+      lastTime = t
+      stokeBoost *= Math.exp(-dt * 0.42)
+      const count = lowQuality ? 14 : EMBER_COUNT
+      emberGeo.setDrawRange(0, count)
+      for (let i = 0; i < count; i++) {
+        const j = i * 3
+        life[i] += dt
+        positions[j + 1] += vy[i] * dt
+        if (positions[j + 1] >= 0.82 || life[i] >= maxLife[i]) resetEmber(i)
+        const drift = vx[i] + 0.045 * Math.sin(phase[i] + life[i] * 4)
+        positions[j] = Math.max(-0.28, Math.min(0.28, positions[j] + dt * drift))
+        positions[j + 2] += vz[i] * dt
+        const fade = Math.min(1, life[i] * 12, (maxLife[i] - life[i]) * 4, (0.82 - positions[j + 1]) * 7)
+        const brightness = fade * (0.78 + 0.22 * Math.sin(phase[i] + life[i] * (10 + seed[i] * 7)))
+        colors[j] = brightness
+        colors[j + 1] = brightness * (0.28 + seed[i] * 0.38)
+        colors[j + 2] = brightness * 0.06
+      }
+      posAttr.needsUpdate = colAttr.needsUpdate = true
       fanBlades.rotation.z = t * 14
       fanHead.rotation.y = Math.sin(t * 0.75) * 0.55
       rotor.rotation.z = t * 1.9
@@ -628,13 +738,13 @@ export function addCabinAppliances(parent: Object3D): {
         // 柔和緩慢的柴火自然呼吸，避免高頻抽搐與果凍式左右擠壓
         const breath = 0.96 + 0.055 * Math.sin(t * 2.4 + f.phase) + 0.028 * Math.sin(t * 3.9 + f.phase * 1.6)
         const gentleSway = 0.022 * Math.sin(t * 1.85 + f.phase)
-        f.node.scale.set(f.baseScale * (0.985 + 0.02 * Math.cos(t * 2.1 + f.phase)), f.baseScale * breath, f.baseScale)
+        f.node.scale.set(f.baseScale * (0.985 + 0.02 * Math.cos(t * 2.1 + f.phase)), f.baseScale * breath * (1 + 0.26 * stokeBoost), f.baseScale)
         f.node.rotation.z = gentleSway
-        f.mat.opacity = Math.min(1, f.baseOpacity * (0.91 + 0.07 * Math.sin(t * 2.8 + f.phase * 1.3)))
+        f.mat.opacity = Math.min(1, f.baseOpacity * (0.91 + 0.07 * stokeBoost + 0.07 * Math.sin(t * 2.8 + f.phase * 1.3)))
       }
       // 柔和順滑的雙頻低頻暖光呼吸，拿掉高頻爆閃與劇烈抖動
       const lowBreath = 0.26 * Math.sin(t * 1.95) + 0.13 * Math.sin(t * 3.35 + 0.7)
-      fireIntensity = 3.8 + lowBreath
+      fireIntensity = 3.8 + lowBreath + 1.25 * stokeBoost
       fireLight.intensity = fireIntensity
       fireLight.position.set(
         fireLightBaseX + 0.008 * Math.sin(t * 1.6),
@@ -644,12 +754,15 @@ export function addCabinAppliances(parent: Object3D): {
       fire.localToWorld(fireLight.position)
       const pulseNorm = lowBreath / 0.45
       const glowMat = fire.userData.glowMat as MeshBasicMaterial | undefined
-      if (glowMat) glowMat.opacity = 0.78 + 0.08 * pulseNorm
+      if (glowMat && glowPlane) {
+        glowMat.opacity = 0.78 + 0.08 * pulseNorm + 0.09 * stokeBoost
+        glowPlane.scale.setScalar(1 + 0.06 * stokeBoost)
+      }
       ;(fire.userData.emberMat as MeshBasicMaterial).opacity = 0.30 + 0.07 * Math.sin(t * 2.2)
       const poolMat = fire.userData.hearthPoolMat as MeshBasicMaterial | undefined
       if (poolMat && hearthPoolMesh) {
-        poolMat.opacity = Math.max(0.48, Math.min(0.80, 0.65 + 0.09 * pulseNorm))
-        hearthPoolMesh.scale.setScalar(1 + 0.015 * pulseNorm)
+        poolMat.opacity = Math.max(0.48, Math.min(0.80, 0.65 + 0.09 * pulseNorm + 0.07 * stokeBoost))
+        hearthPoolMesh.scale.setScalar(1 + 0.015 * pulseNorm + 0.09 * stokeBoost)
       }
     },
     dispose() {

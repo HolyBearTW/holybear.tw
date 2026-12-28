@@ -97,7 +97,26 @@ export interface WeaponShopCameraPosLike {
   z: number
 }
 
+export interface ShopCrateInfo {
+  hp: number
+  maxHp: number
+  dist: number
+  x: number
+  y: number
+  z: number
+}
+
+export interface ShopCrateHitResult {
+  hit: boolean
+  broken: boolean
+  hp: number
+  maxHp: number
+}
+
 export interface WeaponShopHandle {
+  nearbyShopCrate(px: number, py: number, pz: number, radius?: number): ShopCrateInfo | null
+  hitShopCrate(px: number, py: number, pz: number, radius?: number): ShopCrateHitResult
+  confiscateShopCrate(): void
   group: Object3D
   doorHinge: Object3D
   interiorGroup: Object3D
@@ -2597,25 +2616,6 @@ export function addWeaponShopV3(
     put(barrel, unitCylSmooth, C_IRON, 0, by, 0, 0.264, 0.042, 0.264, metalMat)
   }
 
-  const crate = frame(shop, -1.58, 0.20, 1.12)
-  crate.rotation.y = -0.32
-  // 本體 BoxGeometry 天然六面完整 [0,1]×[0,1] UV，1:1 呈現 atlas3-crate.webp
-  put(crate, unitBox, C_WHITE, 0, 0, 0, 0.44, 0.44, 0.44, crateMat)
-  // 補齊四面立體直框、上下包框、斜撐木條與角釘（360° 皆立體飽滿）
-  for (const s of [-1, 1]) {
-    put(crate, unitRoundBox, C_WALNUT, 0, s * 0.195, 0, 0.478, 0.056, 0.478, timberMat)
-  }
-  for (let face = 0; face < 4; face++) {
-    const faceNode = frame(crate, 0, 0, 0)
-    faceNode.rotation.y = (face * PI) / 2
-    for (const s of [-1, 1]) {
-      put(faceNode, unitRoundBox, C_CEDAR, s * 0.198, 0, 0.222, 0.052, 0.34, 0.036, timberMat)
-      put(faceNode, unitSphereLow, C_IRON_DARK, s * 0.198, 0.195, 0.244, 0.014, 0.014, 0.010, metalMat)
-    }
-    const brace = put(faceNode, unitRoundBox, C_CEDAR, 0, 0, 0.226, 0.42, 0.046, 0.026, timberMat)
-    brace.rotation.z = face % 2 === 0 ? 0.78 : -0.78
-  }
-
   // 6d. 滿地去背草花簇（取代原 34 叢低模二十面體豆豆花，統一合批進 1 個 InstancedMesh）
   for (let i = 0; i < 34; i++) {
     const ang = 0.24 + hash1(i + 17) * (TAU - 0.48)
@@ -2648,6 +2648,50 @@ export function addWeaponShopV3(
 
   // 烘焙所有靜態幾何
   assemble(shop, false, 'static')
+
+  const crate = frame(shop, -1.58, 0.22, 1.12)
+  crate.rotation.y = -0.32
+  // 本體 BoxGeometry 天然六面完整 [0,1]×[0,1] UV，1:1 呈現 atlas3-crate.webp
+  put(crate, unitBox, C_WHITE, 0, 0, 0, 0.44, 0.44, 0.44, crateMat)
+  // 補齊四面立體直框、上下包框、斜撐木條與角釘（360° 皆立體飽滿）
+  for (const s of [-1, 1]) {
+    put(crate, unitRoundBox, C_WALNUT, 0, s * 0.195, 0, 0.478, 0.056, 0.478, timberMat)
+  }
+  for (let face = 0; face < 4; face++) {
+    const faceNode = frame(crate, 0, 0, 0)
+    faceNode.rotation.y = (face * PI) / 2
+    for (const s of [-1, 1]) {
+      put(faceNode, unitRoundBox, C_CEDAR, s * 0.198, 0, 0.222, 0.052, 0.34, 0.036, timberMat)
+      put(faceNode, unitSphereLow, C_IRON_DARK, s * 0.198, 0.195, 0.244, 0.014, 0.014, 0.010, metalMat)
+    }
+    const brace = put(faceNode, unitRoundBox, C_CEDAR, 0, 0, 0.226, 0.42, 0.046, 0.026, timberMat)
+    brace.rotation.z = face % 2 === 0 ? 0.78 : -0.78
+  }
+
+  assemble(crate, false, 'shop_crate')
+  const origin = crate.position.clone()
+  const maxHp = 3
+  const RESPAWN_SEC = 60
+  let hp = maxHp
+  let respawnAt = 0
+  let hitAt = 0
+  let popping = false
+
+  const chips = new InstancedMesh(new BoxGeometry(0.065, 0.024, 0.035),
+    new MeshStandardMaterial({ color: 0xd99957 }), 8)
+  chips.position.copy(origin)
+  chips.frustumCulled = false
+  chips.visible = false
+  instancedMeshes.add(chips)
+  const pose = new Group()
+  const flash = new Mesh(new IcosahedronGeometry(0.32, 1), new MeshBasicMaterial({
+    color: 0xffbf55, transparent: true, blending: AdditiveBlending, depthWrite: false
+  }))
+  flash.position.copy(origin)
+  flash.visible = false
+  shop.add(chips, flash)
+  ownedGeometries.add(chips.geometry).add(flash.geometry)
+  ownedMaterials.add(chips.material).add(flash.material)
 
   // 掛載去背草花合批 InstancedMesh（1 DC，noShadow: true, noAo: true）
   {
@@ -4316,8 +4360,22 @@ export function addWeaponShopV3(
   }
 
   const isInside = (wx: number, wz: number): boolean => {
-    const { lx, lz } = worldToLocalXZ(wx, wz)
-    return Math.hypot(lx, lz) < 1.42
+    return Math.hypot(wx - shop.position.x, wz - shop.position.z) < 1.42 * getScale()
+  }
+
+  const { wx: x, wz: z } = localToWorldXZ(origin.x, origin.z)
+  const y = shop.position.y + origin.y * getScale()
+  function nearbyShopCrate(px: number, py: number, pz: number, radius = 2.15): ShopCrateInfo | null {
+    if (!hp || Math.abs(py - y) > 1.4 || isInside(px, pz)) return null
+    const dist = Math.hypot(px - x, pz - z)
+    return dist <= radius ? { hp, maxHp, dist, x, y, z } : null
+  }
+
+  function removeCrate(): void {
+    hp = 0
+    crate.visible = false
+    popping = false
+    respawnAt = (lastUpdateT ?? 0) + RESPAWN_SEC
   }
 
   const isNearDoor = (wx: number, wz: number, maxDist = 1.65): boolean => {
@@ -4593,6 +4651,20 @@ export function addWeaponShopV3(
       }
       return nextOpen
     },
+    nearbyShopCrate,
+    hitShopCrate(px, py, pz, radius = 2.15) {
+      if (!nearbyShopCrate(px, py, pz, radius)) return { hit: false, broken: false, hp, maxHp }
+      hitAt = lastUpdateT ?? 0
+      chips.visible = true
+      if (--hp === 0) {
+        removeCrate()
+        flash.visible = true
+      }
+      return { hit: true, broken: hp === 0, hp, maxHp }
+    },
+    confiscateShopCrate() {
+      if (hp) removeCrate()
+    },
     isInside,
     isNearDoor,
     resolveCollision,
@@ -4628,6 +4700,42 @@ export function addWeaponShopV3(
           syncInteriorVisibility(cameraPos ?? null)
         }
         return
+      }
+
+      if (shop.visible && (!hp || popping || chips.visible)) {
+        if (!hp && t >= respawnAt) {
+          hp = maxHp
+          crate.visible = popping = true
+        }
+        if (popping) {
+          const u = Math.min(1, (t - respawnAt) / 0.32)
+          crate.scale.setScalar(1 + (u - 1) ** 2 * (2.6 * u - 1))
+          popping = u < 1
+        }
+        if (chips.visible) {
+          const age = t - hitAt
+          const shake = Math.max(0, 1 - age / 0.28) ** 2 * Math.sin(age * 85)
+          crate.position.x = origin.x + 0.042 * shake
+          crate.rotation.z = 0.12 * shake
+          if (flash.visible) {
+            flash.visible = age < 0.24
+            flash.material.opacity = 0.6 * Math.max(0, 1 - age / 0.24)
+            flash.scale.setScalar(1 + age * 3)
+          }
+          chips.visible = age < 0.48
+          if (chips.visible) {
+            for (let i = 0; i < chips.count; i++) {
+              const angle = i * TAU / chips.count + hp
+              const r = 0.22 + age * (0.7 + i * 0.08)
+              pose.position.set(r * Math.sin(angle), 0.1 + age * (1.7 + i * 0.11 - 6 * age), r * Math.cos(angle))
+              pose.rotation.set(age * 14, angle, age * (9 + i))
+              pose.scale.setScalar(1 - age / 0.48)
+              pose.updateMatrix()
+              chips.setMatrixAt(i, pose.matrix)
+            }
+            chips.instanceMatrix.needsUpdate = true
+          }
+        }
       }
 
       // 平滑門扇阻尼動畫（繞 +Y 轉 0 -> -1.83 rad 向室內 -Z 開啟）

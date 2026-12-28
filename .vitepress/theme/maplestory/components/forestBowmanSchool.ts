@@ -2848,8 +2848,7 @@ export function addBowmanSchool(
   }
 
   const isInside = (wx: number, wz: number): boolean => {
-    const { lx, lz } = worldToLocalXZ(wx, wz)
-    return Math.hypot(lx, lz) < INNER_R + 0.05
+    return Math.hypot(wx - BOWMAN_SCHOOL_SPEC.x, wz - BOWMAN_SCHOOL_SPEC.z) < INNER_R + 0.05
   }
 
   const nearbyDoor = (wx: number, wz: number, maxDist = DOOR_AUTO_OPEN_DIST, feetY = groundY) => {

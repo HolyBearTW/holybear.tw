@@ -11,10 +11,11 @@ import { addAncientTrees } from './forestTrees'
 import {
   AdditiveBlending, IcosahedronGeometry, NoColorSpace, Vector2, BoxGeometry, BufferGeometry, Color, DataTexture, ConeGeometry, CylinderGeometry, DirectionalLight,
   DodecahedronGeometry, Float32BufferAttribute, Fog, HemisphereLight, InstancedMesh,
-  MathUtils, Matrix4, Mesh, PlaneGeometry, MeshBasicMaterial, MeshDepthMaterial, Object3D, PerspectiveCamera, PointLight,
+  MathUtils, Matrix4, Plane, Raycaster, RingGeometry, Mesh, PlaneGeometry, MeshBasicMaterial, MeshDepthMaterial, Object3D, PerspectiveCamera, PointLight,
   FrontSide, Light, Points, Scene, ShaderMaterial, SphereGeometry, Vector3, Vector4, WebGLRenderer,
   MeshStandardMaterial, DoubleSide, BackSide, Group, RepeatWrapping, ClampToEdgeWrapping, type Texture, TextureLoader, SRGBColorSpace
 } from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { addFoliage } from './forestFoliage'
 import { addFoliageUpgrade, type FoliageUpgradeHandle } from './forestFoliageUpgrade'
 import { createForestAtmosphere } from './forestAtmosphere'
@@ -23,6 +24,20 @@ import {
   addVillage, LEFT_FORK, leftFrontClimb, WEST_LADDER_RANGE, leftBalcony, leftHouseWalk, LEFT_LADDER_MAX, LEFT_LADDER_MIN, LEFT_LADDER_STOP,
   upperBalcony, villageClimbs
 } from './forestVillage'
+import { createPlayerAvatar, type BodyType, type PlayerOutfitId, type PlayerWeaponId } from './forestPlayerAvatar'
+import { createForestCombatSkills } from './forestCombatSkills'
+import { createHoyoungCompanion, type HoyoungTravelMode, type HoyoungCombatTarget, type HoyoungUpdateParams, type HoyoungAttackEvent } from './forestHoyoungCompanion'
+import type { HoyoungOutfitId } from './forestCabinBed'
+import hoyoungUnarmedUrl from '../assets/hoyoung-hd2d-unarmed.webp?url'
+import hoyoungBoxersUnarmedUrl from '../assets/hoyoung-hd2d-boxers-unarmed.webp?url'
+import hoyoungBoxersSoftUnarmedUrl from '../assets/hoyoung-hd2d-boxers-soft-unarmed.webp?url'
+import hoyoungBandageUrl from '../assets/hoyoung-hd2d-bandage.webp?url'
+import hoyoungBoxersUrl from '../assets/hoyoung-hd2d-boxers.webp?url'
+import hoyoungBoxersSoftUrl from '../assets/hoyoung-hd2d-boxers-soft.webp?url'
+import hoyoungWhiteBriefsUnarmedUrl from '../assets/hoyoung-hd2d-white-briefs-unarmed.webp?url'
+import hoyoungWhiteBriefsSoftUnarmedUrl from '../assets/hoyoung-hd2d-white-briefs-soft-unarmed.webp?url'
+import hoyoungWhiteBriefsUrl from '../assets/hoyoung-hd2d-white-briefs.webp?url'
+import hoyoungWhiteBriefsSoftUrl from '../assets/hoyoung-hd2d-white-briefs-soft.webp?url'
 import { addMonsters, type NearbyMonsterInfo, type MonsterHitResult } from './forestMonsters'
 import { addBossPortal, type ActiveBossInfo } from './forestBoss'
 import { addForestSky } from './forestSky'
@@ -35,6 +50,9 @@ import athenaUrl from '../assets/npc-athena-pierce.webp?url'
 import { addDeck, buildTrail, deckHeight } from './forestTrail'
 import { addNorthGate } from './forestNorthGate'
 import { CABIN_LAMP, addHomeCabin } from './forestCabin'
+import { addCabinWardrobe } from './forestCabinWardrobe'
+import { addCabinLounge } from './forestCabinLounge'
+import { addCabinBed } from './forestCabinBed'
 import { addCabinAppliances } from './forestCabinAppliances'
 import { addCabinChristmas } from './forestCabinChristmas'
 import { addCabinNewYear } from './forestCabinNewYear'
@@ -44,6 +62,8 @@ import { addCupidPark } from './forestCupidPark'
 import { addHeroMushroomHouseExterior } from './forestHeroMushroomHouse'
 import { addMushroomClockV3, type NearbyCrateInfo, type CrateHitResult } from './forestMushroomClockV3'
 export type { NearbyCrateInfo, CrateHitResult }
+export type { ShopCrateInfo, ShopCrateHitResult } from './forestWeaponShopV3'
+export type { OutdoorPotionInfo, OutdoorPotionPilferResult, OutdoorPotionRewardKind } from './forestHenesysTownShops'
 import { addWeaponShopV3 } from './forestWeaponShopV3'
 import { addWindmillCottages } from './forestWindmillCottages'
 import { addHenesysNature, type HenesysNatureHandle } from './forestHenesysNature'
@@ -78,6 +98,7 @@ type Walk = {
   path: number | 'bridge' | 'henesys' | 'shortBridge' | 'ropeBridge' | 'eastLink' | 'westLink' | null; height: number; across: number; pan: number; returning: boolean; frontClimb: boolean; logOffset: number; parkSide: -1 | 1 | null; parkDist: number; room: number; entry: number
   feetY?: number; vy?: number; airborne?: boolean; fallStartY?: number; edgeHoldTimer?: number; eyeOffset?: number
   henesysRoom?: string | null; henesysRoomLabel?: string
+  orbiting?: boolean
   telescopeFov?: number
 }
 
@@ -135,6 +156,172 @@ export interface NearbyNpcInfo {
   roleEn: string
   portraitUrl: string
   dist: number
+}
+
+export function createForestNavigation() {
+  const NEAR_TREEHOUSES = [
+    // 左上藍屋、左下石榴紅屋、右下藍主屋（牆心與陽台不同心！）、右上石榴紅屋（同步 forestVillage 加寬陽台與正門朝向）
+    { bx: -5.38, bz: 0.45, br: 1.80, baseY: 2.02, y: 2.08, eye: 1.04, wx: -5.38, wz: 0.45, wallR: 0.94, scale: 0.72, doorA: 0.55, gaps: [.9, 1.38] },
+    { bx: -8.55, bz: -0.08, br: 2.02, baseY: -.76, y: -0.69, eye: 1.05, wx: -8.55, wz: -0.08, wallR: 1.09, scale: 0.84, doorA: 0.52, gaps: [1.12] },
+    { bx: 6.40, bz: 1.25, br: 2.30, baseY: -.64, y: -0.57, eye: 1.05, wx: 6.72, wz: 0.87, wallR: 1.17, scale: 0.90, doorA: -0.14, gaps: [.42, .8, 1.18] },
+    { bx: 9.65, bz: 1.05, br: 1.98, baseY: 2.34, y: 2.41, eye: 1.04, wx: 9.65, wz: 1.05, wallR: 1.07, scale: 0.82, doorA: 0.0, gaps: [-.68, .654] },
+  ] as const
+  const isInCottageInteriorZones = (c: ReturnType<typeof addWindmillCottages>['cottages'][number], px: number, pz: number): boolean => {
+    for (const z of c.interiorZones) {
+      if (z.kind === 'circle') {
+        const r = Math.max(0.05, z.radius ?? 1)
+        if ((px - z.cx) ** 2 + (pz - z.cz) ** 2 <= r * r) return true
+      } else {
+        const yaw = z.yaw ?? 0
+        const cs = Math.cos(yaw), sn = Math.sin(yaw)
+        const dx = px - z.cx, dz = pz - z.cz
+        const lx = dx * cs - dz * sn
+        const lz = dx * sn + dz * cs
+        if (Math.abs(lx) <= (z.halfW ?? 0.5) && Math.abs(lz) <= (z.halfD ?? 0.5)) return true
+      }
+    }
+    return false
+  }
+
+  const CABIN_FLOOR_RADIUS = 3.26
+
+  const nearDoorOpen = NEAR_TREEHOUSES.map(() => 0)
+
+  const CONNECTOR_HALF_WIDTH = 0.86
+  const CONNECTOR_DECKS = ([
+    ['westLink', westLink.route, -0.80],
+    ['eastLink', eastLink.route, -0.57],
+    ['shortBridge', shortBridge, -2.18],
+    ['ropeBridge', ropeBridge, -1.50],
+  ] as const).map(([key, r, startY]) => {
+    const a = r.pose(0)
+    const b = r.pose(1)
+    const endY = sampleHenesysWalkY(b[0], b[2])
+    const dx = b[0] - a[0], dz = b[2] - a[2]
+    const project = (x: number, z: number) => ((x - a[0]) * dx + (z - a[2]) * dz) / (dx * dx + dz * dz)
+    const surface = (x: number, z: number, halfWidth = CONNECTOR_HALF_WIDTH): SurfaceHit | null => {
+      const u = project(x, z)
+      if (u < -0.06 || u > 1.06) return null
+      const t = MathUtils.clamp(u, 0, 1)
+      if (Math.hypot(x - a[0] - dx * t, z - a[2] - dz * t) > halfWidth) return null
+      return {
+        y: MathUtils.lerp(startY, endY, t),
+        eyeOffset: MathUtils.lerp(1.26, HENESYS_EYE_HEIGHT, t),
+        kind: 'connector',
+        zone: t > 0.78 ? 'henesys' : 'forest',
+      }
+    }
+    return { key, ax: a[0], az: a[2], bx: b[0], bz: b[2], startY, endY, dx, dz, project, surface }
+  })
+
+  const CANOPY_DX = 8.62, CANOPY_DZ = -1.44, CANOPY_L2 = CANOPY_DX * CANOPY_DX + CANOPY_DZ * CANOPY_DZ
+  const LOWER_DX = 8.78, LOWER_DZ = -1.10, LOWER_L2 = LOWER_DX * LOWER_DX + LOWER_DZ * LOWER_DZ
+
+  // 可走面與欄內範圍共用投影。各段取聯集，接頭不放置橫跨路口的碰撞牆。
+  const forestBridgeSurfaces = (px: number, pz: number, inner: boolean) => {
+    const hits: SurfaceHit[] = []
+    const tc = ((px + 3.6) * CANOPY_DX + (pz + 10.6) * CANOPY_DZ) / CANOPY_L2
+    if (tc >= -.015 && tc <= 1.015) {
+      const [x, y, z] = canopyPoint(MathUtils.clamp(tc, 0, 1))
+      if (Math.hypot(px - x, pz - z) <= (inner ? .52 : .72))
+        hits.push({ y: y + .05, eyeOffset: 1.2, kind: 'bridge', zone: 'forest' })
+    }
+    const tl = ((px + 3.95) * LOWER_DX + (pz + 10.5) * LOWER_DZ) / LOWER_L2
+    if (tl >= -.035 && tl <= 1.015) {
+      const [x, y, z] = lowerPoint(MathUtils.clamp(tl, 0, 1))
+      if (Math.hypot(px - x, pz - z) <= (inner ? .60 : .78))
+        hits.push({ y: y + .14, eyeOffset: 1.2, kind: 'bridge', zone: 'forest' })
+    }
+    for (const [x, y, z] of LOWER_LANDINGS) {
+      if (Math.hypot(px - x, pz - z) <= (inner ? 1.04 : 1.32))
+        hits.push({ y: y + .10, eyeOffset: 1.2, kind: 'balcony', zone: 'forest' })
+    }
+    for (const { h, x, z, ux, uz, start, end, y0, y1 } of DISTANT_HOUSE_BRIDGES) {
+      const d = (px - x) * ux + (pz - z) * uz
+      const side = (pz - z) * ux - (px - x) * uz
+      if (d >= start - .2 && d <= end + .25 && Math.abs(side) <= (inner ? .37 : .575)) {
+        const y = MathUtils.lerp(y0, y1, MathUtils.clamp((d - start) / (end - start), 0, 1))
+        hits.push({ y, eyeOffset: 1.2, kind: 'bridge', zone: 'forest' })
+      }
+      const radius = Math.hypot(px - h.x, pz - h.z)
+      if (radius <= 1.5 * h.r - (inner ? .2 : 0)) {
+        const inside = radius <= .95 * h.r
+        hits.push({ y: h.y + (inside ? .105 * h.r : .03), eyeOffset: inside ? 1.08 : 1.2, kind: 'balcony', zone: 'forest' })
+      }
+    }
+    return hits
+  }
+
+  return { NEAR_TREEHOUSES, nearDoorOpen, CONNECTOR_DECKS, CONNECTOR_HALF_WIDTH,
+    forestBridgeSurfaces, isInCottageInteriorZones, CABIN_FLOOR_RADIUS }
+}
+
+export function createNpcLookup(
+  navigation: ReturnType<typeof createForestNavigation>,
+  placements: ReturnType<typeof buildDefaultHenesysNpcPlacements>,
+  weaponShop: Pick<ReturnType<typeof addWeaponShopV3>, 'isInside'>,
+  townShops: Pick<ReturnType<typeof addHenesysTownShops>, 'getInsideShop'>,
+  windmillCottages: Pick<ReturnType<typeof addWindmillCottages>, 'cottages'>,
+  magicLibrary: Pick<ReturnType<typeof addForestMagicLibrary>, 'isInside'>,
+  bowmanSchool: Pick<ReturnType<typeof addBowmanSchool>, 'isInside' | 'getAthenaWorldPos'>,
+) {
+  const { NEAR_TREEHOUSES, isInCottageInteriorZones, CABIN_FLOOR_RADIUS } = navigation
+  const spaceAt = (x: number, z: number) => {
+    if (weaponShop.isInside(x, z)) return weaponShop
+    const shop = townShops.getInsideShop(x, z, true)
+    if (shop) return shop
+    for (const cottage of windmillCottages.cottages) {
+      if (isInCottageInteriorZones(cottage, x, z)) return cottage
+    }
+    if (magicLibrary.isInside(x, z)) return magicLibrary
+    if (bowmanSchool.isInside(x, z)) return bowmanSchool
+    const cabin = HENESYS_BUILDINGS.cabin
+    if (Math.hypot(x - cabin.x, z - cabin.z) <= CABIN_FLOOR_RADIUS) return cabin
+    for (const h of NEAR_TREEHOUSES) {
+      if (Math.hypot(x - h.wx, z - h.wz) <= h.wallR) return h
+    }
+    for (const h of WALKABLE_DISTANT_HOUSES) {
+      if (Math.hypot(x - h.x, z - h.z) <= .95 * h.r) return h
+    }
+    return null
+  }
+  const roles = { blacksmith: 'Weapons & armor', chiefStan: 'Village chief', mrsMingMing: 'Festival organizer',
+    potionClerk: 'Potion merchant', bigHeadward: 'Prince', nursePretty: 'Beauty nurse', fmGuide: 'Market guide' }
+  const speakers = placements.map(p => ({
+    ...p, roleZh: TOWN_NPC_CATALOG[p.kind].roleZh, roleEn: roles[p.kind], portraitUrl: TOWN_NPC_CATALOG[p.kind].url,
+  }))
+  const library = MAGIC_LIBRARY_CENTER
+  const allSpeakers = [...speakers, {
+    id: 'npc-grendel', kind: 'grendel' as const, nameZh: '漢斯', nameEn: 'Grendel the Really Old',
+    roleZh: '大魔法師', roleEn: 'Archmage', portraitUrl: grendelUrl,
+    x: library.x + 3.35 - .56, y: library.y + .28, z: library.z,
+  }, {
+    id: 'athena', kind: 'athena' as const, nameZh: '赫莉娜', nameEn: 'Athena Pierce',
+    roleZh: '弓箭手轉職教官', roleEn: 'Bowman Job Instructor', portraitUrl: athenaUrl,
+    ...bowmanSchool.getAthenaWorldPos(),
+  }]
+  // Fixed anchors and reusable results keep the per-frame query allocation-free.
+  const candidates = allSpeakers.map(npc => ({
+    npc, space: spaceAt(npc.x, npc.z), radius: npc.kind === 'athena' ? 3.4 : 3.6,
+    info: { ...npc, dist: 0 },
+  }))
+  return (px: number, feetY: number, pz: number): NearbyNpcInfo | null => {
+    let nearest: NearbyNpcInfo | null = null
+    let room: ReturnType<typeof spaceAt> | undefined
+    for (let i = 0; i < candidates.length; i++) {
+      const { npc, space, radius, info } = candidates[i]
+      const d2 = (npc.x - px) ** 2 + (npc.z - pz) ** 2
+      if (d2 > radius * radius || Math.abs(feetY - npc.y) > 1.35) continue
+      if (room === undefined) room = spaceAt(px, pz)
+      if (room !== space) continue
+      const dist = Math.sqrt(d2)
+      if (!nearest || dist < nearest.dist) {
+        info.dist = dist
+        nearest = info
+      }
+    }
+    return nearest
+  }
 }
 
 export interface VillageStopPose {
@@ -670,6 +857,13 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
     season === null ? addCabinLunarNewYear(homeCabin) : season === 'lunar' ? addCabinLunarNewYear(homeCabin, true) : null,
   ].filter((item): item is NonNullable<typeof item> => item !== null)
   assemble(homeCabin, true)
+  const cabinBed = addCabinBed(homeCabin)
+  const cabinWardrobe = addCabinWardrobe(homeCabin)
+  const cabinLounge = addCabinLounge(homeCabin)
+  let sittingSofa = false
+  let seatedBearVariant: 'ice' | 'purple' | undefined
+  let playerVariantPref: 'auto' | 'ice' | 'purple' = 'auto'
+  const sleepPose = cabinBed.getSleepCameraPose()
   const heroHouse = addHeroMushroomHouseExterior(homeCabin, pbr)
   // 南側弓箭手村觀景群組（世界座標，隨 back.visible 視錐剔除，非漫遊首頁自動隱藏）。
   const henesys = new Object3D()
@@ -723,34 +917,9 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
     freeMarket: { ...B.freeMarket, floorOffsetY: .16 },
   })
   const townNpcs = addTownNpcs(henesys, placements, { onTextureLoad })
-  const roles = { blacksmith: 'Weapons & armor', chiefStan: 'Village chief', mrsMingMing: 'Festival organizer',
-    potionClerk: 'Potion merchant', bigHeadward: 'Prince', nursePretty: 'Beauty nurse', fmGuide: 'Market guide' }
-  const speakers = placements.map(p => ({
-    ...p, roleZh: TOWN_NPC_CATALOG[p.kind].roleZh, roleEn: roles[p.kind], portraitUrl: TOWN_NPC_CATALOG[p.kind].url,
-  }))
   const library = MAGIC_LIBRARY_CENTER
-  const allSpeakers = [...speakers, {
-    id: 'npc-grendel', kind: 'grendel' as const, nameZh: '漢斯', nameEn: 'Grendel the Really Old',
-    roleZh: '大魔法師', roleEn: 'Archmage', portraitUrl: grendelUrl,
-    x: library.x + 3.35 - .56, y: library.y + .28, z: library.z,
-  }]
-  const getNearbyNpc = (px: number, feetY: number, pz: number): NearbyNpcInfo | null => {
-    const pos = bowmanSchool.getAthenaWorldPos()
-    const dist = Math.hypot(pos.x - px, pos.z - pz)
-    if (dist <= 3.4 && Math.abs(feetY - pos.y) < 1.9) {
-      return {
-        id: 'athena', kind: 'athena', nameZh: '赫莉娜', nameEn: 'Athena Pierce',
-        roleZh: '弓箭手轉職教官', roleEn: 'Bowman Job Instructor', portraitUrl: athenaUrl, dist,
-      }
-    }
-    let nearest: NearbyNpcInfo | null = null
-    for (const npc of allSpeakers) {
-      if (Math.abs(npc.y - feetY) > 2.2) continue
-      const dist = Math.hypot(npc.x - px, npc.z - pz)
-      if (dist <= 3.6 && (!nearest || dist < nearest.dist)) nearest = { ...npc, dist }
-    }
-    return nearest
-  }
+  const navigation = createForestNavigation()
+  const getNearbyNpc = createNpcLookup(navigation, placements, weaponShop, townShops, windmillCottages, magicLibrary, bowmanSchool)
   foliageUpgrade = addFoliageUpgrade(scene, {
     tier, maxAnisotropy: maxAniso, onTextureLoad, ancientCrowns: ancient.crownSpecs,
   })
@@ -835,7 +1004,109 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
   addDeck(put, 0, -24, () => .3, tag, village.addTrailDetails(section))
   assemble(section)
   const trail = buildTrail(scene,section,ancient.trees,makeHaze)
+  // addMonsters appends one plane per patrol to its parent. Keep stable references
+  // so targeting doesn't need a nearest-neighbour query for every patrol per frame.
+  const patrolParents = [scene, ...trail.sections]
+  const starts = patrolParents.map(parent => parent.children.length)
   const monsters = addMonsters(scene,trail.sections,onTextureLoad)
+  const patrols = patrolParents.flatMap((parent, i) => parent.children.slice(starts[i]))
+    .map((mesh, i) => ({ mesh: mesh as Mesh<PlaneGeometry, MeshBasicMaterial>, id: String(i), x: 0, y: 0, z: 0, hp: 1 }))
+  type Position = { x: number; y: number; z: number }
+  const combatSkills = createForestCombatSkills()
+  scene.add(combatSkills.root)
+  let controllingTiger = false
+  let holyBearMode: 'follow' | 'lounge' = 'follow'
+  let holyBearDown = false
+  let hoyoungDown = false
+  let rescuing = false
+  function ensureHoyoung() {
+    if (!hoyoung) {
+      hoyoung = createHoyoungCompanion()
+      if (hoyoungMode !== 'lounge') hoyoung.setTravelMode(hoyoungMode)
+      scene.add(hoyoung.root)
+      applyTigerOutfit()
+    }
+    return hoyoung
+  }
+  const playerAvatar = createPlayerAvatar(onTextureLoad)
+  scene.add(playerAvatar.root)
+  cabinBed.setCoSleepEnabled(true)
+  const sleepingBody = homeCabin.getObjectByName('sleepingBody')!
+  const sleepingTiger = homeCabin.getObjectByName('coSleep')!
+  let cameraMode: 'first' | 'third' = 'third'
+  let orbitYawOffset = 0
+  let orbitTargetOffset = 0
+  let armDist = 3.15
+  let hoyoung: ReturnType<typeof createHoyoungCompanion> | undefined
+  type HoyoungMode = HoyoungTravelMode | 'lounge'
+  let hoyoungMode: HoyoungMode = 'cloud'
+  let hoyoungOutfit: HoyoungOutfitId = 'default'
+  let hoyoungBodyType: BodyType = 'toned'
+  let hoyoungShowWeapon = true
+  const outfits = new Map<string, Texture>()
+  function applyTigerOutfit() {
+    if (!hoyoung) return
+    if (hoyoungOutfit === 'default' && hoyoungShowWeapon) {
+      hoyoung.setOutfitTexture()
+      return
+    }
+    const url = hoyoungOutfit === 'bandage' ? hoyoungBandageUrl
+      : hoyoungOutfit === 'default' ? hoyoungUnarmedUrl
+      : hoyoungOutfit === 'whiteBriefs'
+        ? hoyoungBodyType === 'soft'
+          ? (hoyoungShowWeapon ? hoyoungWhiteBriefsSoftUrl : hoyoungWhiteBriefsSoftUnarmedUrl)
+          : (hoyoungShowWeapon ? hoyoungWhiteBriefsUrl : hoyoungWhiteBriefsUnarmedUrl)
+      : hoyoungBodyType === 'soft'
+        ? (hoyoungShowWeapon ? hoyoungBoxersSoftUrl : hoyoungBoxersSoftUnarmedUrl)
+        : (hoyoungShowWeapon ? hoyoungBoxersUrl : hoyoungBoxersUnarmedUrl)
+    const cached = outfits.get(url)
+    if (cached) {
+      if (cached.image) hoyoung.setOutfitTexture(cached)
+      return
+    }
+    outfits.set(url, new TextureLoader().load(url, () => {
+      if (disposed) return
+      applyTigerOutfit()
+      onTextureLoad()
+    }, undefined, () => outfits.delete(url)))
+  }
+  type CombatHit = { attacker: 'holybear' | 'hoyoung', targetId: string, damage: number, killed: boolean, rewardMesos?: number, nameZh?: string, nameEn?: string }
+  let combatHandler: ((ev: CombatHit) => void) | undefined
+  const playerPose = { x: 0, feetY: 0, z: 0, yaw: 0, speed: 0, airborne: false, paused: false }
+  const tigerPose = { x: 0, feetY: 0, z: 0, yaw: 0 }
+  const playerPosition = new Vector3()
+  const walkRay = new Raycaster()
+  const walkNdc = new Vector2()
+  const walkPlane = new Plane(new Vector3(0, 1, 0))
+  const walkHit = new Vector3()
+  const rings = [new RingGeometry(.22, .24, 48), new RingGeometry(.32, .36, 48)]
+  const walkMarker = new Mesh(mergeGeometries(rings).rotateX(-Math.PI / 2),
+    new MeshBasicMaterial({ color: 0x6bf0ff, transparent: true, blending: AdditiveBlending, depthWrite: false }))
+  for (const ring of rings) ring.dispose()
+  walkMarker.visible = false
+  scene.add(walkMarker)
+  function setWalkMarker(pos: { x: number; y: number; z: number } | null) {
+    walkMarker.visible = pos !== null
+    if (pos) walkMarker.position.set(pos.x, pos.y, pos.z)
+  }
+  const hoyoungTargets: HoyoungCombatTarget[] = []
+  const bossTarget = { id: 'boss', x: 0, y: 0, z: 0, hp: 0 }
+  const companionFrame: HoyoungUpdateParams = {
+    dt: 0, cameraPos: camera.position, player: tigerPose, targets: hoyoungTargets, peaceful: true,
+    resolveFollowSpot: (x, z) => resolveCompanionSpot(tigerPose, x, z),
+    onAttack: handleCompanionAttack,
+  }
+  function handleCompanionAttack({ targetId, damage, x, y, z }: HoyoungAttackEvent) {
+    const attacker = controllingTiger ? 'holybear' : 'hoyoung'
+    if (targetId === 'boss') {
+      combatHandler?.({ attacker, targetId, damage, killed: false })
+      return
+    }
+    const hit = monsters.hunt(x, y, z, .05, damage)
+    if (!hit) return
+    if (hit.killed) patrols[Number(targetId)].hp = 0
+    combatHandler?.({ attacker, targetId, damage: hit.dmg, killed: hit.killed, rewardMesos: hit.mesos, nameZh: hit.zh, nameEn: hit.en })
+  }
   const portal = addBossPortal(scene,onTextureLoad)
 
   let animTime = 0
@@ -1035,7 +1306,7 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
     float fade=(1.-sheltered(p))*smoothstep(.9,2.4,length(delta))*
       (1.-smoothstep(.76,1.,max(max(abs(delta.x),abs(delta.z))/12.,abs(delta.y)/6.5)));
   `
-  effect('Leaves and seeds', new PlaneGeometry(1,1), [120,72,30], `
+  const driftingLeaves = effect('Leaves and seeds', new PlaneGeometry(1,1), [120,72,30], `
     vec3 seed=vec3(a,b,c);
     float spin=time*(1.3+c)+a*33.;
     p=seed*vec3(24.,13.,24.)+vec3(time*.4+windTravel*.33+sin(spin),-time*(.25+b*.48),.72*cos(spin*.8));
@@ -1304,97 +1575,16 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
   ].map(door => ({ ...door, opened: false }))
   let manuallyClosed: (typeof entrances)[number] | undefined
 
-  const NEAR_TREEHOUSES = [
-    // 左上藍屋、左下石榴紅屋、右下藍主屋（牆心與陽台不同心！）、右上石榴紅屋（同步 forestVillage 加寬陽台與正門朝向）
-    { bx: -5.38, bz: 0.45, br: 1.80, baseY: 2.02, y: 2.08, eye: 1.04, wx: -5.38, wz: 0.45, wallR: 0.94, scale: 0.72, doorA: 0.55, gaps: [.9, 1.38] },
-    { bx: -8.55, bz: -0.08, br: 2.02, baseY: -.76, y: -0.69, eye: 1.05, wx: -8.55, wz: -0.08, wallR: 1.09, scale: 0.84, doorA: 0.52, gaps: [1.12] },
-    { bx: 6.40, bz: 1.25, br: 2.30, baseY: -.64, y: -0.57, eye: 1.05, wx: 6.72, wz: 0.87, wallR: 1.17, scale: 0.90, doorA: -0.14, gaps: [.42, .8, 1.18] },
-    { bx: 9.65, bz: 1.05, br: 1.98, baseY: 2.34, y: 2.41, eye: 1.04, wx: 9.65, wz: 1.05, wallR: 1.07, scale: 0.82, doorA: 0.0, gaps: [-.68, .654] },
-  ] as const
-  const nearDoorOpen = NEAR_TREEHOUSES.map(() => 0)
+  const { NEAR_TREEHOUSES, nearDoorOpen, CONNECTOR_DECKS, CONNECTOR_HALF_WIDTH,
+    forestBridgeSurfaces, isInCottageInteriorZones, CABIN_FLOOR_RADIUS } = navigation
 
-  const CONNECTOR_HALF_WIDTH = 0.86
-  const CONNECTOR_DECKS = ([
-    ['westLink', westLink.route, -0.80],
-    ['eastLink', eastLink.route, -0.57],
-    ['shortBridge', shortBridge, -2.18],
-    ['ropeBridge', ropeBridge, -1.50],
-  ] as const).map(([key, r, startY]) => {
-    const a = r.pose(0)
-    const b = r.pose(1)
-    const endY = sampleHenesysWalkY(b[0], b[2])
-    const dx = b[0] - a[0], dz = b[2] - a[2]
-    const project = (x: number, z: number) => ((x - a[0]) * dx + (z - a[2]) * dz) / (dx * dx + dz * dz)
-    const surface = (x: number, z: number, halfWidth = CONNECTOR_HALF_WIDTH): SurfaceHit | null => {
-      const u = project(x, z)
-      if (u < -0.06 || u > 1.06) return null
-      const t = MathUtils.clamp(u, 0, 1)
-      if (Math.hypot(x - a[0] - dx * t, z - a[2] - dz * t) > halfWidth) return null
-      return {
-        y: MathUtils.lerp(startY, endY, t),
-        eyeOffset: MathUtils.lerp(1.26, HENESYS_EYE_HEIGHT, t),
-        kind: 'connector',
-        zone: t > 0.78 ? 'henesys' : 'forest',
-      }
-    }
-    return { key, ax: a[0], az: a[2], bx: b[0], bz: b[2], startY, endY, dx, dz, project, surface }
-  })
-
-  const CANOPY_DX = 8.62, CANOPY_DZ = -1.44, CANOPY_L2 = CANOPY_DX * CANOPY_DX + CANOPY_DZ * CANOPY_DZ
-  const LOWER_DX = 8.78, LOWER_DZ = -1.10, LOWER_L2 = LOWER_DX * LOWER_DX + LOWER_DZ * LOWER_DZ
-
-  const isInCottageInteriorZones = (c: (typeof windmillCottages.cottages)[number], px: number, pz: number): boolean => {
-    for (const z of c.interiorZones) {
-      if (z.kind === 'circle') {
-        const r = Math.max(0.05, z.radius ?? 1)
-        if ((px - z.cx) ** 2 + (pz - z.cz) ** 2 <= r * r) return true
-      } else {
-        const yaw = z.yaw ?? 0
-        const cs = Math.cos(yaw), sn = Math.sin(yaw)
-        const dx = px - z.cx, dz = pz - z.cz
-        const lx = dx * cs - dz * sn
-        const lz = dx * sn + dz * cs
-        if (Math.abs(lx) <= (z.halfW ?? 0.5) && Math.abs(lz) <= (z.halfD ?? 0.5)) return true
-      }
-    }
-    return false
-  }
-
-  // 可走面與欄內範圍共用投影。各段取聯集，接頭不放置橫跨路口的碰撞牆。
-  const forestBridgeSurfaces = (px: number, pz: number, inner: boolean) => {
-    const hits: SurfaceHit[] = []
-    const tc = ((px + 3.6) * CANOPY_DX + (pz + 10.6) * CANOPY_DZ) / CANOPY_L2
-    if (tc >= -.015 && tc <= 1.015) {
-      const [x, y, z] = canopyPoint(MathUtils.clamp(tc, 0, 1))
-      if (Math.hypot(px - x, pz - z) <= (inner ? .52 : .72))
-        hits.push({ y: y + .05, eyeOffset: 1.2, kind: 'bridge', zone: 'forest' })
-    }
-    const tl = ((px + 3.95) * LOWER_DX + (pz + 10.5) * LOWER_DZ) / LOWER_L2
-    if (tl >= -.035 && tl <= 1.015) {
-      const [x, y, z] = lowerPoint(MathUtils.clamp(tl, 0, 1))
-      if (Math.hypot(px - x, pz - z) <= (inner ? .60 : .78))
-        hits.push({ y: y + .14, eyeOffset: 1.2, kind: 'bridge', zone: 'forest' })
-    }
-    for (const [x, y, z] of LOWER_LANDINGS) {
-      if (Math.hypot(px - x, pz - z) <= (inner ? 1.04 : 1.32))
-        hits.push({ y: y + .10, eyeOffset: 1.2, kind: 'balcony', zone: 'forest' })
-    }
-    for (const { h, x, z, ux, uz, start, end, y0, y1 } of DISTANT_HOUSE_BRIDGES) {
-      const d = (px - x) * ux + (pz - z) * uz
-      const side = (pz - z) * ux - (px - x) * uz
-      if (d >= start - .2 && d <= end + .25 && Math.abs(side) <= (inner ? .37 : .575)) {
-        const y = MathUtils.lerp(y0, y1, MathUtils.clamp((d - start) / (end - start), 0, 1))
-        hits.push({ y, eyeOffset: 1.2, kind: 'bridge', zone: 'forest' })
-      }
-      const radius = Math.hypot(px - h.x, pz - h.z)
-      if (radius <= 1.5 * h.r - (inner ? .2 : 0)) {
-        const inside = radius <= .95 * h.r
-        hits.push({ y: h.y + (inside ? .105 * h.r : .03), eyeOffset: inside ? 1.08 : 1.2, kind: 'balcony', zone: 'forest' })
-      }
-    }
-    return hits
-  }
-
+  const cameraWalls = [
+    { x: 0, z: 5.55, r: CABIN_FLOOR_RADIUS, y: -1.73 },
+    { ...B.weaponShop, r: 1.53 }, { ...school, r: school.wallR }, { ...library, r: 5.5, y: 0 },
+    ...townShops.specs.map(b => ({ ...b, r: b.wallR })),
+    ...windmillCottages.cottages.map(c => ({ ...c.center, r: c.collisionRadius })),
+    ...NEAR_TREEHOUSES.map(h => ({ x: h.wx, z: h.wz, r: h.wallR, y: h.y })),
+  ]
   const queryAllSurfaces = (px: number, pz: number, _feetY?: number): SurfaceHit[] => {
     const hits: SurfaceHit[] = []
 
@@ -1425,7 +1615,7 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
       hits.push({ y: -1.73, eyeOffset: 1.40, kind: 'porch', zone: 'cabin' })
     }
     const rCabin = Math.hypot(px, pz - 5.55)
-    if (rCabin <= 3.26) {
+    if (rCabin <= CABIN_FLOOR_RADIUS) {
       hits.push({ y: -1.73, eyeOffset: 1.40, kind: 'cabin', zone: 'cabin' })
     } else if (rCabin <= 4.25 && pz >= 1.85) {
       hits.push({ y: -1.73, eyeOffset: 1.40, kind: 'yard', zone: 'cabin' })
@@ -1522,6 +1712,32 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
     }
 
     return hits
+  }
+
+  function findSafeGroundY(x: number, z: number, refFeetY: number): number | null {
+    let best: number | null = null
+    for (const hit of queryAllSurfaces(x, z, refFeetY + .8)) {
+      if (Math.abs(hit.y - refFeetY) <= .95 && (best === null || hit.y > best)) best = hit.y
+    }
+    return best
+  }
+
+  function resolveCompanionSpot(leader: typeof tigerPose, desiredX: number, desiredZ: number) {
+    const indoors = Math.hypot(leader.x, leader.z - 5.55) < 3.4
+    function spot(x: number, z: number) {
+      if (indoors && Math.hypot(x, z - 5.55) >= 3.25) return null
+      const y = findSafeGroundY(x, z, leader.feetY)
+      return y === null ? null : { x, z, y }
+    }
+    const desired = spot(desiredX, desiredZ)
+    if (desired) return desired
+    const sin = Math.sin(leader.yaw), cos = Math.cos(leader.yaw)
+    for (const [side, forward] of [[1.1, -.25], [0, -.95], [-.68, -.35], [.68, -.35],
+      [0, -.55], [-.65, .45], [.65, .45]]) {
+      const candidate = spot(leader.x + side * cos + forward * sin, leader.z - side * sin + forward * cos)
+      if (candidate) return candidate
+    }
+    return { x: leader.x, z: leader.z, y: findSafeGroundY(leader.x, leader.z, leader.feetY) ?? leader.feetY }
   }
 
   const pickBestSurface = (hits: SurfaceHit[], feetY: number, maxStepUp = 0.45): SurfaceHit | null => {
@@ -2130,6 +2346,14 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
     warmId = requestIdleCallback(warmScene)
   }
 
+  const isInsideAnyBuilding = (px: number, py: number, pz: number) =>
+    (homeCabin.visible && Math.hypot(px, pz - 5.55) < 3.6 && py >= -2.1 && py < 4.5)
+    || weaponShop.isInside(px, pz)
+    || !!townShops.getInsideShop(px, pz)
+    || magicLibrary.isInside(px, pz)
+    || bowmanSchool.isInside(px, pz)
+    || windmillCottages.cottages.some(c => isInCottageInteriorZones(c, px, pz))
+
   return {
     villageClimbs,
     BRIDGE_UPPER: upper,
@@ -2141,14 +2365,185 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
     resetBosses: portal.resetBosses,
     LEFT_DECK_H,
     queryAllSurfaces,
+    setWalkMarker,
+    pickWalkTarget(ndcX: number, ndcY: number, currentFeetY: number) {
+      walkRay.setFromCamera(walkNdc.set(ndcX, ndcY), camera)
+      walkPlane.constant = -currentFeetY
+      if (walkRay.ray.direction.y >= 0 || !walkRay.ray.intersectPlane(walkPlane, walkHit)) return null
+      const { x, z } = walkHit
+      if (Math.hypot(x - playerPosition.x, z - playerPosition.z) > 18) return null
+      const ground = pickBestSurface(queryAllSurfaces(x, z, currentFeetY), currentFeetY)
+      walkHit.y = (ground?.y ?? currentFeetY) + .03
+      setWalkMarker(walkHit)
+      return { x, z }
+    },
     resolveOpenWorldStep,
     toggleNearbyVillageDoor,
     getVillageStopPose, getNearbyNpc, MAGIC_LIBRARY_STAND_POSE, MAGIC_LIBRARY_TELESCOPE_VIEW,
     isNearTelescope(wx: number, feetY: number, wz: number) { return magicLibrary.isNearTelescope(wx, feetY, wz) },
+    setCameraMode(mode: 'first' | 'third') {
+      cameraMode = mode
+      if (mode === 'first') orbitYawOffset = orbitTargetOffset = 0
+    },
+    toggleFrontView() {
+      if (cameraMode === 'first' || cabinBed.isSleeping()) return false
+      orbitTargetOffset = Math.cos(orbitTargetOffset) < 0 ? 0 : Math.PI
+      return orbitTargetOffset === Math.PI
+    },
+    addOrbitYaw(deltaRad: number) {
+      orbitTargetOffset += deltaRad
+    },
+    resetOrbitYaw() { orbitTargetOffset = 0 },
+    getCameraMode() { return cameraMode },
+    setPlayerAnkleCharm(show: boolean) {
+      playerAvatar.setAnkleCharm(show)
+      seatedBearVariant = undefined
+    },
+    setPlayerShowWeapon(show: boolean): void {
+      playerAvatar.setShowWeapon(show)
+      seatedBearVariant = undefined
+    },
+    setPlayerOutfit(outfit: PlayerOutfitId) {
+      playerAvatar.setOutfit(outfit)
+      seatedBearVariant = undefined
+      cabinBed.setOutfit(outfit)
+    },
+    setPlayerVariantMode(mode: 'auto' | 'ice' | 'purple') {
+      playerVariantPref = mode
+      seatedBearVariant = undefined
+    },
+    setPlayerBodyType(type: BodyType) {
+      playerAvatar.setBodyType(type)
+      seatedBearVariant = undefined
+      sleepingBody.scale.x = type === 'soft' ? 1.06 : 1
+      sleepingTiger.scale.x = (hoyoungBodyType === 'soft' ? 1.06 : 1) / sleepingBody.scale.x
+    },
+    setPlayerWeapon(id: string) { playerAvatar.setWeapon(id as PlayerWeaponId) },
+    triggerPlayerAttack: playerAvatar.triggerAttack,
+    setHoyoungOutfit(outfit: HoyoungOutfitId) {
+      hoyoungOutfit = outfit
+      cabinBed.setHoyoungOutfit(outfit)
+      companionFrame.damageBonus = outfit === 'bandage' ? 4 : 0
+      applyTigerOutfit()
+    },
+    setHoyoungShowWeapon(show: boolean) {
+      hoyoungShowWeapon = show
+      applyTigerOutfit()
+    },
+    setHoyoungBodyType(type: BodyType) {
+      hoyoungBodyType = type
+      sleepingTiger.scale.x = (type === 'soft' ? 1.06 : 1) / sleepingBody.scale.x
+      if (hoyoungOutfit === 'boxers' || hoyoungOutfit === 'whiteBriefs') applyTigerOutfit()
+    },
+    setActiveCharacter(char: 'holybear' | 'hoyoung') {
+      playerAvatar.resetFollow()
+      controllingTiger = char === 'hoyoung'
+      if (controllingTiger) {
+        cabinLounge.setActive(false)
+        playerAvatar.root.visible = false
+        const tiger = ensureHoyoung()
+        tiger.setControlled(true)
+        tiger.setTravelMode(hoyoungMode === 'walk' ? 'walk' : 'cloud')
+        tiger.root.position.copy(playerPosition)
+      } else hoyoung?.setControlled(false)
+    },
+    setHoyoungDown(down: boolean) {
+      hoyoungDown = down
+      if (down && hoyoung && !controllingTiger) hoyoung.root.visible = false
+    },
+    setHolyBearMode(mode: 'follow' | 'lounge') {
+      holyBearMode = mode
+      playerAvatar.resetFollow()
+    },
+    getHolyBearMode: () => holyBearMode,
+    setHolyBearDown(down: boolean) {
+      holyBearDown = down
+      if (down && controllingTiger) playerAvatar.root.visible = false
+    },
+    getCompanionPosition(): Position | null {
+      if (controllingTiger) return !holyBearDown && holyBearMode === 'follow' && playerAvatar.root.visible ? playerAvatar.root.position : null
+      return !hoyoungDown && hoyoungMode !== 'lounge' && hoyoung?.root.visible ? hoyoung.root.position : null
+    },
+    getHoyoungPosition: () => hoyoung?.root.visible ? hoyoung.root.position : null,
+    triggerHoyoungManualAttack(targetPos?: Position) { hoyoung?.triggerManualAttack(targetPos) },
+    setCloudRescue(active: boolean) {
+      rescuing = active
+      const tiger = ensureHoyoung()
+      tiger.setControlled(active || controllingTiger)
+      tiger.setTravelMode(active || hoyoungMode === 'lounge' ? 'cloud' : hoyoungMode)
+      // Only enlarge the cloud mesh. The rider and shadow share its parent.
+      const cloud = tiger.cloudRoot.children[0]
+      const tandem = active && !controllingTiger
+      cloud.scale.set(tandem ? 2.1 : 1, 1, tandem ? 1.6 : 1)
+      cloud.position.x = tandem ? .25 : 0
+    },
+    castIceFreeze(origin: Position, radius = 7.5, durationSec = 4.5, bossPos?: Position) {
+      const targets: Position[] = isInsideAnyBuilding(origin.x, origin.y, origin.z)
+        ? []
+        : monsters.freezeInRadius(origin.x, origin.z, radius, durationSec, origin.y)
+      const frozenCount = targets.length
+      const bossFrozen = !!bossPos && Math.hypot(bossPos.x - origin.x, bossPos.z - origin.z) <= 13
+      if (bossFrozen) targets.push(bossPos)
+      combatSkills.triggerIceFreeze(origin, targets, durationSec)
+      return { frozenCount, bossFrozen }
+    },
+    castHoyoungTempest(origin: Position, forwardYaw: number, durationSec = 3, targetPos?: Position) {
+      hoyoung?.triggerTempestPose()
+      combatSkills.triggerHoyoungTempest(origin, forwardYaw, durationSec)
+      combatSkills.setTempestTarget(targetPos)
+    },
+    getTempestCenter: combatSkills.getTempestCenter,
+    damageMonstersInRadius(px: number, py: number, pz: number, radius: number, rawAtk: number) {
+      return isInsideAnyBuilding(px, py, pz) ? [] : monsters.damageInRadius(px, py, pz, radius, rawAtk)
+    },
+    clearCombatSkills() {
+      combatSkills.clear()
+      monsters.clearFreeze()
+    },
+    setPeacefulMode(peaceful: boolean) { companionFrame.peaceful = peaceful },
+    setCompanionCombatHandler(cb?: (ev: CombatHit) => void) { combatHandler = cb },
+    setCompanionBoss(b: ActiveBossInfo | null, hp: number) {
+      bossTarget.hp = b ? hp : 0
+      if (b) bossTarget.z = b.z
+    },
+    isNearWardrobe: cabinWardrobe.isNearWardrobe,
+    setHoyoungMode(mode: HoyoungMode) {
+      hoyoungMode = mode
+      if (!rescuing && mode !== 'lounge') hoyoung?.setTravelMode(mode)
+    },
+    getHoyoungMode: (): HoyoungMode => hoyoungMode,
+    isNearSofa: cabinLounge.isNearSofa,
+    setSittingSofa(active: boolean) { sittingSofa = active },
+    isNearLoftBed: cabinBed.isNearLoftBed,
+    setSleeping(value: boolean) {
+      if (value) orbitYawOffset = orbitTargetOffset = 0
+      cabinBed.setSleeping(value)
+    },
+    isSleeping: cabinBed.isSleeping,
+    setBedBlanketOpen: cabinBed.setBlanketOpen,
+    isBedBlanketOpen: cabinBed.isBlanketOpen,
+    getWakePose: cabinBed.getWakePose,
+    isNearHearth(px: number, py: number, pz: number, radius?: number) { return cabinAppliances.isNearHearth(px, py, pz, radius) },
+    hearthDistance(px: number, py: number, pz: number) { return cabinAppliances.hearthDistance(px, py, pz) },
+    stokeHearth() { return cabinAppliances.stokeFire() },
+    getHearthStokeLevel() { return cabinAppliances.getStokeLevel() },
+    nearbyShopCrate: weaponShop.nearbyShopCrate,
+    hitShopCrate: weaponShop.hitShopCrate,
+    confiscateShopCrate: weaponShop.confiscateShopCrate,
+    nearbyOutdoorPotion: townShops.nearbyOutdoorPotion,
+    pilferOutdoorPotion: townShops.pilferOutdoorPotion,
+    confiscateOutdoorPotions: townShops.confiscateOutdoorPotions,
     nearbyCrate(px: number, py: number, pz: number, radius = 2.8) { return mushroomClock.nearbyCrate(px, py, pz, radius) },
     hitCrate(px: number, py: number, pz: number, radius = 2.8) { return mushroomClock.hitCrate(px, py, pz, radius) },
-    nearbyMonster(px: number, py: number, pz: number, radius = 3.3) { return monsters.nearby(px, py, pz, radius) },
-    huntMonster(px: number, py: number, pz: number, radius = 3.3, rawAtk = 8) { return monsters.hunt(px, py, pz, radius, rawAtk) },
+    nearbyMonster(px: number, py: number, pz: number, radius = 3.3, contactOnly = false) {
+      return isInsideAnyBuilding(px, py, pz) ? null : monsters.nearby(px, py, pz, radius, contactOnly)
+    },
+    huntMonster(px: number, py: number, pz: number, radius = 3.3, rawAtk = 8) {
+      return isInsideAnyBuilding(px, py, pz) ? null : monsters.hunt(px, py, pz, radius, rawAtk)
+    },
+    provokeMonster(px: number, py: number, pz: number, radius = 3.3) {
+      return isInsideAnyBuilding(px, py, pz) ? null : monsters.provoke(px, py, pz, radius)
+    },
     getNearbyLadder,
     nearbyDoor(walk: Walk) {
       if (walk.path === 0 && walk.height === 1) return 0
@@ -2901,9 +3296,37 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
         camOffX *= decay; camOffY *= decay; camOffZ *= decay
         camera.position.x += camOffX; camera.position.y += camOffY; camera.position.z += camOffZ
       }
+      const sleeping = cabinBed.isSleeping()
+      const onSofa = exploring && !sleeping && sittingSofa
+      const bedVariant = playerVariantPref === 'auto'
+        ? (snow > .1 || (!night && dread < .25) ? 'ice' : 'purple')
+        : playerVariantPref
+      if (sleeping) {
+        cabinBed.setVariant(bedVariant)
+        cabinBed.update(t, paused)
+        if (exploring) {
+          const blend = paused ? 1 : 1 - Math.exp(-stepDt * 5.5)
+          camera.position.set(
+            MathUtils.lerp(prevCamX, sleepPose.x, blend),
+            MathUtils.lerp(prevCamY, sleepPose.y, blend),
+            MathUtils.lerp(prevCamZ, sleepPose.z, blend),
+          )
+          camera.lookAt(sleepPose.lookX, sleepPose.lookY, sleepPose.lookZ)
+        }
+      }
+      if (onSofa) {
+        // Frame the sofa and TV from the entrance, clear of the table and rear bookcase.
+        const blend = paused ? 1 : 1 - Math.exp(-stepDt * 5.5)
+        camera.position.set(
+          MathUtils.lerp(prevCamX, -.08, blend),
+          MathUtils.lerp(prevCamY, -.42, blend),
+          MathUtils.lerp(prevCamZ, 4.35, blend),
+        )
+        camera.lookAt(-.22, -.66, 6.82)
+      }
       prevDeckState = curDeckState
       prevCamX = camera.position.x; prevCamY = camera.position.y; prevCamZ = camera.position.z
-      if (exploring) {
+      if (exploring && !sleeping) {
         camera.rotation.y -= x
         camera.rotation.x = MathUtils.clamp(camera.rotation.x-y,-1.5,1.5)
       }
@@ -2919,7 +3342,10 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
       }
       const beat = Math.max(0,Math.sin(t*3.1))**8+.6*Math.max(0,Math.sin(t*3.1-.85))**8
       bossGlow.setHex(boss.color)
-      const inCabin = exploring && homeCabin.visible && Math.hypot(camera.position.x, camera.position.z - 5.55) < 3.45 && camera.position.y < 3.4
+      const inCabin = exploring && homeCabin.visible && (
+        (Math.hypot(camera.position.x, camera.position.z - 5.55) < 3.6 && camera.position.y < 4.6)
+        || (Math.hypot(playerPose.x, playerPose.z - 5.55) < 3.55 && playerPose.feetY >= -2.1 && playerPose.feetY < 4.5)
+      )
       const cottageProx = windmillCottages.updateProximity(camera.position.x, camera.position.y, camera.position.z, stepDt, { paused, autoOpen: exploring })
       const inWeaponShop = exploring && weaponShop.isInside(camera.position.x, camera.position.z)
       const insideCottage = exploring ? cottageProx.insideCottageKey : null
@@ -2927,6 +3353,52 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
       const inLibrary = exploring && magicLibrary.isInside(camera.position.x, camera.position.z)
       const inSchool = exploring && !usingScope && bowmanSchool.isInside(camera.position.x, camera.position.z)
       const inAnyVillageRoom = inWeaponShop || insideCottage !== null || !!shopRoom || inLibrary || inSchool
+      combatSkills.update(stepDt, paused)
+      const thirdPerson = exploring && !onSofa && (cameraMode === 'third' || rescuing) && !usingScope && !sleeping && !drownProgress
+      playerAvatar.root.visible = controllingTiger
+        ? exploring && !sleeping && !onSofa && !holyBearDown && holyBearMode === 'follow'
+        : thirdPerson
+      if (exploring && !sleeping) {
+        const free = walk.path === null || walk.path === 'henesys'
+        const yaw = camera.rotation.y
+        playerPose.x = free ? walk.x : camera.position.x
+        playerPose.z = free ? walk.z : camera.position.z
+        playerPose.feetY = free && walk.feetY !== undefined ? walk.feetY : camera.position.y - 1.15
+        playerPose.yaw = yaw
+        playerPosition.set(playerPose.x, playerPose.feetY, playerPose.z)
+        playerAvatar.setVariant(bedVariant)
+        if (thirdPerson) {
+          playerPose.speed = Math.hypot(walk.vx, walk.vz)
+          playerPose.airborne = !!walk.airborne
+          const tight = inCabin || inAnyVillageRoom || walk.room >= 0 || onShaft || !!walk.henesysRoom
+          if (playerPose.speed > .25 && !walk.orbiting) orbitTargetOffset = 0
+          // Wrap the gap so returning after several turns takes the shortest arc.
+          const gap = orbitTargetOffset - orbitYawOffset
+          const start = orbitTargetOffset - Math.atan2(Math.sin(gap), Math.cos(gap))
+          orbitYawOffset = MathUtils.lerp(start, orbitTargetOffset, paused ? 1 : 1 - Math.exp(-12 * stepDt))
+          const camYaw = yaw + orbitYawOffset
+          const dx = Math.sin(camYaw), dz = Math.cos(camYaw)
+          const pitch = MathUtils.clamp(camera.rotation.x, -.85, .55)
+          // Clip the boom against both sides of the same circular building footprints.
+          let limit = 3.15
+          for (const wall of cameraWalls) {
+            if (playerPose.feetY < wall.y - 1 || playerPose.feetY > wall.y + 9) continue
+            const rx = playerPose.x - wall.x, rz = playerPose.z - wall.z
+            const projection = rx * dx + rz * dz
+            const c = rx * rx + rz * rz - wall.r * wall.r
+            const disc = projection * projection - c
+            if (disc < 0 || (c >= 0 && projection >= 0)) continue
+            const hit = -projection + (c < 0 ? 1 : -1) * Math.sqrt(disc)
+            limit = Math.min(limit, Math.max(.08, hit - .21))
+          }
+          armDist = Math.min(limit, MathUtils.damp(armDist, tight ? 1.45 : 3.15, 9, paused ? 1 : stepDt))
+          const reach = armDist * Math.cos(pitch)
+          const lift = MathUtils.lerp(1.18, 1.52, MathUtils.smoothstep(armDist, 1.45, 3.15))
+          camera.position.set(playerPose.x + dx * reach, playerPose.feetY + MathUtils.clamp(lift - armDist * Math.sin(pitch), .35, tight ? 1.65 : 4), playerPose.z + dz * reach)
+          camera.lookAt(playerPose.x, playerPose.feetY + 1.02, playerPose.z)
+          if (!controllingTiger) playerAvatar.update(t, paused ? 0 : stepDt, playerPose, camera.position)
+        }
+      }
       if (inSchool) {
         uniforms.roomShelter.value.set(school.x, school.y + 9, school.z, school.footprintR)
       } else if (inLibrary) {
@@ -2994,7 +3466,10 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
       air.rays.value = MathUtils.lerp(air.rays.value, night ? 0 : (1-wet)*(1-dread)*(1-dusk), k)
       air.birdsAlpha.value = MathUtils.lerp(air.birdsAlpha.value, night ? 0 : (1-storm)*(1-dread), k)
       shafts.visible = air.rays.value > .002
-      butterflies.visible = !night && rain+snow+dread === 0
+      const indoorsParticles = inCabin || inAnyVillageRoom
+      driftingLeaves.visible = !indoorsParticles
+      motes.visible = !indoorsParticles
+      butterflies.visible = !indoorsParticles && !night && rain+snow+dread === 0
       const warmth = air.warm.value, moon = air.dark.value
       const rimStrength = (1-.7*wet)*(1-.9*dread)
       style.shadowTint.setHex(0x4ea2eb).lerp(blendColor.setHex(0x7658a8),warmth).lerp(targetColor.setHex(0x1d2b54),moon)
@@ -3015,7 +3490,7 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
       disposeBridges.update(t, Number(night), dusk)
       banners.update(t, storm, gust, night, dusk, dread, fog.color, fog.near, fog.far, exploring)
       const bloom = atmosphere.usesComposer && atmosphere.tier !== 'low'
-      cabinAppliances.update(t, paused)
+      cabinAppliances.update(t, paused, atmosphere.tier === 'low')
       if (homeCabin.visible) {
         for (const decor of cabinSeason) decor.update(t, paused)
         heroHouse.update(t, night, paused, bloom, dusk)
@@ -3038,7 +3513,7 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
       litGlow.color.setScalar(atmosphere.hdrGlowScale * flicker)
       litWindow.color.setScalar(atmosphere.hdrWindowScale * flicker)
       const loftWide = walk.path === null && inCabin ? 14 * MathUtils.smoothstep((walk.feetY ?? (-1.73 + walk.height)) + 1.73, 1.9, 3.18) : 0
-      const fov = usingScope
+      const fov = inCabin && onSofa ? MathUtils.clamp(2 * Math.atan(.94 / camera.aspect) * 180 / Math.PI, 58, 125) : inCabin && sleeping ? 56 : usingScope
         ? telescopeVerticalFov(walk.telescopeFov!, camera.aspect)
         : (exploring ? 65 + loftWide : southView ? 62 : 52)+Math.hypot(walk.vx,walk.vz)*.6-dread*(4+1.1*beat)
       if (Math.abs(camera.fov-fov) > .01) { camera.fov = fov; camera.updateProjectionMatrix() }
@@ -3054,8 +3529,78 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
       ancient.setForestVisible(!hideNorthForest)
       if (hideNorthForest) for (const section of trail.sections) section.visible = false
       // BOSS 在距離 24 開始顯形，此時 dread 已超過 .5。折返時沿同一曲線恢復。
-      monsters.move(t, 1-MathUtils.smoothstep(dread,.1,.5), exploring ? camera.position : undefined)
-      const encounter = portal.move(t,camera.position.z)
+      monsters.move(t, 1-MathUtils.smoothstep(dread,.1,.5), exploring ? (thirdPerson ? playerPosition : camera.position) : undefined)
+      if (exploring && !sleeping && !hoyoung) ensureHoyoung()
+      const lounging = hoyoungMode === 'lounge' && !controllingTiger && !rescuing
+      const bearLounging = controllingTiger && holyBearMode === 'lounge' && !holyBearDown
+      // Both walk and cloud modes follow the leader indoors. Lounge mode is already here.
+      const partnerAlive = controllingTiger ? !holyBearDown : !hoyoungDown
+      const seated = onSofa || (!sleeping && (bearLounging || (lounging && !hoyoungDown)))
+      const bearSeated = onSofa ? !controllingTiger || partnerAlive : seated && bearLounging
+      if (bearSeated && seatedBearVariant !== bedVariant) {
+        // The avatar selects its outfit texture during update, even in first person.
+        playerAvatar.root.visible = true
+        playerAvatar.update(t, 0, playerPose, camera.position)
+        playerAvatar.root.visible = false
+        seatedBearVariant = bedVariant
+      } else if (!bearSeated) seatedBearVariant = undefined
+      if (seated) {
+        const bear = playerAvatar.getCurrentTexture()
+        const tiger = hoyoung?.spriteMesh.material.map
+        const bearFirst = onSofa ? !controllingTiger : bearLounging
+        cabinLounge.setSeatTextures(bearFirst ? bear : tiger, onSofa && partnerAlive ? (bearFirst ? tiger : bear) : null,
+          bearFirst ? 1 : .84, bearFirst ? .84 : 1)
+      }
+      cabinLounge.setActive(seated)
+      cabinLounge.update(t, camera.position, paused)
+      if (hoyoung) {
+        hoyoung.root.visible = exploring && !sleeping && !onSofa && (controllingTiger || rescuing || (!lounging && !hoyoungDown))
+        if (hoyoung.root.visible) {
+          tigerPose.x = playerPose.x
+          tigerPose.z = playerPose.z
+          tigerPose.feetY = playerPose.feetY
+          tigerPose.yaw = playerPose.yaw + Math.PI
+          if (rescuing) {
+            tigerPose.feetY -= .49
+            if (!controllingTiger) {
+              tigerPose.x += .42 * Math.cos(playerPose.yaw) + .15 * Math.sin(playerPose.yaw)
+              tigerPose.z += .15 * Math.cos(playerPose.yaw) - .42 * Math.sin(playerPose.yaw)
+            }
+          }
+          let count = 0
+          const indoorsNow = inCabin || inAnyVillageRoom || isInsideAnyBuilding(playerPose.x, playerPose.feetY, playerPose.z)
+          if (!companionFrame.peaceful && !rescuing && !indoorsNow && (controllingTiger ? playerAvatar.root.visible : hoyoungShowWeapon)) {
+            for (const mob of patrols) {
+              const { mesh } = mob
+              if (!mesh.material.visible) { mob.hp = 1; continue }
+              const parent = mesh.parent!
+              mob.z = mesh.position.z + parent.position.z
+              if (!mob.hp || Math.abs(mob.z - playerPose.z) > 12) continue
+              mob.x = mesh.position.x * parent.scale.x + parent.position.x
+              mob.y = mesh.position.y + parent.position.y
+              if (Math.abs(mob.y - playerPose.feetY) <= 1.65 && Math.abs(mob.x - playerPose.x) <= 12)
+                hoyoungTargets[count++] = mob
+            }
+            if (bossTarget.hp > 0) {
+              bossTarget.y = playerPose.feetY + 1
+              hoyoungTargets[count++] = bossTarget
+            }
+          }
+          hoyoungTargets.length = count
+          companionFrame.dt = paused ? 0 : stepDt
+          companionFrame.paused = paused && !rescuing && !controllingTiger
+          hoyoung.update(companionFrame)
+          if (controllingTiger) hoyoung.root.visible = thirdPerson
+          if (controllingTiger && playerAvatar.root.visible) {
+            playerAvatar.updateCompanion({
+              dt: stepDt, cameraPos: camera.position, leader: tigerPose, resolveFollowSpot: companionFrame.resolveFollowSpot,
+              targets: hoyoungTargets, peaceful: companionFrame.peaceful || rescuing, paused, damage: 16,
+              onAttack: handleCompanionAttack,
+            })
+          }
+        }
+      }
+      const encounter = portal.move(t, thirdPerson ? playerPose.z : camera.position.z)
       const breathL = Math.sin(t * 1.9) * .32
       const breathR = Math.sin(t * 2.1 + 1.4) * .32
       if (dread > 0) {
@@ -3160,6 +3705,12 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
       const fx = !exploring ? 0 : camera.position.x - Math.sin(camera.rotation.y) * 4
       const fz = !exploring ? (southView ? 14 : -2) : camera.position.z - Math.cos(camera.rotation.y) * 4
       atmosphere.setShadowFocus(fx, fz, visChanged, undefined, sunDir)
+      if (walkMarker.visible) {
+        const pulse = Math.sin(t * 4)
+        walkMarker.scale.setScalar(1 + .1 * pulse)
+        walkMarker.material.opacity = .75 + .2 * pulse
+        walkMarker.rotation.y = t * .35
+      }
       atmosphere.render(frameMs)
       if (paused && warmId) {
         cancelIdleCallback(warmId)
@@ -3190,12 +3741,22 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
       glassMat.dispose()
       ancient.dispose()
       trail.dispose()
+      walkMarker.geometry.dispose()
+      walkMarker.material.dispose()
+      combatSkills.dispose()
+      playerAvatar.dispose()
+      hoyoung?.dispose()
+      for (const texture of outfits.values()) texture.dispose()
+      outfits.clear()
       monsters.dispose()
       portal.dispose()
       sky.dispose()
       disposeFoliage()
       foliageUpgrade?.dispose()
       for (const decor of cabinSeason) decor.dispose()
+      cabinWardrobe.dispose()
+      cabinLounge.dispose()
+      cabinBed.dispose()
       cabinAppliances.dispose()
       disposeCabin()
       heroHouse.dispose()

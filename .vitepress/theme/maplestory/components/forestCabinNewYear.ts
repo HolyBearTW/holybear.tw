@@ -1,10 +1,10 @@
 import {
-  BoxGeometry, CatmullRomCurve3, Color, ConeGeometry, CylinderGeometry,
+  AdditiveBlending, BufferAttribute, BufferGeometry, BoxGeometry, CatmullRomCurve3, Color, ConeGeometry, CylinderGeometry,
   ExtrudeGeometry, Group, InstancedMesh, LatheGeometry, Matrix4, Mesh,
   MeshBasicMaterial, MeshStandardMaterial, Object3D,
   PlaneGeometry, Quaternion, RepeatWrapping, Shape, SphereGeometry, SRGBColorSpace, Texture, TextureLoader,
   TorusGeometry, TubeGeometry, Vector2, Vector3, CanvasTexture,
-  type BufferGeometry, type Material,
+  Points, PointsMaterial, type Material,
 } from 'three'
 import newyearBalloonUrl from '../assets/newyear-balloon.webp?url'
 import newyearBuntingUrl from '../assets/newyear-bunting.webp?url'
@@ -25,15 +25,12 @@ const TAU = PI * 2
 
 // 優雅跨年配色（深午夜藍、香檳金、香檳白、玫瑰金、霧銀）
 const MIDNIGHT = 0x1c2842
-const CHAMPAGNE_GOLD = 0xe8c468
 const CHAMPAGNE_WHITE = 0xf7ecd2
-const ROSE_GOLD = 0xe0a194
-const MIST_SILVER = 0xd2dae4
 const BOTTLE_GREEN = 0x164a30
 const CHAMPAGNE_LIQUID = 0xf6d87d
 const GLASS_TINT = 0xf8f0dc
 
-// 星芒燈與紙花柔光色票
+// 星芒燈柔光色票
 const BULB_PALETTE = [
   new Color(0xffe08a), // 暖金
   new Color(0xfff4d8), // 香檳白
@@ -44,7 +41,6 @@ const BULB_PALETTE = [
 const BUNTING_PALETTE = [0x66799f, 0xffd98a, 0xffffff, 0xf2b8a8] as const
 // 氣球表面為生圖午夜藍香檳金流紋，instanceColor 只做近白 tint 變化
 const BALLOON_PALETTE = [0xffffff, 0xffe9d6, 0xe8ecff, 0xfff6e0, 0xe2e8f2] as const
-const CONFETTI_PALETTE = [CHAMPAGNE_GOLD, MIST_SILVER, CHAMPAGNE_WHITE, ROSE_GOLD] as const
 
 const UP = new Vector3(0, 1, 0)
 const NOOP_HANDLE = {
@@ -220,26 +216,6 @@ function buildPennantGeometry(): BufferGeometry {
   return geo
 }
 
-/** 建立居中薄四角星紙花幾何（外半徑 0.038，內半徑 0.013，厚 0.004）。 */
-function buildStarConfettiGeometry(): BufferGeometry {
-  const shape = new Shape()
-  const outer = 0.038
-  const inner = 0.013
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * TAU
-    const r = i % 2 === 0 ? outer : inner
-    const x = Math.cos(a) * r
-    const y = Math.sin(a) * r
-    if (i === 0) shape.moveTo(x, y)
-    else shape.lineTo(x, y)
-  }
-  shape.closePath()
-  const geo = new ExtrudeGeometry(shape, { depth: 0.004, bevelEnabled: false })
-  geo.translate(0, 0, -0.002)
-  geo.computeVertexNormals()
-  return geo
-}
-
 /** 局部座標轉世界座標（與 forestCabin.ts 的 localToWorld 保持一致）。 */
 function localToWorld(cx: number, cz: number, yaw: number, lx: number, lz: number): [number, number] {
   const c = Math.cos(yaw)
@@ -264,16 +240,6 @@ interface BulbSpec {
   baseColor: Color
   phase: number
   speed: number
-}
-
-interface ConfettiSpec {
-  basePos: Vector3
-  scale: number
-  phase: number
-  rotSpeedX: number
-  rotSpeedY: number
-  rotSpeedZ: number
-  color: number
 }
 
 /**
@@ -307,8 +273,7 @@ export function addCabinNewYear(parent: Object3D, force = false): {
   const bulbGeo = new SphereGeometry(0.5, 8, 6)
   const balloonGeo = buildBalloonGeometry()
   const ribbonGeo = buildRibbonGeometry()
-  const confettiGeo = buildStarConfettiGeometry()
-  for (const g of [cylGeo, ballGeo, boxGeo, coneGeo, torusGeo, planeGeo, pennantGeo, bulbGeo, balloonGeo, ribbonGeo, confettiGeo]) {
+  for (const g of [cylGeo, ballGeo, boxGeo, coneGeo, torusGeo, planeGeo, pennantGeo, bulbGeo, balloonGeo, ribbonGeo]) {
     geometries.add(g)
   }
 
@@ -382,22 +347,6 @@ export function addCabinNewYear(parent: Object3D, force = false): {
     metalness: 0.08,
     envMapIntensity: 0.85,
   })
-  // 星形紙花 ExtrudeGeometry UV 為形狀座標（±0.038），金箔紋需放大 repeat 才鋪滿
-  const confettiTex = foilTex.clone()
-  confettiTex.repeat.set(14, 14)
-  confettiTex.offset.set(0.5, 0.5)
-  confettiTex.needsUpdate = true
-  textures.add(confettiTex)
-  const confettiMat = new MeshStandardMaterial({
-    map: confettiTex,
-    color: 0xffffff,
-    roughness: 0.28,
-    metalness: 0.65,
-    envMapIntensity: 0.7,
-    emissive: 0x3b311e,
-    emissiveIntensity: 0.36,
-  })
-
   const year = newYearTarget()
   let bannerMat: MeshStandardMaterial
   if (typeof document !== 'undefined') {
@@ -445,13 +394,12 @@ export function addCabinNewYear(parent: Object3D, force = false): {
     bottleGlassMat,
     champagneGlassMat,
     champagneLiquidMat,
-    confettiMat,
     bannerMat,
   ]) {
     materials.add(m)
   }
 
-  const mountMesh = <T extends Mesh>(mesh: T): T => {
+  const mountMesh = <T extends Mesh | Points>(mesh: T): T => {
     mesh.castShadow = false
     mesh.receiveShadow = false
     mesh.userData.noShadow = true
@@ -496,7 +444,6 @@ export function addCabinNewYear(parent: Object3D, force = false): {
   const bannerMatrices: Matrix4[] = []
   const balloons: BalloonSpec[] = []
   const bulbs: BulbSpec[] = []
-  const confettis: ConfettiSpec[] = []
 
   const pose = new Object3D()
   const tmpColor = new Color()
@@ -841,31 +788,70 @@ export function addCabinNewYear(parent: Object3D, force = false): {
   }
   pushItem(ballItems, CHAMPAGNE_WHITE, hatX, ttBaseY + hatH + 0.007, hatZ, 0.020, 0.020, 0.020)
 
-  // === 5. 高空微旋金色與銀色四角星紙花（28 片，單一 InstancedMesh）===
-  // 分佈於 y ∈ [2.00, 2.34]（閣樓欄杆頂 1.97 之上，不擋畫廊動線）、r ∈ [0.92, 2.22]
-  // 避開中央大吊燈 (r <= 0.60)、壁爐煙罩 (phi ≈ 51°) 與冷氣室內機 (phi = 108°, y=1.05 在紙花下方)
-  const confettiCount = 28
-  const goldenAngle = PI * (3 - Math.sqrt(5))
-  for (let i = 0; i < confettiCount; i++) {
-    const frac = (i + 0.5) / confettiCount
-    const phi = (i * goldenAngle + 0.42) % TAU
-    const phiDeg = ((phi * 180) / PI + 360) % 360
-    // 避開右後壁爐煙罩區（phi ∈ [32°, 72°]）與右窗冷氣區（phi ∈ [88°, 128°]，冷氣已移至右圓拱窗上）
-    const nearFireplace = phiDeg > 32 && phiDeg < 72
-    const nearAc = phiDeg > 88 && phiDeg < 128
-    const maxR = nearFireplace ? 1.62 : nearAc ? 1.88 : 2.22
-    const r = 0.92 + Math.sqrt(frac) * (maxR - 0.92)
-    const y = 2.00 + ((i * 11) % 13) / 12 * 0.34
-    confettis.push({
-      basePos: new Vector3(Math.sin(phi) * r, y, CZ + Math.cos(phi) * r),
-      scale: 0.78 + ((i * 7) % 5) * 0.12,
-      phase: i * 1.17,
-      rotSpeedX: 0.45 + (i % 3) * 0.22,
-      rotSpeedY: 0.62 + (i % 4) * 0.18,
-      rotSpeedZ: 0.32 + (i % 2) * 0.20,
-      color: CONFETTI_PALETTE[i % CONFETTI_PALETTE.length],
-    })
+  // === 5. 每隔兩根穹頂肋樑掛一段金線，避開後窗、衣櫃和樓梯口。 ===
+  // forestCabin 的 domeRings 在 y=3.12 時半徑為 2.546，3.22 已在內殼外。
+  const drops = [0.28, 0.48, 0.34, 0.42, 0.26, 0.51, 0.32, 0.45, 0.24, 0.38, 0.5, 0.3]
+  const curtain = new InstancedMesh(bulbGeo, bulbMat, drops.length * 2)
+  curtain.name = 'loftFairyCurtain'
+  const wires: InstanceItem[] = []
+  const anchor = new Vector3()
+  let strand = 0
+  for (let i = 0; i <= 32; i++) {
+    const angle = PI / 2 + i * PI / 48
+    const u = (i % 8) / 8
+    const point = new Vector3(2.546 * Math.sin(angle), 3.12 - 0.32 * u * (1 - u), CZ + 2.546 * Math.cos(angle))
+    if (i > 0) pushSegment(wires, 0xffd17a, anchor, point, 0.012)
+    anchor.copy(point)
+    if (i % 2 || u === 0) continue
+    const end = point.clone()
+    end.y -= drops[strand]
+    pushSegment(wires, 0xffdf92, point, end, 0.009)
+    curtain.setMatrixAt(strand * 2, tmpMat.makeScale(0.039, 0.039, 0.039).setPosition(point.lerp(end, 0.48)))
+    curtain.setMatrixAt(strand * 2 + 1, tmpMat.makeScale(0.054, 0.054, 0.054).setPosition(end))
+    strand++
   }
+  mountInstanced(curtain)
+
+  // === 6. 大圓窗實際朝 +Z（窗心 0, 2.57, 7.92）。另一組輪流照亮西側和前門。 ===
+  const sites = [
+    [new Vector3(-2, 6.4, 24), new Vector3(1, 7.2, 25), new Vector3(-3, 7.6, 26), new Vector3(2, 6.8, 24)],
+    [new Vector3(-19, 8, 5), new Vector3(4, 11, -13), new Vector3(-21, 9, 3), new Vector3(-5, 10, -14)],
+  ]
+  const colors = [0xffd97d, 0xff9ebb, 0x7be9ff, 0xd4a6ff].map(hex => new Color(hex))
+  const sparks = 48
+  const positions = new BufferAttribute(new Float32Array(2 * sparks * 3), 3)
+  const tints = new BufferAttribute(new Float32Array(2 * sparks * 4), 4)
+  const fireworkGeo = new BufferGeometry()
+  fireworkGeo.setAttribute('position', positions)
+  fireworkGeo.setAttribute('color', tints)
+  // 黃金角球面取樣，方向與個別速度只在掛載時計算。
+  const rays = Array.from({ length: sparks }, (_, i) => {
+    const y = 1 - (2 * i + 1) / sparks
+    const r = Math.sqrt(1 - y * y)
+    const a = i * PI * (3 - Math.sqrt(5))
+    return new Vector3(r * Math.cos(a), y, r * Math.sin(a)).multiplyScalar(3 + 0.4 * Math.sin(i * 7))
+  })
+  const canvas = typeof document === 'undefined' ? null : document.createElement('canvas')
+  if (canvas) canvas.width = canvas.height = 64
+  const ctx = canvas?.getContext('2d')
+  if (ctx) {
+    const glow = ctx.createRadialGradient(32, 32, 0, 32, 32, 32)
+    glow.addColorStop(0, '#fff')
+    glow.addColorStop(0.18, '#ffffffdf')
+    glow.addColorStop(0.42, '#ffffff50')
+    glow.addColorStop(1, '#ffffff00')
+    ctx.fillStyle = glow
+    ctx.fillRect(0, 0, 64, 64)
+  }
+  const sparkTex = canvas ? new CanvasTexture(canvas) : new Texture()
+  textures.add(sparkTex)
+  const fireworks = new Points(fireworkGeo, new PointsMaterial({
+    map: sparkTex, size: 0.54, transparent: true, depthWrite: false,
+    blending: AdditiveBlending, vertexColors: true, fog: false, toneMapped: false,
+  }))
+  fireworks.name = 'newYearFireworks'
+  fireworks.frustumCulled = false
+  mountMesh(fireworks)
 
   // === 組裝 InstancedMesh（高質感貼圖與玻璃材質分桶批次合併）===
   const buildStaticInstanced = (geo: BufferGeometry, mat: Material, items: InstanceItem[], name: string) => {
@@ -881,6 +867,7 @@ export function addCabinNewYear(parent: Object3D, force = false): {
     return mountInstanced(mesh)
   }
 
+  buildStaticInstanced(cylGeo, bulbMat, wires, 'loftFairyWires')
   buildStaticInstanced(ballGeo, snowFluffMat, ballItems, 'nySpheres')
   buildStaticInstanced(torusGeo, foilMat, torusItems, 'nyFoilRings')
   buildStaticInstanced(pennantGeo, buntingMat, pennantItems, 'nyPennants')
@@ -904,7 +891,7 @@ export function addCabinNewYear(parent: Object3D, force = false): {
   bannerMesh.instanceMatrix.needsUpdate = true
   mountInstanced(bannerMesh)
 
-  // 動態 InstancedMesh（燈泡、氣球、絲帶、紙花）
+  // 動態 InstancedMesh（燈泡、氣球、絲帶）
   const bulbMesh = new InstancedMesh(bulbGeo, bulbMat, bulbs.length)
   bulbMesh.name = 'nyBulbs'
   bulbs.forEach((b, i) => {
@@ -929,12 +916,6 @@ export function addCabinNewYear(parent: Object3D, force = false): {
   for (let i = 0; i < balloons.length; i++) ribbonMesh.setColorAt(i, tmpColor)
   if (ribbonMesh.instanceColor) ribbonMesh.instanceColor.needsUpdate = true
   mountInstanced(ribbonMesh, true)
-
-  const confettiMesh = new InstancedMesh(confettiGeo, confettiMat, confettis.length)
-  confettiMesh.name = 'nyConfetti'
-  confettis.forEach((c, i) => confettiMesh.setColorAt(i, tmpColor.setHex(c.color)))
-  if (confettiMesh.instanceColor) confettiMesh.instanceColor.needsUpdate = true
-  mountInstanced(confettiMesh, true)
 
   const knotPos = new Vector3()
   const applyAnimation = (t: number) => {
@@ -981,17 +962,30 @@ export function addCabinNewYear(parent: Object3D, force = false): {
     }
     if (bulbMesh.instanceColor) bulbMesh.instanceColor.needsUpdate = true
 
-    // 高空四角星紙花緩慢旋轉與微微上下飄浮
-    for (let i = 0; i < confettis.length; i++) {
-      const c = confettis[i]
-      const dy = Math.sin(t * 0.95 + c.phase) * 0.024
-      pose.position.set(c.basePos.x, c.basePos.y + dy, c.basePos.z)
-      pose.rotation.set(t * c.rotSpeedX + c.phase, t * c.rotSpeedY + c.phase * 0.7, t * c.rotSpeedZ)
-      pose.scale.setScalar(c.scale)
-      pose.updateMatrix()
-      confettiMesh.setMatrixAt(i, pose.matrix)
+    for (let i = 0; i < curtain.count; i++) {
+      const pulse = 1.25 + 0.5 * Math.sin(t * 1.65 + i * 1.13)
+      curtain.setColorAt(i, tmpColor.copy(BULB_PALETTE[i % 2]).multiplyScalar(pulse))
     }
-    confettiMesh.instanceMatrix.needsUpdate = true
+    curtain.instanceColor!.needsUpdate = true
+
+    for (let group = 0; group < sites.length; group++) {
+      const time = t + group * 1.8
+      const cycle = Math.floor(time / 3.6)
+      const age = time - cycle * 3.6
+      const center = sites[group][cycle % 4]
+      const tint = colors[(cycle + group * 2) % 4]
+      const flash = Math.max(0, 1 - age / 0.16)
+      const spread = 1 - Math.exp(-2.15 * age)
+      const fall = 0.26 * age * age
+      for (let i = 0; i < sparks; i++) {
+        const index = group * sparks + i
+        const ray = rays[i]
+        const fade = Math.max(0, Math.min(1, (2.55 + (i % 6) * 0.14 - age) / 1.65))
+        positions.setXYZ(index, center.x + ray.x * spread, center.y + ray.y * spread - fall, center.z + ray.z * spread)
+        tints.setXYZW(index, tint.r + flash, tint.g + flash, tint.b + flash, fade * (0.88 + 0.12 * Math.cos(i + age * 9)))
+      }
+    }
+    positions.needsUpdate = tints.needsUpdate = true
   }
 
   // 初始化 t = 0 姿態
