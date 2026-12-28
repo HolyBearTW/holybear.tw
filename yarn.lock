@@ -3459,10 +3459,10 @@ markdown-it-task-lists@^2.1.1:
   resolved "https://registry.npmjs.org/markdown-it-task-lists/-/markdown-it-task-lists-2.1.1.tgz"
   integrity sha512-TxFAc76Jnhb2OUu+n3yz9RMu4CwGfaT788br6HhEDlvWfdeJcLUsxk1Hgw2yJio0OXsxv7pyIPmvECY7bMbluA==
 
-markdown-it@^15.2.0:
-  version "15.2.0"
-  resolved "https://registry.yarnpkg.com/markdown-it/-/markdown-it-15.2.0.tgz#b6087b8390947adf1f815b03cff26fccb9c3eb33"
-  integrity sha512-VNZbudCJJe79woBxhGjMtsUuJ3tyh+G7hG0HQRv5QpXx0CgoprqUuGsgeFPF5SjDe1IREN5OchFqx9YWVLk3NQ==
+markdown-it@^15.2.1:
+  version "15.2.1"
+  resolved "https://registry.yarnpkg.com/markdown-it/-/markdown-it-15.2.1.tgz#490e58a48c988f37c1fe0a54362613018b84d2ae"
+  integrity sha512-PCYTS+RkUhupN3irJZ6xM2abuE0cBdG+Ppyxf+UTOd6t5m4zCS+iBcy2tkOSPmSxcpYRR7VvdIKP1HIf23GbrQ==
   dependencies:
     argparse "^3.0.4"
     entities "^8.1.0"
