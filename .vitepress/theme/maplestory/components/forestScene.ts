@@ -1073,6 +1073,7 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
   type CombatHit = { attacker: 'holybear' | 'hoyoung', targetId: string, damage: number, killed: boolean, rewardMesos?: number, nameZh?: string, nameEn?: string }
   let combatHandler: ((ev: CombatHit) => void) | undefined
   const playerPose = { x: 0, feetY: 0, z: 0, yaw: 0, speed: 0, airborne: false, paused: false }
+  let leaderGroundY = 0
   const tigerPose = { x: 0, feetY: 0, z: 0, yaw: 0 }
   const playerPosition = new Vector3()
   const walkRay = new Raycaster()
@@ -1714,19 +1715,23 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
     return hits
   }
 
-  function findSafeGroundY(x: number, z: number, refFeetY: number): number | null {
+  function findSafeGroundY(x: number, z: number, refFeetY: number, maxDrop = .95): number | null {
     let best: number | null = null
     for (const hit of queryAllSurfaces(x, z, refFeetY + .8)) {
-      if (Math.abs(hit.y - refFeetY) <= .95 && (best === null || hit.y > best)) best = hit.y
+      if (hit.y <= refFeetY + .95 && refFeetY - hit.y <= maxDrop && (best === null || hit.y > best)) best = hit.y
     }
     return best
   }
 
   function resolveCompanionSpot(leader: typeof tigerPose, desiredX: number, desiredZ: number) {
     const indoors = Math.hypot(leader.x, leader.z - 5.55) < 3.4
+    // 起跳騰空超過 0.95 m 時，以起跳層地面高度為參考，避免誤判周圍無地而瞬移到領隊面前
+    const refY = playerPose.airborne
+      ? (findSafeGroundY(leader.x, leader.z, leader.feetY, 1.85) ?? leaderGroundY)
+      : leader.feetY
     function spot(x: number, z: number) {
       if (indoors && Math.hypot(x, z - 5.55) >= 3.25) return null
-      const y = findSafeGroundY(x, z, leader.feetY)
+      const y = findSafeGroundY(x, z, refY)
       return y === null ? null : { x, z, y }
     }
     const desired = spot(desiredX, desiredZ)
@@ -1737,7 +1742,7 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
       const candidate = spot(leader.x + side * cos + forward * sin, leader.z - side * sin + forward * cos)
       if (candidate) return candidate
     }
-    return { x: leader.x, z: leader.z, y: findSafeGroundY(leader.x, leader.z, leader.feetY) ?? leader.feetY }
+    return { x: leader.x, z: leader.z, y: findSafeGroundY(leader.x, leader.z, refY) ?? refY }
   }
 
   const pickBestSurface = (hits: SurfaceHit[], feetY: number, maxStepUp = 0.45): SurfaceHit | null => {
@@ -3365,11 +3370,12 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
         playerPose.z = free ? walk.z : camera.position.z
         playerPose.feetY = free && walk.feetY !== undefined ? walk.feetY : camera.position.y - 1.15
         playerPose.yaw = yaw
+        playerPose.airborne = !!walk.airborne
+        if (!playerPose.airborne) leaderGroundY = playerPose.feetY
         playerPosition.set(playerPose.x, playerPose.feetY, playerPose.z)
         playerAvatar.setVariant(bedVariant)
         if (thirdPerson) {
           playerPose.speed = Math.hypot(walk.vx, walk.vz)
-          playerPose.airborne = !!walk.airborne
           const tight = inCabin || inAnyVillageRoom || walk.room >= 0 || onShaft || !!walk.henesysRoom
           if (playerPose.speed > .25 && !walk.orbiting) orbitTargetOffset = 0
           // Wrap the gap so returning after several turns takes the shortest arc.
