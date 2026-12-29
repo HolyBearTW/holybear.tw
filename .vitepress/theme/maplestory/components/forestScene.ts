@@ -52,8 +52,10 @@ import { addNorthGate } from './forestNorthGate'
 import { CABIN_LAMP, addHomeCabin } from './forestCabin'
 import { addCabinWardrobe } from './forestCabinWardrobe'
 import { addCabinLounge } from './forestCabinLounge'
+import { addCabinDesk as addCabinDeskSeat } from './forestCabinDesk'
 import { addCabinBed } from './forestCabinBed'
 import { addCabinAppliances } from './forestCabinAppliances'
+import { resolveCabinFurnitureCollision } from './forestCabinCollision'
 import { addCabinChristmas } from './forestCabinChristmas'
 import { addCabinNewYear } from './forestCabinNewYear'
 import { addCabinLunarNewYear } from './forestCabinLunarNewYear'
@@ -431,6 +433,8 @@ export function updateInteriorLamp(lamp: PointLight, cabinIntensity: number, roo
     lamp.decay = 1.35
   }
 }
+
+export type ForestScene = ReturnType<typeof buildForest>
 
 export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingContext, onTextureLoad: () => void, onThunder?: () => void,
   onQualityChange?: (fps: number, change: 'particles' | 'distance' | 'mid' | 'low' | 'resolution', scale: number) => void) {
@@ -856,11 +860,14 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
     season === null ? addCabinNewYear(homeCabin) : season === 'newyear' ? addCabinNewYear(homeCabin, true) : null,
     season === null ? addCabinLunarNewYear(homeCabin) : season === 'lunar' ? addCabinLunarNewYear(homeCabin, true) : null,
   ].filter((item): item is NonNullable<typeof item> => item !== null)
+  const hasChristmasTree = homeCabin.children.some(child => child.name === 'cabinChristmas')
   assemble(homeCabin, true)
   const cabinBed = addCabinBed(homeCabin)
   const cabinWardrobe = addCabinWardrobe(homeCabin)
   const cabinLounge = addCabinLounge(homeCabin)
+  const cabinDesk = addCabinDeskSeat(homeCabin)
   let sittingSofa = false
+  let sittingDesk = false
   let seatedBearVariant: 'ice' | 'purple' | undefined
   let playerVariantPref: 'auto' | 'ice' | 'purple' = 'auto'
   const sleepPose = cabinBed.getSleepCameraPose()
@@ -1732,7 +1739,17 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
     function spot(x: number, z: number) {
       if (indoors && Math.hypot(x, z - 5.55) >= 3.25) return null
       const y = findSafeGroundY(x, z, refY)
-      return y === null ? null : { x, z, y }
+      if (y === null) return null
+      if (indoors) {
+        const [fx, fz] = resolveCabinFurnitureCollision(x, z, y)
+        if (fx !== x || fz !== z) {
+          if (Math.hypot(fx, fz - 5.55) >= 3.25 || findSafeGroundY(fx, fz, refY) !== y) return null
+          x = fx
+          z = fz
+        }
+        if (hasChristmasTree && y < -.95 && Math.hypot(x + 2.59, z - 5.85) < .52) return null
+      }
+      return { x, z, y }
     }
     const desired = spot(desiredX, desiredZ)
     if (desired) return desired
@@ -1766,7 +1783,8 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
 
   const PLAYER_R = .28
   const resolvePhysicalAt = (
-    prevX: number, prevZ: number, candX: number, candZ: number, feetY: number, allowEdgeDrop: boolean, airborne = false,
+    prevX: number, prevZ: number, candX: number, candZ: number, feetY: number, allowEdgeDrop: boolean,
+    airborne: boolean, cabinVisible: boolean,
   ) => {
     let cx = candX
     let cz = candZ
@@ -1967,6 +1985,13 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
       }
     }
 
+    if (cabinVisible && cabinR <= CABIN_FLOOR_RADIUS) {
+      const [fx, fz] = resolveCabinFurnitureCollision(cx, cz, feetY)
+      cx = fx
+      cz = fz
+      if (hasChristmasTree && feetY < -.95) [cx, cz] = pushCircle2D(cx, cz, -2.59, 5.85, .52)
+    }
+
     const deck = airborne ? null : underfoot?.surface(cx, cz)
     const bestSurf = deck ?? pickBestSurface(queryAllSurfaces(cx, cz, feetY), feetY, 0.45)
     return { cx, cz, offCliff, onBridge, drowning, waterDepth, insideHouseKey, bestSurf }
@@ -1994,15 +2019,17 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
         nextZ += (limit * side - after) * nz
       }
     }
-    let step = resolvePhysicalAt(prevX, prevZ, nextX, nextZ, feetY, allowEdgeDrop, airborne)
+    const resolveAt = (x: number, z: number, drop: boolean) =>
+      resolvePhysicalAt(prevX, prevZ, x, z, feetY, drop, airborne, homeCabin.visible)
+    let step = resolveAt(nextX, nextZ, allowEdgeDrop)
     const isDropEdge = (s: typeof step) => !s.bestSurf || (feetY - s.bestSurf.y > 0.65) || s.offCliff
 
     if (!allowEdgeDrop && isDropEdge(step)) {
       const prevBest = pickBestSurface(queryAllSurfaces(prevX, prevZ, feetY), feetY, 0.45)
       if (prevBest && feetY - prevBest.y <= 0.65) {
         // 能沿任一軸側滑就繼續走，僅兩軸都被擋下時回報崖緣阻擋。
-        const tryX = Math.abs(nextX - prevX) > 1e-5 ? resolvePhysicalAt(prevX, prevZ, nextX, prevZ, feetY, false, airborne) : null
-        const tryZ = Math.abs(nextZ - prevZ) > 1e-5 ? resolvePhysicalAt(prevX, prevZ, prevX, nextZ, feetY, false, airborne) : null
+        const tryX = Math.abs(nextX - prevX) > 1e-5 ? resolveAt(nextX, prevZ, false) : null
+        const tryZ = Math.abs(nextZ - prevZ) > 1e-5 ? resolveAt(prevX, nextZ, false) : null
         const xOk = tryX && !isDropEdge(tryX)
         const zOk = tryZ && !isDropEdge(tryZ)
         if (xOk && (!zOk || Math.abs(nextX - prevX) >= Math.abs(nextZ - prevZ))) {
@@ -2519,6 +2546,9 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
     getHoyoungMode: (): HoyoungMode => hoyoungMode,
     isNearSofa: cabinLounge.isNearSofa,
     setSittingSofa(active: boolean) { sittingSofa = active },
+    isNearDeskChair: cabinDesk.isNearDeskChair,
+    setSittingDesk(active: boolean) { sittingDesk = active },
+    triggerDeskType: cabinDesk.triggerTypePulse,
     isNearLoftBed: cabinBed.isNearLoftBed,
     setSleeping(value: boolean) {
       if (value) orbitYawOffset = orbitTargetOffset = 0
@@ -2528,10 +2558,14 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
     setBedBlanketOpen: cabinBed.setBlanketOpen,
     isBedBlanketOpen: cabinBed.isBlanketOpen,
     getWakePose: cabinBed.getWakePose,
-    isNearHearth(px: number, py: number, pz: number, radius?: number) { return cabinAppliances.isNearHearth(px, py, pz, radius) },
-    hearthDistance(px: number, py: number, pz: number) { return cabinAppliances.hearthDistance(px, py, pz) },
-    stokeHearth() { return cabinAppliances.stokeFire() },
-    getHearthStokeLevel() { return cabinAppliances.getStokeLevel() },
+    isNearHearth: cabinAppliances.isNearHearth,
+    hearthDistance: cabinAppliances.hearthDistance,
+    freezeHearth: cabinAppliances.freezeHearth,
+    isHearthFrozen: cabinAppliances.isHearthFrozen,
+    getHearthFreezeRemaining: cabinAppliances.getHearthFreezeRemaining,
+    isInHearthFire: cabinAppliances.isInHearthFire,
+    stokeHearth: cabinAppliances.stokeFire,
+    getHearthStokeLevel: cabinAppliances.getStokeLevel,
     nearbyShopCrate: weaponShop.nearbyShopCrate,
     hitShopCrate: weaponShop.hitShopCrate,
     confiscateShopCrate: weaponShop.confiscateShopCrate,
@@ -3303,6 +3337,8 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
       }
       const sleeping = cabinBed.isSleeping()
       const onSofa = exploring && !sleeping && sittingSofa
+      const onDesk = exploring && sittingDesk && !sleeping && !onSofa
+      const deskPose = onDesk ? cabinDesk.getCameraPose(cameraMode === 'first') : null
       const bedVariant = playerVariantPref === 'auto'
         ? (snow > .1 || (!night && dread < .25) ? 'ice' : 'purple')
         : playerVariantPref
@@ -3328,10 +3364,13 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
           MathUtils.lerp(prevCamZ, 4.35, blend),
         )
         camera.lookAt(-.22, -.66, 6.82)
+      } else if (deskPose) {
+        camera.position.set(deskPose.x, deskPose.y, deskPose.z)
+        camera.lookAt(deskPose.lookX, deskPose.lookY, deskPose.lookZ)
       }
       prevDeckState = curDeckState
       prevCamX = camera.position.x; prevCamY = camera.position.y; prevCamZ = camera.position.z
-      if (exploring && !sleeping) {
+      if (exploring && !sleeping && !onDesk) {
         camera.rotation.y -= x
         camera.rotation.x = MathUtils.clamp(camera.rotation.x-y,-1.5,1.5)
       }
@@ -3359,7 +3398,7 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
       const inSchool = exploring && !usingScope && bowmanSchool.isInside(camera.position.x, camera.position.z)
       const inAnyVillageRoom = inWeaponShop || insideCottage !== null || !!shopRoom || inLibrary || inSchool
       combatSkills.update(stepDt, paused)
-      const thirdPerson = exploring && !onSofa && (cameraMode === 'third' || rescuing) && !usingScope && !sleeping && !drownProgress
+      const thirdPerson = exploring && !onSofa && !onDesk && (cameraMode === 'third' || rescuing) && !usingScope && !sleeping && !drownProgress
       playerAvatar.root.visible = controllingTiger
         ? exploring && !sleeping && !onSofa && !holyBearDown && holyBearMode === 'follow'
         : thirdPerson
@@ -3519,7 +3558,8 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
       litGlow.color.setScalar(atmosphere.hdrGlowScale * flicker)
       litWindow.color.setScalar(atmosphere.hdrWindowScale * flicker)
       const loftWide = walk.path === null && inCabin ? 14 * MathUtils.smoothstep((walk.feetY ?? (-1.73 + walk.height)) + 1.73, 1.9, 3.18) : 0
-      const fov = inCabin && onSofa ? MathUtils.clamp(2 * Math.atan(.94 / camera.aspect) * 180 / Math.PI, 58, 125) : inCabin && sleeping ? 56 : usingScope
+      const fov = inCabin && deskPose ? deskPose.fov
+        : inCabin && onSofa ? MathUtils.clamp(2 * Math.atan(.94 / camera.aspect) * 180 / Math.PI, 58, 125) : inCabin && sleeping ? 56 : usingScope
         ? telescopeVerticalFov(walk.telescopeFov!, camera.aspect)
         : (exploring ? 65 + loftWide : southView ? 62 : 52)+Math.hypot(walk.vx,walk.vz)*.6-dread*(4+1.1*beat)
       if (Math.abs(camera.fov-fov) > .01) { camera.fov = fov; camera.updateProjectionMatrix() }
@@ -3542,7 +3582,8 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
       // Both walk and cloud modes follow the leader indoors. Lounge mode is already here.
       const partnerAlive = controllingTiger ? !holyBearDown : !hoyoungDown
       const seated = onSofa || (!sleeping && (bearLounging || (lounging && !hoyoungDown)))
-      const bearSeated = onSofa ? !controllingTiger || partnerAlive : seated && bearLounging
+      const bearSeated = onSofa ? !controllingTiger || partnerAlive
+        : (seated && bearLounging) || (onDesk && cameraMode !== 'first' && !controllingTiger)
       if (bearSeated && seatedBearVariant !== bedVariant) {
         // The avatar selects its outfit texture during update, even in first person.
         playerAvatar.root.visible = true
@@ -3559,13 +3600,22 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
       }
       cabinLounge.setActive(seated)
       cabinLounge.update(t, camera.position, paused)
+      cabinDesk.setActive(onDesk)
+      if (onDesk) {
+        // The keyboard glow shares the seat's root, so only hide the guest in first person.
+        if (cameraMode === 'first') cabinDesk.setSeatTexture(null)
+        else if (controllingTiger) cabinDesk.setSeatTexture(hoyoung?.spriteMesh.material.map, .84)
+        else cabinDesk.setSeatTexture(playerAvatar.getCurrentTexture(), 1)
+        cabinDesk.update(t, camera.position, paused)
+      }
       if (hoyoung) {
         hoyoung.root.visible = exploring && !sleeping && !onSofa && (controllingTiger || rescuing || (!lounging && !hoyoungDown))
         if (hoyoung.root.visible) {
-          tigerPose.x = playerPose.x
-          tigerPose.z = playerPose.z
+          // Anchor the follower beside the desk, clear of the keyboard in both views.
+          tigerPose.x = onDesk ? cabinDesk.root.position.x : playerPose.x
+          tigerPose.z = onDesk ? cabinDesk.root.position.z : playerPose.z
           tigerPose.feetY = playerPose.feetY
-          tigerPose.yaw = playerPose.yaw + Math.PI
+          tigerPose.yaw = onDesk ? -1 : playerPose.yaw + Math.PI
           if (rescuing) {
             tigerPose.feetY -= .49
             if (!controllingTiger) {
@@ -3762,6 +3812,7 @@ export function buildForest(canvas: HTMLCanvasElement, context: WebGL2RenderingC
       for (const decor of cabinSeason) decor.dispose()
       cabinWardrobe.dispose()
       cabinLounge.dispose()
+      cabinDesk.dispose()
       cabinBed.dispose()
       cabinAppliances.dispose()
       disposeCabin()

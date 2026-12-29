@@ -59,7 +59,11 @@ export interface CabinAppliances {
   update(t: number, paused: boolean, lowQuality?: boolean): void
   isNearHearth(px: number, py: number, pz: number, radius?: number): boolean
   hearthDistance(px: number, py: number, pz: number): number
-  stokeFire(): { stoked: boolean; cooldownRemaining: number }
+  freezeHearth(duration?: number): { frozen: boolean; alreadyFrozen: boolean; remaining: number }
+  isHearthFrozen(): boolean
+  getHearthFreezeRemaining(): number
+  isInHearthFire(px: number, py: number, pz: number): boolean
+  stokeFire(): { stoked: boolean; cooldownRemaining: number; reignitedFromFreeze: boolean }
   getStokeLevel(): number
   dispose(): void
 }
@@ -531,6 +535,17 @@ export function addCabinAppliances(parent: Object3D): CabinAppliances {
   let firstFrame = true
   let nextStokeAt = 0
   let stokeBoost = 0
+  let freezeRemaining = 0
+  let logMat: MeshStandardMaterial
+  const hearthFrost = new Mesh(new SphereGeometry(1, 8, 5), new MeshStandardMaterial({
+    color: 0x8beeff, emissive: 0x38c8ff, emissiveIntensity: 0.35,
+    transparent: true, depthWrite: false, flatShading: true,
+  }))
+  hearthFrost.name = 'hearthFrost'
+  hearthFrost.position.set(0, 0.13, -0.065)
+  hearthFrost.scale.set(0.32, 0.16, 0.19)
+  hearthFrost.visible = false
+  mount(fire, hearthFrost)
   let glowPlane: Mesh<PlaneGeometry, MeshBasicMaterial> | undefined
   const flameTongues: { node: Group; mat: MeshBasicMaterial; phase: number; baseScale: number; baseOpacity: number }[] = []
   let hearthPoolMesh: Mesh<BufferGeometry, MeshBasicMaterial> | null = null
@@ -606,7 +621,7 @@ export function addCabinAppliances(parent: Object3D): CabinAppliances {
     barkMap.repeat.set(2, 1)
     barkMap.anisotropy = 4
     textures.add(barkMap)
-    const logMat = new MeshStandardMaterial({
+    logMat = new MeshStandardMaterial({
       map: barkMap,
       color: 0x5c3622,
       roughness: 0.94,
@@ -683,6 +698,47 @@ export function addCabinAppliances(parent: Object3D): CabinAppliances {
     }
   }
 
+  function updateEmbers(dt: number, count: number) {
+    const frozen = freezeRemaining > 0
+    for (let i = 0; i < count; i++) {
+      const j = i * 3
+      life[i] += dt
+      positions[j + 1] += vy[i] * dt
+      if (positions[j + 1] >= 0.82 || life[i] >= maxLife[i]) resetEmber(i)
+      const drift = vx[i] + 0.045 * Math.sin(phase[i] + life[i] * 4)
+      positions[j] = Math.max(-0.28, Math.min(0.28, positions[j] + dt * drift))
+      positions[j + 2] += vz[i] * dt
+      const fade = Math.min(1, life[i] * 12, (maxLife[i] - life[i]) * 4, (0.82 - positions[j + 1]) * 7)
+      const brightness = fade * (0.78 + 0.22 * Math.sin(phase[i] + life[i] * (10 + seed[i] * 7)))
+      colors[j] = frozen ? brightness * 0.48 : brightness
+      colors[j + 1] = frozen ? brightness * 0.9 : brightness * (0.28 + seed[i] * 0.38)
+      colors[j + 2] = frozen ? brightness : brightness * 0.06
+    }
+    posAttr.needsUpdate = colAttr.needsUpdate = true
+  }
+
+  const warmGlow = glowPlane?.material.map
+  function syncHearth() {
+    const frozen = freezeRemaining > 0
+    hearthFrost.visible = frozen
+    hearthFrost.material.opacity = 0.78 * Math.min(1, freezeRemaining / 3)
+    for (const f of flameTongues) f.node.visible = !frozen
+    logMat.emissive.setHex(frozen ? 0x1b6b94 : 0x6b1a04)
+    logMat.emissiveIntensity = frozen ? 0.45 : 0.68
+    if (glowPlane) {
+      glowPlane.material.map = frozen && sparks.map ? sparks.map : warmGlow ?? null
+      glowPlane.material.color.setHex(frozen ? 0x6ad4ff : 0xffffff)
+      glowPlane.material.opacity = frozen ? 0.32 : 0.85
+      glowPlane.scale.setScalar(frozen ? 0.75 : 1)
+    }
+    if (hearthPoolMesh) hearthPoolMesh.visible = !frozen
+    fire.userData.emberMat.color.setHex(frozen ? 0x9deaff : 0xd9380c)
+    fireLight.color.setHex(frozen ? 0x6ad4ff : 0xff7d2c)
+    fireIntensity = frozen ? 0.65 : 3.8 + 1.25 * stokeBoost
+    fireLight.intensity = parent.visible ? fireIntensity : 0
+    updateEmbers(0, EMBER_COUNT)
+  }
+
   return {
     fireLight,
     isNearHearth(px, py, pz, radius = 2.35) {
@@ -693,12 +749,36 @@ export function addCabinAppliances(parent: Object3D): CabinAppliances {
     hearthDistance(px, py, pz) {
       return Math.hypot(px - fire.position.x, py - (FLOOR_Y + 0.35), pz - fire.position.z)
     },
+    isInHearthFire(px, py, pz) {
+      if (!parent.visible || py < FLOOR_Y - 0.5 || py > FLOOR_Y + 0.85) return false
+      const dx = px - fire.position.x
+      const dz = pz - fire.position.z
+      const c = Math.cos(fire.rotation.y)
+      const s = Math.sin(fire.rotation.y)
+      const lx = dx * c - dz * s
+      const lz = dx * s + dz * c
+      return Math.abs(lx) <= 0.38 && lz >= -0.36 && lz <= 0.26
+    },
+    freezeHearth(duration = 25) {
+      const alreadyFrozen = freezeRemaining > 0
+      freezeRemaining = Math.max(freezeRemaining, duration)
+      stokeBoost = 0
+      syncHearth()
+      return { frozen: freezeRemaining > 0, alreadyFrozen, remaining: freezeRemaining }
+    },
+    isHearthFrozen: () => freezeRemaining > 0,
+    getHearthFreezeRemaining: () => freezeRemaining,
     stokeFire() {
-      if (lastTime < nextStokeAt) return { stoked: false, cooldownRemaining: nextStokeAt - lastTime }
+      const reignitedFromFreeze = freezeRemaining > 0
+      if (!reignitedFromFreeze && lastTime < nextStokeAt) {
+        return { stoked: false, cooldownRemaining: nextStokeAt - lastTime, reignitedFromFreeze }
+      }
+      freezeRemaining = 0
       nextStokeAt = lastTime + 1.8
       stokeBoost = 1
       for (let i = 0; i < EMBER_COUNT; i += 2) resetEmber(i + (Math.random() < 0.5 ? 0 : 1), true)
-      return { stoked: true, cooldownRemaining: 0 }
+      if (reignitedFromFreeze) syncHearth()
+      return { stoked: true, cooldownRemaining: 0, reignitedFromFreeze }
     },
     getStokeLevel: () => stokeBoost,
     update(t, paused, lowQuality = false) {
@@ -710,30 +790,26 @@ export function addCabinAppliances(parent: Object3D): CabinAppliances {
       const dt = firstFrame || elapsed > 0.25 || elapsed < 0 ? 1 / 60 : Math.min(elapsed, 0.05)
       firstFrame = false
       lastTime = t
+      if (freezeRemaining > 0) {
+        freezeRemaining = Math.max(0, freezeRemaining - dt)
+        if (freezeRemaining < 1e-9) {
+          freezeRemaining = 0
+          syncHearth()
+        } else {
+          hearthFrost.material.opacity = 0.78 * Math.min(1, freezeRemaining / 3)
+        }
+      }
       stokeBoost *= Math.exp(-dt * 0.42)
       const count = lowQuality ? 14 : EMBER_COUNT
       emberGeo.setDrawRange(0, count)
-      for (let i = 0; i < count; i++) {
-        const j = i * 3
-        life[i] += dt
-        positions[j + 1] += vy[i] * dt
-        if (positions[j + 1] >= 0.82 || life[i] >= maxLife[i]) resetEmber(i)
-        const drift = vx[i] + 0.045 * Math.sin(phase[i] + life[i] * 4)
-        positions[j] = Math.max(-0.28, Math.min(0.28, positions[j] + dt * drift))
-        positions[j + 2] += vz[i] * dt
-        const fade = Math.min(1, life[i] * 12, (maxLife[i] - life[i]) * 4, (0.82 - positions[j + 1]) * 7)
-        const brightness = fade * (0.78 + 0.22 * Math.sin(phase[i] + life[i] * (10 + seed[i] * 7)))
-        colors[j] = brightness
-        colors[j + 1] = brightness * (0.28 + seed[i] * 0.38)
-        colors[j + 2] = brightness * 0.06
-      }
-      posAttr.needsUpdate = colAttr.needsUpdate = true
+      updateEmbers(freezeRemaining > 0 ? dt * 0.25 : dt, count)
       fanBlades.rotation.z = t * 14
       fanHead.rotation.y = Math.sin(t * 0.75) * 0.55
       rotor.rotation.z = t * 1.9
       cyan.emissiveIntensity = 0.86 + 0.18 * Math.sin(t * 1.8)
       const bass = 0.004 * Math.sin(t * 13)
       for (const woofer of woofers) woofer.position.z = 0.143 + bass
+      if (freezeRemaining > 0) return
       for (const f of flameTongues) {
         // 柔和緩慢的柴火自然呼吸，避免高頻抽搐與果凍式左右擠壓
         const breath = 0.96 + 0.055 * Math.sin(t * 2.4 + f.phase) + 0.028 * Math.sin(t * 3.9 + f.phase * 1.6)

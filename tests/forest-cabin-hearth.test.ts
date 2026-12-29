@@ -47,12 +47,70 @@ describe('cabin hearth', () => {
     hearth.dispose()
   })
 
+  it('freezes immediately while paused and thaws after 25 active seconds', () => {
+    const { cabin, hearth } = setup()
+    const flames = cabin.getObjectsByProperty('name', 'flameCluster')
+    const frost = cabin.getObjectByName('hearthFrost')!
+    expect(flames.length).toBeGreaterThan(0)
+    expect(frost.visible).toBe(false)
+    hearth.update(0, false)
+    hearth.update(0, true)
+    expect(hearth.freezeHearth(25)).toEqual({ frozen: true, alreadyFrozen: false, remaining: 25 })
+    expect(hearth.isHearthFrozen()).toBe(true)
+    expect(flames.every(f => !f.visible)).toBe(true)
+    expect(frost.visible).toBe(true)
+    expect(hearth.fireLight.color.getHex()).toBe(0x6ad4ff)
+    expect(hearth.fireLight.intensity).toBe(0.65)
+    hearth.update(0, true)
+    expect(hearth.getHearthFreezeRemaining()).toBe(25)
+    for (let frame = 1; frame < 1500; frame++) hearth.update(frame / 60, false)
+    expect(hearth.isHearthFrozen()).toBe(true)
+    hearth.update(25, false)
+    expect(hearth.getHearthFreezeRemaining()).toBe(0)
+    expect(hearth.isHearthFrozen()).toBe(false)
+    expect(frost.visible).toBe(false)
+    expect(flames.every(f => f.visible)).toBe(true)
+    expect(hearth.fireLight.color.getHex()).toBe(0xff7d2c)
+    expect(hearth.fireLight.intensity).toBeGreaterThan(3)
+    hearth.dispose()
+  })
+
+  it('extends frost and lets stoking break it during cooldown', () => {
+    const { cabin, hearth } = setup()
+    expect(hearth.stokeFire().reignitedFromFreeze).toBe(false)
+    hearth.freezeHearth(5)
+    expect(hearth.getStokeLevel()).toBe(0)
+    expect(hearth.freezeHearth()).toEqual({ frozen: true, alreadyFrozen: true, remaining: 25 })
+    expect(hearth.freezeHearth(2).remaining).toBe(25)
+    expect(hearth.stokeFire()).toEqual({ stoked: true, cooldownRemaining: 0, reignitedFromFreeze: true })
+    expect(hearth.getHearthFreezeRemaining()).toBe(0)
+    expect(hearth.getStokeLevel()).toBe(1)
+    expect(cabin.getObjectByName('flameCluster')?.visible).toBe(true)
+    expect(cabin.getObjectByName('hearthFrost')?.visible).toBe(false)
+    expect(hearth.fireLight.color.getHex()).toBe(0xff7d2c)
+    hearth.dispose()
+  })
+
+  it('checks the rotated firebox on the ground floor even when frozen', () => {
+    const { cabin, hearth } = setup()
+    expect(hearth.isInHearthFire(2.02, -1.73, 7.16)).toBe(true)
+    hearth.freezeHearth()
+    expect(hearth.isInHearthFire(2.02, -1.73, 7.16)).toBe(true)
+    expect(hearth.isInHearthFire(1.78, -1.73, 6.96)).toBe(true)
+    expect(hearth.isInHearthFire(2.26, -1.73, 7.36)).toBe(false)
+    expect(hearth.isInHearthFire(1.1, -1.73, 6.3)).toBe(false)
+    expect(hearth.isInHearthFire(2.02, 1.45, 7.16)).toBe(false)
+    cabin.visible = false
+    expect(hearth.isInHearthFire(2.02, -1.73, 7.16)).toBe(false)
+    hearth.dispose()
+  })
+
   it('keeps bursts in the opening and decays independently of the cooldown', () => {
     const { hearth, embers } = setup()
     hearth.update(0, false)
     expect(hearth.stokeFire().stoked).toBe(true)
     expect(hearth.getStokeLevel()).toBe(1)
-    expect(hearth.stokeFire()).toEqual({ stoked: false, cooldownRemaining: 1.8 })
+    expect(hearth.stokeFire()).toEqual({ stoked: false, cooldownRemaining: 1.8, reignitedFromFreeze: false })
     const pos = embers.geometry.attributes.position
     let top = 0
     let side = 0

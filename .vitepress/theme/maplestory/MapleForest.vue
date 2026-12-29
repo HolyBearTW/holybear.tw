@@ -3,14 +3,14 @@ import type { BodyType, PlayerOutfitId } from './components/forestPlayerAvatar'
 import type { HoyoungOutfitId } from './components/forestCabinBed'
 import { FOREST_FPS, FOREST_RESULT_FPS, forestSampleMs } from './components/forestGovernor'
 import { selectBackgroundTheme } from '../background/themes'
-import { LOFT_BED, NIGHTSTAND } from './components/forestLoftLayout'
 import { computed, inject, onMounted, onUnmounted, ref, shallowReactive, useId, watch, type Ref } from 'vue'
 import { forestGlassLens } from './forestGlassLens'
 import { useData, useRoute } from 'vitepress'
 import { ArrowBigUpDash, ChevronRight, Footprints, RotateCcw, ArrowDown, ArrowLeft, ArrowLeftRight, ArrowRight, ArrowUp, CloudSun, Compass, PersonStanding, Eye, EyeOff, Heart, Maximize2, Pause, Play, Save, Volume2, VolumeX, X } from 'lucide-vue-next'
 import { decodeForestSaveCode, encodeForestSaveCode } from './forestSaveCode'
 import { createHearthAudio } from './components/forestHearthAudio'
-import type { Backdrop, Weather, NearbyNpcInfo, NearbyMonsterInfo, NearbyCrateInfo, ShopCrateInfo, OutdoorPotionInfo, ActiveBossInfo } from './components/forestScene'
+import { CABIN_DESK_CHAIR } from './components/forestCabinDesk'
+import type { ForestScene, Backdrop, Weather, NearbyNpcInfo, NearbyMonsterInfo, NearbyCrateInfo, ShopCrateInfo, OutdoorPotionInfo, ActiveBossInfo } from './components/forestScene'
 import type { BossSkillSpec } from './components/forestBoss'
 import { canopyPoint, lowerPoint } from './components/forestBridges'
 import { WEST_LADDER_RANGE, LEFT_FORK, LEFT_LADDER_MAX, LEFT_LADDER_MIN, LEFT_LADDER_STOP } from './components/forestVillage'
@@ -152,10 +152,11 @@ let motion: MediaQueryList
 const paused = ref(false)
 const available = ref(false)
 const emit = defineEmits<{ ready: [], unavailable: [] }>()
-let scene: ReturnType<typeof import('./components/forestScene').buildForest> | undefined
+let scene: ForestScene | undefined
 const injuries = ref(0)
 const activeCharacter = ref<'holybear' | 'hoyoung'>('holybear')
 const sittingSofa = ref(false)
+const sittingDesk = ref(false)
 const tigerActive = computed(() => activeCharacter.value === 'hoyoung')
 const hoyoungAssist = ref(true)
 const companionName = computed(() => tigerActive.value ? (en.value ? 'HolyBear' : '聖小熊') : (en.value ? 'Hoyoung' : '虎影'))
@@ -186,15 +187,25 @@ const tempestCooldown = ref(0)
 const skillCooldown = computed(() => Math.ceil(tigerActive.value ? tempestCooldown.value : iceCooldown.value))
 let tempestHits = 0
 let tempestTimer = 0
+let hearthBurnIn: number | null = null
+let coldHearthNotified = false
 const lastSafePos = { x: 0, z: 0, feetY: 0, eyeOffset: 1.48 }
 const cloudRescue = shallowReactive({ active: false, elapsed: 0, startX: 0, startY: 0, startZ: 0 })
 const lightHurt = ref(false)
 const nearbyNpc = ref<NearbyNpcInfo | null>(null)
 const nearHearth = ref(false)
+const hearthFrozen = ref(false)
 const nearBed = ref(false)
 const nearSofa = ref(false)
+const nearDeskChair = ref(false)
+const hearthShortcut = computed(() => nearHearth.value && (hearthFrozen.value || (!nearSofa.value && !nearDeskChair.value)))
+const deskShortcut = computed(() => nearDeskChair.value && !hearthShortcut.value && (!nearSofa.value ||
+  Math.hypot(walk.x - CABIN_DESK_CHAIR.x, walk.z - CABIN_DESK_CHAIR.z) < Math.hypot(walk.x + 1.54, walk.z - 6.76)))
+const sofaShortcut = computed(() => nearSofa.value && !hearthShortcut.value && !deskShortcut.value)
 let sofaHealTimer: number | undefined
 let sofaYaw = 0, sofaPitch = 0
+let deskHealTimer: number | undefined
+let deskPrevX = 0, deskPrevZ = 0, deskYaw = 0, deskPitch = 0, deskTypeIdx = 0
 const nearWardrobe = ref(false)
 function toggleWardrobe() {
   if (nearWardrobe.value) wardrobeOpen.value = !wardrobeOpen.value
@@ -241,7 +252,7 @@ const currentSkill = ref<BossSkillSpec | null>(null)
 const bossPhase2 = computed(() => activeBoss.value !== null && bossMaxHp.value > 0 && bossHp.value <= bossMaxHp.value * 0.4)
 type Defeat = {
   zh: string; en: string; skillZh?: string; skillEn?: string
-  skillKind?: BossSkillSpec['kind'] | 'lethal' | 'mob' | 'boxersMushroom' | 'boxersBoss'
+  skillKind?: BossSkillSpec['kind'] | 'lethal' | 'mob' | 'boxersMushroom' | 'boxersBoss' | 'hearthBurn'
   victim?: 'holybear' | 'hoyoung'; bothBoxers?: boolean
 }
 const defeatedBy = ref<Defeat>({ zh: '黑魔法師', en: 'the Black Mage' })
@@ -491,7 +502,8 @@ const currentHearts = computed(() => Math.max(0, Math.round((maxHearts.value - i
 const activeHearts = computed(() => tigerActive.value ? hoyoungCurrentHearts.value : currentHearts.value)
 const activeMaxHearts = computed(() => tigerActive.value ? hoyoungMaxHearts : maxHearts.value)
 const canDrink = computed(() => redPotions.value > 0 && (injuries.value > 0 || hoyoungInjuries.value > 0 || tigerActive.value))
-const canSwitch = computed(() => currentHearts.value > 0 && hoyoungCurrentHearts.value > 0 && !sleeping.value && !sittingSofa.value && !locked.value)
+const resting = computed(() => sleeping.value || sittingSofa.value || sittingDesk.value)
+const canSwitch = computed(() => currentHearts.value > 0 && hoyoungCurrentHearts.value > 0 && !resting.value && !locked.value)
 const companionHearts = computed(() => tigerActive.value ? currentHearts.value : hoyoungCurrentHearts.value)
 const lounging = computed(() => tigerActive.value ? bearMode.value === 'lounge' : tigerMode.value.id === 'lounge')
 const switchLabel = computed(() => {
@@ -504,7 +516,7 @@ const companionLabel = computed(() => !tigerActive.value ? tigerLabel.value : lo
   ? (en.value ? 'HolyBear · Come along' : '聖小熊在家看電視，點擊召回陪走')
   : (en.value ? 'HolyBear · Go home for TV and coffee' : '聖小熊跟隨中，點擊回家看電視喝咖啡'))
 const companionFollowing = computed(() => companionHearts.value > 0 && !lounging.value &&
-  !sleeping.value && !sittingSofa.value && !locked.value && !activeNpc.value && !telescopeOpen.value)
+  !resting.value && !locked.value && !activeNpc.value && !telescopeOpen.value)
 const peaceful = computed(() => !hoyoungAssist.value || !companionFollowing.value || passThroughMobs.value ||
   !(tigerActive.value ? playerShowWeapon.value : hoyoungShowWeapon.value))
 watch(currentHearts, hp => scene?.setHolyBearDown(hp <= 0), { flush: 'sync' })
@@ -534,6 +546,9 @@ function resetParty() {
   activeCharacter.value = 'holybear'
   companionHurtCooldown = relayProtection = tempestHits = tempestTimer = 0
   iceCooldown.value = tempestCooldown.value = 0
+  hearthBurnIn = null
+  coldHearthNotified = false
+  lightHurt.value = false
   lastTouchDmgMs = -Infinity
   if (cloudRescue.active) scene?.setCloudRescue(false)
   cloudRescue.active = false
@@ -589,7 +604,7 @@ function lootMultiplier() {
   return 1.0
 }
 function drinkRedPotion() {
-  if (!canDrink.value || sleeping.value || sittingSofa.value || locked.value) return
+  if (!canDrink.value || resting.value || locked.value) return
   redPotions.value--
   const revive = tigerActive.value && !currentHearts.value
   injuries.value = Math.max(0, injuries.value - 2)
@@ -737,6 +752,29 @@ const gameOverMeta = computed(() => {
   }
 
   const killer = defeatedBy.value
+  if (killer.skillKind === 'hearthBurn') {
+    const tiger = killer.victim === 'hoyoung'
+    const { pantsZh, pantsEn } = leaderPants.value
+    const quip = tiger
+      ? (english ? 'HolyBear grabs a fire extinguisher. “Let me lead! Your fan just makes the flames bigger!”' : '聖小熊拿著滅火器傻眼：「要滅火就換我領隊啊，你的扇子只會把火扇旺！」')
+      : (english ? 'Hoyoung grabs a fire extinguisher. “You were supposed to roast marshmallows!”' : '虎影拿著滅火器傻眼：「說好要烤的是棉花糖啊！」')
+    return {
+      theme: 'amber',
+      eyebrow: english ? 'TOASTED ALIVE' : 'TOASTED ALIVE · 烤焦出爐',
+      cause: tiger
+        ? (english ? '🔥 Hoyoung got chargrilled in his own fireplace' : '🔥 虎影在自家壁爐變成了炭烤老虎')
+        : (english ? '🔥 HolyBear roasted himself in his own fireplace' : '🔥 聖小熊在自家壁爐把自己烤熟了'),
+      quote: killer.bothBoxers
+        ? (english ? `“I stepped into the fire in just my ${pantsEn} to warm up… At least I saved my clothes!”` : `「只穿一條${pantsZh}走進火堆取暖……連衣服都省得燒焦了！」`)
+        : tiger
+          ? (english ? '“I’ve conquered the world as a Taoist sage, only to fall to the fireplace in my living room…”' : '「仙界道士縱橫天下，結果竟然敗在自家客廳的壁爐……」')
+          : (english ? '“Who steps into their own fireplace to warm up and ends up a chargrilled bear?!”' : '「誰會走進自己家的壁爐裡取暖，取到變炭烤小熊啊？！」'),
+      why: english ? 'You stayed in the blazing fireplace until your own firewood burned through your last heart.' : '你硬是站在熊熊燃燒的壁爐火堆裡不肯離開，活活被自家柴火烤乾了最後一顆愛心。',
+      tip: english
+        ? `Arm HolyBear and press Z near the fireplace to cast Polar Freeze. Then you can chill inside safely! ${quip}`
+        : `進爐膛前先持武器對壁爐按 Z 施放【極地冰封】把火凍熄，就能在冰冷的壁爐裡安心納涼不被燒死啦！${quip}`,
+    }
+  }
   if (killer.skillKind === 'boxersMushroom' || killer.skillKind === 'boxersBoss') {
     const tiger = killer.victim === 'hoyoung'
     const { pantsZh, pantsEn } = leaderPants.value
@@ -857,7 +895,7 @@ function sweepMonsters(center: { x: number; y: number; z: number }, radius: numb
   return { hitCount: hits.length, killedCount, gain }
 }
 function castSkill() {
-  if (!scene || !exploring.value || locked.value || sleeping.value || sittingSofa.value || activeNpc.value || telescopeOpen.value || skillCooldown.value) return
+  if (!scene || !exploring.value || locked.value || resting.value || activeNpc.value || telescopeOpen.value || skillCooldown.value) return
   if (!(tigerActive.value ? hoyoungShowWeapon.value : playerShowWeapon.value)) {
     showToast(tigerActive.value
       ? (en.value ? '💨 Need your fan to cast Nimbus Tempest! (Equip weapon at the loft wardrobe)' : '💨 沒拿摺扇捲不起【捲雲暴風】！（回二樓衣櫃拿回摺扇吧！）')
@@ -867,11 +905,16 @@ function castSkill() {
   const origin = { x: walk.x, y: walk.feetY, z: walk.z }
   const boss = activeBoss.value
   const target = boss ? { x: 0, y: origin.y, z: boss.z } : undefined
+  const withinHearthRange = walk.room < 0 && isOpenWorld.value && scene.isNearHearth(walk.x, walk.feetY, walk.z, 4.4)
   if (tigerActive.value) {
     tempestCooldown.value = 6
     scene.castHoyoungTempest(origin, Math.PI - x, 3, target)
     tempestHits = 6
     tempestTimer = 0
+    if (withinHearthRange && !scene.isHearthFrozen()) {
+      scene.stokeHearth()
+      showToast(en.value ? '🌪️ Nimbus Tempest fanned the hearth flames even hotter!' : '🌪️ 捲雲暴風把壁爐的火扇得更旺啦！小心別踏進去烤焦！')
+    }
   } else {
     iceCooldown.value = 7
     const atk = weaponCombatStats().dmg
@@ -883,6 +926,24 @@ function castSkill() {
         bossWindup.value += 2.5
         bossWindupMax.value += 2.5
         showToast(en.value ? '❄️ Polar Freeze delayed the boss attack!' : '❄️ 極地冰封！凍結了 BOSS 蓄力！')
+      }
+    } else if (withinHearthRange) {
+      const res = scene.freezeHearth(25)
+      hearthFrozen.value = true
+      hearthBurnIn = null
+      silenceHearth()
+      // 在爐膛裡施法時，保留技能提示，等下次踏入才顯示納涼彩蛋。
+      coldHearthNotified = scene.isInHearthFire(walk.x, walk.feetY, walk.z)
+      if (res.alreadyFrozen) {
+        showToast(en.value ? '❄️ The fireplace is already an ice sculpture! Frost refreshed to 25 seconds. (E to relight)' : '❄️ 壁爐已經凍成冰雕啦！寒霜延長至 25 秒（按 E 破冰點火）')
+      } else if (hoyoungCurrentHearts.value > 0 && tigerMode.value.id !== 'lounge') {
+        showToast(en.value
+          ? '❄️ Polar Freeze put out your fireplace! Hoyoung shivers. “Why freeze the heater in the middle of winter?!” (E to relight)'
+          : '❄️ 極地冰封把自家壁爐直接凍熄了！虎影打哆嗦：「大冬天的把暖氣凍成冰塊幹嘛啦！」（按 E 破冰點火）')
+      } else {
+        showToast(en.value
+          ? '❄️ Polar Freeze put out your fireplace! It’s safe to step inside until the ice melts in 25 seconds. (E to relight)'
+          : '❄️ 極地冰封把自家壁爐直接凍熄了！現在走進爐膛也不會燙啦（25 秒後融化，按 E 破冰點火）')
       }
     } else if (killedCount > 0) {
       showToast(en.value
@@ -1060,8 +1121,16 @@ function refreshNearbyHearth() {
   nearHearth.value = exploring.value && isOpenWorld.value && walk.room < 0 && !activeBoss.value && !locked.value && !activeNpc.value
     && Boolean(scene?.isNearHearth(walk.x, walk.feetY, walk.z))
 }
+function healSeatedParty() {
+  if (!injuries.value && !hoyoungInjuries.value) return
+  injuries.value = Math.max(0, injuries.value - .5)
+  hoyoungInjuries.value = Math.max(0, hoyoungInjuries.value - .5)
+  saveRpg()
+  if (paused.value) refresh()
+}
 function startSitSofa() {
   if (!nearSofa.value || !scene) return
+  standUpFromDesk(false)
   stop()
   walk.vx = walk.vz = 0
   sofaYaw = x
@@ -1074,13 +1143,7 @@ function startSitSofa() {
   showToast(companionHearts.value > 0
     ? (en.value ? `🛋️ Watching TV over coffee with ${companionName.value} on the green sofa. (E / Space to stand)` : `🛋️ 跟${companionName.value}並肩窩在綠色沙發上看電視喝咖啡，好放鬆～（按 E / Space 起身）`)
     : (en.value ? '🛋️ Enjoying TV and hot coffee on the green sofa. (E / Space to stand)' : '🛋️ 窩進綠色沙發看電視喝熱咖啡～（按 E / Space 起身）'))
-  sofaHealTimer = window.setInterval(() => {
-    if (!injuries.value && !hoyoungInjuries.value) return
-    injuries.value = Math.max(0, injuries.value - .5)
-    hoyoungInjuries.value = Math.max(0, hoyoungInjuries.value - .5)
-    saveRpg()
-    if (paused.value) refresh()
-  }, 1800)
+  sofaHealTimer = window.setInterval(healSeatedParty, 1800)
 }
 function standUpFromSofa(toast = true) {
   if (!sittingSofa.value) return
@@ -1095,6 +1158,61 @@ function standUpFromSofa(toast = true) {
     if (paused.value) refresh()
   }
 }
+function startSitDesk() {
+  if (!nearDeskChair.value || !scene) return
+  stop()
+  drag = null
+  wardrobeOpen.value = false
+  walk.vx = walk.vz = 0
+  deskPrevX = walk.x
+  deskPrevZ = walk.z
+  deskYaw = x
+  deskPitch = y
+  x = y = targetX = targetY = 0
+  sittingDesk.value = true
+  nearDeskChair.value = false
+  scene.setSittingDesk(true)
+  deskHealTimer = window.setInterval(healSeatedParty, 2200)
+  if (paused.value) refresh()
+  showToast(en.value
+    ? '💻 At the computer! Press X to type, V to switch views, E / Space to stand up.'
+    : '💻 坐上電腦椅！按 X 敲鍵盤打字、按 V 切換螢幕視角，按 E／Space 起身')
+}
+function standUpFromDesk(toast = true) {
+  if (!sittingDesk.value) return
+  sittingDesk.value = false
+  scene?.setSittingDesk(false)
+  clearInterval(deskHealTimer)
+  walk.x = deskPrevX
+  walk.z = deskPrevZ
+  walk.vx = walk.vz = 0
+  x = targetX = deskYaw
+  y = targetY = deskPitch
+  if (toast) {
+    showToast(en.value ? '🚶 Back on your feet!' : '🚶 離開電腦椅，繼續冒險！')
+    if (paused.value) refresh()
+  }
+}
+const deskLines = computed(() => en.value ? [
+  '📈 Checking my combat power ranking on holybear.tw… Up one spot since yesterday!',
+  '📋 BOSS guide open. Dodge first, loot later. Why did I write that twice?',
+  '🎲 One look at the Cube odds and I’m keeping my Potential just the way it is.',
+  '⌨️ Click, clack! These keys sound so crisp I typed the whole guild notice twice.',
+  `👀 ${companionName.value} peeks over my shoulder. “Still refreshing the rankings?”`,
+] : [
+  '📈 打開 holybear.tw 查戰力排名……比昨天前進一名了！',
+  '📋 翻開 BOSS 攻略表，第一行寫著「先躲招再撿寶」。怎麼還畫了兩條底線？',
+  '🎲 看了一眼方塊機率表，忍住了！今天先不洗潛能。',
+  '⌨️ 喀噠喀噠，鍵盤聲好清脆，忍不住把公會公告又打了一遍。',
+  `👀 ${companionName.value}探頭吐槽：「你又在重新整理戰力排名喔？」`,
+])
+function typeAtDesk() {
+  if (!sittingDesk.value || !scene) return
+  scene.triggerDeskType()
+  showToast(deskLines.value[deskTypeIdx])
+  deskTypeIdx = (deskTypeIdx + 1) % deskLines.value.length
+  if (paused.value) refresh()
+}
 function toggleBedBlanket() {
   bedBlanketOpen.value = !bedBlanketOpen.value
   scene?.setBedBlanketOpen(bedBlanketOpen.value)
@@ -1102,6 +1220,7 @@ function toggleBedBlanket() {
 
 function startSleep() {
   if (!available.value || locked.value || activeNpc.value || activeBoss.value || sleeping.value || !nearBed.value || !isOpenWorld.value || walk.room >= 0) return
+  standUpFromDesk(false)
   stop()
   walk.vx = walk.vz = 0
   scene?.setBedBlanketOpen(bedBlanketOpen.value)
@@ -1141,6 +1260,10 @@ function stokeNearbyHearth() {
   hearthNeedsSuspend = true
   const res = scene!.stokeHearth()
   if (res.stoked) {
+    if (res.reignitedFromFreeze) {
+      hearthFrozen.value = false
+      showToast(en.value ? '🔥 Cracked the frost and relit the fireplace!' : '🔥 咔嚓！敲碎寒霜重新點燃壁爐啦！')
+    }
     hearthAudio.playStoke()
     if (paused.value) refresh()
   }
@@ -1256,7 +1379,7 @@ function pilferNearbyOutdoorPotion() {
   refreshNearbyCrate()
 }
 function huntNearby() {
-  if (!available.value || locked.value || activeNpc.value) return
+  if (!available.value || locked.value || resting.value || activeNpc.value) return
   if (activeBoss.value) return strikeActiveBoss()
   const now = performance.now()
   if (now - lastAttackMs < SWING_COOLDOWN_MS) return
@@ -1768,7 +1891,7 @@ let frame = 0, time = 0, last = 0, x = 0, y = 0, targetX = 0, targetY = 0
 let drag: { id: number; x: number; y: number; startX: number; startY: number; startTime: number } | null = null
 const autoWalkTarget = ref<{ x: number; z: number } | null>(null)
 let autoWalkStuckSec = 0
-const canAutoWalk = computed(() => exploring.value && isOpenWorld.value && !sleeping.value && !sittingSofa.value &&
+const canAutoWalk = computed(() => exploring.value && isOpenWorld.value && !resting.value &&
   !telescopeOpen.value && !activeNpc.value && !wardrobeOpen.value && !locked.value)
 function cancelAutoWalk() {
   if (!autoWalkTarget.value) return
@@ -1936,8 +2059,7 @@ function step(seconds: number) {
   let nextZ = walk.z - walk.vz * seconds
   if (junction.value !== 'village') choosing.value = false
 
-  // 小屋室內傢俱碰撞（僅在聖小熊小屋室內範圍內套用；門外青苔庭院與屋外由開放世界牆圓保護）
-  // 軸向分離，先 Z 後 X，撞牆只擋該軸、另一軸照常滑動；完整保留一樓沙發／茶几／立扇／聖誕樹與二樓床鋪書架碰撞。
+  // 只限制門檻、樓梯、欄杆與閣樓外牆，兩層傢俱由場景統一處理。
   const prevCabinR = Math.hypot(prevX, prevZ - 5.55)
   const nextCabinR = Math.hypot(nextX, nextZ - 5.55)
   if (Math.max(prevZ, nextZ) > 2.4 && Math.min(prevCabinR, nextCabinR) < 3.38) {
@@ -1949,86 +2071,11 @@ function step(seconds: number) {
       if (prevZ <= plane && cz > plane) { cz = plane - eps; walk.vz = 0 }
       else if (prevZ >= plane && cz < plane) { cz = plane + eps; walk.vz = 0 }
     }
-    const rectZ = (x0: number, x1: number, z0: number, z1: number) => {
-      if (prevX <= x0 || prevX >= x1 || (prevZ > z0 && prevZ < z1)) return
-      if (Math.min(prevZ, cz) < z1 && Math.max(prevZ, cz) > z0) {
-        cz = prevZ <= z0 ? z0 - eps : z1 + eps
-        walk.vz = 0
-      }
-    }
-    const rectX = (x0: number, x1: number, z0: number, z1: number) => {
-      if (cz <= z0 || cz >= z1 || (prevX > x0 && prevX < x1)) return
-      if (Math.min(prevX, cx) < x1 && Math.max(prevX, cx) > x0) {
-        cx = prevX <= x0 ? x0 - eps : x1 + eps
-        walk.vx = 0
-      }
-    }
-    const postZ = (ox: number, oz: number, r = .30) => {
-      const dx = prevX - ox
-      if (Math.abs(dx) >= r || Math.hypot(dx, prevZ - oz) < r) return
-      const dz = Math.sqrt(r * r - dx * dx)
-      if (Math.min(prevZ, cz) < oz + dz && Math.max(prevZ, cz) > oz - dz) {
-        cz = prevZ <= oz ? oz - dz - eps : oz + dz + eps
-        walk.vz = 0
-      }
-    }
-    const postX = (ox: number, oz: number, r = .30) => {
-      const dz = cz - oz
-      if (Math.abs(dz) >= r || Math.hypot(prevX - ox, dz) < r) return
-      const dx = Math.sqrt(r * r - dz * dz)
-      if (Math.min(prevX, cx) < ox + dx && Math.max(prevX, cx) > ox - dx) {
-        cx = prevX <= ox ? ox - dx - eps : ox + dx + eps
-        walk.vx = 0
-      }
-    }
-    const obbSpan = (a: number, b: number, h: number): [number, number] | null => {
-      if (Math.abs(b) < 1e-9) return Math.abs(a) <= h ? [-Infinity, Infinity] : null
-      const t0 = (-h - a) / b, t1 = (h - a) / b
-      return t0 <= t1 ? [t0, t1] : [t1, t0]
-    }
-    const obbZ = (ox: number, oz: number, yaw: number, hx: number, hz: number) => {
-      const c = Math.cos(yaw), s = Math.sin(yaw), dx = prevX - ox
-      if (Math.abs(dx * c - (prevZ - oz) * s) < hx && Math.abs(dx * s + (prevZ - oz) * c) < hz) return
-      const sx = obbSpan(dx * c + oz * s, -s, hx), sz = obbSpan(dx * s - oz * c, c, hz)
-      if (!sx || !sz) return
-      const z0 = Math.max(sx[0], sz[0]), z1 = Math.min(sx[1], sz[1])
-      if (z0 >= z1 || Math.min(prevZ, cz) >= z1 || Math.max(prevZ, cz) <= z0) return
-      cz = prevZ <= z0 ? z0 - eps : z1 + eps
-      walk.vz = 0
-    }
-    const obbX = (ox: number, oz: number, yaw: number, hx: number, hz: number) => {
-      const c = Math.cos(yaw), s = Math.sin(yaw), dz = cz - oz
-      if (Math.abs((prevX - ox) * c - dz * s) < hx && Math.abs((prevX - ox) * s + dz * c) < hz) return
-      const sx = obbSpan(-ox * c - dz * s, c, hx), sz = obbSpan(-ox * s + dz * c, s, hz)
-      if (!sx || !sz) return
-      const x0 = Math.max(sx[0], sz[0]), x1 = Math.min(sx[1], sz[1])
-      if (x0 >= x1 || Math.min(prevX, cx) >= x1 || Math.max(prevX, cx) <= x0) return
-      cx = prevX <= x0 ? x0 - eps : x1 + eps
-      walk.vx = 0
-    }
-    const posts = [[-2.28, 6.35], [2.60, 6.35]] as const
-    // --- Z 軸 ---
     if (prevCabinR < 3.38) planeZ(2.54, Math.abs(prevX) > .80)
     // 閣樓畫廊欄杆 z=5.98（中心界 6.04）：地面步行擋住，按 Space 起跳可安全躍下一樓（3.18m < 3.6m）
     if (!onLoft && prevZ >= 6.04) planeZ(6.04, prevX > .74)
     if (onLoft && !walk.airborne) planeZ(6.04, prevX < .98 || prevX > 1.52)
     else if (!onLoft && prevX > .74 && prevX < .98) planeZ(3.58, true)
-    if (onLoft) {
-      rectZ(1.60, 2.61, 6.54, 7.78) // 壁爐煙罩領口
-      rectZ(-.56, 1.08, 7.40, 8.53) // 後圓窗窗邊座
-      obbZ(LOFT_BED.x, LOFT_BED.z, LOFT_BED.yaw, .97, .62)
-      obbZ(-2.42, 6.95, 2.09, .51, .27) // 左牆小書架
-      postZ(NIGHTSTAND.x, NIGHTSTAND.z, .32) // 床頭小圓桌
-      postZ(0.58, 8.02, .30) // 窗邊小盆栽
-      postZ(2.45, 6.32, .28) // 東畫廊角落落地燈
-    } else {
-      obbZ(-1.54, 6.76, -1.76, .96, .49) // 一樓沙發
-      postZ(-0.41, 6.74, .48) // 茶几
-      postZ(-1.35, 4.05, .40) // 立扇
-      postZ(-2.59, 5.85, .52) // 聖誕樹
-    }
-    const curHeight = Math.max(0, walk.feetY - (-1.73))
-    if (curHeight < 2.93) for (const [px, pz] of posts) postZ(px, pz)
     if (onLoft && Math.abs(prevX) < 2.62 && Math.hypot(prevX, prevZ - 5.55) <= 2.62 && Math.hypot(prevX, cz - 5.55) > 2.62) {
       const dz = Math.sqrt(2.62 * 2.62 - prevX * prevX)
       cz = prevZ >= 5.55 ? 5.55 + dz - eps : 5.55 - dz + eps
@@ -2044,21 +2091,6 @@ function step(seconds: number) {
       cx = Math.min(prevX, .74)
       walk.vx = 0
     }
-    if (onLoft) {
-      rectX(1.60, 2.61, 6.54, 7.78)
-      rectX(-.56, 1.08, 7.40, 8.53)
-      obbX(LOFT_BED.x, LOFT_BED.z, LOFT_BED.yaw, .97, .62)
-      obbX(-2.42, 6.95, 2.09, .51, .27)
-      postX(NIGHTSTAND.x, NIGHTSTAND.z, .32)
-      postX(0.58, 8.02, .30)
-      postX(2.45, 6.32, .28)
-    } else {
-      obbX(-1.54, 6.76, -1.76, .96, .49)
-      postX(-0.41, 6.74, .48)
-      postX(-1.35, 4.05, .40)
-      postX(-2.59, 5.85, .52)
-    }
-    if (curHeight < 2.93) for (const [px, pz] of posts) postX(px, pz)
     if (onLoft && Math.abs(cz - 5.55) < 2.62 && Math.hypot(prevX, cz - 5.55) <= 2.62 && Math.hypot(cx, cz - 5.55) > 2.62) {
       const dx = Math.sqrt(2.62 * 2.62 - (cz - 5.55) * (cz - 5.55))
       cx = Math.sign(prevX || cx) * (dx - eps)
@@ -2192,7 +2224,7 @@ function step(seconds: number) {
 }
 function triggerJump() {
   cancelAutoWalk()
-  if (!scene || !exploring.value || locked.value) return
+  if (!scene || !exploring.value || locked.value || resting.value) return
   if (walk.path === 4 && walk.height === 1) {
     // 從高空圓木道起跳直接無縫轉入開放世界自由落體
     const wx = -2.025 + walk.across
@@ -2219,6 +2251,7 @@ function triggerJump() {
   if (paused.value) refresh()
 }
 function finishWalk(reason: 'lost' | 'fatal' | 'defeated' | 'drowned') {
+  standUpFromDesk(false)
   wakeUp(false)
   stop()
   drag = null
@@ -2260,6 +2293,7 @@ function waterDrown() {
   if (paused.value) refresh()
 }
 function retryWalk() {
+  standUpFromDesk(false)
   standUpFromSofa(false)
   clearTimeout(walkTimer)
   drownProgress.value = 0
@@ -2274,6 +2308,7 @@ function retryWalk() {
   visit(destination.value)
 }
 function endWalk() {
+  standUpFromDesk(false)
   standUpFromSofa(false)
   wakeUp(false)
   autoRun.value = false
@@ -2297,10 +2332,20 @@ function endWalk() {
   exploring.value = false
   visit(0)
 }
-function walking() { return exploring.value && (iceCooldown.value > 0 || tempestCooldown.value > 0 || tempestHits > 0 || relayProtection > 0 || !!autoWalkTarget.value || walk.airborne || walkState.value === 'drowning' || doorwayDirection.value !== 0 || climbing.value !== 0 || held.size > 0 || dpadKeys.size > 0 || Math.hypot(walk.vx,walk.vz) > .02 || Math.abs(targetX - x) > .002 || Math.abs(targetY - y) > .002) }
+function walking() { return exploring.value && (hearthBurnIn !== null || iceCooldown.value > 0 || tempestCooldown.value > 0 || tempestHits > 0 || relayProtection > 0 || !!autoWalkTarget.value || walk.airborne || walkState.value === 'drowning' || doorwayDirection.value !== 0 || climbing.value !== 0 || held.size > 0 || dpadKeys.size > 0 || Math.hypot(walk.vx,walk.vz) > .02 || Math.abs(targetX - x) > .002 || Math.abs(targetY - y) > .002) }
 function press(event: KeyboardEvent) {
   if (event.code === 'Space' || movementKey(event)) cancelAutoWalk()
-  if (sleeping.value || sittingSofa.value) {
+  if (saveModalOpen.value) {
+    if (event.code === 'Escape') dismissNpc(event)
+    return
+  }
+  if (resting.value) {
+    if (sittingDesk.value && (event.code === 'KeyX' || event.code === 'KeyV')) {
+      if (event.ctrlKey || event.metaKey || event.altKey) return
+      event.preventDefault()
+      if (event.repeat) return
+      return event.code === 'KeyX' ? typeAtDesk() : toggleCamera()
+    }
     if (sleeping.value && event.code === 'KeyB') {
       event.preventDefault()
       if (!event.repeat) toggleBedBlanket()
@@ -2308,14 +2353,11 @@ function press(event: KeyboardEvent) {
     }
     if (event.code === 'KeyE' || event.code === 'Space' || event.code === 'Escape' || movementKey(event)) {
       event.preventDefault()
-      if (sittingSofa.value) {
-        if (!event.repeat) standUpFromSofa()
-      } else wakeUp(true)
+      if (event.repeat) return
+      if (sittingDesk.value) standUpFromDesk()
+      else if (sittingSofa.value) standUpFromSofa()
+      else wakeUp(true)
     }
-    return
-  }
-  if (saveModalOpen.value) {
-    if (event.code === 'Escape') dismissNpc(event)
     return
   }
   if (activeNpc.value) {
@@ -2377,8 +2419,9 @@ function press(event: KeyboardEvent) {
       return
     }
     if (isOpenWorld.value && nearbyLadder.value) return grabNearbyLadder()
-    if (isOpenWorld.value && nearSofa.value) return startSitSofa()
-    if (isOpenWorld.value && nearHearth.value) return stokeNearbyHearth()
+    if (hearthShortcut.value) return stokeNearbyHearth()
+    if (deskShortcut.value) return startSitDesk()
+    if (sofaShortcut.value) return startSitSofa()
     if (isOpenWorld.value && nearBed.value) return startSleep()
     if (!isOpenWorld.value) return exitLadderToOpenWorld()
     if (junction.value === 'village') choosing.value = !choosing.value
@@ -2555,6 +2598,7 @@ function exitLadderToOpenWorld() {
 }
 function teleportHenesysStop(idx: number, shouldRefresh = true) {
   nearWardrobe.value = wardrobeOpen.value = false
+  standUpFromDesk(false)
   standUpFromSofa(false)
   wakeUp(false)
   if (!available.value) return
@@ -2678,6 +2722,7 @@ function enterPath(path: typeof walk.path, walkingIn = false) {
 function visit(index: number, shouldRefresh = true) {
   if (cloudRescue.active) return
   cancelAutoWalk()
+  standUpFromDesk(false)
   standUpFromSofa(false)
   wakeUp(false)
   if ((index === 4 || index === 6 || index === 7 || index === 8) && !available.value) return
@@ -2765,7 +2810,7 @@ function draw(now: number) {
     nextDraw = !last || now - nextDraw >= interval ? now + interval : nextDraw + interval
     const dt = Math.min(80, elapsed)
     if (dt && !paused.value) time += dt / 1000
-    if (dt && exploring.value && !sleeping.value && !sittingSofa.value) {
+    if (dt && exploring.value && !resting.value) {
       if (cloudRescue.active) {
         cloudRescue.elapsed += dt / 1000
         const u = Math.min(1, cloudRescue.elapsed / 1.15)
@@ -2788,8 +2833,13 @@ function draw(now: number) {
         drownProgress.value = Math.min(1, drownProgress.value + (dt / 1000) / dur)
         if (drownProgress.value >= 1) finishWalk('drowned')
       } else if (!locked.value && !activeNpc.value) {
-        // 加速跑上培訓中心的 12 階樓梯時，每步爬升須在 0.45 m 以內。
-        const steps = walk.henesysRoom === 'bowmanSchool' ? Math.ceil(dt / 32) : 1
+        // 疾跑掉幀時仍能擋住爐背薄牆，培訓中心的樓梯每步爬升須在 0.45 m 以內。
+        let steps = 1
+        if (walk.henesysRoom === 'bowmanSchool') steps = Math.ceil(dt / 32)
+        else if (dt > 17 && isOpenWorld.value && Math.hypot(walk.x, walk.z - 5.55) < 3.4
+          && (held.size || dpadKeys.size || autoWalkTarget.value || Math.hypot(walk.vx, walk.vz) > .02)) {
+          steps = Math.ceil(dt / 17)
+        }
         for (let i = 0; i < steps; i++) step(dt / 1000 / steps)
         if (!locked.value) updateCombat(dt / 1000)
         updateBossEncounter(dt / 1000)
@@ -2809,20 +2859,55 @@ function draw(now: number) {
       scopeAzimuth.value = Math.round((((x * 180 / Math.PI) % 360) + 360) % 360) % 360
       scopeElevation.value = Math.round(-y * 180 / Math.PI)
     }
+    hearthFrozen.value = Boolean(scene?.isHearthFrozen())
+    const inFire = exploring.value && isOpenWorld.value && !locked.value && !resting.value
+      && !activeNpc.value && walk.room < 0 && Boolean(scene?.isInHearthFire(walk.x, walk.feetY, walk.z))
+    if (!inFire || hearthFrozen.value) {
+      hearthBurnIn = null
+      if (inFire && !coldHearthNotified) {
+        showToast(en.value ? '🧊 The hearth is frozen solid—lounging inside feels weirdly cool!' : '🧊 爐膛被極地冰封凍得涼颼颼，坐進壁爐納涼居然完全不燙！')
+      }
+      coldHearthNotified = inFire
+    } else {
+      hearthBurnIn = (hearthBurnIn ?? .25) - dt / 1000
+      if (hearthBurnIn <= 0) {
+        if (damagePlayer(.5)) {
+          defeatedBy.value = {
+            zh: '自家壁爐', en: 'Home Fireplace', skillZh: '烤焦出爐', skillEn: 'Roasted Alive',
+            skillKind: 'hearthBurn', victim: activeCharacter.value, bothBoxers: leaderBare.value,
+          }
+          toastText.value = ''
+          finishWalk('defeated')
+        } else {
+          hearthBurnIn += scene!.getHearthStokeLevel() > .2 ? .55 : .85
+          lightHurt.value = true
+          walkState.value = 'hurt'
+          clearTimeout(walkTimer)
+          walkTimer = setTimeout(() => {
+            if (walkState.value === 'hurt') walkState.value = 'ready'
+            lightHurt.value = false
+          }, 600)
+          showToast(leaderBare.value
+            ? (en.value ? `🔥 Ouch! My backside’s roasting in these ${leaderPants.value.pantsEn}! (Use HolyBear’s Polar Freeze with Z to put it out)` : `🔥 好燙！只穿${leaderPants.value.pantsZh}走進火爐，屁股要烤焦啦！（對火爐按 Z 放極地冰封可滅火）`)
+            : (en.value ? '🔥 Ouch! Get out of the fire! (Use HolyBear’s Polar Freeze with Z to put it out)' : '🔥 好燙！踩進壁爐火堆了，快出來！（對火爐按 Z 放極地冰封可滅火）'))
+        }
+      }
+    }
     refreshNearbyCrate()
     refreshNearbyHearth()
-    const canUseCabin = exploring.value && isOpenWorld.value && walk.room < 0 && !activeBoss.value && !locked.value && !activeNpc.value && !sleeping.value && !sittingSofa.value
+    const canUseCabin = exploring.value && isOpenWorld.value && walk.room < 0 && !activeBoss.value && !locked.value && !activeNpc.value && !resting.value
     nearSofa.value = canUseCabin && !walk.airborne && scene!.isNearSofa(walk.x, walk.feetY, walk.z)
+    nearDeskChair.value = canUseCabin && !walk.airborne && Boolean(scene?.isNearDeskChair?.(walk.x, walk.feetY, walk.z))
     nearWardrobe.value = canUseCabin && Boolean(scene?.isNearWardrobe(walk.x, walk.feetY, walk.z))
     if (!nearWardrobe.value) wardrobeOpen.value = false
     nearBed.value = canUseCabin && Boolean(scene?.isNearLoftBed(walk.x, walk.feetY, walk.z))
     if (exploring.value && available.value && !paused.value && !document.hidden) {
-      const hearthSoundActive = isOpenWorld.value && walk.room < 0 && Math.hypot(walk.x, walk.z - 5.55) <= 4.35
+      const hearthSoundActive = isOpenWorld.value && walk.room < 0 && !hearthFrozen.value && Math.hypot(walk.x, walk.z - 5.55) <= 4.35
       if (hearthSoundActive) hearthNeedsSuspend = true
       hearthAudio.update(now / 1000, hearthSoundActive ? scene!.hearthDistance(walk.x, walk.feetY, walk.z) : 99,
         hearthSoundActive, hearthSoundActive ? scene!.getHearthStokeLevel() : 0)
     }
-    const targetMob = exploring.value && !telescopeOpen.value && !sleeping.value && !sittingSofa.value && isOpenWorld.value && !locked.value && !activeNpc.value ? scene!.nearbyMonster(walk.x, walk.feetY, walk.z, mobAttackRange()) : null
+    const targetMob = exploring.value && !telescopeOpen.value && !resting.value && isOpenWorld.value && !locked.value && !activeNpc.value ? scene!.nearbyMonster(walk.x, walk.feetY, walk.z, mobAttackRange()) : null
     if (targetMob?.zh !== nearbyMonster.value?.zh || targetMob?.hp !== nearbyMonster.value?.hp || targetMob?.aggro !== nearbyMonster.value?.aggro) nearbyMonster.value = targetMob
     if (exploring.value && isOpenWorld.value && companionFollowing.value && companionHurtCooldown <= 0) {
       const pos = scene!.getCompanionPosition()
@@ -2873,7 +2958,7 @@ function draw(now: number) {
     }
     encounter.value = boss ? (en.value ? boss.en : boss.zh) : ''
   }
-  if (!paused.value || walking()) frame = requestAnimationFrame(draw)
+  if (!paused.value || (!resting.value && walking())) frame = requestAnimationFrame(draw)
 }
 function refresh() {
   if (document.hidden) stopThunder()
@@ -3094,7 +3179,7 @@ watch(places, (element, _, onCleanup) => {
 
 function startLook(event: PointerEvent) {
   // 另一手按著方向鍵時，拖曳的手指不是主要指標。
-  if (activeNpc.value || drag || orbitDrag) return
+  if (activeNpc.value || sittingDesk.value || drag || orbitDrag) return
   if (event.button === 2 && exploring.value && cameraMode.value === 'third' && !sleeping.value && !sittingSofa.value && !telescopeOpen.value && !locked.value) {
     viewer.value!.setPointerCapture(event.pointerId)
     orbitDrag = { id: event.pointerId, x: event.clientX }
@@ -3217,7 +3302,7 @@ function saveWardrobePrefs() {
   } catch {}
 }
 
-watch([cameraMode, wardrobeOpen, sleeping, sittingSofa, telescopeOpen, activeNpc, exploring], () => {
+watch([cameraMode, wardrobeOpen, resting, telescopeOpen, activeNpc, exploring], () => {
   orbitDrag = null
 })
 watch(cameraMode, mode => scene?.setCameraMode(mode))
@@ -3388,6 +3473,7 @@ onMounted(async () => {
   motion.addEventListener('change',setMotion)
 })
 onUnmounted(() => {
+  standUpFromDesk(false)
   standUpFromSofa(false)
   wakeUp(false)
   clearTimeout(hearthSuspendTimer)
@@ -3494,7 +3580,7 @@ onUnmounted(() => {
       </button>
       <button data-no-glass :title="assistLabel" :aria-label="assistLabel" :aria-pressed="hoyoungAssist" @pointerdown.stop @click="hoyoungAssist = !hoyoungAssist">{{ tigerActive ? '🐻' : '🐯' }}{{ hoyoungAssist ? '⚔️' : '🙈' }}</button>
       <button v-if="tigerActive" data-no-glass :title="en ? 'Hoyoung · Toggle cloud / walk' : '虎影切換乘雲／步行'" @pointerdown.stop @click="selectTigerMode(tigerMode.id === 'walk' ? tigerModes[0] : tigerModes[1])">{{ tigerMode.id === 'walk' ? '🚶' : '☁️' }}</button>
-      <button data-no-glass v-if="canDrink" class="forest-pot-btn" :aria-label="en ? `Drink red potion (${redPotions})` : `喝紅水（剩 ${redPotions} 瓶）`" @pointerdown.stop @click="drinkRedPotion">
+      <button data-no-glass v-if="canDrink && !resting" class="forest-pot-btn" :aria-label="en ? `Drink red potion (${redPotions})` : `喝紅水（剩 ${redPotions} 瓶）`" @pointerdown.stop @click="drinkRedPotion">
         <span class="forest-pot-full">{{ en ? '🧪 Heal' : '🧪 喝紅水' }}<span class="forest-key"> · H</span> ({{ redPotions }})</span>
         <span class="forest-pot-compact" aria-hidden="true">🧪{{ redPotions }}</span>
       </button>
@@ -3658,7 +3744,7 @@ onUnmounted(() => {
       <span class="forest-wallet-pill" :title="en ? 'Mesos & Equipped Gear (Press X near monsters to hunt!)' : '楓幣與裝備（走近怪物按 X 可打怪賺楓幣！）'">💰 {{ mesos.toLocaleString() }}<template v-if="weaponBadge || armorBadge"> {{ weaponBadge }}{{ armorBadge }}</template></span>
       <button data-no-glass type="button" class="forest-save-trigger" :aria-label="en ? 'Save code export / import' : '存檔碼匯出／匯入'" :title="en ? 'Export / Import Save Code' : '匯出／匯入存檔碼'" @click="openSaveModal"><Save :size="16" /></button>
     </div>
-    <div v-if="hasRouteBar && !sleeping && !sittingSofa" class="forest-controls forest-routes" :class="{ 'is-henesys-bar': walk.path === 'henesys' && walk.room < 0 }">
+    <div v-if="hasRouteBar && !resting" class="forest-controls forest-routes" :class="{ 'is-henesys-bar': walk.path === 'henesys' && walk.room < 0 }">
       <template v-if="walk.path === null">
         <span v-if="walk.henesysRoom" class="forest-route-label">{{ en ? walk.henesysRoomLabelEn : walk.henesysRoomLabel }}</span>
         <template v-if="junction === 'porch'">
@@ -3781,6 +3867,11 @@ onUnmounted(() => {
     </div>
     <div v-if="hasActionBar" class="forest-controls forest-actions" role="group" :aria-label="en ? 'Nearby actions' : '附近互動'">
       <button data-no-glass v-if="sittingSofa" class="forest-climb-cta" aria-keyshortcuts="E Space Escape" @click="standUpFromSofa()">🚶 {{ en ? 'Stand Up' : '起身離座' }}<span class="forest-key"> · E / Space</span></button>
+      <template v-else-if="sittingDesk">
+        <button data-no-glass class="forest-climb-cta" aria-keyshortcuts="X" @click="typeAtDesk">⌨️ {{ en ? 'Type' : '敲鍵盤打字' }}<span class="forest-key"> · X</span></button>
+        <button data-no-glass class="forest-climb-cta" aria-keyshortcuts="V" @click="toggleCamera">👁️ {{ cameraMode === 'first' ? (en ? 'Third person' : '第三人稱視角') : (en ? 'Look at screen' : '直視電腦螢幕') }}<span class="forest-key"> · V</span></button>
+        <button data-no-glass class="forest-climb-cta" aria-keyshortcuts="E Space Escape" @click="standUpFromDesk()">🚶 {{ en ? 'Stand up' : '起身離開' }}<span class="forest-key"> · E</span></button>
+      </template>
       <template v-else-if="sleeping">
         <button data-no-glass class="forest-climb-cta" aria-keyshortcuts="B" @click="toggleBedBlanket">
           {{ bedBlanketOpen ? (en ? '🛏️ Cover Up' : '🛏️ 蓋回棉被') : (en ? '🌬️ Uncover' : '🌬️ 掀開棉被') }}<span class="forest-key"> · B</span>
@@ -3792,9 +3883,10 @@ onUnmounted(() => {
           {{ !skillWeaponReady ? (en ? '🔒 Weapon Required' : '🔒 需持武器') : tigerActive ? (en ? '🌪️ Tempest' : '🌪️ 捲雲暴風') : (en ? '❄️ Polar Freeze' : '❄️ 極地冰封') }} · {{ skillCooldown ? skillCooldown + 's' : 'Z' }}
         </button>
         <button data-no-glass v-if="!sleeping && nearWardrobe" class="forest-climb-cta" aria-keyshortcuts="E" @click="toggleWardrobe">🪞 {{ en ? 'Wardrobe' : '打開衣櫃換裝' }}<span class="forest-key"> · E</span></button>
-        <button data-no-glass v-if="nearSofa && !sittingSofa && !sleeping" class="forest-climb-cta" aria-keyshortcuts="E" @click="startSitSofa">🛋️ {{ en ? 'Sit and Watch TV' : '坐沙發看電視' }}<span class="forest-key"> · E</span></button>
+        <button data-no-glass v-if="nearDeskChair" class="forest-climb-cta" :aria-keyshortcuts="deskShortcut ? 'E' : undefined" @click="startSitDesk">💻 {{ en ? 'Sit at computer' : '坐上電腦椅' }}<span v-if="deskShortcut" class="forest-key"> · E</span></button>
+        <button data-no-glass v-if="nearSofa" class="forest-climb-cta" :aria-keyshortcuts="sofaShortcut ? 'E' : undefined" @click="startSitSofa">🛋️ {{ en ? 'Sit and Watch TV' : '坐沙發看電視' }}<span v-if="sofaShortcut" class="forest-key"> · E</span></button>
         <button data-no-glass v-if="nearBed" class="forest-climb-cta" :aria-keyshortcuts="nearWardrobe ? undefined : 'E'" @click="startSleep">🛏️ {{ en ? 'Sleep in Bed' : '上床睡覺' }}<span v-if="!nearWardrobe" class="forest-key"> · E</span></button>
-        <button data-no-glass v-if="nearHearth" :aria-keyshortcuts="nearSofa ? undefined : 'E'" @click="stokeNearbyHearth">🔥 {{ en ? 'Stoke Fire' : '撥火添柴' }}<span v-if="!nearSofa" class="forest-key"> · E</span></button>
+        <button data-no-glass v-if="nearHearth" :aria-keyshortcuts="hearthShortcut ? 'E' : undefined" @click="stokeNearbyHearth">🔥 {{ hearthFrozen ? (en ? 'Relight Fire' : '破冰點火') : (en ? 'Stoke Fire' : '撥火添柴') }}<span v-if="hearthShortcut" class="forest-key"> · E</span></button>
         <button data-no-glass v-if="nearTelescope" class="forest-scope-btn" aria-keyshortcuts="E" @click="toggleTelescope">{{ en ? '🔭 Telescope' : '🔭 觀測望遠鏡' }}<span class="forest-key"> · E</span></button>
         <button data-no-glass v-if="nearbyNpc" class="forest-talk" aria-keyshortcuts="F" @click="talk">{{ en ? `Talk · ${nearbyNpc.nameEn}` : `交談 · ${nearbyNpc.nameZh}` }}<span class="forest-key"> · F</span></button>
         <button data-no-glass v-if="activeBoss" class="forest-hunt" aria-keyshortcuts="X" @click="strikeActiveBoss">{{ en ? `⚔️ Attack ${activeBoss.en}` : `⚔️ 決戰 ${activeBoss.zh}` }}<span class="forest-key"> · X</span></button>
@@ -3834,14 +3926,14 @@ onUnmounted(() => {
       <button data-no-glass v-for="(place,i) in (en ? ['My cabin','Ladders','Bridge','Village','Henesys','Loft','Magic Library','Free Market','Bowman School'] : ['我的小屋','林間木梯','林間吊橋','樹屋村落','弓箭手村','二樓臥室','魔法圖書館','自由市場','弓箭手培訓中心'])" :key="i" :aria-pressed="destination === i" @click="$event.detail === 0 && visit(i)"><span>{{ place }}</span></button>
       <button data-no-glass class="forest-close" :aria-label="en ? 'Close' : '返回頁面'" @click="viewer?.close()"><X :size="18" /></button>
     </div>
-    <p class="forest-hint keyboard">{{ walk.room >= 0
+    <p v-if="!sittingDesk" class="forest-hint keyboard">{{ walk.room >= 0
       ? (en ? 'A/D or ←/→ to turn · Face the door and press W/↑ or E to leave' : 'A/D 或 ←/→ 轉向 · 面向門按 W/↑ 或按 E 出屋')
       : walk.path === 4 && walk.height === 1
       ? (en ? 'A/D or ←/→ to turn · W/↑ over the edge or Space to jump · Two hits end the walk' : 'A/D 或 ←/→ 轉向 · 朝邊緣按 W/↑ 或空白鍵跳下 · 摔傷兩次會死亡')
       : atLadder || facingLadder
       ? (en ? 'W/S or ↑/↓ to walk or climb · A/D or ←/→ to turn · Page Up/Down to auto-climb' : 'W/S 或 ↑/↓ 走路、爬梯 · A/D 或 ←/→ 轉向 · Page Up/Down 自動爬梯')
       : (en ? 'W/S or ↑/↓ to walk · A/D or ←/→ to turn · Space to jump · Q turn around · R reset' : 'W/S 或 ↑/↓ 前後走 · A/D 或 ←/→ 轉向 · Space 跳躍 · Q 回頭 · R 回正') }}<span v-if="cameraMode === 'third'">{{ en ? ' · C front view' : ' · C 看正面' }}</span></p>
-    <p class="forest-hint touch">{{ walk.room >= 0
+    <p v-if="!sittingDesk" class="forest-hint touch">{{ walk.room >= 0
       ? (en ? 'Drag to look · Tap Exit room below' : '拖曳環視 · 點下方走出樹屋')
       : atLadder || facingLadder
       ? (en ? 'Hold ↑/↓ on D-pad to climb · ←/→ to turn' : '按住十字鍵 ↑/↓ 爬梯 · ←/→ 轉向')
@@ -3854,7 +3946,7 @@ onUnmounted(() => {
         <ArrowDown :size="17" />{{ en ? 'Climb down' : '爬下' }}
       </button>
     </div>
-    <div v-show="!sleeping && !sittingSofa" ref="dpadRef" class="forest-dpad" role="group" :aria-label="en ? 'Directional pad' : '十字方向鍵'"
+    <div v-show="!resting" ref="dpadRef" class="forest-dpad" role="group" :aria-label="en ? 'Directional pad' : '十字方向鍵'"
       @pointerdown="onDpadDown"
       @pointermove="onDpadMove"
       @pointerup="onDpadUp"
@@ -3872,7 +3964,7 @@ onUnmounted(() => {
         <component :is="icon" :size="22" aria-hidden="true" />
       </button>
     </div>
-    <div v-if="!telescopeOpen && !sleeping && !sittingSofa" class="forest-controls forest-pad-actions" role="group" :aria-label="en ? 'Actions' : '動作控制'">
+    <div v-if="!telescopeOpen && !resting" class="forest-controls forest-pad-actions" role="group" :aria-label="en ? 'Actions' : '動作控制'">
       <button data-no-glass type="button" class="forest-pad-run" :aria-pressed="autoRun" aria-keyshortcuts="Shift" @click="autoRun = !autoRun">
         <Footprints :size="18" aria-hidden="true" />
         <span>{{ en ? 'Run' : '跑步' }}</span>
