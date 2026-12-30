@@ -270,9 +270,102 @@ html:not(.dark) #maplestory-root .maple-search-form.maple-query-card .maple-date
 }
 
 .maple-query-actions { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:10px; margin-left:auto }
+
+/* 2027 羊年大吉「新年的氣息」獨立新春紅金捲軸橫條按鈕（不掛 .maple-search-best，徹底隔離玻璃藍覆寫） */
+#maplestory-root .maple-search-form.maple-query-card a.maple-newyear-cta,
+#maplestory-root .maple-search-form.maple-query-card a.maple-newyear-cta:visited {
+  display: flex !important;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: 15px;
+  text-decoration: none !important;
+  color: #fff7dd !important;
+  border: 1px solid rgba(255, 217, 138, 0.82) !important;
+  background:
+    radial-gradient(ellipse 46% 180% at 22% 50%, rgba(235, 92, 46, 0.48), transparent 72%),
+    linear-gradient(125deg, #c73032, #a1182f 60%, #7d1228) !important;
+  box-shadow: inset 0 1px 1px rgba(255, 245, 199, 0.52), 0 6px 16px -6px rgba(122, 14, 34, 0.78) !important;
+  text-shadow: 0 1px 2px rgba(72, 6, 22, 0.55) !important;
+  transition: transform 140ms ease, filter 160ms ease, box-shadow 160ms ease, border-color 160ms ease;
+}
+
+#maplestory-root .maple-search-form.maple-query-card a.maple-newyear-cta:hover {
+  filter: brightness(1.07);
+  transform: translateY(-1px);
+  border-color: #ffe5a3 !important;
+  box-shadow: inset 0 1px 2px rgba(255, 248, 210, 0.68), 0 8px 20px -6px rgba(168, 24, 46, 0.86) !important;
+}
+
+#maplestory-root .maple-search-form.maple-query-card a.maple-newyear-cta:active {
+  transform: translateY(1px);
+}
+
+#maplestory-root .maple-search-form.maple-query-card a.maple-newyear-cta:focus-visible {
+  outline: 2px solid #ffd882 !important;
+  outline-offset: 2px;
+}
+
+.maple-newyear-cta-left {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.maple-newyear-icon {
+  font-size: 1.1rem;
+  line-height: 1;
+}
+
+#maplestory-root .maple-search-form.maple-query-card .maple-newyear-title {
+  color: #fff8e2 !important;
+  font-size: 0.94rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+}
+
+#maplestory-root .maple-search-form.maple-query-card .maple-newyear-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.35;
+  letter-spacing: 0.02em;
+  color: #582700 !important;
+  background: linear-gradient(125deg, #ffedae, #ffc657 65%, #eea138) !important;
+  box-shadow: inset 0 1px 1px #fff9cc;
+  text-shadow: none !important;
+}
+
+#maplestory-root .maple-search-form.maple-query-card .maple-newyear-sub {
+  color: #ffe7bf !important;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+#maplestory-root .maple-search-form.maple-query-card .maple-newyear-go {
+  flex: none;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: #ffe7b0 !important;
+  background: rgba(75, 4, 24, 0.56) !important;
+  border: 1px solid rgba(255, 217, 138, 0.45);
+  white-space: nowrap;
+}
+
 @media (max-width: 640px) {
   .maple-query-actions { width:100%; margin-left:0; justify-content:space-between; gap:6px }
   .maple-query-card .maple-query-actions .maple-search-best { flex:1 1 auto; min-width:0; padding-inline:8px; gap:5px; font-size:12.5px; white-space:normal; line-height:1.2; text-align:center }
+  #maplestory-root .maple-search-form.maple-query-card .maple-newyear-sub { display: none }
 }
 
 .maple-query-card .maple-search-best:hover:not(:disabled) {

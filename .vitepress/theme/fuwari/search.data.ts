@@ -2,7 +2,7 @@ import { createContentLoader } from 'vitepress'
 import { readFileSync } from 'fs'
 import path from 'path'
 
-const toolPages = new Set(['/maplestory', '/converter', '/editmd', '/MSnewyear2026'])
+const toolPages = new Set(['/maplestory', '/converter', '/editmd', '/MSnewyear2027'])
 
 interface SearchPage {
   url: string

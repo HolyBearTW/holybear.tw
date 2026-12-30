@@ -1,5 +1,10 @@
 <script setup>
 import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
+import {
+  Activity, BookOpen, CalendarDays, ChartPie, CircleStop, Clock3, Coins, Crown, Flower,
+  Gem, Gift, History, Infinity as InfinityIcon, Layers, Orbit, Recycle, RotateCcw,
+  ShieldCheck, ShoppingBag, Sparkle, Terminal, Ticket, Tickets, Trophy
+} from 'lucide-vue-next'
 import StatusToast from './StatusToast.vue'
 const toast = ref(null)
 
@@ -20,36 +25,50 @@ const ZODIAC_ICONS = {
 }
 
 const ZODIAC_GROUPS = [
-  { name: 'Group 1', color: 'text-orange-400', items: ['馬', '羊', '猴'] },
-  { name: 'Group 2', color: 'text-purple-400', items: ['雞', '狗', '豬'] },
-  { name: 'Group 3', color: 'text-blue-400', items: ['鼠', '牛', '虎'] },
-  { name: 'Group 4', color: 'text-teal-400', items: ['兔', '龍', '蛇'] }
+  { name: '稀有', tone: 'amber', items: ['馬', '羊', '猴'] },
+  { name: '珍稀', tone: 'violet', items: ['雞', '狗', '豬'] },
+  { name: '進階', tone: 'blue', items: ['鼠', '牛', '虎'] },
+  { name: '一般', tone: 'jade', items: ['兔', '龍', '蛇'] }
+]
+
+const TABS = {
+  draw: '🎋 抽取生肖',
+  exchange: '🎁 兌換獎勵',
+  recycle: '♻️ 分解與兌換',
+  record: '📜 歷史紀錄',
+  simulator: '🔮 輪迴模擬器'
+}
+
+const DRAW_OPTIONS = [
+  { times: 1, icon: Ticket },
+  { times: 10, icon: Tickets },
+  { times: 100, icon: Layers }
 ]
 
 const BOX_DEFINITIONS = {
   super: {
     name: '超越等級箱子',
     require: 12,
-    color: 'border-red-500/50 bg-red-500/10',
-    rewards: ['輪迴碑石', '燃燒之戒', '苦行的戒指']
+    icon: Crown,
+    rewards: ['迷宮主人動態名牌/聊天戒指', '小雪人武器選擇券', '輪迴碑石']
   },
   great: {
     name: '大吉等級箱子',
     require: 9,
-    color: 'border-yellow-500/50 bg-yellow-500/10',
-    rewards: ['魔法賦予第3階段賦予卷軸', '時裝內襯1種選擇券', '魔法靈氣30個交換券']
+    icon: Trophy,
+    rewards: ['魔法賦予第3階段賦予卷軸(罕見)', '魔法靈氣 60個', '魔法靈氣 30個']
   },
   medium: {
     name: '中吉等級箱子',
     require: 6,
-    color: 'border-blue-500/50 bg-blue-500/10',
-    rewards: ['高級自定義皮膚變更券交換券', '彩色稜鏡Pro交換券', '自由造型券 10個']
+    icon: Flower,
+    rewards: ['高級自定義皮膚變更券', '彩色稜鏡Pro', '自定義混色染髮券']
   },
   small: {
     name: '小吉等級箱子',
     require: 3,
-    color: 'border-green-500/50 bg-green-500/10',
-    rewards: ['閃炫方塊', '恢復附加方塊', '恢復方塊']
+    icon: Gift,
+    rewards: ['恢復附加方塊', '結合方塊', '閃炫方塊']
   }
 }
 
@@ -67,10 +86,11 @@ const rewardsCounts = reactive({})
 const essence = ref(0)
 const history = ref([])
 const lastDrawMessage = ref('')
-const activeTab = ref('draw') // 'draw', 'exchange', 'record', 'simulator'
+const isRareDraw = ref(false)
+const activeTab = ref('draw')
 const autoDrawInterval = ref(null)
 const simInterval = ref(null)
-const countdownText = ref('載入中...')
+const countdown = ref({ label: '載入中…', parts: ['--', '--', '--', '--'] })
 let timerInterval = null
 
 const simResult = reactive({
@@ -93,6 +113,9 @@ Object.values(BOX_DEFINITIONS).forEach(box => {
 })
 
 // --- Computed ---
+const totalDraws = computed(() => totalCost.value / COST_PER_DRAW)
+const earnedRewards = computed(() => Object.entries(rewardsCounts).filter(([, count]) => count > 0))
+
 const distinctOwnedCount = computed(() => {
   return Object.keys(counts).filter(k => counts[k] > 0).length
 })
@@ -133,6 +156,7 @@ function draw(times) {
   const rareItems = ['馬', '羊', '猴']
   const drawnRares = drawn.filter(d => rareItems.includes(d))
   const uniqueRares = [...new Set(drawnRares)]
+  isRareDraw.value = uniqueRares.length > 0
 
   // Format log message
   if (times === 1) {
@@ -169,6 +193,7 @@ function clearHistory() {
   Object.keys(counts).forEach(k => counts[k] = 0)
   Object.keys(rewardsCounts).forEach(k => rewardsCounts[k] = 0)
   lastDrawMessage.value = '已清除紀錄與數量'
+  isRareDraw.value = false
   pushHistory('系統', '數據已重置。')
 }
 
@@ -264,6 +289,7 @@ function exchange(boxKey) {
   }
 
   pushHistory('兌換', `${box.name} → ${reward}`)
+  isRareDraw.value = false
   lastDrawMessage.value = `兌換成功！獲得：${reward} (消耗: ${toConsume.join(', ')})`
 }
 
@@ -347,22 +373,23 @@ function formatCurrency(val) {
   return new Intl.NumberFormat('zh-TW', { style: 'currency', currency: 'TWD', minimumFractionDigits: 0 }).format(val)
 }
 
-function updateTimer() {
-  const end = new Date('2026-01-13T23:59:59').getTime()
-  const now = new Date().getTime()
-  const distance = end - now
-
-  if (distance < 0) {
-    countdownText.value = "活動已結束"
-    return
-  }
-
+function formatDuration(distance) {
   const days = Math.floor(distance / (1000 * 60 * 60 * 24))
   const hours = Math.floor((distance % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60))
   const minutes = Math.floor((distance % (1000 * 60 * 60)) / (1000 * 60))
   const seconds = Math.floor((distance % (1000 * 60)) / 1000)
+  return [days, hours, minutes, seconds].map(value => String(value).padStart(2, '0'))
+}
 
-  countdownText.value = `剩餘時間：${days}天 ${hours}時 ${minutes}分 ${seconds}秒`
+function updateTimer() {
+  const start = new Date('2027-01-01T00:00:00+08:00').getTime()
+  const end = new Date('2027-01-12T23:59:59+08:00').getTime()
+  const now = Date.now()
+
+  countdown.value = {
+    label: now < start ? '距離活動開始' : now > end ? '活動已結束' : '活動剩餘時間',
+    parts: formatDuration(now < start ? start - now : Math.max(0, end - now))
+  }
 }
 
 onMounted(() => {
@@ -373,402 +400,779 @@ onMounted(() => {
 onUnmounted(() => {
   if (timerInterval) clearInterval(timerInterval)
   if (autoDrawInterval.value) clearInterval(autoDrawInterval.value)
+  if (simInterval.value) clearInterval(simInterval.value)
 })
 </script>
 
 <template>
-  <div class="newyear-event-container vp-doc">
+  <div class="newyear-event-container">
     <StatusToast ref="toast" />
-    
-    <!-- Title Header -->
-    <div class="text-center mb-8">
-      <h1 class="text-3xl font-bold mb-2 text-brand !border-0">新年的氣息</h1>
-      <div class="text-sm text-muted mb-1">活動期間：2026/01/01 00:00 ～ 2026/01/13 23:59</div>
-      <div class="text-xl font-bold text-red-500 mb-4">{{ countdownText }}</div>
-      <button @click="clearHistory" class="mt-2 px-6 py-2 rounded-full bg-gray-500 hover:bg-gray-600 text-white font-bold transition-all shadow hover:shadow-md text-sm">
-        重置所有數據
-      </button>
-    </div>
 
-    <!-- Header Stats -->
-    <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
-      <div class="stat-card bg-soft border border-divider rounded-xl p-4 flex flex-col items-center justify-center text-center">
-        <div class="label text-xs uppercase tracking-wider mb-1 text-muted">總花費</div>
-        <div class="value text-xl font-bold text-brand">{{ formatCurrency(totalCost) }}</div>
-      </div>
-      <div class="stat-card bg-soft border border-divider rounded-xl p-4 flex flex-col items-center justify-center text-center">
-        <div class="label text-xs uppercase tracking-wider mb-1 text-muted">收集進度</div>
-        <div class="value text-xl font-bold text-main">{{ distinctOwnedCount }} / 12 <span class="text-sm text-muted">種</span></div>
-      </div>
-      <div class="stat-card bg-soft border border-divider rounded-xl p-4 flex flex-col items-center justify-center text-center md:col-span-2">
-        <div class="label text-xs uppercase tracking-wider mb-1 text-muted">最新動態</div>
-        <div class="value font-bold text-main text-sm w-full break-words" :title="lastDrawMessage">{{ lastDrawMessage || '尚未開始' }}</div>
-      </div>
-    </div>
+    <header class="festival">
+      <svg class="brocade" aria-hidden="true" width="100%" height="100%">
+        <defs>
+          <pattern id="nye-waves" width="64" height="32" patternUnits="userSpaceOnUse"
+            stroke="#ffdb90" fill="none" stroke-width="1">
+            <path d="M0 32a32 32 0 0 1 64 0M5 32a27 27 0 0 1 54 0M10 32a22 22 0 0 1 44 0M15 32a17 17 0 0 1 34 0"/>
+          </pattern>
+        </defs>
+        <rect width="100%" height="100%" fill="url(#nye-waves)"/>
+      </svg>
 
-    <!-- Tabs -->
-    <div class="event-tabs mb-6" role="group" aria-label="活動功能">
-      <button 
-        v-for="tab in ['draw', 'exchange', 'recycle', 'record', 'simulator']" 
-        :key="tab"
-        @click="activeTab = tab"
-        :aria-pressed="activeTab === tab"
-        class="rounded-xl transition-colors font-bold whitespace-nowrap"
-        :class="activeTab === tab ? 'bg-brand-soft text-brand' : 'text-muted hover:text-main hover:bg-soft'"
-      >
-        {{ tab === 'draw' ? '🎋 抽取生肖' : tab === 'exchange' ? '🎁 兌換獎勵' : tab === 'recycle' ? '♻️ 分解與兌換' : tab === 'record' ? '📜 歷史紀錄' : '🔮 輪迴模擬器' }}
-      </button>
-    </div>
-
-    <!-- Tab: Draw -->
-    <div v-if="activeTab === 'draw'" class="animate-fade-in">
-      <div class="flex flex-wrap gap-3 mb-8 justify-center">
-        <button @click="draw(1)" class="action-btn px-6 py-3 rounded-full font-bold text-white transition-all transform hover:-translate-y-1 hover:shadow-lg active:scale-95 flex flex-col items-center min-w-[120px]">
-          抽 1 次 <span class="text-xs opacity-70">($27)</span>
-        </button>
-        <button @click="draw(10)" class="action-btn px-6 py-3 rounded-full font-bold text-white transition-all transform hover:-translate-y-1 hover:shadow-lg active:scale-95 flex flex-col items-center min-w-[120px]">
-          抽 10 次 <span class="text-xs opacity-70">($270)</span>
-        </button>
-        <button @click="draw(100)" class="action-btn px-6 py-3 rounded-full font-bold text-white transition-all transform hover:-translate-y-1 hover:shadow-lg active:scale-95 flex flex-col items-center min-w-[120px]">
-          抽 100 次 <span class="text-xs opacity-70">($2,700)</span>
-        </button>
-        <button 
-          @click="toggleAutoDraw" 
-          :class="autoDrawInterval ? 'is-running' : 'auto-idle'"
-          class="action-btn px-6 py-3 rounded-full font-bold text-white transition-all transform hover:-translate-y-1 hover:shadow-lg active:scale-95 flex flex-col items-center min-w-[120px]"
-        >
-          {{ autoDrawInterval ? '停止水溝' : '一鍵水溝' }}
-          <span class="text-xs opacity-70">{{ autoDrawInterval ? '(點擊停止)' : '(自動連抽)' }}</span>
-        </button>
+      <div class="festival-copy">
+        <div class="badges">
+          <span class="pill year">🐑 2027 羊年大吉</span>
+          <span class="pill gold">✨ 超越箱 機率UP!</span>
+        </div>
+        <h1>新年的氣息<span class="seal" aria-hidden="true">福</span></h1>
+        <p>集齊十二生肖氣息，兌換小吉、中吉、大吉與超越心願箱！</p>
+        <div class="period">
+          <CalendarDays :size="16" aria-hidden="true" />
+          <span>2027/01/01 00:00 ～</span> <span>2027/01/12 23:59 (UTC+8)</span>
+        </div>
       </div>
 
-      <div class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-3">
-        <template v-for="group in ZODIAC_GROUPS" :key="group.name">
-          <div 
-            v-for="zodiac in group.items" 
-            :key="zodiac"
-            class="zodiac-card relative group transition-all duration-300 rounded-xl p-3 flex flex-col items-center justify-center border"
-            :class="[
-              counts[zodiac] > 0 ? 'border-brand/40 bg-brand-soft' : 'border-divider bg-soft opacity-60'
-            ]"
-          >
-            <div class="text-3xl mb-2 transform group-hover:scale-110 transition-transform">{{ ZODIAC_ICONS[zodiac] }}</div>
-            <div class="font-bold" :class="group.color">{{ zodiac }}</div>
-            <div class="text-xs mt-1 text-muted">持有: {{ counts[zodiac] }}</div>
-            <div v-if="counts[zodiac] > 0" class="absolute top-1 right-1 w-2 h-2 rounded-full bg-brand shadow-[0_0_8px_var(--vp-c-brand)]"></div>
-          </div>
-        </template>
-      </div>
-    </div>
+      <!-- 羊年剪紙掛飾 -->
+      <svg class="ram" viewBox="0 0 300 240" aria-hidden="true">
+        <defs>
+          <linearGradient id="nye-gold" x2=".35" y2="1">
+            <stop stop-color="#fff6bd"/><stop offset=".45" stop-color="#ffcb64"/>
+            <stop offset=".8" stop-color="#e09232"/><stop offset="1" stop-color="#ffe297"/>
+          </linearGradient>
+          <linearGradient id="nye-wool" x2="0" y2="1">
+            <stop stop-color="#fffef1"/><stop offset=".75" stop-color="#fff0c7"/><stop offset="1" stop-color="#f8c27b"/>
+          </linearGradient>
+          <g id="nye-cloud" stroke="url(#nye-gold)" fill="#b22828" stroke-width="2" stroke-linecap="round">
+            <path d="M0 30h96a10 10 0 0 0 0-20h-7A20 20 0 0 0 51 14a13 13 0 0 0-23 9H9"/>
+            <path d="M20 38h58M44 23a6 6 0 1 0-10 0M78 15a10 10 0 1 0-10 8h24"/>
+          </g>
+          <g id="nye-horn" stroke="#993d1e" stroke-width="3.5" stroke-linejoin="round">
+            <path fill="url(#nye-gold)" d="M123 71C106 19 45 54 64 99c11 26 48 19 45-6-2-18-27-17-23-2 8-9 16 9 2 8-19-2-11-37 10-27l10 12Z"/>
+            <path stroke="#bd661d" fill="none" stroke-width="2" d="M75 56q10 6 10 16M94 50q7 8 4 21M61 77l16 4M65 99l13-6"/>
+            <path fill="#ffe7ad" d="M107 111q-30-11-46 10 23 27 47 7"/>
+            <path fill="#f8956e" stroke="none" d="M99 118q-16-5-27 4 18 12 27 1"/>
+          </g>
+          <path id="nye-star" d="M0-11Q1-1 9 0 1 1 0 11-1 1-9 0-1-1 0-11" fill="#fff1ad"/>
+        </defs>
+        <circle cx="150" cy="115" r="100" fill="#af2426" stroke="url(#nye-gold)" stroke-width="2"/>
+        <circle cx="150" cy="115" r="93" fill="#db4428" stroke="#ffd487" stroke-dasharray="2 5" stroke-width="4"/>
+        <circle cx="150" cy="115" r="84" fill="url(#nye-gold)"/>
+        <use href="#nye-cloud" transform="translate(8 69) scale(.72)"/>
+        <use href="#nye-cloud" transform="translate(292 101) scale(-.75 .75)"/>
+        <use href="#nye-star" x="45" y="49"/><use href="#nye-star" x="254" y="72"/>
+        <use href="#nye-star" x="25" y="143"/><use href="#nye-star" x="270" y="164"/>
+        <g stroke="#96341b" stroke-width="3.5" stroke-linejoin="round">
+          <path fill="url(#nye-wool)" d="M104 153q-26 3-22 27-11 23 21 27h94q30-3 21-27 3-22-23-27Z"/>
+          <path fill="#c72824" d="M103 153q47 28 94 0l-6 25-41 20-41-20Z"/>
+          <use href="#nye-horn"/><use href="#nye-horn" transform="translate(300) scale(-1 1)"/>
+          <path fill="url(#nye-wool)" d="M90 112q-8-39 40-43h44q43 7 36 43 14 19-1 33-3 20-25 20-16 16-34 6-20 10-34-6-22 0-25-20-16-14-1-33Z"/>
+          <path fill="#ffda9b" d="M106 112q4-25 44-25t44 25c11 26-5 47-44 47s-55-21-44-47Z"/>
+          <path fill="url(#nye-wool)" d="M95 101a21 21 0 0 1 13-31q2-20 24-18 17-18 36 0 22-2 24 18a21 21 0 0 1 13 31q-13 15-28 4-8 10-18 5-21 12-36-5-16 11-28-4Z"/>
+          <path d="M147 84c-5-10 13-13 14-1 2 18-27 17-25-2q1-10 10-13" fill="none" stroke="#e8ab5c" stroke-linecap="round"/>
+          <path d="M119 126q6-10 13 0m36 0q6-10 13 0m-41 11q4 7 10 0 6 7 10 0" stroke-linecap="round" stroke="#6c291c" fill="none"/>
+          <path d="M145 132h10l-5 5Z" fill="#6c291c" stroke-width="2"/>
+          <g fill="#ff9675" stroke="none">
+            <ellipse cx="120" cy="136" rx="8" ry="4"/><ellipse cx="180" cy="136" rx="8" ry="4"/>
+          </g>
+          <circle cx="150" cy="192" r="14" fill="url(#nye-gold)"/>
+          <path d="M146 188h8v8h-8z" fill="#b22a22" stroke-width="2"/>
+        </g>
+        <use href="#nye-cloud" x="25" y="178"/>
+        <use href="#nye-cloud" transform="translate(275 178) scale(-1 1)"/>
+      </svg>
 
-    <!-- Tab: Exchange -->
-    <div v-if="activeTab === 'exchange'" class="animate-fade-in">
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div v-for="(box, key) in BOX_DEFINITIONS" :key="key" class="box-card p-4 rounded-xl border" :class="box.color">
-          <h3 class="text-lg font-bold mb-2 flex items-center justify-between">
-            {{ box.name }}
-            <span class="text-xs px-2 py-1 rounded bg-soft border border-divider">需 {{ box.require }} 種</span>
-          </h3>
-          <div class="text-sm text-muted mb-4">
-            <div v-for="reward in box.rewards" :key="reward" class="flex justify-between py-1 border-b border-divider last:border-0">
-              <span>{{ reward }}</span>
-              <span v-if="rewardsCounts[reward] > 0" class="text-brand font-bold">x{{ rewardsCounts[reward] }}</span>
-            </div>
-          </div>
-          <button 
-            @click="exchange(key)"
-            class="w-full py-2 rounded-lg font-bold transition-all"
-            :class="distinctOwnedCount >= box.require 
-              ? 'bg-brand text-black shadow-lg hover:brightness-110' 
-              : 'bg-soft text-muted cursor-not-allowed'"
-            :disabled="distinctOwnedCount < box.require"
-          >
-            {{ distinctOwnedCount >= box.require ? '立即兌換' : '收集不足' }}
+      <div class="clock">
+        <div class="clock-head">
+          <span class="pill"><Clock3 :size="15" />{{ countdown.label }}</span>
+          <button data-no-glass class="reset" @click="clearHistory">
+            <RotateCcw :size="14" />重置所有數據
           </button>
         </div>
-      </div>
-    </div>
-
-    <!-- Tab: Recycle & Shop -->
-    <div v-if="activeTab === 'recycle'" class="animate-fade-in">
-      <div class="flex flex-col md:flex-row gap-6">
-        <!-- Left: Decompose -->
-        <div class="flex-1">
-          <div class="bg-soft border border-divider rounded-xl p-4 mb-4 sticky top-4">
-            <div class="flex justify-between items-center mb-4">
-              <h3 class="text-lg font-bold">♻️ 分解生肖</h3>
-              <div class="text-sm font-bold text-brand">持有精華: {{ essence }}</div>
-            </div>
-            <button 
-              @click="decomposeAllExtras" 
-              class="w-full py-3 rounded-lg bg-red-500 hover:bg-red-600 text-white font-bold shadow mb-4 transition-all"
-            >
-              一鍵分解多餘生肖 (保留稀有)
-            </button>
-            <div class="text-xs text-muted text-center mb-4">分解任意生肖可獲得 1 點精華<br>(馬、羊、猴 不會被一鍵分解)</div>
-            
-            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              <div v-for="(count, name) in counts" :key="name" class="border border-divider rounded p-2 flex flex-col items-center event-row">
-                <div class="text-2xl mb-1">{{ ZODIAC_ICONS[name] }}</div>
-                <div class="font-bold text-sm">{{ name }}</div>
-                <div class="text-xs text-muted mb-2">持有: {{ count }}</div>
-                <button 
-                  @click="decompose(name, 1)" 
-                  class="px-3 py-1 text-xs rounded bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 transition-colors"
-                  :disabled="count <= 0"
-                  :class="count <= 0 ? 'opacity-50 cursor-not-allowed' : ''"
-                >
-                  分解 1 個
-                </button>
-              </div>
-            </div>
+        <div class="digits" role="timer" :aria-label="countdown.label">
+          <div v-for="(unit, index) in ['天', '時', '分', '秒']" :key="unit">
+            <b>{{ countdown.parts[index] }}</b>{{ unit }}
           </div>
         </div>
+      </div>
+    </header>
 
-        <!-- Right: Shop -->
-        <div class="flex-1">
-          <div class="bg-soft border border-divider rounded-xl p-4">
-            <h3 class="text-lg font-bold mb-4">🛒 精華商店</h3>
-            <div class="space-y-3">
-              <div v-for="(price, name) in EXCHANGE_PRICES" :key="name" class="flex items-center justify-between p-3 border border-divider rounded-lg event-row">
-                <div class="flex items-center gap-3">
-                  <span class="text-2xl">{{ ZODIAC_ICONS[name] }}</span>
-                  <div>
-                    <div class="font-bold">{{ name }}</div>
-                    <div class="text-xs text-muted">價格: {{ price }} 精華</div>
-                  </div>
-                </div>
-                <button 
-                  @click="buyZodiac(name)"
-                  class="px-4 py-2 rounded text-sm font-bold transition-all"
-                  :class="essence >= price ? 'bg-brand text-black hover:brightness-110' : 'bg-gray-200 dark:bg-gray-700 text-muted cursor-not-allowed'"
-                  :disabled="essence < price"
-                >
-                  兌換
-                </button>
-              </div>
-            </div>
+    <div class="metrics">
+      <div class="glass metric">
+        <div class="caption"><Coins />總花費</div>
+        <div class="expense">
+          <strong>{{ formatCurrency(totalCost) }}</strong>
+          <span>累計 {{ totalDraws.toLocaleString('zh-TW') }} 抽</span>
+        </div>
+      </div>
+      <div class="glass metric" :class="{ complete: distinctOwnedCount === 12 }">
+        <div class="caption"><ChartPie />收集進度</div>
+        <div class="collection">
+          <span><strong>{{ distinctOwnedCount }}</strong> / 12 種</span>
+          <div class="progress" role="progressbar" aria-label="已收集生肖種類" :aria-valuenow="distinctOwnedCount" aria-valuemin="0" aria-valuemax="12">
+            <div :style="{ width: distinctOwnedCount / 12 * 100 + '%' }"></div>
           </div>
+        </div>
+      </div>
+      <div class="glass metric latest">
+        <div class="caption"><Activity />最新動態</div>
+        <div class="update" :class="{ 'gold pill': isRareDraw }">
+          <Sparkle v-if="isRareDraw" :size="16" fill="currentColor" />
+          {{ lastDrawMessage || '尚未開始抽取' }}
         </div>
       </div>
     </div>
 
-    <!-- Tab: Record -->
-    <div v-if="activeTab === 'record'" class="animate-fade-in">
-      <div class="flex justify-between items-center mb-4">
-        <h3 class="text-lg font-bold">操作紀錄</h3>
-        <button data-no-glass @click="clearHistory" class="text-xs text-red-400 hover:text-red-300 underline">清除所有資料</button>
-      </div>
-      
-      <div class="bg-soft rounded-xl p-4 h-[400px] overflow-y-auto custom-scrollbar border border-divider font-mono text-sm">
-        <div v-if="history.length === 0" class="text-center text-muted py-8">暫無紀錄</div>
-        <div v-else class="space-y-1">
-          <div v-for="(item, idx) in history" :key="idx" class="flex items-start border-b border-divider/50 pb-1 last:border-0">
-            <span class="text-muted mr-2 whitespace-nowrap">[{{ item.time }}]</span>
-            <span :class="{
-              'text-green-500': item.type === '系統',
-              'text-blue-500 dark:text-blue-300': item.type === '抽取',
-              'text-yellow-600 dark:text-yellow-400': item.type === '兌換'
-            }">
-              {{ item.message }}
-            </span>
-          </div>
-        </div>
-      </div>
-
-      <div class="mt-6">
-        <h3 class="text-lg font-bold mb-3">獎勵統計</h3>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm">
-          <div v-for="(count, name) in rewardsCounts" :key="name" v-show="count > 0" class="flex justify-between bg-soft px-3 py-2 rounded border border-divider">
-            <span>{{ name }}</span>
-            <span class="font-bold text-brand">{{ count }}</span>
-          </div>
-        </div>
-      </div>
+    <div class="glass event-tabs" role="group" aria-label="活動功能">
+      <button v-for="(label, tab) in TABS" :key="tab" data-no-glass
+        :aria-pressed="activeTab === tab" @click="activeTab = tab">
+        {{ label }}
+      </button>
     </div>
 
-    <!-- Tab: Simulator -->
-    <div v-if="activeTab === 'simulator'" class="animate-fade-in">
-      <div class="text-center py-8">
-        <h3 class="text-2xl font-bold mb-4">🔮 輪迴碑石模擬器</h3>
-        <div class="text-muted mb-8 max-w-md mx-auto text-center">
-          模擬直到抽中「輪迴碑石」為止的過程。此模擬不會消耗您的實際花費，也不會影響您的歷史紀錄。
-        </div>
-        
-        <button 
-          @click="toggleSimulateFrenzy" 
-          class="action-btn px-8 py-4 rounded-full font-bold text-white text-lg shadow-xl hover:scale-105 transition-transform mb-8"
-          :class="{ 'is-running': simInterval }"
-        >
-          <span v-if="simInterval">停止水溝 (運算中...)</span>
-          <span v-else>開始一鍵水溝模式！</span>
+    <section v-if="activeTab === 'draw'" class="glass panel">
+      <div class="draw-actions">
+        <button v-for="{ times, icon } in DRAW_OPTIONS" :key="times" data-no-glass class="action" @click="draw(times)">
+          <component :is="icon" aria-hidden="true" />
+          <span>{{ times }} {{ times === 1 ? '抽' : '連抽' }}
+            <small>{{ formatCurrency(COST_PER_DRAW * times) }}</small>
+          </span>
         </button>
+        <button data-no-glass class="action auto" :class="{ running: autoDrawInterval }"
+          :aria-pressed="!!autoDrawInterval" @click="toggleAutoDraw">
+          <CircleStop v-if="autoDrawInterval" /><InfinityIcon v-else />
+          <span>{{ autoDrawInterval ? '停止水溝' : '一鍵水溝' }}
+            <small>{{ autoDrawInterval ? '自動連抽中' : '自動抽至集齊' }}</small>
+          </span>
+        </button>
+      </div>
 
-        <div v-if="simResult.draws > 0" class="max-w-md mx-auto space-y-6 animate-fade-in">
-          <!-- Result Card -->
-          <div class="bg-soft border border-divider rounded-xl p-6">
-            <div class="text-lg font-bold mb-4" :class="simResult.success ? 'text-green-500' : 'text-red-500'">
-              {{ simResult.success ? '🎉 恭喜獲得輪迴碑石！' : (simInterval ? '🚀 模擬進行中...' : '⚠️ 已停止模擬') }}
-            </div>
-            
-            <div class="space-y-3">
-              <div class="flex justify-between border-b border-divider pb-2">
-                <span class="text-muted">總花費</span>
-                <span class="font-bold text-brand text-xl">{{ formatCurrency(simResult.cost) }}</span>
-              </div>
-              <div class="flex justify-between border-b border-divider pb-2">
-                <span class="text-muted">總抽數</span>
-                <span class="font-bold">{{ simResult.draws.toLocaleString() }} 次</span>
-              </div>
-              <div class="flex justify-between">
-                <span class="text-muted">開啟超越箱</span>
-                <span class="font-bold">{{ simResult.boxes }} 個</span>
-              </div>
-            </div>
-          </div>
-
-          <!-- Simulation History Log -->
-          <div class="bg-black/90 text-green-400 rounded-xl p-4 h-[250px] overflow-y-auto custom-scrollbar font-mono text-xs text-left border border-green-900/50 shadow-inner">
-            <div v-if="simHistory.length === 0" class="text-center text-gray-500 py-8">暫無模擬紀錄</div>
-            <div v-else class="space-y-1">
-              <div v-for="(item, idx) in simHistory" :key="idx" class="flex items-start border-b border-green-900/30 pb-1 last:border-0">
-                <span class="text-gray-500 mr-2 whitespace-nowrap">[{{ item.time }}]</span>
-                <span>{{ item.message }}</span>
+      <div class="section-head">
+        <h2><BookOpen />十二生肖圖鑑</h2>
+        <span>單抽機率 · 持有數量</span>
+      </div>
+      <div class="two-cols">
+        <div v-for="(group, index) in ZODIAC_GROUPS" :key="group.name" :class="group.tone">
+          <h3 class="tier"><Sparkle :size="15" fill="currentColor" />{{ group.name }}<small>Group {{ index + 1 }}</small></h3>
+          <div class="signs">
+            <div v-for="zodiac in group.items" :key="zodiac" class="sign" :class="{ owned: counts[zodiac] > 0 }">
+              <div class="odds">{{ (PROBABILITIES[zodiac] * 100).toFixed(2) }}%</div>
+              <div class="animal" aria-hidden="true">{{ ZODIAC_ICONS[zodiac] }}</div>
+              <div class="quantity">
+                <b>{{ zodiac }}</b>
+                <span class="pill" :aria-label="'持有 ' + counts[zodiac] + ' 個'">× {{ counts[zodiac].toLocaleString('zh-TW') }}</span>
               </div>
             </div>
           </div>
         </div>
       </div>
-    </div>
+    </section>
 
+    <section v-else-if="activeTab === 'exchange'" class="two-cols" aria-label="心願箱獎勵">
+      <article v-for="(box, key) in BOX_DEFINITIONS" :key="key" class="glass panel scroll" :class="key">
+        <div class="box-head">
+          <div class="box-icon"><component :is="box.icon" /></div>
+          <h2>{{ box.name }}<span v-if="key === 'super'" class="pill gold">機率UP!</span></h2>
+          <span class="pill">消耗氣息 {{ box.require }} 種</span>
+        </div>
+        <ul class="prizes">
+          <li v-for="reward in box.rewards" :key="reward">
+            <span>{{ reward }}</span>
+            <span class="pill" :class="{ won: rewardsCounts[reward] }">× {{ rewardsCounts[reward] }}</span>
+          </li>
+        </ul>
+        <button data-no-glass class="action" :disabled="distinctOwnedCount < box.require" @click="exchange(key)">
+          {{ distinctOwnedCount >= box.require ? '立即兌換' : '還差 ' + (box.require - distinctOwnedCount) + ' 種氣息' }}
+        </button>
+      </article>
+    </section>
+
+    <section v-else-if="activeTab === 'recycle'" class="two-cols market">
+      <div class="glass panel">
+        <div class="section-head">
+          <h2><Recycle />分解生肖</h2>
+          <span class="pill balance"><Gem :size="18" />精華 {{ essence.toLocaleString('zh-TW') }}</span>
+        </div>
+        <button data-no-glass class="action" @click="decomposeAllExtras">一鍵分解多餘生肖</button>
+        <p class="hint"><ShieldCheck :size="16" />保留所有馬、羊、猴，其他生肖各留 1 個。</p>
+        <div class="stock">
+          <div v-for="(count, name) in counts" :key="name">
+            <div><span class="emoji">{{ ZODIAC_ICONS[name] }}</span>{{ name }}</div>
+            <small>持有 {{ count.toLocaleString('zh-TW') }}</small>
+            <button data-no-glass :disabled="!count" :aria-label="'分解 1 個' + name" @click="decompose(name, 1)">分解 1 個</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="glass panel shop">
+        <div class="section-head">
+          <h2><ShoppingBag />精華商店</h2>
+          <span>每分解 1 個氣息獲得 1 精華</span>
+        </div>
+        <div v-for="(price, name) in EXCHANGE_PRICES" :key="name" class="listing">
+          <span class="emoji">{{ ZODIAC_ICONS[name] }}</span><b>{{ name }}</b>
+          <span>{{ price.toLocaleString('zh-TW') }} 精華</span>
+          <button data-no-glass :disabled="essence < price" :aria-label="'兌換' + name" @click="buyZodiac(name)">兌換</button>
+        </div>
+      </div>
+    </section>
+
+    <section v-else-if="activeTab === 'record'" class="glass panel">
+      <div class="section-head">
+        <h2><History />操作紀錄</h2>
+        <button data-no-glass class="reset" @click="clearHistory"><RotateCcw :size="14" />清除所有資料</button>
+      </div>
+      <div class="logbook" tabindex="0" aria-label="最近 200 筆操作">
+        <p v-if="!history.length" class="empty">暫無紀錄</p>
+        <div v-for="(item, index) in history" :key="index" class="log-entry">
+          <time>{{ item.time }}</time>
+          <span class="pill" :data-type="item.type">{{ item.type }}</span>
+          <span>{{ item.message }}</span>
+        </div>
+      </div>
+      <div class="section-head"><h2><Gift />已獲得獎勵</h2></div>
+      <div v-if="earnedRewards.length" class="two-cols winnings">
+        <div v-for="[name, count] in earnedRewards" :key="name">
+          <span>{{ name }}</span><span class="pill won">× {{ count }}</span>
+        </div>
+      </div>
+      <p v-else class="empty">尚未獲得獎勵</p>
+    </section>
+
+    <section v-else class="glass panel simulator">
+      <div class="section-head">
+        <div>
+          <h2><Orbit />輪迴碑石模擬器</h2>
+          <p>自動抽取生肖並開啟超越箱，直到獲得輪迴碑石。模擬花費與紀錄獨立計算。</p>
+        </div>
+        <button data-no-glass class="action auto" :class="{ running: simInterval }" @click="toggleSimulateFrenzy">
+          <CircleStop v-if="simInterval" /><InfinityIcon v-else />
+          {{ simInterval ? '停止水溝' : '開始一鍵水溝' }}
+        </button>
+      </div>
+      <div class="sim-metrics">
+        <div>總花費<strong>{{ formatCurrency(simResult.cost) }}</strong></div>
+        <div>總抽數<strong>{{ simResult.draws.toLocaleString('zh-TW') }}</strong></div>
+        <div>開啟超越箱<strong>{{ simResult.boxes.toLocaleString('zh-TW') }}</strong></div>
+      </div>
+      <div class="terminal">
+        <div class="terminal-head">
+          <Terminal :size="18" />模擬日誌
+          <span role="status">{{ simResult.success ? '已獲得輪迴碑石！' : simResult.loading ? '模擬進行中' : simHistory.length ? '已停止模擬' : '待機中' }}</span>
+        </div>
+        <div class="console-log" tabindex="0" aria-label="模擬日誌">
+          <div v-if="!simHistory.length">等待開始模擬…</div>
+          <div v-for="(item, index) in simHistory" :key="index">
+            <time>{{ item.time }}</time><span>{{ item.message }}</span>
+          </div>
+        </div>
+      </div>
+    </section>
   </div>
 </template>
 
 <style scoped>
+/* Keep the reading palette independent of the background scene. */
+html:not(.dark) .newyear-event-container {
+  --vp-c-text-1: #202638;
+  --vp-c-text-2: #49556a;
+  --hb-panel-fill: rgb(252 252 255 / 91%);
+  --line: #2f3e611f;
+  --inset: color-mix(in srgb, var(--hb-control-fill) 30%, #f4f5fa);
+  --red: #ab2236;
+  --amber: #934500;
+  --violet: #7537a7;
+  --blue: #19549d;
+  --indigo: #434ca5;
+  --jade: #076854;
+  --tint: 7%;
+}
+html.dark .newyear-event-container {
+  --vp-c-text-1: #fff8ef;
+  --vp-c-text-2: #c5ccdc;
+  --hb-panel-fill: rgb(20 25 41 / 93%);
+  --line: #dfebff26;
+  --inset: color-mix(in srgb, var(--hb-control-fill) 45%, #32384e);
+  --red: #ff9b9b;
+  --amber: #ffc36e;
+  --violet: #d9aeff;
+  --blue: #93caff;
+  --indigo: #b4bcff;
+  --jade: #72e1c5;
+  --tint: 12%;
+}
 .newyear-event-container {
+  --crimson: linear-gradient(130deg, #ce3a36, #a1182f 76%, #90162c);
+  --honey: linear-gradient(125deg, #ffedae, #ffc657 65%, #eea138);
+  --gap: clamp(10px, 1.4vw, 18px);
+  --pad: clamp(14px, 2.2vw, 28px);
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap);
   max-width: 1200px;
   margin: 0 auto;
-  padding: 20px;
+  color: var(--vp-c-text-1);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  text-shadow: none;
 }
-
-.event-tabs {
+.newyear-event-container :is(h1, h2, h3, p, ul) { margin: 0; padding: 0 }
+.newyear-event-container :is(h1, h2, h3) { color: inherit !important; text-shadow: none !important }
+.newyear-event-container h2 { font-size: clamp(17px, 2cqw, 21px); font-weight: 800 }
+.newyear-event-container button {
+  font-weight: 700;
+  line-height: 1.4;
+  transition: transform .18s, box-shadow .18s, background-color .18s, filter .18s;
+}
+.newyear-event-container button:enabled { cursor: pointer }
+.newyear-event-container button:disabled {
+  cursor: not-allowed;
+  color: var(--vp-c-text-2);
+  background: var(--inset);
+  border: 1px solid var(--line);
+  box-shadow: none;
+}
+.newyear-event-container :focus-visible { outline: 3px solid var(--blue); outline-offset: 2px }
+.newyear-event-container :deep(svg.lucide) { flex: none }
+.glass {
+  border-radius: var(--hb-radius-panel);
+  background: var(--hb-card-light), var(--hb-panel-fill);
+  box-shadow: var(--hb-card-shadow);
+  -webkit-backdrop-filter: blur(10px) saturate(125%);
+  backdrop-filter: blur(10px) saturate(125%);
+}
+.panel { padding: var(--pad) }
+.two-cols, .metrics, .draw-actions, .signs, .stock, .event-tabs, .digits, .sim-metrics {
+  display: grid;
+  gap: var(--gap);
+}
+.two-cols { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+.section-head, .clock-head, .expense, .collection, .prizes li, .winnings > div {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
   gap: 10px;
 }
+.section-head {
+  flex-wrap: wrap;
+  color: var(--vp-c-text-2);
+  margin-bottom: 14px;
+  font-size: 13px;
+}
+.section-head h2, .caption, .tier, .reset, .badges, .box-head, .hint, .listing, .terminal-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.newyear-event-container .section-head h2 { color: var(--vp-c-text-1) !important }
+.section-head h2 :deep(svg), .caption :deep(svg) { color: var(--red); width: 1.1em; height: 1.1em }
+.pill, .period {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 999px;
+  padding: 4px 11px;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+.gold {
+  color: #582700;
+  background: var(--honey);
+  box-shadow: inset 0 1px 1px #fff8c9, 0 2px 8px #9b440222;
+}
+
+/* Red silk, cloud brocade and the gold rim of the scroll. */
+.festival {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: minmax(392px, 1fr) minmax(0, .8fr) clamp(257px, 28cqw, 325px);
+  align-items: center;
+  padding: 26px clamp(22px, 3.2cqw, 40px);
+  color: #fff7dd;
+  border-radius: var(--hb-radius-panel);
+  border: 1px solid #ffe1a4;
+  background:
+    radial-gradient(ellipse 44% 180% at 53% 75%, #de4628, transparent 85%),
+    linear-gradient(115deg, #93162a, #b62229 40%, #84152b 83%, #661129);
+  box-shadow: inset 0 2px 3px #fff3be59, 0 9px 24px -12px #520f25a6;
+}
+.festival::before {
+  content: "";
+  position: absolute;
+  inset: 7px;
+  z-index: -1;
+  border: 1px solid #ffd88f80;
+  border-radius: 16px;
+}
+.brocade {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  opacity: .14;
+  mask-image: linear-gradient(0deg, black, transparent 65%, #0008);
+}
+.ram { width: 100%; max-height: 230px; margin: -22px auto; filter: drop-shadow(0 5px 4px #680e2047) }
+.badges { flex-wrap: wrap }
+.year { color: #ffe19f; border: 1px solid #f9ce7a91; background: #660c2180 }
+.festival h1 {
+  display: flex;
+  align-items: center;
+  gap: .25em;
+  margin: 11px 0 8px;
+  font: 900 clamp(42px, 5.2cqw, 62px)/1.15 "Noto Serif TC", "Songti TC", "PMingLiU", serif;
+  letter-spacing: .055em;
+}
+.seal {
+  display: grid;
+  place-items: center;
+  padding: .12em;
+  border-radius: 5px;
+  border: 2px solid;
+  font-size: .4em;
+  letter-spacing: 0;
+  color: #ffdf97;
+  transform: rotate(8deg);
+}
+.festival-copy p { text-wrap: balance; font-weight: 600 }
+.period {
+  margin-top: 15px;
+  padding: 6px 12px;
+  color: #ffedca;
+  font-weight: 500;
+  background: #4b001e61;
+  border: 1px solid #ffda8d40;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+}
+.clock-head { gap: 4px; margin-bottom: 12px }
+.clock-head .pill { color: #ffe5a4; background: #4d041e8f }
+.reset { font-size: 13px; gap: 5px; min-height: 34px; padding: 4px; color: var(--red) }
+.clock .reset { color: #ffe7d7 }
+.clock .reset:focus-visible { outline-color: #ffdc9c }
+.reset:hover { text-decoration: underline; text-underline-offset: 4px }
+.digits { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px }
+.digits div {
+  text-align: center;
+  color: #ffde96;
+  padding: 11px 0 8px;
+  border: 1px solid #ffcf8278;
+  border-radius: 13px;
+  background: linear-gradient(#fff1de1c, #fff1de07 49%, #36061224 50%), #600f23cc;
+  box-shadow: inset 0 1px 1px #ffdaa161, 0 3px 0 #4a081e99, 0 8px 14px #52071a6b;
+  font-size: 13px;
+  font-weight: 600;
+}
+.digits b {
+  display: block;
+  margin-bottom: 4px;
+  color: #fff5d9;
+  font: 750 clamp(28px, 3.25cqw, 39px)/1.08 "Segoe UI", sans-serif;
+  letter-spacing: -.035em;
+  overflow-wrap: normal;
+}
+
+/* Summary and segmented navigation */
+.metrics { grid-template-columns: 1fr 1.05fr 1.45fr }
+.metric { padding: 17px var(--pad); display: grid; align-content: center; gap: 5px }
+.caption { font-size: 14px; font-weight: 700; color: var(--vp-c-text-2) }
+.caption :deep(svg) { width: 18px; height: 18px }
+.expense, .collection { color: var(--vp-c-text-2); font-size: 14px; font-weight: 600; flex-wrap: wrap; gap: 2px 12px }
+.metric strong, .sim-metrics strong {
+  color: var(--vp-c-text-1);
+  font-size: clamp(24px, 2.7cqw, 32px);
+  font-weight: 800;
+  letter-spacing: -.025em;
+  line-height: 1.25;
+}
+.expense strong, .sim-metrics div:first-child strong { color: var(--red) }
+.progress { height: 9px; border-radius: 9px; flex: 1 0 54px; background: var(--line); overflow: hidden }
+.progress div {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #c72839, #ffb03e);
+  transition: width .35s;
+}
+.complete .progress { box-shadow: 0 0 12px #fcaf39ab }
+.complete .progress div { background: linear-gradient(90deg, #ed9223, #ffda6f, #fbb336) }
+.complete strong { color: var(--amber) }
+.update { display: flex; align-items: center; min-height: 2.4em; font-weight: 650; justify-self: start }
+.update.gold { min-height: 36px; font-size: 14px; border-radius: 14px }
+.event-tabs { grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 6px; gap: 4px }
 .event-tabs button {
-  flex: 1 1 130px;
-  min-height: 44px;
-  padding: 8px;
+  min-height: 46px;
+  border-radius: 16px;
+  color: var(--vp-c-text-2);
+  font-size: clamp(14px, 1.55cqw, 17px);
+}
+.event-tabs button[aria-pressed="true"], .action {
+  color: #fffaf1;
+  background: var(--crimson);
+  box-shadow: inset 0 1px 1px #fff5c766, 0 4px 9px -4px #740b2d66;
+}
+.event-tabs button[aria-pressed="false"]:hover { background: var(--line); color: var(--vp-c-text-1) }
+
+/* Draw controls and the four collection tiers */
+.draw-actions { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 24px }
+.action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 46px;
+  width: 100%;
+  padding: 10px;
+  border-radius: var(--hb-radius-control);
+  font-size: 16px;
+}
+.draw-actions .action {
+  border-radius: 16px;
+  padding-block: 14px;
+  font-size: clamp(17px, 1.7cqw, 20px);
+  line-height: 1.3;
+}
+.draw-actions .action:first-child { background: linear-gradient(135deg, #b54451, #942539) }
+.draw-actions .action:nth-child(3) { background: linear-gradient(135deg, #b52e28, #82162b) }
+.draw-actions :deep(svg) { width: 1.55em; height: 1.55em; stroke-width: 1.6 }
+.draw-actions small { display: block; font-size: 13px; font-weight: 600; margin-top: 2px }
+.draw-actions .action:not(.auto) :is(svg, small) { color: #ffe3b5 }
+.auto {
+  color: #522300;
+  background: var(--honey);
+  box-shadow: inset 0 1px 1px #fffaca, inset 0 0 0 1px #d78b2959, 0 5px 12px -5px #cc69096b;
+}
+.running { color: #fff4d9; background: linear-gradient(125deg, #9f1c35, #5e1028); animation: pulse 1.8s ease-in-out infinite }
+@keyframes pulse {
+  0%, 100% { box-shadow: 0 0 0 1px #ffb640 }
+  50% { box-shadow: 0 0 0 3px #ffc04185, 0 0 18px #ff834473 }
+}
+.amber, .great, [data-type="兌換"] { --tone: var(--amber) }
+.violet, [data-type="分解"] { --tone: var(--violet) }
+.blue, [data-type="抽取"] { --tone: var(--blue) }
+.jade, .small, [data-type="系統"] { --tone: var(--jade) }
+.medium { --tone: var(--indigo) }
+.super { --tone: var(--red) }
+.newyear-event-container .tier {
+  color: var(--tone) !important;
   font-size: 15px;
+  font-weight: 700;
+  margin-bottom: 8px;
+  gap: 6px;
 }
-@media (max-width: 480px) {
-  .event-tabs button { flex-basis: calc(50% - 5px); font-size: 14px; padding-inline: 2px }
+.tier small { font-size: 12px; font-weight: 600; margin-left: 2px }
+.tier::after { content: ""; flex: 1; height: 1px; margin-left: 6px; background: currentColor; opacity: .28 }
+.signs, .stock, .sim-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(7px, 1cqw, 12px) }
+.sign {
+  text-align: center;
+  padding: 10px 13px 12px;
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--tone) 20%, transparent);
+  background: linear-gradient(145deg, color-mix(in srgb, var(--tone) 5%, transparent), transparent), var(--inset);
+  transition: transform .2s, box-shadow .2s;
 }
-
-/* Custom Utility Classes mapped to VitePress Variables */
-html:not(.dark) .newyear-event-container {
-  --vp-c-text-1: #102538;
-  --vp-c-text-2: #253f53;
-  --vp-c-brand-soft: #cceef5;
-  --vp-c-bg-soft: #f4faff;
-  --hb-panel-fill: rgb(245 251 255 / 86%);
-  background: rgb(234 246 253 / 78%) !important;
-  -webkit-backdrop-filter: blur(16px) saturate(135%);
-  backdrop-filter: blur(16px) saturate(135%);
-  border-radius: 24px;
-  box-shadow: var(--hb-card-shadow);
-
-  & .event-tabs button {
-    background-color: var(--hb-control-fill);
-    color: var(--vp-c-text-2);
-  }
-  & .event-tabs button:hover { background-color: var(--vp-c-brand-soft) }
-  & .event-tabs button[aria-pressed="true"], & .action-btn, & button.bg-brand {
-    background: linear-gradient(145deg, #09697b, #05495e);
-    color: white !important;
-    text-shadow: none !important;
-  }
-  & .action-btn.auto-idle { background: linear-gradient(135deg, #ffc354, #f19819); color: #301900 !important }
-  & .action-btn.is-running { background: linear-gradient(135deg, #b52140, #941733) }
-  & .action-btn span { opacity: 1 }
-  & button.bg-gray-500 { background: #445b70 }
-  & button.bg-red-500 { background: #b52140 }
-  & button:disabled {
-    opacity: 1;
-    color: #435669;
-    background: #dbe5ed;
-  }
-  & .event-row button:enabled { background: #07576a; color: white }
-  & .text-gray-500 { color: var(--vp-c-text-2) }
-  & .text-green-500 { color: #006343 }
-  & .text-blue-500 { color: #124b95 }
-  & .text-yellow-600 { color: #814400 }
-  & .text-red-400 { color: #a31336 }
+.odds { display: flex; align-items: center; justify-content: space-between; color: var(--tone); font-size: 13px; font-weight: 750 }
+.odds::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--line) }
+.animal { font-size: clamp(34px, 3.8cqw, 46px); line-height: 1.3; filter: saturate(.55); margin: 3px 0 6px }
+.quantity { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; justify-content: center; font-size: 17px }
+.quantity .pill, .prizes .pill { font-size: 13px; padding: 2px 9px; color: var(--vp-c-text-2); background: var(--line) }
+.sign.owned {
+  border-color: color-mix(in srgb, var(--tone) 50%, transparent);
+  background: radial-gradient(ellipse 90% 80% at 50% 32%, color-mix(in srgb, var(--tone) 19%, transparent), transparent), var(--inset);
+  box-shadow: inset 0 1px 2px #ffffff70, 0 3px 10px -5px color-mix(in srgb, var(--tone) 38%, transparent);
 }
-html:not(.dark) .newyear-event-container .text-brand { color: #00576b }
-html:not(.dark) .zodiac-card {
-  opacity: 1;
-  & .text-orange-400 { color: #904000 }
-  & .text-purple-400 { color: #72269a }
-  & .text-blue-400 { color: #16569b }
-  & .text-teal-400 { color: #00675c }
-}
-html:not(.dark) .newyear-event-container .text-red-500 { color: #a31336 }
-.text-brand { color: var(--vp-c-brand); }
-.bg-brand { background-color: var(--vp-c-brand); }
-.bg-brand-soft { background-color: var(--vp-c-brand-soft); }
-.text-muted { color: var(--vp-c-text-2); }
-.text-main { color: var(--vp-c-text-1); }
-.bg-soft { background-color: var(--vp-c-bg-soft); }
-.border-divider { border-color: var(--vp-c-divider); }
-
-.zodiac-card.bg-brand-soft {
-  --hb-panel-fill: var(--vp-c-brand-soft);
+.owned .animal { filter: drop-shadow(0 3px 3px #47213922) }
+.owned .odds::after { background: var(--tone); box-shadow: 0 0 7px var(--tone) }
+.owned .pill, .box-head > .pill, .log-entry .pill {
+  color: var(--tone);
+  background: color-mix(in srgb, var(--tone) var(--tint), transparent);
 }
 
-.box-card,
-.bg-soft.rounded-xl {
-  background-image: var(--hb-card-light);
-  box-shadow: var(--hb-card-shadow);
+/* Wish boxes */
+.scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  position: relative;
+  overflow: hidden;
+  --ribbon: var(--tone);
+}
+.scroll::before, .scroll::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 7px;
+  background: linear-gradient(90deg, #ba782a, #ffdd88 6%, var(--ribbon) 6% 94%, #ffdd88 94%, #ba782a);
+  box-shadow: inset 0 1px 2px #fff9bfad, inset 0 -2px 2px #47081240;
+}
+.scroll::after { top: auto; bottom: 0 }
+.super {
+  --ribbon: #ba2132;
+  background: radial-gradient(ellipse at top left, #f8ae4340, transparent 58%), var(--hb-card-light), var(--hb-panel-fill);
+  box-shadow: inset 0 0 0 2px #edb34e, var(--hb-card-shadow);
+}
+.box-head { flex-wrap: wrap; color: var(--tone) }
+.box-head h2 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 18px }
+.box-head > .pill { margin-left: auto }
+.box-head .gold { font-size: 12px; padding: 3px 8px }
+.box-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--tone) 14%, transparent);
+}
+.super .box-icon { background: var(--crimson); color: #ffe493; border: 1px solid #f8c36b }
+.prizes { list-style: none; flex: 1 }
+.prizes li { padding: 10px 0; font-size: 15px; font-weight: 600 }
+.prizes li + li, .listing + .listing, .log-entry + .log-entry { border-top: 1px solid var(--line) }
+.prizes .pill, .winnings .pill { flex: none }
+.prizes .won, .winnings .won { color: var(--jade); background: color-mix(in srgb, var(--jade) var(--tint), transparent) }
+.scroll .action:enabled { box-shadow: inset 0 0 0 1px #ffd98a, 0 4px 14px #ea8f3052 }
+
+/* Recycling and shop */
+.balance { color: var(--violet); background: color-mix(in srgb, var(--violet) var(--tint), transparent); font-size: 16px }
+.newyear-event-container .hint { font-size: 13px; color: var(--vp-c-text-2); margin: 12px 0 16px; justify-content: center }
+.stock > div, .sim-metrics > div, .winnings > div {
+  background: var(--inset);
+  border: 1px solid var(--line);
+  padding: 12px;
+  border-radius: 14px;
+}
+.stock > div { display: grid; text-align: center; font-weight: 700; gap: 4px; padding: 8px }
+.emoji { font-size: 23px; vertical-align: middle; margin-right: 4px }
+.stock small, .listing span:last-of-type { color: var(--vp-c-text-2); font-size: 13px; font-weight: 500 }
+.market button:not(.action) { font-size: 14px; min-height: 36px; border-radius: 9px; background: var(--crimson); color: #fff }
+.market button:disabled { background: var(--line); color: var(--vp-c-text-2) }
+.shop { display: flex; flex-direction: column }
+.listing { flex: 1; min-height: 50px }
+.listing span:last-of-type { margin-left: auto }
+.listing button { padding-inline: 18px; margin-left: 6px }
+
+/* Activity history and independent simulation */
+.logbook, .console-log { overflow-y: auto; scrollbar-width: thin; scrollbar-color: #8a92a785 transparent }
+.logbook { max-height: 360px; background: var(--inset); border-radius: 14px; padding: 0 14px; margin-bottom: 22px }
+.log-entry { display: grid; grid-template-columns: auto auto 1fr; gap: 10px; align-items: center; padding: 12px 0; font-size: 14px }
+.log-entry time, .empty { color: var(--vp-c-text-2) }
+.log-entry time { font-size: 13px }
+.newyear-event-container .empty { text-align: center; padding: 26px 12px; font-size: 14px }
+.winnings { gap: 10px }
+.simulator p { margin-top: 5px; font-size: 14px }
+.simulator .action { width: auto; padding-inline: 24px }
+.sim-metrics > div { color: var(--vp-c-text-2); font-size: 14px; font-weight: 600; padding: var(--gap) }
+.sim-metrics strong { display: block; margin-top: 4px; font-size: clamp(20px, 2.5cqw, 30px) }
+.terminal {
+  margin-top: var(--gap);
+  background: #0c1423;
+  border-radius: 16px;
+  overflow: hidden;
+  color: #daf0ff;
+  border: 1px solid #ffffff30;
+}
+.terminal-head { background: #1e293d; padding: 12px 16px; font-size: 14px; font-weight: 700 }
+.terminal-head span { margin-left: auto; font-size: 13px; color: #99f5cc }
+.console-log { height: 255px; padding: 16px; font: 14px/1.7 Consolas, monospace; color: #91f4c7 }
+.console-log > div { display: flex; gap: 4px 14px; margin-bottom: 8px }
+.console-log time { color: #a3b7d4; white-space: nowrap }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .action:enabled:hover, .market button:enabled:hover { transform: translateY(-2px); filter: brightness(1.08) }
+  .sign:hover { transform: translateY(-3px); box-shadow: 0 6px 15px -7px color-mix(in srgb, var(--tone) 40%, transparent) }
+}
+@media (prefers-reduced-motion: reduce) {
+  .running { animation: none }
+  .newyear-event-container button, .progress div, .sign { transition: none }
 }
 
-.bg-soft.rounded-xl,
-.event-row {
-  background-color: color-mix(in srgb, var(--vp-c-bg-soft) 76%, transparent);
+@container (max-width: 910px) {
+  .festival { grid-template-columns: 370px 1fr 246px; padding-inline: 24px }
+  .festival-copy p { font-size: 14px }
+  .period { font-size: 12px; padding-inline: 9px }
+  .clock-head .pill { padding-inline: 8px }
+  .metrics { grid-template-columns: 1fr 1fr 1.25fr }
+  .metric { padding: 14px 16px }
+  .expense, .collection { font-size: 13px }
+  .sign { padding: 8px }
+  .draw-actions .action { gap: 8px }
+  .box-head, .box-head h2 { gap: 6px }
+  .box-head h2 { font-size: 17px }
+  .box-head .pill { font-size: 12px; padding-inline: 8px }
+  .box-icon { width: 34px; height: 34px }
 }
-
-/* Action Button Gradient */
-.action-btn {
-  background: var(--hb-card-light), linear-gradient(135deg, var(--vp-c-brand-dark), var(--vp-c-brand));
-  color: var(--vp-button-brand-text);
+@container (max-width: 755px) {
+  .festival { grid-template-columns: minmax(0, 1fr) 29%; padding: 22px; row-gap: 16px }
+  .festival h1 { font-size: clamp(34px, 7cqw, 46px) }
+  .period { margin-top: 10px }
+  .clock { grid-column: 1 / -1; display: flex; align-items: center; gap: 18px }
+  .clock-head { flex-direction: column; margin: 0 }
+  .digits { flex: 1 }
+  .digits div { padding-block: 6px }
+  .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .latest { grid-column: 1 / -1; display: flex; align-items: center; justify-content: start; gap: 14px; padding-block: 10px }
+  .caption { flex-shrink: 0 }
+  .event-tabs { grid-template-columns: repeat(6, minmax(0, 1fr)) }
+  .event-tabs button { grid-column: span 2; min-height: 42px; border-radius: 13px }
+  .event-tabs button:nth-last-child(-n+2) { grid-column: span 3 }
+  .two-cols { grid-template-columns: minmax(0, 1fr) }
+  .scroll { padding-block: 23px; gap: 10px }
+  .draw-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 18px }
+  .draw-actions .action { padding: 10px 4px }
+  .sign { padding: 10px 12px }
+  .market button:not(.action) { min-height: 42px }
+  .listing { min-height: 56px }
 }
-
-.action-btn.auto-idle { background: var(--hb-card-light), linear-gradient(135deg, #f59e0b, #d97706) }
-.action-btn.is-running { background: var(--hb-card-light), linear-gradient(135deg, #ef4444, #dc2626) }
-
-/* Scrollbar */
-.custom-scrollbar::-webkit-scrollbar {
-  width: 6px;
+@container (max-width: 556px) {
+  .festival { grid-template-columns: minmax(0, 1fr); padding: 20px; row-gap: 10px }
+  .festival h1 { font-size: clamp(30px, 8cqw, 40px); margin: 16px 0 }
+  .festival-copy p { max-width: 74% }
+  .ram { position: absolute; width: 31%; max-width: 134px; top: 52px; right: 10px; margin: 0 }
+  .badges { gap: 5px }
+  .badges .pill, .clock-head .pill { font-size: 12px; padding: 4px 8px }
+  .period { width: 100%; border-radius: 12px; padding: 6px; gap: 2px 4px }
+  .clock { display: block }
+  .clock-head { flex-direction: row; margin-bottom: 6px }
+  .digits div { padding: 8px 0 5px; font-size: 12px }
+  .metric { padding: 12px; border-radius: 16px }
+  .latest { gap: 10px; padding-block: 9px; font-size: 14px }
+  .expense, .collection { flex-direction: column; align-items: start; gap: 4px }
+  .progress { width: 100%; flex: none; margin: 6px 0 }
+  .section-head { gap: 6px }
+  .section-head > span:not(.pill) { font-size: 12px }
+  .log-entry { grid-template-columns: auto 1fr; justify-items: start; gap: 6px }
+  .log-entry span:last-child { grid-column: 1 / -1 }
+  .simulator .action { width: 100%; margin-top: 6px }
+  .sim-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .sim-metrics div:first-child { grid-column: 1 / -1 }
+  .console-log > div { flex-direction: column }
 }
-.custom-scrollbar::-webkit-scrollbar-track {
-  background: transparent;
+@container (max-width: 400px) {
+  .metric strong { font-size: clamp(18px, 6cqw, 24px) }
+  .box-head { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px }
+  .box-icon { grid-row: span 2; width: 44px; height: 44px }
+  .box-head > .pill { margin: 0; justify-self: start }
+  .quantity { flex-direction: column; gap: 4px }
+  .quantity .pill { min-width: 42px; font-size: 12px; padding: 2px 6px }
 }
-.custom-scrollbar::-webkit-scrollbar-thumb {
-  background: var(--vp-c-divider);
-  border-radius: 3px;
+@container (max-width: 380px) {
+  .festival { padding: 18px 14px }
+  .badges .pill, .clock-head .pill { padding-inline: 6px }
+  .reset, .clock-head .pill { font-size: 12px }
+  .event-tabs button { font-size: 13px }
+  .sign { padding: 8px 6px }
+  .odds { font-size: 12px }
+  .stock > div { padding: 6px 3px }
+  .newyear-event-container .hint { align-items: start }
+  .draw-actions .action { gap: 5px; font-size: 16px }
 }
-.custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: var(--vp-c-text-2);
-}
-
-/* Animation */
-.animate-fade-in {
-  animation: fadeIn 0.3s ease-out;
-}
-
-@keyframes fadeIn {
-  from { opacity: 0; transform: translateY(5px); }
-  to { opacity: 1; transform: translateY(0); }
+@container (max-width: 325px) {
+  .seal { display: none }
+  .ram { width: 28%; top: 48px }
+  .festival-copy p { max-width: none; font-size: 13px }
+  .event-tabs button { font-size: 12px }
+  .latest { display: grid; gap: 4px }
 }
 </style>

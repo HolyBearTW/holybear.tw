@@ -105,7 +105,7 @@ const englishLinks: Record<string, string> = {
   '/maplestory': 'MapleStory Combat Power',
   '/converter': 'Chinese Text Converter',
   '/editmd': 'Markdown Editor',
-  '/MSnewyear2026': 'MapleStory New Year Simulator',
+  '/MSnewyear2027': 'MapleStory New Year Simulator',
 }
 
 // Build once on the first non-empty query, then reuse across filters and keystrokes.

@@ -9,6 +9,9 @@ import UtilityToolsModal from './UtilityToolsModal';
 import CharacterAvatar from './CharacterAvatar';
 import './SearchForm.css';
 
+// 2027 羊年大吉「新年的氣息」活動結束時間（台灣時間 UTC+8），活動結束後自動隱藏入口按鈕
+const NEW_YEAR_EVENT_END_MS = new Date('2027-01-12T23:59:59+08:00').getTime();
+
 interface SearchFormProps {
     apiKey?: string | null;
     selectedDate: string;
@@ -47,6 +50,20 @@ const SearchForm: React.FC<SearchFormProps> = ({
     const [loadRanks, setLoadRanks] = useState(false);
     const [showHistory, setShowHistory] = useState(false);
     const [showUtilityTools, setShowUtilityTools] = useState(false);
+    const [showNewYearEvent, setShowNewYearEvent] = useState(() => Date.now() <= NEW_YEAR_EVENT_END_MS);
+
+    useEffect(() => {
+        const remaining = NEW_YEAR_EVENT_END_MS - Date.now();
+        if (remaining <= 0) {
+            setShowNewYearEvent(false);
+            return;
+        }
+        const delay = Math.min(remaining + 1000, 2147483647);
+        const timer = window.setTimeout(() => {
+            if (Date.now() > NEW_YEAR_EVENT_END_MS) setShowNewYearEvent(false);
+        }, delay);
+        return () => window.clearTimeout(timer);
+    }, []);
     const searchInputRef = useRef<HTMLInputElement>(null);
     const historyPanelRef = useRef<HTMLDivElement>(null);
     const [activeRow, setActiveRow] = useState<{ key: string; keyboard: boolean } | null>(null);
@@ -380,6 +397,22 @@ const SearchForm: React.FC<SearchFormProps> = ({
                 </GlassButton>
                 </div>
             </div>
+            {!data && showNewYearEvent && (
+                <a
+                    href="/MSnewyear2027"
+                    data-no-glass
+                    className="maple-newyear-cta"
+                    title="前往 2027 羊年大吉・新年的氣息模擬器（2027/01/01 ～ 2027/01/12）"
+                >
+                    <span className="maple-newyear-cta-left">
+                        <span className="maple-newyear-icon" aria-hidden="true">🐑</span>
+                        <strong className="maple-newyear-title">新年的氣息</strong>
+                        <span className="maple-newyear-badge">2027 限定</span>
+                        <span className="maple-newyear-sub">超越箱 機率UP! · 模擬器</span>
+                    </span>
+                    <span className="maple-newyear-go" aria-hidden="true">立即試抽 →</span>
+                </a>
+            )}
             {showUtilityTools && (
               <UtilityToolsModal
                 onClose={() => setShowUtilityTools(false)}
