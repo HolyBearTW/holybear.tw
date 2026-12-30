@@ -2087,10 +2087,10 @@
   resolved "https://registry.npmjs.org/@webgpu/types/-/types-0.1.74.tgz#e0e0417074a90da1929c7bf710d6bb970aa91b13"
   integrity sha512-lgiI4hbuLcI9unnm2cL/tvCaQU45dp0xcLWJh5uB/9MBGvIA4F8XIk7nSiBeg+K4xWGYwgZKn80LmERI5CxoTA==
 
-"@zakisheriff/liquid-glass@^4.3.2":
-  version "4.3.2"
-  resolved "https://registry.yarnpkg.com/@zakisheriff/liquid-glass/-/liquid-glass-4.3.2.tgz#8e96b9dc016ef00f432337a87fdb3a87d78bc7df"
-  integrity sha512-7FXMGEFwUUIluV60vUQ8n6t8a9GiXpvZcutFq1IeQE7uWHslwKoSxPCBHkpDNijLTdB00n7bOBKl3rAN4s3K5w==
+"@zakisheriff/liquid-glass@^5.0.0":
+  version "5.0.0"
+  resolved "https://registry.yarnpkg.com/@zakisheriff/liquid-glass/-/liquid-glass-5.0.0.tgz#89efb50936f436c1ae445e7bc241e456cd19603e"
+  integrity sha512-y9/M+DeBUhzWqTNMuVzlbTeq4eJTXVlVP/y4jKIf50sgfJ7lKY9yEJyH+PBD0cgx8tT/lp66rEd3kMGXf/pt0w==
 
 agent-base@6:
   version "6.0.2"
