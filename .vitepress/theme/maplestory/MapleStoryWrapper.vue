@@ -199,18 +199,18 @@ onBeforeUnmount(() => {
   margin: 0 auto 16px;
 }
 
-/* Keep pending footer ads measurable for AdSense without reserving empty space.
+/* Keep pending inline ads measurable for AdSense without reserving empty space.
    Both filled ads and Google's related-topic replacement occupy normal flow,
-   so the footer follows all visible content, including unfill-optimized units. */
-#maplestory-root .maple-manual-ad-bottom:not(:has(ins.adsbygoogle:is([data-ad-status="filled"], [data-ad-status="unfill-optimized"]))) {
+   so content follows all visible units without leaving a 90px blank gap when unfilled/blocked. */
+#maplestory-root :is(.maple-manual-ad-below-ticker, .maple-manual-ad-bottom):not(:has(ins.adsbygoogle:is([data-ad-status="filled"], [data-ad-status="unfill-optimized"]))) {
   margin-bottom: 0;
 }
 
-#maplestory-root .maple-manual-ad-bottom .maple-manual-ad {
+#maplestory-root :is(.maple-manual-ad-below-ticker, .maple-manual-ad-bottom) .maple-manual-ad {
   position: relative;
 }
 
-#maplestory-root .maple-manual-ad-bottom .adsense-slot:not(:has(ins.adsbygoogle:is([data-ad-status="filled"], [data-ad-status="unfill-optimized"]))) {
+#maplestory-root :is(.maple-manual-ad-below-ticker, .maple-manual-ad-bottom) .adsense-slot:not(:has(ins.adsbygoogle:is([data-ad-status="filled"], [data-ad-status="unfill-optimized"]))) {
   position: absolute;
   top: 0;
   inset-inline: 0;

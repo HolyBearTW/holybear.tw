@@ -7,10 +7,110 @@ import { fetchCharacterBasic } from '../services/nexonService';
 import { CharacterBasic } from '../types';
 import UtilityToolsModal from './UtilityToolsModal';
 import CharacterAvatar from './CharacterAvatar';
+import frenzyTotemIcon from '../assets/newyear2027-frenzy-totem.webp?url';
+import yetiWeaponIcon from '../assets/newyear2027-yeti-weapon.webp?url';
+import labyrinthRingIcon from '../assets/newyear2027-labyrinth-ring.webp?url';
 import './SearchForm.css';
 
 // 2027 羊年大吉「新年的氣息」活動結束時間（台灣時間 UTC+8），活動結束後自動隱藏入口按鈕
 const NEW_YEAR_EVENT_END_MS = new Date('2027-01-12T23:59:59+08:00').getTime();
+
+export const NewYearEventBanner: React.FC<{ variant?: 'home' | 'result' }> = ({ variant = 'home' }) => {
+    const [visible, setVisible] = useState(() => Date.now() <= NEW_YEAR_EVENT_END_MS);
+
+    useEffect(() => {
+        const remaining = NEW_YEAR_EVENT_END_MS - Date.now();
+        if (remaining <= 0) {
+            setVisible(false);
+            return;
+        }
+        const delay = Math.min(remaining + 1000, 2147483647);
+        const timer = window.setTimeout(() => {
+            if (Date.now() > NEW_YEAR_EVENT_END_MS) setVisible(false);
+        }, delay);
+        return () => window.clearTimeout(timer);
+    }, []);
+
+    if (!visible) return null;
+
+    const waveId = `maple-ny-wave-${variant}`;
+    const cloudId = `maple-ny-cloud-${variant}`;
+    const hornId = `maple-ny-horn-${variant}`;
+    const starId = `maple-ny-star-${variant}`;
+
+    return (
+        <a
+            href="/MSnewyear2027"
+            data-no-glass
+            className={`maple-newyear-cta${variant === 'result' ? ' maple-newyear-cta--result' : ''}`}
+            title="前往 2027 羊年大吉・新年的氣息模擬器（2027/01/01 ～ 2027/01/12）"
+        >
+            <svg className="maple-newyear-waves" aria-hidden="true" width="100%" height="100%">
+                <defs>
+                    <pattern id={waveId} width="56" height="28" patternUnits="userSpaceOnUse" stroke="#ffe09e" fill="none" strokeWidth="1">
+                        <path d="M0 28a28 28 0 0 1 56 0M5 28a23 23 0 0 1 46 0M10 28a18 18 0 0 1 36 0" />
+                    </pattern>
+                </defs>
+                <rect width="100%" height="100%" fill={`url(#${waveId})`} />
+            </svg>
+            <svg className="maple-newyear-watermark" viewBox="0 0 560 120" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+                <defs>
+                    <g id={cloudId} fill="none" stroke="#ffe2a3" strokeWidth="2.2" strokeLinecap="round">
+                        <path d="M0 30h96a10 10 0 0 0 0-20h-7A20 20 0 0 0 51 14a13 13 0 0 0-23 9H9" />
+                        <path d="M22 38h54M44 23a6 6 0 1 0-10 0" />
+                    </g>
+                    <g id={hornId} fill="none" stroke="#ffe5aa" strokeWidth="2.6" strokeLinejoin="round">
+                        <path d="M123 71C106 19 45 54 64 99c11 26 48 19 45-6-2-18-27-17-23-2 8-9 16 9 2 8-19-2-11-37 10-27l10 12Z" />
+                        <path d="M107 111q-30-11-46 10 23 27 47 7" />
+                    </g>
+                    <path id={starId} d="M0-9Q1-1 8 0 1 1 0 9-1 1-8 0-1-1 0-9" fill="#fff0b5" />
+                </defs>
+                {/* 左右祥雲飄帶與星芒 */}
+                <use href={`#${cloudId}`} transform="translate(56 44) scale(.92)" opacity=".72" />
+                <use href={`#${cloudId}`} transform="translate(504 44) scale(-.92 .92)" opacity=".72" />
+                <use href={`#${starId}`} x="170" y="30" opacity=".82" />
+                <use href={`#${starId}`} x="390" y="30" opacity=".82" />
+                <use href={`#${starId}`} transform="translate(135 88) scale(.72)" opacity=".65" />
+                <use href={`#${starId}`} transform="translate(425 88) scale(.72)" opacity=".65" />
+                {/* 置中 2027 羊年剪紙圖騰徽記 */}
+                <g transform="translate(182 -14) scale(.65)">
+                    <circle cx="150" cy="115" r="96" fill="#ffda8e" fillOpacity=".10" stroke="#ffe4a8" strokeWidth="2.2" />
+                    <circle cx="150" cy="115" r="88" fill="none" stroke="#ffd885" strokeWidth="2.4" strokeDasharray="3 6" />
+                    <use href={`#${hornId}`} />
+                    <use href={`#${hornId}`} transform="translate(300) scale(-1 1)" />
+                    <g fill="#ffe9b8" fillOpacity=".18" stroke="#ffebb8" strokeWidth="2.6" strokeLinejoin="round">
+                        <path d="M90 112q-8-39 40-43h44q43 7 36 43 14 19-1 33-3 20-25 20-16 16-34 6-20 10-34-6-22 0-25-20-16-14-1-33Z" />
+                        <path d="M95 101a21 21 0 0 1 13-31q2-20 24-18 17-18 36 0 22-2 24 18a21 21 0 0 1 13 31q-13 15-28 4-8 10-18 5-21 12-36-5-16 11-28-4Z" fillOpacity=".24" />
+                    </g>
+                    <path d="M147 84c-5-10 13-13 14-1 2 18-27 17-25-2q1-10 10-13" fill="none" stroke="#ffebb8" strokeWidth="2.4" strokeLinecap="round" />
+                    <path d="M119 126q6-10 13 0m36 0q6-10 13 0m-41 11q4 7 10 0 6 7 10 0" fill="none" stroke="#ffebb8" strokeWidth="2.6" strokeLinecap="round" />
+                    <path d="M145 132h10l-5 5Z" fill="#ffebb8" />
+                </g>
+            </svg>
+            <span className="maple-newyear-cta-left">
+                <span className="maple-newyear-icon" aria-hidden="true">🐑</span>
+                <strong className="maple-newyear-title">新年的氣息</strong>
+                <span className="maple-newyear-badge">2027 限定</span>
+                <span className="maple-newyear-sub">超越箱 機率UP!</span>
+            </span>
+            <span className="maple-newyear-prizes" aria-label="超越箱大獎">
+                <span className="maple-newyear-prize is-grand">
+                    <img src={frenzyTotemIcon} alt="" aria-hidden="true" className="maple-newyear-prize-img is-pixel" />
+                    <span>輪迴碑石</span>
+                </span>
+                <span className="maple-newyear-prize">
+                    <img src={yetiWeaponIcon} alt="" aria-hidden="true" className="maple-newyear-prize-img" />
+                    <span>小雪人武器選擇券</span>
+                </span>
+                <span className="maple-newyear-prize">
+                    <img src={labyrinthRingIcon} alt="" aria-hidden="true" className="maple-newyear-prize-img is-wide" />
+                    <span>迷宮主人動態名牌/聊天戒指</span>
+                </span>
+            </span>
+            <span className="maple-newyear-go" aria-hidden="true">立即試抽 →</span>
+        </a>
+    );
+};
 
 interface SearchFormProps {
     apiKey?: string | null;
@@ -50,20 +150,6 @@ const SearchForm: React.FC<SearchFormProps> = ({
     const [loadRanks, setLoadRanks] = useState(false);
     const [showHistory, setShowHistory] = useState(false);
     const [showUtilityTools, setShowUtilityTools] = useState(false);
-    const [showNewYearEvent, setShowNewYearEvent] = useState(() => Date.now() <= NEW_YEAR_EVENT_END_MS);
-
-    useEffect(() => {
-        const remaining = NEW_YEAR_EVENT_END_MS - Date.now();
-        if (remaining <= 0) {
-            setShowNewYearEvent(false);
-            return;
-        }
-        const delay = Math.min(remaining + 1000, 2147483647);
-        const timer = window.setTimeout(() => {
-            if (Date.now() > NEW_YEAR_EVENT_END_MS) setShowNewYearEvent(false);
-        }, delay);
-        return () => window.clearTimeout(timer);
-    }, []);
     const searchInputRef = useRef<HTMLInputElement>(null);
     const historyPanelRef = useRef<HTMLDivElement>(null);
     const [activeRow, setActiveRow] = useState<{ key: string; keyboard: boolean } | null>(null);
@@ -397,22 +483,7 @@ const SearchForm: React.FC<SearchFormProps> = ({
                 </GlassButton>
                 </div>
             </div>
-            {!data && showNewYearEvent && (
-                <a
-                    href="/MSnewyear2027"
-                    data-no-glass
-                    className="maple-newyear-cta"
-                    title="前往 2027 羊年大吉・新年的氣息模擬器（2027/01/01 ～ 2027/01/12）"
-                >
-                    <span className="maple-newyear-cta-left">
-                        <span className="maple-newyear-icon" aria-hidden="true">🐑</span>
-                        <strong className="maple-newyear-title">新年的氣息</strong>
-                        <span className="maple-newyear-badge">2027 限定</span>
-                        <span className="maple-newyear-sub">超越箱 機率UP! · 模擬器</span>
-                    </span>
-                    <span className="maple-newyear-go" aria-hidden="true">立即試抽 →</span>
-                </a>
-            )}
+            {!data && <NewYearEventBanner variant="home" />}
             {showUtilityTools && (
               <UtilityToolsModal
                 onClose={() => setShowUtilityTools(false)}

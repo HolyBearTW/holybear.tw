@@ -6,7 +6,33 @@ import {
   ShieldCheck, ShoppingBag, Sparkle, Terminal, Ticket, Tickets, Trophy
 } from 'lucide-vue-next'
 import StatusToast from './StatusToast.vue'
+import frenzyTotemIcon from '../theme/maplestory/assets/newyear2027-frenzy-totem.webp?url'
+import yetiWeaponIcon from '../theme/maplestory/assets/newyear2027-yeti-weapon.webp?url'
+import labyrinthRingIcon from '../theme/maplestory/assets/newyear2027-labyrinth-ring.webp?url'
+import magicScrollIcon from '../theme/maplestory/assets/newyear2027-magic-scroll.webp?url'
+import magicAuraIcon from '../theme/maplestory/assets/newyear2027-magic-aura.webp?url'
+import skinCouponIcon from '../theme/maplestory/assets/newyear2027-skin-coupon.webp?url'
+import prismProIcon from '../theme/maplestory/assets/newyear2027-prism-pro.webp?url'
+import mixDyeIcon from '../theme/maplestory/assets/newyear2027-mix-dye.webp?url'
+import recoverBonusCubeIcon from '../theme/maplestory/assets/newyear2027-recover-bonus-cube.webp?url'
+import uniCubeIcon from '../theme/maplestory/assets/newyear2027-uni-cube.webp?url'
+import equalityCubeIcon from '../theme/maplestory/assets/newyear2027-equality-cube.webp?url'
 const toast = ref(null)
+
+const REWARD_ICONS = {
+  '輪迴碑石': { src: frenzyTotemIcon, pixel: true },
+  '小雪人武器選擇券': { src: yetiWeaponIcon, pixel: false },
+  '迷宮主人動態名牌/聊天戒指': { src: labyrinthRingIcon, pixel: false },
+  '魔法賦予第3階段賦予卷軸(罕見)': { src: magicScrollIcon, pixel: true },
+  '魔法靈氣 60個': { src: magicAuraIcon, pixel: true },
+  '魔法靈氣 30個': { src: magicAuraIcon, pixel: true },
+  '高級自定義皮膚變更券': { src: skinCouponIcon, pixel: true },
+  '彩色稜鏡Pro': { src: prismProIcon, pixel: true },
+  '自定義混色染髮券': { src: mixDyeIcon, pixel: true },
+  '恢復附加方塊': { src: recoverBonusCubeIcon, pixel: true },
+  '結合方塊': { src: uniCubeIcon, pixel: true },
+  '閃炫方塊': { src: equalityCubeIcon, pixel: true },
+}
 
 // --- Constants & Config ---
 const COST_PER_DRAW = 27
@@ -576,7 +602,11 @@ onUnmounted(() => {
         </div>
         <ul class="prizes">
           <li v-for="reward in box.rewards" :key="reward">
-            <span>{{ reward }}</span>
+            <span class="prize-label">
+              <img v-if="REWARD_ICONS[reward]" :src="REWARD_ICONS[reward].src" alt="" aria-hidden="true"
+                class="prize-icon" :class="{ pixel: REWARD_ICONS[reward].pixel }" />
+              <span>{{ reward }}</span>
+            </span>
             <span class="pill" :class="{ won: rewardsCounts[reward] }">× {{ rewardsCounts[reward] }}</span>
           </li>
         </ul>
@@ -632,7 +662,12 @@ onUnmounted(() => {
       <div class="section-head"><h2><Gift />已獲得獎勵</h2></div>
       <div v-if="earnedRewards.length" class="two-cols winnings">
         <div v-for="[name, count] in earnedRewards" :key="name">
-          <span>{{ name }}</span><span class="pill won">× {{ count }}</span>
+          <span class="prize-label">
+            <img v-if="REWARD_ICONS[name]" :src="REWARD_ICONS[name].src" alt="" aria-hidden="true"
+              class="prize-icon" :class="{ pixel: REWARD_ICONS[name].pixel }" />
+            <span>{{ name }}</span>
+          </span>
+          <span class="pill won">× {{ count }}</span>
         </div>
       </div>
       <p v-else class="empty">尚未獲得獎勵</p>
@@ -1030,6 +1065,16 @@ html.dark .newyear-event-container {
 .super .box-icon { background: var(--crimson); color: #ffe493; border: 1px solid #f8c36b }
 .prizes { list-style: none; flex: 1 }
 .prizes li { padding: 10px 0; font-size: 15px; font-weight: 600 }
+.prize-label { display: inline-flex; align-items: center; gap: 10px; min-width: 0 }
+.prize-icon {
+  display: block;
+  height: 30px;
+  width: auto;
+  flex: none;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 4px #24071055);
+}
+.prize-icon.pixel { image-rendering: pixelated }
 .prizes li + li, .listing + .listing, .log-entry + .log-entry { border-top: 1px solid var(--line) }
 .prizes .pill, .winnings .pill { flex: none }
 .prizes .won, .winnings .won { color: var(--jade); background: color-mix(in srgb, var(--jade) var(--tint), transparent) }

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { GlassCard } from '@zakisheriff/liquid-glass';
 import { Construction } from 'lucide-react';
 import SurveyCard from './components/SurveyCard';
-import SearchForm, { SearchStatus } from './components/SearchForm';
+import SearchForm, { NewYearEventBanner, SearchStatus } from './components/SearchForm';
 import UpdateLogBoard from './components/UpdateLogBoard';
 import HeroHeader from './components/HeroHeader';
 import KeySettingsModal from './components/KeySettingsModal';
@@ -272,6 +272,11 @@ const AuthorizedApp: React.FC<{ bypassKey: string }> = ({ bypassKey }) => {
         )}
       </div>
       {data && <div className="maple-result-notice"><ServiceAdjustmentNotice /></div>}
+      {data && (
+        <div className="maple-result-newyear-wrap max-w-[1600px] mx-auto px-6">
+          <NewYearEventBanner variant="result" />
+        </div>
+      )}
 
       <div className="maple-manual-ad-inline maple-manual-ad-below-ticker" aria-label="跑馬燈下方廣告">
         <MapleResponsiveAdPlacement
