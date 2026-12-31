@@ -98,7 +98,7 @@ body :is(button, input, [role="button"], a)[data-lg-refract]:not(.lg-glass, .for
     filter: drop-shadow(0 1px 4px color-mix(in srgb, var(--vp-c-brand-1) 35%, transparent));
   }
 }
-html body :is(#maplestory-root .maple-tools, .maple-ui-modal, .maple-tools-dialog, #maplestory-root .maple-tool-grid) button:not([data-liquid-glass] *, .lg-input__clear, .pure-liquid-seg *, [data-lg-painted]) {
+html body :is(#maplestory-root .maple-tools, .maple-ui-modal, .maple-tools-dialog, #maplestory-root .maple-tool-grid) button:not([data-liquid-glass] *, .lg-input__clear, .pure-liquid-seg *) {
   box-shadow: var(--hb-button-edge) !important;
 }
 html body .maple-ui-modal :is(.maple-ui-btn, .maple-calculator-tab:not(.is-active)):not(:hover) {
@@ -161,7 +161,7 @@ html body .maple-ui-modal .lg-button__label { white-space: nowrap }
     .maple-ui-modal .maple-ui-btn,
     .maple-profile-actions button,
     .share-container .icon-btn
-  ):hover:not(:disabled, [data-lg-painted]) {
+  ):hover:not(:disabled) {
     background-image:
       radial-gradient(ellipse 96px 56px at var(--lg-mx, 50%) var(--lg-my, 28%), rgba(255, 255, 255, 0.44), rgba(168, 238, 255, 0.14) 46%, transparent 76%) !important;
   }
@@ -175,7 +175,7 @@ html body .maple-ui-modal .lg-button__label { white-space: nowrap }
     .maple-ui-modal .maple-ui-btn,
     .maple-profile-actions button,
     .share-container .icon-btn
-  ):hover:not(:disabled, [data-lg-painted]) {
+  ):hover:not(:disabled) {
     background-image:
       radial-gradient(ellipse 96px 56px at var(--lg-mx, 50%) var(--lg-my, 28%), rgba(255, 255, 255, 0.28), rgba(142, 232, 255, 0.1) 46%, transparent 76%) !important;
   }
@@ -218,12 +218,17 @@ html body .maple-ui-modal .lg-button__label { white-space: nowrap }
     background-image: var(--hb-vote-glints), var(--hb-vote-fill) !important;
     box-shadow: var(--hb-vote-shadow) !important;
   }
+  /* Suppress Liquid Glass 5.0's opaque WebGL paint canvas on site controls so the native
+     translucent CSS glass + real backdrop-filter stays crisp, aligned, and free of double rims. */
+  .lg-glass[data-lg-painted]:is(.lg-button, .lg-input__field, .maple-query-submit, .maple-search-best, .maple-survey-submit) > .lg-paint {
+    display: none !important;
+  }
   :is(.maple-query-submit, .maple-search-best, .maple-survey-toggle, .maple-landscape button,
       .maple-survey-submit, .maple-pagination-go-button, .new-post-btn, .pagination-button,
       .opencc-converter-page .copy-button, html:not(.dark) :is(.about-button, .portfolio-button),
       .about-button:not(.about-button--primary), .portfolio-button:not(.portfolio-button--primary), .service-notice-back,
       .fuwari-pagination button, .nav-btn, .close-btn, .reload-btn, .info-btn,
-      .modal-btn, .load-btn, .btn-secondary, .VPButton.alt):not(:disabled, .active, [aria-current], [aria-pressed="true"], [data-lg-painted]) {
+      .modal-btn, .load-btn, .btn-secondary, .VPButton.alt):not(:disabled, .active, [aria-current], [aria-pressed="true"]) {
     border-radius: 999px !important;
     border: 1px solid var(--hb-control-line) !important;
     background: var(--hb-vote-glints), var(--hb-vote-fill),
@@ -234,6 +239,11 @@ html body .maple-ui-modal .lg-button__label { white-space: nowrap }
     html:not(.dark) &:hover { --hb-control-fill: rgb(234 251 255 / 54%) }
     &:hover { border-color: var(--vp-c-brand-1) !important }
   }
+  /* Use borderless inset glass edge on Liquid Glass controls for smooth pill corners without seam clipping. */
+  .lg-glass:is(.maple-query-submit, .maple-search-best, .maple-survey-submit):not(:disabled) {
+    border: 0 !important;
+    box-shadow: var(--hb-button-edge) !important;
+  }
   /* The package already draws a directional rim. Do not add a second bright outline. */
   .lg-glass[data-lg-refract]:is(.maple-query-submit, .maple-search-best, .maple-survey-toggle, .maple-landscape button, .icon-btn) {
     --hb-vote-shadow: var(--lg-selection-lens-bevel), inset 0 0 0 1px var(--lg-edge), var(--lg-shadow);
@@ -241,21 +251,8 @@ html body .maple-ui-modal .lg-button__label { white-space: nowrap }
     --hb-vote-glints: radial-gradient(ellipse 72px 40px at var(--lg-mx, 50%) var(--lg-my, 50%),
       var(--hb-press-light, var(--hb-hover-light, transparent)), transparent);
   }
-  /* Liquid Glass 5.0 WebGL controls paint their own capsule rim, fill and shadow. */
-  .lg-glass[data-lg-painted]:is(.lg-button, .maple-query-submit, .maple-search-best, .maple-survey-submit) {
-    border: 0 !important;
-    background: none !important;
-    box-shadow: none !important;
-    -webkit-backdrop-filter: none !important;
-    backdrop-filter: none !important;
-  }
-  .lg-glass[data-lg-painted]:is(.maple-search-best, .maple-survey-submit):not(:disabled) {
-    border-radius: 999px !important;
-    color: var(--banner-ink, var(--hb-control-ink, var(--hb-glass-ink))) !important;
-    text-shadow: var(--hb-control-halo, none) !important;
-  }
   /* One lens per surface. Input text and vote controls stay outside displacement maps. */
-  :is(.maple-query-card .maple-search-best:not([data-lg-painted]), .maple-survey-toggle, .maple-landscape button,
+  :is(.maple-query-card .maple-search-best, .maple-survey-toggle, .maple-landscape button,
       .share-container .icon-btn, .about-button, .portfolio-button, .opencc-converter-page .buttons-group button,
       .maple-tool-grid > button, .maple-profile-actions button, .maple-ui-modal .maple-ui-btn,
       .fuwari-pagination button, .VPButton.alt) {
@@ -295,16 +292,11 @@ html body .maple-ui-modal .lg-button__label { white-space: nowrap }
   #maplestory-root .maple-query-card .maple-date-control input:not(:focus) {
     box-shadow: var(--hb-button-edge) !important;
   }
-  #maplestory-root .maple-query-submit:not([data-lg-painted]) {
-    background: var(--hb-vote-glints), linear-gradient(155deg, #108296e6, #05465af5) !important;
-    box-shadow: var(--hb-vote-shadow) !important;
+  #maplestory-root .maple-query-submit {
+    border: 0 !important;
+    background: var(--hb-vote-glints), linear-gradient(155deg, #108296d9, #05465aeb) !important;
+    box-shadow: var(--hb-button-edge) !important;
     color: white !important;
-  }
-  #maplestory-root .maple-query-submit[data-lg-painted] {
-    border-radius: 999px !important;
-    --lg-glass-fill: #08768a;
-    --lg-paint-fill: #08768a;
-    color: #ffffff !important;
   }
 }
 
