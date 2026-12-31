@@ -34,27 +34,34 @@ const REWARD_ICONS = {
   '閃炫方塊': { src: equalityCubeIcon, pixel: true },
 }
 
-// --- Constants & Config ---
-const COST_PER_DRAW = 27
+// --- Constants & Config (2027 羊年大吉官方機率：eventadid=16019) ---
+const COST_SINGLE_DRAW = 30
+const COST_TEN_PACK = 270
+const COST_PER_DRAW_PACK_AVG = COST_TEN_PACK / 10
+
 const PROBABILITIES = {
-  "馬": 0.0015, "羊": 0.0020, "猴": 0.0025,
-  "雞": 0.0080, "狗": 0.0090, "豬": 0.0100,
-  "鼠": 0.0250, "牛": 0.0300, "虎": 0.0350,
-  "兔": 0.2920, "龍": 0.2925, "蛇": 0.2925
+  "羊": 0.0022, "猴": 0.0026, "雞": 0.0030,
+  "狗": 0.0080, "豬": 0.0090, "鼠": 0.0100,
+  "牛": 0.0250, "虎": 0.0300, "兔": 0.0350,
+  "龍": 0.2914, "蛇": 0.2919, "馬": 0.2919
 }
 
+const RARE_ZODIACS = ['羊', '猴', '雞']
+// 兌換小吉／中吉／大吉時優先消耗機率最高（最常見）的生肖，避免誤耗稀有氣息
+const COMMON_FIRST_ORDER = Object.keys(PROBABILITIES).reverse()
+
 const ZODIAC_ICONS = {
-  "馬": "🐴", "羊": "🐐", "猴": "🐵",
-  "雞": "🐔", "狗": "🐶", "豬": "🐷",
-  "鼠": "🐭", "牛": "🐂", "虎": "🐯",
-  "兔": "🐰", "龍": "🐉", "蛇": "🐍"
+  "羊": "🐐", "猴": "🐵", "雞": "🐔",
+  "狗": "🐶", "豬": "🐷", "鼠": "🐭",
+  "牛": "🐂", "虎": "🐯", "兔": "🐰",
+  "龍": "🐉", "蛇": "🐍", "馬": "🐴"
 }
 
 const ZODIAC_GROUPS = [
-  { name: '稀有', tone: 'amber', items: ['馬', '羊', '猴'] },
-  { name: '珍稀', tone: 'violet', items: ['雞', '狗', '豬'] },
-  { name: '進階', tone: 'blue', items: ['鼠', '牛', '虎'] },
-  { name: '一般', tone: 'jade', items: ['兔', '龍', '蛇'] }
+  { name: '稀有', tone: 'amber', items: ['羊', '猴', '雞'] },
+  { name: '珍稀', tone: 'violet', items: ['狗', '豬', '鼠'] },
+  { name: '進階', tone: 'blue', items: ['牛', '虎', '兔'] },
+  { name: '一般', tone: 'jade', items: ['龍', '蛇', '馬'] }
 ]
 
 const TABS = {
@@ -99,14 +106,23 @@ const BOX_DEFINITIONS = {
 }
 
 const EXCHANGE_PRICES = {
-  "馬": 1500, "羊": 1500, "猴": 1500,
-  "雞": 200, "狗": 200, "豬": 200,
-  "鼠": 50, "牛": 50, "虎": 50,
-  "兔": 10, "龍": 10, "蛇": 10
+  "羊": 1500, "猴": 1500, "雞": 1500,
+  "狗": 200, "豬": 200, "鼠": 200,
+  "牛": 50, "虎": 50, "兔": 50,
+  "龍": 10, "蛇": 10, "馬": 10
+}
+
+function getDrawCost(times) {
+  return Math.floor(times / 10) * COST_TEN_PACK + (times % 10) * COST_SINGLE_DRAW
+}
+
+function getGroupProbability(items) {
+  return (items.reduce((acc, name) => acc + PROBABILITIES[name], 0) * 100).toFixed(2)
 }
 
 // --- State ---
 const totalCost = ref(0)
+const totalDraws = ref(0)
 const counts = reactive({})
 const rewardsCounts = reactive({})
 const essence = ref(0)
@@ -139,16 +155,20 @@ Object.values(BOX_DEFINITIONS).forEach(box => {
 })
 
 // --- Computed ---
-const totalDraws = computed(() => totalCost.value / COST_PER_DRAW)
 const earnedRewards = computed(() => Object.entries(rewardsCounts).filter(([, count]) => count > 0))
 
 const distinctOwnedCount = computed(() => {
   return Object.keys(counts).filter(k => counts[k] > 0).length
 })
 
-const distinctOwnedNames = computed(() => {
-  return Object.keys(counts).filter(k => counts[k] > 0)
-})
+function getBoxConsumeList(requireCount) {
+  return COMMON_FIRST_ORDER.filter(name => counts[name] > 0).slice(0, requireCount)
+}
+
+function boxConsumesRare(boxKey, requireCount) {
+  if (boxKey === 'super') return false
+  return getBoxConsumeList(requireCount).some(name => RARE_ZODIACS.includes(name))
+}
 
 // --- Logic ---
 const cumulative = []
@@ -177,10 +197,10 @@ function draw(times) {
     drawn.push(name)
     currentDrawCounts[name] = (currentDrawCounts[name] || 0) + 1
   }
-  totalCost.value += COST_PER_DRAW * times
+  totalCost.value += getDrawCost(times)
+  totalDraws.value += times
   
-  const rareItems = ['馬', '羊', '猴']
-  const drawnRares = drawn.filter(d => rareItems.includes(d))
+  const drawnRares = drawn.filter(d => RARE_ZODIACS.includes(d))
   const uniqueRares = [...new Set(drawnRares)]
   isRareDraw.value = uniqueRares.length > 0
 
@@ -215,6 +235,7 @@ function clearHistory() {
   if (autoDrawInterval.value) toggleAutoDraw()
   history.value = []
   totalCost.value = 0
+  totalDraws.value = 0
   essence.value = 0
   Object.keys(counts).forEach(k => counts[k] = 0)
   Object.keys(rewardsCounts).forEach(k => rewardsCounts[k] = 0)
@@ -234,10 +255,9 @@ function decompose(name, amount) {
 function decomposeAllExtras() {
   let totalGained = 0
   let details = []
-  const protectedItems = ['馬', '羊', '猴'] // Protect rare items
   
   Object.keys(counts).forEach(name => {
-    if (protectedItems.includes(name)) return // Skip protected items
+    if (RARE_ZODIACS.includes(name)) return // Protect rare items
 
     if (counts[name] > 1) {
       const amount = counts[name] - 1
@@ -251,9 +271,9 @@ function decomposeAllExtras() {
   if (totalGained > 0) {
     essence.value += totalGained
     pushHistory('分解', `一鍵分解: ${details.join(', ')}，共獲得 ${totalGained} 精華`)
-    toast.value.show(`分解成功！共獲得 ${totalGained} 精華\n(已自動略過稀有生肖：馬、羊、猴)`)
+    toast.value.show(`分解成功！共獲得 ${totalGained} 精華\n(已自動略過稀有生肖：羊、猴、雞)`)
   } else {
-    toast.value.show('沒有多餘的普通生肖可分解（稀有生肖與每種保留 1 隻不分解）')
+    toast.value.show('沒有多餘的普通生肖可分解（稀有生肖羊、猴、雞與每種保留 1 隻不分解）')
   }
 }
 
@@ -297,10 +317,8 @@ function exchange(boxKey) {
     return
   }
 
-  // Consume distinct zodiacs
-  const owned = [...distinctOwnedNames.value]
-  const shuffled = owned.sort(() => Math.random() - 0.5)
-  const toConsume = shuffled.slice(0, box.require)
+  // 優先消耗機率最高（最常見）的生肖，保護稀有的羊／猴／雞
+  const toConsume = getBoxConsumeList(box.require)
   
   toConsume.forEach(name => {
     counts[name]--
@@ -348,13 +366,13 @@ function toggleSimulateFrenzy() {
     pushSimHistory('開始一鍵水溝模擬輪迴碑石抽取...')
     
     simInterval.value = setInterval(() => {
-      // Batch draws for speed (50 draws per tick)
+      // Batch draws for speed (50 draws = 5 組十連抽 per tick)
       const batchSize = 50
       for (let i = 0; i < batchSize; i++) {
         const name = weightedDrawName()
         simInventory[name]++
         simResult.draws++
-        simResult.cost += COST_PER_DRAW
+        simResult.cost += COST_PER_DRAW_PACK_AVG
       }
       
       // Check Exchange
@@ -560,25 +578,25 @@ onUnmounted(() => {
         <button v-for="{ times, icon } in DRAW_OPTIONS" :key="times" data-no-glass class="action" @click="draw(times)">
           <component :is="icon" aria-hidden="true" />
           <span>{{ times }} {{ times === 1 ? '抽' : '連抽' }}
-            <small>{{ formatCurrency(COST_PER_DRAW * times) }}</small>
+            <small>{{ formatCurrency(getDrawCost(times)) }}</small>
           </span>
         </button>
         <button data-no-glass class="action auto" :class="{ running: autoDrawInterval }"
           :aria-pressed="!!autoDrawInterval" @click="toggleAutoDraw">
           <CircleStop v-if="autoDrawInterval" /><InfinityIcon v-else />
           <span>{{ autoDrawInterval ? '停止水溝' : '一鍵水溝' }}
-            <small>{{ autoDrawInterval ? '自動連抽中' : '自動抽至集齊' }}</small>
+            <small>{{ autoDrawInterval ? '自動連抽中' : '自動 10 連抽至集齊' }}</small>
           </span>
         </button>
       </div>
 
       <div class="section-head">
         <h2><BookOpen />十二生肖圖鑑</h2>
-        <span>單抽機率 · 持有數量</span>
+        <span>2027 官方單抽機率（單抽 $30／10 抽 $270）· 持有數量</span>
       </div>
       <div class="two-cols">
         <div v-for="(group, index) in ZODIAC_GROUPS" :key="group.name" :class="group.tone">
-          <h3 class="tier"><Sparkle :size="15" fill="currentColor" />{{ group.name }}<small>Group {{ index + 1 }}</small></h3>
+          <h3 class="tier"><Sparkle :size="15" fill="currentColor" />{{ group.name }}<small>Group {{ index + 1 }} · {{ getGroupProbability(group.items) }}%</small></h3>
           <div class="signs">
             <div v-for="zodiac in group.items" :key="zodiac" class="sign" :class="{ owned: counts[zodiac] > 0 }">
               <div class="odds">{{ (PROBABILITIES[zodiac] * 100).toFixed(2) }}%</div>
@@ -607,9 +625,22 @@ onUnmounted(() => {
                 class="prize-icon" :class="{ pixel: REWARD_ICONS[reward].pixel }" />
               <span>{{ reward }}</span>
             </span>
-            <span class="pill" :class="{ won: rewardsCounts[reward] }">× {{ rewardsCounts[reward] }}</span>
+            <span class="prize-meta">
+              <small class="prize-rate">33.33%</small>
+              <span class="pill" :class="{ won: rewardsCounts[reward] }">× {{ rewardsCounts[reward] }}</span>
+            </span>
           </li>
         </ul>
+        <p class="consume-preview" :class="{ warn: distinctOwnedCount >= box.require && boxConsumesRare(key, box.require) }">
+          <template v-if="distinctOwnedCount >= box.require">
+            <template v-if="boxConsumesRare(key, box.require)">⚠️ 將消耗稀有氣息：</template>
+            <template v-else>優先消耗常見生肖：</template>
+            {{ getBoxConsumeList(box.require).join('、') }}
+          </template>
+          <template v-else>
+            {{ key === 'super' ? '需集齊全部 12 種生肖各 1 個' : '兌換時自動優先消耗最常見生肖，保護羊／猴／雞' }}
+          </template>
+        </p>
         <button data-no-glass class="action" :disabled="distinctOwnedCount < box.require" @click="exchange(key)">
           {{ distinctOwnedCount >= box.require ? '立即兌換' : '還差 ' + (box.require - distinctOwnedCount) + ' 種氣息' }}
         </button>
@@ -623,7 +654,7 @@ onUnmounted(() => {
           <span class="pill balance"><Gem :size="18" />精華 {{ essence.toLocaleString('zh-TW') }}</span>
         </div>
         <button data-no-glass class="action" @click="decomposeAllExtras">一鍵分解多餘生肖</button>
-        <p class="hint"><ShieldCheck :size="16" />保留所有馬、羊、猴，其他生肖各留 1 個。</p>
+        <p class="hint"><ShieldCheck :size="16" />保留所有羊、猴、雞，其他生肖各留 1 個。</p>
         <div class="stock">
           <div v-for="(count, name) in counts" :key="name">
             <div><span class="emoji">{{ ZODIAC_ICONS[name] }}</span>{{ name }}</div>
@@ -636,7 +667,7 @@ onUnmounted(() => {
       <div class="glass panel shop">
         <div class="section-head">
           <h2><ShoppingBag />精華商店</h2>
-          <span>每分解 1 個氣息獲得 1 精華</span>
+          <span>每分解 1 個氣息獲得 1 精華（沿用 1500/200/50/10 基準）</span>
         </div>
         <div v-for="(price, name) in EXCHANGE_PRICES" :key="name" class="listing">
           <span class="emoji">{{ ZODIAC_ICONS[name] }}</span><b>{{ name }}</b>
@@ -1077,6 +1108,23 @@ html.dark .newyear-event-container {
 .prize-icon.pixel { image-rendering: pixelated }
 .prizes li + li, .listing + .listing, .log-entry + .log-entry { border-top: 1px solid var(--line) }
 .prizes .pill, .winnings .pill { flex: none }
+.prize-meta { display: inline-flex; align-items: center; gap: 8px; flex: none }
+.prize-rate { color: var(--vp-c-text-2); font-size: 12px; font-weight: 600 }
+.consume-preview {
+  font-size: 12.5px;
+  color: var(--vp-c-text-2);
+  background: var(--inset);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 7px 11px;
+  line-height: 1.45;
+}
+.consume-preview.warn {
+  color: var(--amber);
+  border-color: color-mix(in srgb, var(--amber) 45%, transparent);
+  background: color-mix(in srgb, var(--amber) var(--tint), transparent);
+  font-weight: 650;
+}
 .prizes .won, .winnings .won { color: var(--jade); background: color-mix(in srgb, var(--jade) var(--tint), transparent) }
 .scroll .action:enabled { box-shadow: inset 0 0 0 1px #ffd98a, 0 4px 14px #ea8f3052 }
 
