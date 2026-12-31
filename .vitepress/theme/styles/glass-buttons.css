@@ -218,9 +218,11 @@ html body .maple-ui-modal .lg-button__label { white-space: nowrap }
     background-image: var(--hb-vote-glints), var(--hb-vote-fill) !important;
     box-shadow: var(--hb-vote-shadow) !important;
   }
-  /* Suppress Liquid Glass 5.0's opaque WebGL paint canvas on site controls so the native
-     translucent CSS glass + real backdrop-filter stays crisp, aligned, and free of double rims. */
-  .lg-glass[data-lg-painted]:is(.lg-button, .lg-input__field, .maple-query-submit, .maple-search-best, .maple-survey-submit) > .lg-paint {
+  /* Suppress Liquid Glass 5.0's opaque WebGL paint canvas ONLY on controls that already
+     render the site's own translucent CSS glass, leaving standalone GlassButton/GlassInput
+     controls (API settings, modal actions, etc.) on native 5.0 WebGL glass. */
+  .lg-glass[data-lg-painted]:is(.maple-query-submit, .maple-search-best, .maple-survey-submit) > .lg-paint,
+  .maple-character-search-input .lg-input__field.lg-glass[data-lg-painted] > .lg-paint {
     display: none !important;
   }
   :is(.maple-query-submit, .maple-search-best, .maple-survey-toggle, .maple-landscape button,
