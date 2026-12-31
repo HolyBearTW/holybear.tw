@@ -1784,7 +1784,7 @@ body.theme-christmas .content-container {
  * 1. 隔離背景層，避免 Canvas 重繪觸發全局 Backdrop Filter 重新計算 
  * 2. 修正包含 Backdrop Filter 元件的堆疊環境 
  */
-canvas, 
+canvas:not([data-glass-stage] canvas):not(.lg-paint):not(.glass-surface__canvas),
 [class*="-background"],
 :not(body)[class*="-bg"]:not(.image-bg) {
   transform: translate3d(0, 0, 0) !important;
