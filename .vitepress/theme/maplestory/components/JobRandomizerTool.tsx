@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import MapleTabs from './MapleTabs';
 import { Dices, History, RotateCcw, Search, Trash2 } from 'lucide-react';
 import {
   JOB_ARTWORK_MAPPING,
@@ -292,27 +293,9 @@ export default function JobRandomizerTool() {
           </button>
         </div>
 
-        <div className="flex min-w-0 flex-wrap gap-1.5" role="group" aria-label="抽選人數">
-          {DRAW_COUNTS.map((count) => {
-            const selected = drawCount === count;
-            return (
-              <button
-                key={count}
-                type="button"
-                aria-pressed={selected}
-                className="min-h-10 min-w-[4.25rem] flex-1 rounded-xl px-3 py-2 text-sm font-bold sm:flex-none"
-                style={{
-                  border: `1px solid ${selected ? cyan : line}`,
-                  background: selected ? cyanSoft : fill,
-                  color: selected ? cyan : ink,
-                }}
-                onClick={() => setDrawCount(count)}
-              >
-                {count === 1 ? '單抽 1' : `連抽 ${count}`}
-              </button>
-            );
-          })}
-        </div>
+        <MapleTabs label="抽選人數" className="maple-compact-tabs" minSlot={68}
+          tabs={DRAW_COUNTS.map(count => ({ key: count, label: count === 1 ? '單抽 1' : `連抽 ${count}` }))}
+          value={drawCount} onChange={setDrawCount} />
 
         <label className="flex min-w-0 items-start gap-2 text-sm font-semibold">
           <input

@@ -15,7 +15,7 @@ interface AiAnalysisPanelProps {
   progressMessage: string;
   handleAiAnalyze: (overrideIgnoreWarnings?: boolean) => void;
   geminiModel: string;
-  setShowKeySettings: (show: boolean) => void;
+  onShowKeySettings: () => void;
   setDropRateWarningData: (data: { drop: number; meso: number } | null) => void;
 }
 
@@ -38,7 +38,7 @@ const AiAnalysisPanel: React.FC<AiAnalysisPanelProps> = ({
   progressMessage,
   handleAiAnalyze,
   geminiModel,
-  setShowKeySettings,
+  onShowKeySettings,
   setDropRateWarningData,
 }) => {
   return (
@@ -151,7 +151,8 @@ const AiAnalysisPanel: React.FC<AiAnalysisPanelProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => setShowKeySettings(true)}
+                  onClick={onShowKeySettings}
+                  aria-haspopup="dialog"
                   className="maple-ai-settings-button text-xs font-semibold flex items-center gap-1.5 transition-colors px-2.5 py-1.5"
                 >
                   <Settings className="w-3.5 h-3.5" />

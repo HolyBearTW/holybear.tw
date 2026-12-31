@@ -142,6 +142,149 @@ function renderForceRequirement(forceType: 'arc' | 'aut' | null, forceRequired: 
   return <span className={`maple-boss-db-force-badge is-${forceType}`}>{text}</span>;
 }
 
+const ROW_BATCH_SIZE = 20;
+
+interface MultiplierInputs {
+  activeLevel: number | null;
+  parsedArc: number | null;
+  parsedAut: number | null;
+}
+
+function BossList({ rows, ...inputs }: MultiplierInputs & { rows: BaseBossEntry[] }) {
+  const [visibleCount, setVisibleCount] = useState(ROW_BATCH_SIZE);
+
+  // 每批掛載後再排下一批，讓搜尋、篩選和排序可以優先更新整份資料。
+  useEffect(() => {
+    if (visibleCount < rows.length) {
+      React.startTransition(() => setVisibleCount(visibleCount + ROW_BATCH_SIZE));
+    }
+  }, [rows.length, visibleCount]);
+
+  return (
+    <ul className="maple-boss-db-list" aria-label="BOSS 資料清單" aria-busy={visibleCount < rows.length}>
+      {rows.slice(0, visibleCount).map(entry => (
+        <BossRow key={entry.index} entry={entry} {...inputs} />
+      ))}
+    </ul>
+  );
+}
+
+const BossRow = React.memo(function BossRow({
+  entry: { row, baseCombat }, activeLevel, parsedArc, parsedAut,
+}: MultiplierInputs & { entry: BaseBossEntry }) {
+  const defense = getVerifiedDefense(row.name, row.difficulty);
+  const diffClass = DIFFICULTY_BADGE_CLASS[row.difficulty];
+  const combat = activeLevel !== null
+    ? getBossCombatMultiplier(row, {
+        level: activeLevel,
+        arc: parsedArc ?? 0,
+        aut: parsedAut ?? 0,
+      })
+    : null;
+
+  let levelMult: MultiplierText = { text: '—', tone: 'muted' };
+  let forceMult: MultiplierText = { text: '—', tone: 'muted' };
+  let combinedMult: MultiplierText = { text: '—', tone: 'muted' };
+
+  if (combat && activeLevel !== null) {
+    const levelKnown = combat.requirementKnown || activeLevel >= 300;
+    levelMult = levelKnown
+      ? { text: formatMultiplier(combat.levelMultiplier), tone: toneOfMultiplier(combat.levelMultiplier) }
+      : { text: '—', tone: 'muted', title: '尚未收錄該 BOSS 等級需求' };
+
+    if (combat.forceType === null) {
+      forceMult = { text: '無需求', tone: 'muted' };
+      combinedMult = levelKnown
+        ? { text: formatMultiplier(combat.combinedMultiplier), tone: toneOfMultiplier(combat.combinedMultiplier) }
+        : { text: '—', tone: 'muted' };
+    } else if (!combat.forceRequirementKnown) {
+      forceMult = { text: '未公開', tone: 'muted' };
+      combinedMult = { text: '—', tone: 'muted' };
+    } else {
+      const isArc = combat.forceType === 'arc';
+      const hasMatchingForce = (isArc ? parsedArc : parsedAut) !== null;
+      if (hasMatchingForce) {
+        forceMult = { text: formatMultiplier(combat.forceMultiplier), tone: toneOfMultiplier(combat.forceMultiplier) };
+        combinedMult = levelKnown
+          ? { text: formatMultiplier(combat.combinedMultiplier), tone: toneOfMultiplier(combat.combinedMultiplier) }
+          : { text: '—', tone: 'muted' };
+      } else {
+        forceMult = { text: isArc ? '填 ARC' : '填 AUT', tone: 'warn' };
+        combinedMult = { text: '—', tone: 'muted' };
+      }
+    }
+  }
+
+  return (
+    <li className="maple-boss-db-row">
+      <div className="maple-boss-db-cell-name">
+        <div className="maple-boss-db-name-left">
+          <BossIcon name={row.name} compact />
+          <span className="maple-boss-db-name">{row.name}</span>
+        </div>
+        <span className={`maple-boss-db-diff maple-boss-db-diff-mobile ${diffClass}`}>
+          {row.difficulty}
+        </span>
+      </div>
+
+      <div className="maple-boss-db-diff-desktop">
+        <span className={`maple-boss-db-diff ${diffClass}`}>{row.difficulty}</span>
+      </div>
+
+      <div className="maple-boss-db-cell-hp">
+        <div className="maple-boss-db-hp">{formatBossHp(row.hpTrillion)}</div>
+        <div className="maple-boss-db-formula">{row.formula}</div>
+      </div>
+
+      <div className="maple-boss-db-meta-group">
+        <div className="maple-boss-db-meta-item">
+          <span className="maple-boss-db-meta-label">限時</span>
+          <span>{row.timeLimitMinutes} 分鐘</span>
+        </div>
+
+        <div className="maple-boss-db-meta-item">
+          <span className="maple-boss-db-meta-label">等級</span>
+          <span>{baseCombat.requirementKnown ? `Lv.${baseCombat.bossLevel}` : '—'}</span>
+        </div>
+
+        <div className="maple-boss-db-meta-item">
+          {renderForceRequirement(baseCombat.forceType, baseCombat.forceRequired)}
+        </div>
+
+        <div className="maple-boss-db-meta-item">
+          <span className="maple-boss-db-meta-label">防禦</span>
+          {defense !== null
+            ? <span title="MapleKit v284 與巴哈討論串一致且無質疑">{defense}%</span>
+            : <span title="兩來源不一致或未雙重核實，暫不填入">—</span>}
+        </div>
+      </div>
+
+      <div className="maple-boss-db-cell-mult">
+        {combat ? (
+          <div className="maple-boss-db-mult-grid">
+            <span className="maple-boss-db-mult-pair" title={levelMult.title}>
+              <span className="maple-boss-db-mult-label">等級</span>
+              <span className={`maple-boss-db-mult-value is-${levelMult.tone}`}>{levelMult.text}</span>
+            </span>
+            <span className="maple-boss-db-mult-pair">
+              <span className="maple-boss-db-mult-label">
+                {combat.forceType ? combat.forceType.toUpperCase() : '力量'}
+              </span>
+              <span className={`maple-boss-db-mult-value is-${forceMult.tone}`}>{forceMult.text}</span>
+            </span>
+            <span className="maple-boss-db-mult-pair">
+              <span className="maple-boss-db-mult-label">合計</span>
+              <span className={`maple-boss-db-mult-value is-${combinedMult.tone}`}>{combinedMult.text}</span>
+            </span>
+          </div>
+        ) : (
+          <span className="maple-boss-db-mult-empty">—</span>
+        )}
+      </div>
+    </li>
+  );
+});
+
 export default function BossDatabaseModal({ onClose }: BossDatabaseModalProps) {
   const [keyword, setKeyword] = useState('');
   const [difficultyFilter, setDifficultyFilter] = useState<DifficultyFilter>('全部');
@@ -248,7 +391,7 @@ export default function BossDatabaseModal({ onClose }: BossDatabaseModalProps) {
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div ref={dialogRef} className="maple-ui-modal maple-boss-db-modal">
+      <div ref={dialogRef} className="maple-ui-modal maple-boss-db-modal" data-no-glass="">
         <header className="maple-ui-header maple-boss-db-header">
           <div className="maple-boss-db-heading">
             <span className="maple-ui-icon-badge maple-boss-db-icon" aria-hidden="true">
@@ -455,123 +598,7 @@ export default function BossDatabaseModal({ onClose }: BossDatabaseModalProps) {
                 <span>{hasLevel ? '等級／力量／合計倍率' : '戰鬥倍率（輸入等級試算）'}</span>
               </div>
 
-              <ul className="maple-boss-db-list" aria-label="BOSS 資料清單">
-                {filteredRows.map(({ row, baseCombat }) => {
-                  const diffClass = DIFFICULTY_BADGE_CLASS[row.difficulty];
-                  const combat = activeLevel !== null
-                    ? getBossCombatMultiplier(row, {
-                        level: activeLevel,
-                        arc: parsedArc ?? 0,
-                        aut: parsedAut ?? 0,
-                      })
-                    : null;
-
-                  let levelMult: MultiplierText = { text: '—', tone: 'muted' };
-                  let forceMult: MultiplierText = { text: '—', tone: 'muted' };
-                  let combinedMult: MultiplierText = { text: '—', tone: 'muted' };
-
-                  if (combat && activeLevel !== null) {
-                    const levelKnown = combat.requirementKnown || activeLevel >= 300;
-                    levelMult = levelKnown
-                      ? { text: formatMultiplier(combat.levelMultiplier), tone: toneOfMultiplier(combat.levelMultiplier) }
-                      : { text: '—', tone: 'muted', title: '尚未收錄該 BOSS 等級需求' };
-
-                    if (combat.forceType === null) {
-                      forceMult = { text: '無需求', tone: 'muted' };
-                      combinedMult = levelKnown
-                        ? { text: formatMultiplier(combat.combinedMultiplier), tone: toneOfMultiplier(combat.combinedMultiplier) }
-                        : { text: '—', tone: 'muted' };
-                    } else if (!combat.forceRequirementKnown) {
-                      forceMult = { text: '未公開', tone: 'muted' };
-                      combinedMult = { text: '—', tone: 'muted' };
-                    } else {
-                      const isArc = combat.forceType === 'arc';
-                      const hasMatchingForce = isArc ? hasArc : hasAut;
-                      if (hasMatchingForce) {
-                        forceMult = { text: formatMultiplier(combat.forceMultiplier), tone: toneOfMultiplier(combat.forceMultiplier) };
-                        combinedMult = levelKnown
-                          ? { text: formatMultiplier(combat.combinedMultiplier), tone: toneOfMultiplier(combat.combinedMultiplier) }
-                          : { text: '—', tone: 'muted' };
-                      } else {
-                        forceMult = { text: isArc ? '填 ARC' : '填 AUT', tone: 'warn' };
-                        combinedMult = { text: '—', tone: 'muted' };
-                      }
-                    }
-                  }
-
-                  return (
-                    <li key={`${row.name}-${row.difficulty}`} className="maple-boss-db-row">
-                      <div className="maple-boss-db-cell-name">
-                        <div className="maple-boss-db-name-left">
-                          <BossIcon name={row.name} compact />
-                          <span className="maple-boss-db-name">{row.name}</span>
-                        </div>
-                        <span className={`maple-boss-db-diff maple-boss-db-diff-mobile ${diffClass}`}>
-                          {row.difficulty}
-                        </span>
-                      </div>
-
-                      <div className="maple-boss-db-diff-desktop">
-                        <span className={`maple-boss-db-diff ${diffClass}`}>{row.difficulty}</span>
-                      </div>
-
-                      <div className="maple-boss-db-cell-hp">
-                        <div className="maple-boss-db-hp">{formatBossHp(row.hpTrillion)}</div>
-                        <div className="maple-boss-db-formula">{row.formula}</div>
-                      </div>
-
-                      <div className="maple-boss-db-meta-group">
-                        <div className="maple-boss-db-meta-item">
-                          <span className="maple-boss-db-meta-label">限時</span>
-                          <span>{row.timeLimitMinutes} 分鐘</span>
-                        </div>
-
-                        <div className="maple-boss-db-meta-item">
-                          <span className="maple-boss-db-meta-label">等級</span>
-                          <span>{baseCombat.requirementKnown ? `Lv.${baseCombat.bossLevel}` : '—'}</span>
-                        </div>
-
-                        <div className="maple-boss-db-meta-item">
-                          {renderForceRequirement(baseCombat.forceType, baseCombat.forceRequired)}
-                        </div>
-
-                        <div className="maple-boss-db-meta-item">
-                          <span className="maple-boss-db-meta-label">防禦</span>
-                          {(() => {
-                            const def = getVerifiedDefense(row.name, row.difficulty);
-                            return def !== null
-                              ? <span title="MapleKit v284 與巴哈討論串一致且無質疑">{def}%</span>
-                              : <span title="兩來源不一致或未雙重核實，暫不填入">—</span>;
-                          })()}
-                        </div>
-                      </div>
-
-                      <div className="maple-boss-db-cell-mult">
-                        {combat ? (
-                          <div className="maple-boss-db-mult-grid">
-                            <span className="maple-boss-db-mult-pair" title={levelMult.title}>
-                              <span className="maple-boss-db-mult-label">等級</span>
-                              <span className={`maple-boss-db-mult-value is-${levelMult.tone}`}>{levelMult.text}</span>
-                            </span>
-                            <span className="maple-boss-db-mult-pair">
-                              <span className="maple-boss-db-mult-label">
-                                {combat.forceType ? combat.forceType.toUpperCase() : '力量'}
-                              </span>
-                              <span className={`maple-boss-db-mult-value is-${forceMult.tone}`}>{forceMult.text}</span>
-                            </span>
-                            <span className="maple-boss-db-mult-pair">
-                              <span className="maple-boss-db-mult-label">合計</span>
-                              <span className={`maple-boss-db-mult-value is-${combinedMult.tone}`}>{combinedMult.text}</span>
-                            </span>
-                          </div>
-                        ) : (
-                          <span className="maple-boss-db-mult-empty">—</span>
-                        )}
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
+              <BossList rows={filteredRows} activeLevel={activeLevel} parsedArc={parsedArc} parsedAut={parsedAut} />
             </>
           ) : (
             <div className="maple-boss-db-empty">

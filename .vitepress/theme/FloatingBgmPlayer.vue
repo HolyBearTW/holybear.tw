@@ -44,6 +44,7 @@ const BOSS_BATTLE_MUSIC = {
 }
 
 const musicList = ref([
+  { src: '/music/MapleStory_EternalSlumber.mp3', title: '楓之谷：終末聯邦 - 永恆沉睡 (Eternal Slumber)' },
   SKY_CITY_MUSIC,
   { src: '/music/MapleStory_SilentProtocol.mp3', title: '楓之谷 - 核心塔' },
   { src: '/music/Zelda/Hyrule_Warriors_Age_of_Imprisonment_OST_-_Main_Theme.mp3', title: '薩爾達無雙：封印戰記 - 主題曲' },
@@ -116,8 +117,6 @@ const INDEX_KEY = 'holybear-bgm-index'
 const PLAYER_OPEN_KEY = 'holybear-bgm-player-open'
 const REPEAT_ONE_KEY = 'holybear-bgm-repeat-one'
 const THEME_MUSIC_ENABLED_KEY = 'holybear-theme-music-enabled'
-const PLAYLIST_RESET_VERSION_KEY = 'holybear-bgm-playlist-reset-version'
-const PLAYLIST_RESET_VERSION = 'upon-the-sky-first-v2'
 
 const THEME_MUSIC = {
   mapleforest: FOREST_TOWN_MUSIC,
@@ -143,6 +142,8 @@ const themeMusicPromptRef = ref(null)
 const themeMusicPromptStyle = ref({})
 const playlistItemsRef = ref(null)
 const playing = ref(false)
+const resumeAfterVideo = ref(false)
+let homeVideoPlaying = false
 const volume = ref(0.6)
 const volumeBeforeMute = ref(0.6)
 const currentIndex = ref(0)
@@ -179,8 +180,8 @@ let leaveTimer = null
 const isHovering = ref(false)
 const isClicked = ref(false)
 
+const autoplayEvents = ['pointerdown', 'click', 'keydown', 'touchstart', 'touchend']
 let autoPlayListener = null
-let themeMusicPromptListener = null
 let themeMusicPromptPositionFrame = null
 let themeMusicPromptResizeObserver = null
 let themeMusicPromptDomObserver = null
@@ -202,8 +203,8 @@ let initialPlaybackPending = false
 let currentBackgroundTheme = defaultTheme
 
 function clearAutoplayOnInteraction() {
-  if (!autoPlayListener || typeof document === 'undefined') return
-  document.body.removeEventListener('click', autoPlayListener, true)
+  if (!autoPlayListener) return
+  for (const type of autoplayEvents) document.removeEventListener(type, autoPlayListener, true)
   autoPlayListener = null
 }
 
@@ -316,32 +317,13 @@ function scheduleThemeMusicPromptPosition() {
   })
 }
 
-function clearThemeMusicPromptInteraction() {
-  if (!themeMusicPromptListener || typeof document === 'undefined') return
-  document.body.removeEventListener('click', themeMusicPromptListener, true)
-  themeMusicPromptListener = null
-}
-
-function armThemeMusicPromptOnInteraction() {
-  if (
-    themeMusicPromptListener
-    || themeMusicEnabled.value !== null
-    || !getThemeMusic()
-    || typeof document === 'undefined'
-  ) return
-
-  themeMusicPromptListener = () => {
-    themeMusicPromptListener = null
-    showThemeMusicPrompt.value = true
-  }
-  document.body.addEventListener('click', themeMusicPromptListener, { once: true, capture: true })
-}
-
 function setThemeMusicEnabled(enabled) {
+  const wasEnabled = themeMusicEnabled.value
   themeMusicEnabled.value = enabled
   localStorage.setItem(THEME_MUSIC_ENABLED_KEY, enabled ? 'true' : 'false')
   showThemeMusicPrompt.value = false
-  clearThemeMusicPromptInteraction()
+  if (enabled) playCurrentThemeMusic()
+  else if (wasEnabled && getThemeMusic()?.src === currentSong.value.src) playDefaultMusic()
 }
 
 async function playCurrentThemeMusic() {
@@ -352,28 +334,14 @@ async function playCurrentThemeMusic() {
   if (themeSongIndex < 0) return
 
   repeatOne.value = true
-  localStorage.setItem(REPEAT_ONE_KEY, 'true')
   if (audio.value) audio.value.loop = true
   await selectAndPlaySong(themeSongIndex, { forceRestart: true })
 }
 
-function acceptThemeMusicPrompt() {
-  setThemeMusicEnabled(true)
-  playCurrentThemeMusic()
-}
-
-function declineThemeMusicPrompt() {
-  setThemeMusicEnabled(false)
-  initialPlaybackPending = false
-  intendedToPlay = false
-  clearAutoplayOnInteraction()
-  if (!playing.value) localStorage.setItem(PLAYING_KEY, 'false')
-}
-
-function toggleThemeMusicEnabled() {
-  const enabled = themeMusicEnabled.value !== true
-  setThemeMusicEnabled(enabled)
-  if (enabled) playCurrentThemeMusic()
+function playDefaultMusic() {
+  currentIndex.value = 0
+  repeatOne.value = localStorage.getItem(REPEAT_ONE_KEY) === 'true'
+  playMusic()
 }
 
 function isMobileViewport() {
@@ -394,50 +362,22 @@ function handleLoadingComplete() {
 function startInitialPlaybackWhenReady() {
   if (!isPageLoaded.value || !initialPlaybackPending) return
 
-  const themeSong = getThemeMusic()
-  if (themeSong && themeMusicEnabled.value === null) {
-    initialPlaybackPending = false
-    intendedToPlay = false
-    clearAutoplayOnInteraction()
-    armThemeMusicPromptOnInteraction()
-    return
-  }
-
-  if (themeSong && themeMusicEnabled.value === false) {
-    initialPlaybackPending = false
-    intendedToPlay = false
-    clearAutoplayOnInteraction()
-    return
-  }
-
   initialPlaybackPending = false
-  if (canAttemptPlaybackNow()) {
-    if (themeSong && themeMusicEnabled.value === true) playCurrentThemeMusic()
-    else selectAndPlaySong(currentIndex.value, { forceRestart: true })
-  } else {
-    // 尚未取得使用者互動，只更新畫面，不要把首次訪客誤記成「主動暫停」。
-    playing.value = false
-    syncMediaSessionPlaybackState()
-    syncMediaSessionPositionState()
-    armAutoplayOnInteraction()
-  }
-}
-
-function canAttemptPlaybackNow() {
-  if (typeof navigator === 'undefined' || !navigator.userActivation) return true
-  return navigator.userActivation.hasBeenActive
+  if (navigator.userActivation?.hasBeenActive === false) armAutoplayOnInteraction()
+  else playCurrentThemeMusic()
 }
 
 function armAutoplayOnInteraction() {
   if (autoPlayListener) return
 
-  autoPlayListener = () => {
-    autoPlayListener = null
+  autoPlayListener = (event) => {
+    // 讓播放、靜音與影片按鈕自行處理這次互動，避免先解鎖再反向切換。
+    if (event.target instanceof Element && event.target.closest('[data-bgm-interrupt], .volume-panel, .playlist-item, .theme-music-accept')) return
     if (getThemeMusic() && themeMusicEnabled.value === true) playCurrentThemeMusic()
     else playMusic()
   }
 
-  document.body.addEventListener('click', autoPlayListener, { once: true, capture: true })
+  for (const type of autoplayEvents) document.addEventListener(type, autoPlayListener, { capture: true, passive: true })
 }
 
 /* --- Computed 屬性 --- */
@@ -550,16 +490,16 @@ const bossBattleHandler = async (e) => {
 }
 
 const themeHandler = (e) => {
+  const previousThemeSong = getThemeMusic()
   currentBackgroundTheme = e.detail?.theme || currentBackgroundTheme;
   if (!getThemeMusic()) {
     showThemeMusicPrompt.value = false
-    clearThemeMusicPromptInteraction()
+    if (themeMusicEnabled.value && previousThemeSong?.src === currentSong.value.src) playDefaultMusic()
     return
   }
   if (!e.detail?.userInitiated) return
   if (themeMusicEnabled.value === null) {
     showThemeMusicPrompt.value = true
-    clearThemeMusicPromptInteraction()
   } else if (themeMusicEnabled.value) {
     playCurrentThemeMusic()
   }
@@ -569,30 +509,15 @@ onMounted(async () => {
   // Initialize the mobile presentation before the player can become visible.
   if (isMobileViewport()) collapsePlayerToSidebarButton()
   window.addEventListener('holybear-loading-complete', handleLoadingComplete)
-  const shouldResetPlaylist = localStorage.getItem(PLAYLIST_RESET_VERSION_KEY) !== PLAYLIST_RESET_VERSION
-  if (shouldResetPlaylist) {
-    localStorage.removeItem(INDEX_KEY)
-    localStorage.setItem(INDEX_KEY, '0')
-    localStorage.setItem(PLAYLIST_RESET_VERSION_KEY, PLAYLIST_RESET_VERSION)
-  }
-
+  window.addEventListener('holybear-home-video', handleHomeVideo)
   // 頁面載入時檢查初始主題
-  const savedTheme = getInitialBackgroundTheme();
-  currentBackgroundTheme = savedTheme;
+  currentBackgroundTheme = getInitialBackgroundTheme()
   const savedThemeMusicEnabled = localStorage.getItem(THEME_MUSIC_ENABLED_KEY)
   themeMusicEnabled.value = savedThemeMusicEnabled === 'true'
     ? true
     : savedThemeMusicEnabled === 'false'
       ? false
       : null
-  if (themeMusicEnabled.value === null && getThemeMusic(savedTheme)) {
-    armThemeMusicPromptOnInteraction()
-  }
-
-  const savedIndex = Number(localStorage.getItem(INDEX_KEY))
-  if (Number.isInteger(savedIndex) && savedIndex >= 0 && savedIndex < musicList.value.length) {
-    currentIndex.value = savedIndex
-  }
 
   // 主題事件
   window.addEventListener(THEME_CHANGE_EVENT, themeHandler)
@@ -623,11 +548,6 @@ onMounted(async () => {
     if (volume.value > 0) volumeBeforeMute.value = volume.value
   }
 
-  const savedRepeatOne = localStorage.getItem(REPEAT_ONE_KEY);
-  if (savedRepeatOne !== null) {
-    repeatOne.value = savedRepeatOne === 'true';
-  }
-
   const savedPlayerOpen = localStorage.getItem(PLAYER_OPEN_KEY)
   if (savedPlayerOpen !== null) {
     playerOpen.value = savedPlayerOpen === 'true'
@@ -642,33 +562,20 @@ onMounted(async () => {
   scheduleThemeMusicPromptPosition()
   if (audio.value) {
     audio.value.volume = volume.value;
-    audio.value.loop = repeatOne.value;
     audio.value.addEventListener('timeupdate', updateProgress);
     audio.value.addEventListener('durationchange', handleDurationChange)
     audio.value.addEventListener('seeked', handleAudioSeeked)
     // loadedmetadata 綁在 template (@loadedmetadata)，這裡可以備援但不必要重複綁
 
-    // 統一處理初始播放邏輯
-    const savedPlayingState = localStorage.getItem(PLAYING_KEY)
-    const shouldStartOnInteraction = savedPlayingState !== 'false'
-    const awaitsThemeMusicChoice = Boolean(
-      getThemeMusic(savedTheme) && themeMusicEnabled.value === null
-    )
-    // 實際要求播放時才設定 intendedToPlay，避免 pageshow 提早恢復音訊。
-    if (awaitsThemeMusicChoice) {
-      initialPlaybackPending = true
-      playing.value = false
-      clearAutoplayOnInteraction()
-    } else if (playerOpen.value && shouldStartOnInteraction) {
-      initialPlaybackPending = true
-    } else if (playerOpen.value) {
-      intendedToPlay = false
-      syncPlayingState(false)
+    // 進站只讓已啟用的專屬曲優先。其餘一律從第一首開始，不沿用上次選曲或拒播狀態。
+    const themeSong = themeMusicEnabled.value && getThemeMusic()
+    if (themeSong) {
+      currentIndex.value = musicList.value.findIndex(song => song.src === themeSong.src)
+      repeatOne.value = true
+      initialPlaybackPending = playerOpen.value && localStorage.getItem(PLAYING_KEY) !== 'false'
     } else {
-        // 播放器未開啟，確保播放狀態為 false
-      intendedToPlay = false
-        playing.value = false;
-        localStorage.setItem(PLAYING_KEY, 'false');
+      localStorage.setItem(INDEX_KEY, '0')
+      playDefaultMusic()
     }
 
     syncMediaSessionMetadata()
@@ -681,6 +588,7 @@ onMounted(async () => {
 
 onUnmounted(() => {
   window.removeEventListener('holybear-loading-complete', handleLoadingComplete)
+  window.removeEventListener('holybear-home-video', handleHomeVideo)
   window.removeEventListener(THEME_CHANGE_EVENT, themeHandler)
   window.removeEventListener('holybear-forest-walk', forestWalkHandler)
   window.removeEventListener('holybear-treehouse', treehouseHandler)
@@ -706,9 +614,7 @@ onUnmounted(() => {
     audio.value.removeEventListener('loadedmetadata', onLoadedMetadata)
   }
 
-  if (autoPlayListener) {
-    document.body.removeEventListener('click', autoPlayListener, true)
-  }
+  clearAutoplayOnInteraction()
   window.removeEventListener('resize', scheduleThemeMusicPromptPosition)
   themeMusicPromptResizeObserver?.disconnect()
   themeMusicPromptResizeObserver = null
@@ -719,7 +625,6 @@ onUnmounted(() => {
     window.cancelAnimationFrame(themeMusicPromptPositionFrame)
     themeMusicPromptPositionFrame = null
   }
-  clearThemeMusicPromptInteraction()
   if (hoverTimer) clearTimeout(hoverTimer)
   if (leaveTimer) clearTimeout(leaveTimer)
   if (trackAdvanceUnlockTimer) clearTimeout(trackAdvanceUnlockTimer)
@@ -771,6 +676,7 @@ watch(volume, (newVolume) => {
   if (audio.value) audio.value.volume = newVolume
   localStorage.setItem(VOLUME_KEY, newVolume.toString())
   if (newVolume > 0) volumeBeforeMute.value = newVolume
+  else clearAutoplayOnInteraction()
 })
 
 watch(playerOpen, (val) => {
@@ -779,9 +685,7 @@ watch(playerOpen, (val) => {
     intendedToPlay = false
     resumeOnVisibilityReturn = false
     cancelPlaybackRecovery()
-    if (autoPlayListener) {
-      clearAutoplayOnInteraction()
-    }
+    clearAutoplayOnInteraction()
     setTimeout(() => { showPlayerToggle.value = true }, 400)
   } else {
     showPlayerToggle.value = false
@@ -825,45 +729,58 @@ function ensureCurrentAudioSource() {
 function playMusic() {
   if (!audio.value || !ensureCurrentAudioSource()) return
   initialPlaybackPending = false
-  intendedToPlay = true
   resumeOnVisibilityReturn = false
   cancelPlaybackRecovery()
+  clearAutoplayOnInteraction()
+  resumeAfterVideo.value = homeVideoPlaying
+  if (homeVideoPlaying) return
+  intendedToPlay = true
   audio.value.volume = volume.value
   audio.value.loop = repeatOne.value
-
-  if (autoPlayListener) { // 如果存在未觸發的自動播放監聽器，先移除
-    clearAutoplayOnInteraction()
-  }
 
   audio.value.play().then(() => {
     syncPlayingState(true)
   }).catch(e => {
+    if (e.name === 'AbortError') return
     intendedToPlay = false
     resumeOnVisibilityReturn = false
-    syncPlayingState(false)
 
-    // 如果播放失敗，且是瀏覽器阻止，重新設置監聽器
+    // 瀏覽器擋下自動播放時，保留原本的播放偏好。
     if (e.name === 'NotAllowedError') {
+      playing.value = false
       armAutoplayOnInteraction()
       return
     }
 
+    syncPlayingState(false)
     console.error('音樂播放失敗', e);
   })
 }
 
-function pauseMusic() {
+function handleHomeVideo({ detail: active }) {
+  if (active === homeVideoPlaying) return
+  homeVideoPlaying = active
+  if (active) pauseMusic(true)
+  else if (resumeAfterVideo.value) playMusic()
+}
+
+function pauseMusic(forVideo = false) {
   if (!audio.value) return
+  // 若首次互動就是開啟影片，等影片暫停後再播放音樂。
+  resumeAfterVideo.value = forVideo && (intendedToPlay || !!autoPlayListener || initialPlaybackPending)
+  initialPlaybackPending = false
+  clearAutoplayOnInteraction()
   intendedToPlay = false
   resumeOnVisibilityReturn = false
   cancelPlaybackRecovery()
   internalAudioTransition = false
   audio.value.pause()
-  syncPlayingState(false)
+  if (forVideo) playing.value = false
+  else syncPlayingState(false)
 }
 
 function togglePlay() {
-  playing.value ? pauseMusic() : playMusic()
+  playing.value || resumeAfterVideo.value ? pauseMusic() : playMusic()
 }
 
 function prevSong() {
@@ -911,13 +828,7 @@ async function handleTrackEnded(reason = 'ended') {
 }
 
 function handleAudioPlay() {
-  cancelPlaybackRecovery()
-  intendedToPlay = true
-  resumeOnVisibilityReturn = false
-  syncPlayingState(true)
-}
-
-function handleAudioPlaying() {
+  if (homeVideoPlaying) return
   cancelPlaybackRecovery()
   intendedToPlay = true
   resumeOnVisibilityReturn = false
@@ -925,12 +836,12 @@ function handleAudioPlaying() {
 }
 
 function handleAudioPause() {
-  if (internalAudioTransition) return
+  if (internalAudioTransition || homeVideoPlaying) return
 
   const audioEl = audio.value
   const isNearTrackEnd = audioEl && duration.value > 0 && (duration.value - audioEl.currentTime) <= 0.35
 
-  if (!repeatOne.value && isNearTrackEnd) {
+  if (intendedToPlay && !repeatOne.value && isNearTrackEnd) {
     handleTrackEnded('pause-near-end')
     return
   }
@@ -1173,6 +1084,8 @@ async function selectAndPlaySong(index, options = {}) {
   if (!musicList.value || musicList.value.length === 0) return
   if (!forceRestart && index === currentIndex.value && playing.value) return
 
+  initialPlaybackPending = false
+  clearAutoplayOnInteraction()
   if (index < 0 || index >= musicList.value.length) index = 0
   currentIndex.value = index
   await nextTick()
@@ -1193,7 +1106,9 @@ async function selectAndPlaySong(index, options = {}) {
     syncMediaSessionMetadata()
     syncMediaSessionPositionState()
 
-    if (playing.value || options.forceRestart) {
+    if (homeVideoPlaying) {
+      if (forceRestart) resumeAfterVideo.value = true
+    } else if (playing.value || forceRestart) {
       intendedToPlay = true
       // 等待 play() 執行，此時不應該被 NotAllowedError 阻擋了
       await audio.value.play()
@@ -1209,9 +1124,6 @@ async function selectAndPlaySong(index, options = {}) {
       syncPlayingState(false)
       // 如果播放失敗，且是瀏覽器阻止，重新設置監聽器
       if (e.name === 'NotAllowedError') {
-        if (autoPlayListener) {
-          clearAutoplayOnInteraction()
-        }
         armAutoplayOnInteraction()
         return
       }
@@ -1582,7 +1494,7 @@ function toggleRepeatOne() {
   @ended="handleTrackEnded"
   @loadedmetadata="onLoadedMetadata"
   @play="handleAudioPlay"
-  @playing="handleAudioPlaying"
+  @playing="handleAudioPlay"
   @pause="handleAudioPause"
   @error="handleAudioError"
 ></audio>
@@ -1602,8 +1514,8 @@ function toggleRepeatOne() {
       <p>目前主題有對應的專屬BGM，是否播放？</p>
       <small>可從右下角播放器變更此設定</small>
       <div class="theme-music-prompt-actions">
-        <button type="button" class="theme-music-decline" @click.stop="declineThemeMusicPrompt">暫不播放</button>
-        <button type="button" class="theme-music-accept" @click.stop="acceptThemeMusicPrompt">播放</button>
+        <button type="button" class="theme-music-decline" @click.stop="setThemeMusicEnabled(false)">暫不播放</button>
+        <button type="button" class="theme-music-accept" @click.stop="setThemeMusicEnabled(true)">播放</button>
       </div>
     </aside>
   </transition>
@@ -1675,26 +1587,31 @@ function toggleRepeatOne() {
           <ListMusic :size="19" aria-hidden="true" />
         </button>
 
-        <button class="action-btn" @click.stop="prevSong" title="上一首">
+        <button data-bgm-interrupt class="action-btn" @click.stop="prevSong" title="上一首">
           <SkipBack :size="19" aria-hidden="true" />
         </button>
 
-        <button class="action-btn action-btn-big" @click.stop="togglePlay" :title="playing ? '暫停' : '播放'">
-          <component :is="playing ? Pause : Play" :size="21" fill="currentColor" aria-hidden="true" />
+        <button data-bgm-interrupt class="action-btn action-btn-big" @click.stop="togglePlay"
+          :title="resumeAfterVideo ? '取消自動續播' : playing ? '暫停' : '播放'">
+          <component :is="playing || resumeAfterVideo ? Pause : Play" :size="21" fill="currentColor" aria-hidden="true" />
         </button>
 
-        <button class="action-btn" @click.stop="nextSong" title="下一首">
+        <button data-bgm-interrupt class="action-btn" @click.stop="nextSong" title="下一首">
           <SkipForward :size="19" aria-hidden="true" />
         </button>
 
-        <button class="action-btn" @click.stop="toggleVolume" title="音量">
+        <button data-bgm-interrupt class="action-btn" @click.stop="toggleVolume" title="音量">
           <component :is="volume === 0 ? VolumeX : volume < 0.5 ? Volume1 : Volume2" :size="20" aria-hidden="true" />
         </button>
       </div>
 
       <transition name="slide-up">
         <div v-if="isVolumeVisible" v-glass class="volume-panel">
-          <div class="volume-percentage-display">{{ Math.round(volume * 100) }}%</div>
+          <button type="button" class="volume-percentage-display" :title="volume === 0 ? '取消靜音' : '靜音'"
+            :aria-label="volume === 0 ? '取消靜音' : '靜音'" @click.stop="toggleMute">
+            <component :is="volume === 0 ? VolumeX : Volume2" :size="18" aria-hidden="true" />
+            {{ Math.round(volume * 100) }}%
+          </button>
           <div class="volume-slider-vertical-container">
             <input
               type="range"
@@ -1718,7 +1635,7 @@ function toggleRepeatOne() {
             class="theme-music-setting"
             :class="{ enabled: themeMusicEnabled === true }"
             :aria-pressed="themeMusicEnabled === true"
-            @click.stop="toggleThemeMusicEnabled"
+            @click.stop="setThemeMusicEnabled(!themeMusicEnabled)"
           >
             <span><Music :size="19" aria-hidden="true" /> 主題專屬 BGM</span>
             <strong>{{ themeMusicEnabled === true ? '開啟' : '關閉' }}</strong>
@@ -2421,6 +2338,9 @@ html:not(.dark) .theme-music-setting.enabled strong {
 }
 
 .volume-percentage-display {
+    display: grid;
+    justify-items: center;
+    gap: 4px;
     font-size: 18px;
     font-weight: 700;
     color: #f6fcff;

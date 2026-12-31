@@ -85,7 +85,7 @@ export function useButtonGlass() {
     const button = el?.closest<HTMLElement>(BUTTON)
     const surface = (
       button && !button.closest(MENU) && !button.matches('.lg-glass, :disabled, [aria-disabled="true"]') &&
-      !button.closest('.astra, .VPNav, .VPLocalNav, .fuwari-sidebar, .fuwari-widget, .fuwari-post-meta, .maple-search-history-panel, .lg-track, .pure-liquid-seg, [data-liquid-glass]')
+      !button.closest('.astra, .VPNav, .VPLocalNav, .fuwari-sidebar, .fuwari-widget, .fuwari-post-meta, .maple-search-history-panel, .lg-track, .pure-liquid-seg, [data-liquid-glass], [data-no-glass]')
         ? button : null
     )
     if (surface === active) return
@@ -106,7 +106,7 @@ export function useButtonGlass() {
     const touch = event.pointerType === 'touch'
     if (!event.isPrimary || (touch ? event.type !== 'pointerdown' : event.type !== 'pointermove')) return
     const target = event.target instanceof Element ? event.target.closest<HTMLElement>(GLOW_SELECTOR) : null
-    if (!target || target.matches(':disabled') || target.closest('.maple-search-history-panel, .fuwari-widget, .lg-track, .pure-liquid-seg')) {
+    if (!target || target.matches(':disabled') || target.closest('.maple-search-history-panel, .fuwari-widget, .lg-track, .pure-liquid-seg, [data-no-glass]')) {
       glowTarget = null
       return
     }

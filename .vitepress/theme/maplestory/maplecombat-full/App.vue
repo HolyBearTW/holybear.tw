@@ -1,7 +1,10 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, reactive, watch } from 'vue'
 import { useUiStore } from '@maplecombat/stores/ui'
 import { useCharacterStore } from '@maplecombat/stores/character'
+import { useBuffsStore } from '@maplecombat/stores/buffs'
+import { LEGACY_SOUL_SKILL_IDS } from '@maplecombat/core/buffs/delta'
+import { applySelectedEquipment, selectedEquipmentKey } from '@maplecombat/services/equipmentCatalog'
 import CompactToolbar from '@maplecombat/components/layout/CompactToolbar.vue'
 import CharacterInputView from '@maplecombat/components/character/CharacterInputView.vue'
 import EquipmentChangeView from '@maplecombat/components/equipment/EquipmentChangeView.vue'
@@ -12,6 +15,19 @@ import { useStateSlotsStore } from '@maplecombat/stores/stateSlots'
 const ui = useUiStore()
 const slots = useStateSlotsStore()
 const character = useCharacterStore()
+const buffs = useBuffsStore()
+const activeTab = computed(() => slots.isWeightedActive ? 'weighted' : ui.activeView)
+const visitedTabs = reactive(new Set([activeTab.value]))
+watch(activeTab, tab => visitedTabs.add(tab))
+
+// 分頁首次掛載後，由 EquipmentChangeView 和 BuffPanel 自己的 watcher 接手。
+const stopEquipmentSync = watch(selectedEquipmentKey, () => applySelectedEquipment(character.setFieldsBatch))
+const stopSoulSync = watch(
+  () => LEGACY_SOUL_SKILL_IDS.some(id => buffs.state[id] > 0),
+  enabled => {
+    if (enabled && character.fields.soulWeaponEnabled === true) character.setField('soulWeaponEnabled', false)
+  },
+)
 
 const validationWarnings = computed(() => {
   const warnings: string[] = []
@@ -44,12 +60,25 @@ const validationWarnings = computed(() => {
       </ul>
     </div>
     <div class="container">
-      <WeightedAnalysisView v-if="slots.isWeightedActive" :view="ui.activeView" />
-      <template v-else>
-        <CharacterInputView v-show="ui.activeView === 'characterInput'" />
-        <EquipmentChangeView v-show="ui.activeView === 'equipmentChange'" />
-      </template>
-      <ValueConversionView :active="!slots.isWeightedActive && ui.activeView === 'valueConversion'" />
+      <WeightedAnalysisView
+        v-if="visitedTabs.has('weighted')"
+        v-show="activeTab === 'weighted'"
+        :view="activeTab === 'weighted' ? ui.activeView : 'characterInput'"
+      />
+      <CharacterInputView
+        v-if="visitedTabs.has('characterInput')"
+        v-show="activeTab === 'characterInput'"
+        @vue:mounted="stopSoulSync"
+      />
+      <EquipmentChangeView
+        v-if="visitedTabs.has('equipmentChange')"
+        v-show="activeTab === 'equipmentChange'"
+        @vue:mounted="stopEquipmentSync"
+      />
+      <ValueConversionView
+        v-if="visitedTabs.has('valueConversion')"
+        :active="activeTab === 'valueConversion'"
+      />
     </div>
   </div>
 </template>

@@ -43,8 +43,7 @@ export const useAiAnalysis = (
     );
   });
 
-  const [showKeySettings, setShowKeySettings] = useState(false);
-  const [modelRefresh, setModelRefresh] = useState(0);
+  const cancelDiscovery = useRef<(() => void) | null>(null);
   const lastDiscoveryKeys = useRef({ google: geminiKey, openai: openAiKey });
   const [discoveredModels, setDiscoveredModels] = useState<Partial<Record<'google' | 'openai', AiModelOption[]>>>({});
   const [modelSyncStatus, setModelSyncStatus] = useState<Partial<Record<'google' | 'openai', 'loading' | 'ok' | 'failed'>>>({});
@@ -53,11 +52,8 @@ export const useAiAnalysis = (
     discoveredModels.openai ?? AI_MODEL_OPTIONS.filter(option => option.provider === 'openai'),
   ), [discoveredModels]);
 
-  useEffect(() => {
-    if (showKeySettings) setModelRefresh(current => current + 1);
-  }, [showKeySettings]);
-
-  useEffect(() => {
+  const refreshModels = useCallback(() => {
+    cancelDiscovery.current?.();
     const controllers: AbortController[] = [];
     let cancelled = false;
     const timer = window.setTimeout(() => {
@@ -65,12 +61,9 @@ export const useAiAnalysis = (
         if (lastDiscoveryKeys.current[provider] !== key) {
           lastDiscoveryKeys.current[provider] = key;
           setDiscoveredModels(current => ({ ...current, [provider]: undefined }));
+          if (!key) setModelSyncStatus(current => ({ ...current, [provider]: undefined }));
         }
-        if (!key) {
-          setDiscoveredModels(current => ({ ...current, [provider]: undefined }));
-          setModelSyncStatus(current => ({ ...current, [provider]: undefined }));
-          continue;
-        }
+        if (!key) continue;
         const controller = new AbortController();
         controllers.push(controller);
         setModelSyncStatus(current => ({ ...current, [provider]: 'loading' }));
@@ -81,7 +74,7 @@ export const useAiAnalysis = (
           setModelSyncStatus(current => ({ ...current, [provider]: 'ok' }));
           setGeminiModel(selected => {
             const selectedProvider = isOpenAiModel(selected) ? 'openai' : 'google';
-            if (selectedProvider !== provider || options.some(option => option.id === selected)) return selected;
+            if (isCompatibleAiModel(selected) || selectedProvider !== provider || options.some(option => option.id === selected)) return selected;
             const replacement = options.find(option => option.id === (provider === 'google' ? DEFAULT_AI_MODEL : getRecommendedAiModel(false, true)))?.id || options[0].id;
             localStorage.setItem('gemini_model', replacement);
             return replacement;
@@ -93,8 +86,12 @@ export const useAiAnalysis = (
         }).finally(() => window.clearTimeout(timeout));
       }
     }, 600);
-    return () => { cancelled = true; window.clearTimeout(timer); controllers.forEach(controller => controller.abort()); };
-  }, [geminiKey, openAiKey, modelRefresh]);
+    cancelDiscovery.current = () => { cancelled = true; window.clearTimeout(timer); controllers.forEach(controller => controller.abort()); };
+  }, [geminiKey, openAiKey]);
+
+  useEffect(refreshModels, [refreshModels]);
+  useEffect(() => () => cancelDiscovery.current?.(), []);
+
   const [aiAnalysis, setAiAnalysis] = useState<string | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
   const [elapsedTime, setElapsedTime] = useState(0); 
@@ -241,8 +238,7 @@ export const useAiAnalysis = (
     compatibleAiBaseUrl, setCompatibleAiBaseUrl,
     compatibleAiModel, setCompatibleAiModel,
     geminiModel, setGeminiModel,
-    modelOptions, modelSyncStatus,
-    showKeySettings, setShowKeySettings,
+    modelOptions, modelSyncStatus, refreshModels,
     aiAnalysis, setAiAnalysis,
     analyzing, setAnalyzing,
     elapsedTime, setElapsedTime,

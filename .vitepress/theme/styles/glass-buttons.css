@@ -72,22 +72,22 @@ html.dark {
 :where(button, [role="button"], a, input):is(:active, [data-hb-touch]) {
   --hb-press-light: var(--lg-glow, #ffffff80);
 }
-/* Give native controls a low-specificity surface without replacing their artwork. */
+/* A data-no-glass container owns its controls' surfaces, including hover and press. */
 :where(button, input:is([type="button"], [type="submit"], [type="reset"]), [role="button"], a.VPButton):where(:not(
   .VPNav *, .VPLocalNav *, .VPMenu *, .fuwari-sidebar *, .fuwari-calendar *, .fuwari-toolbar *, .fuwari-post-meta *, .fuwari-search-panel__results *, .emoji-option, .slash-menu *, .menu-btn,
-  .hb-apple-home *, .maple-search-history-panel *, .maple-avatar-button, .forest-viewer *, [data-no-glass], .lg-glass, [data-liquid-glass] *, .pure-liquid-seg *, .lg-track *
+  .hb-apple-home *, .maple-search-history-panel *, .maple-avatar-button, .forest-viewer *, [data-no-glass], [data-no-glass] *, .lg-glass, [data-liquid-glass] *, .pure-liquid-seg *, .lg-track *
 )) {
   box-shadow: var(--hb-vote-shadow);
   background-image: var(--hb-vote-glints), var(--hb-vote-fill);
   border-radius: 14px;
   background-color: color-mix(in srgb, var(--vp-c-bg) 24%, transparent);
 }
-body :is(button, input, [role="button"], a)[data-lg-refract]:not(.lg-glass, .forest-viewer *) {
+body :is(button, input, [role="button"], a)[data-lg-refract]:not(.lg-glass, .forest-viewer *, [data-no-glass] *) {
   box-shadow: var(--hb-button-edge);
   -webkit-backdrop-filter: blur(2px) saturate(145%);
   backdrop-filter: var(--lg-filter, ) blur(2px) saturate(145%);
 }
-:where(button, input, [role="button"], a)[data-lg-refract]:not(.lg-glass, .forest-viewer *) {
+:where(button, input, [role="button"], a)[data-lg-refract]:not(.lg-glass, .forest-viewer *, [data-no-glass] *) {
   background-image: var(--lg-rim, none), radial-gradient(ellipse 72px 28px at var(--lg-mx, 50%) var(--lg-my, 0%), #ffffff47, transparent);
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -98,10 +98,10 @@ body :is(button, input, [role="button"], a)[data-lg-refract]:not(.lg-glass, .for
     filter: drop-shadow(0 1px 4px color-mix(in srgb, var(--vp-c-brand-1) 35%, transparent));
   }
 }
-html body :is(#maplestory-root .maple-tools, .maple-ui-modal, .maple-tools-dialog, #maplestory-root .maple-tool-grid) button:not([data-liquid-glass] *, .lg-input__clear, .pure-liquid-seg *) {
+html body :is(#maplestory-root .maple-tools, .maple-ui-modal, .maple-tools-dialog, #maplestory-root .maple-tool-grid) button:not([data-no-glass] *, [data-liquid-glass] *, .lg-input__clear, .pure-liquid-seg *) {
   box-shadow: var(--hb-button-edge) !important;
 }
-html body .maple-ui-modal :is(.maple-ui-btn, .maple-calculator-tab:not(.is-active)):not(:hover) {
+html body .maple-ui-modal:where(:not([data-no-glass])) :is(.maple-ui-btn, .maple-calculator-tab:not(.is-active)):not(:hover) {
   background: color-mix(in srgb, var(--mm-btn-bg) 52%, transparent) !important;
 }
 html body .maple-ui-modal :is(.maple-ui-tabs, nav[aria-label="選擇實用工具"]) {
@@ -158,7 +158,7 @@ html body .maple-ui-modal .lg-button__label { white-space: nowrap }
     .vote-button:not(.active),
     a.VPButton.alt,
     #maplestory-root .maple-tool-grid > button,
-    .maple-ui-modal .maple-ui-btn,
+    .maple-ui-modal:where(:not([data-no-glass])) .maple-ui-btn,
     .maple-profile-actions button,
     .share-container .icon-btn
   ):hover:not(:disabled) {
@@ -172,7 +172,7 @@ html body .maple-ui-modal .lg-button__label { white-space: nowrap }
     .vote-button:not(.active),
     a.VPButton.alt,
     #maplestory-root .maple-tool-grid > button,
-    .maple-ui-modal .maple-ui-btn,
+    .maple-ui-modal:where(:not([data-no-glass])) .maple-ui-btn,
     .maple-profile-actions button,
     .share-container .icon-btn
   ):hover:not(:disabled) {
@@ -218,11 +218,8 @@ html body .maple-ui-modal .lg-button__label { white-space: nowrap }
     background-image: var(--hb-vote-glints), var(--hb-vote-fill) !important;
     box-shadow: var(--hb-vote-shadow) !important;
   }
-  /* Suppress Liquid Glass 5.0's opaque WebGL paint canvas ONLY on controls that already
-     render the site's own translucent CSS glass, leaving standalone GlassButton/GlassInput
-     controls (API settings, modal actions, etc.) on native 5.0 WebGL glass. */
-  .lg-glass[data-lg-painted]:is(.maple-query-submit, .maple-search-best, .maple-survey-submit) > .lg-paint,
-  .maple-character-search-input .lg-input__field.lg-glass[data-lg-painted] > .lg-paint {
+  /* The survey still uses GlassButton. Its CSS surface already provides the glass. */
+  .lg-glass.maple-survey-submit > .lg-paint {
     display: none !important;
   }
   :is(.maple-query-submit, .maple-search-best, .maple-survey-toggle, .maple-landscape button,
@@ -242,7 +239,7 @@ html body .maple-ui-modal .lg-button__label { white-space: nowrap }
     &:hover { border-color: var(--vp-c-brand-1) !important }
   }
   /* Use borderless inset glass edge on Liquid Glass controls for smooth pill corners without seam clipping. */
-  .lg-glass:is(.maple-query-submit, .maple-search-best, .maple-survey-submit):not(:disabled) {
+  .lg-glass:is(.maple-query-submit, .maple-search-best, .maple-landscape button, .maple-survey-submit):not(:disabled) {
     border: 0 !important;
     box-shadow: var(--hb-button-edge) !important;
   }
@@ -256,13 +253,18 @@ html body .maple-ui-modal .lg-button__label { white-space: nowrap }
   /* One lens per surface. Input text and vote controls stay outside displacement maps. */
   :is(.maple-query-card .maple-search-best, .maple-survey-toggle, .maple-landscape button,
       .share-container .icon-btn, .about-button, .portfolio-button, .opencc-converter-page .buttons-group button,
-      .maple-tool-grid > button, .maple-profile-actions button, .maple-ui-modal .maple-ui-btn,
+      .maple-tool-grid > button, .maple-profile-actions button, .maple-ui-modal:where(:not([data-no-glass])) .maple-ui-btn,
       .fuwari-pagination button, .VPButton.alt) {
     -webkit-backdrop-filter: var(--hb-control-optics) !important;
     backdrop-filter: var(--lg-filter, ) var(--hb-control-optics) !important;
   }
+  /* The dialog already blurs the scene behind its controls. */
+  dialog.maple-glass-dialog :is(button, [role="button"], input:is([type="button"], [type="submit"], [type="reset"])):not(.pure-liquid-seg *, .lg-track *) {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
   :is(.vote-panel .vote-button, .share-container .icon-btn, .maple-tool-grid > button,
-      .maple-profile-actions button, .maple-ui-modal .maple-ui-btn, .opencc-converter-page .buttons-group button,
+      .maple-profile-actions button, .maple-ui-modal:where(:not([data-no-glass])) .maple-ui-btn, .opencc-converter-page .buttons-group button,
       .editor-with-preview .toolbar-btn, .editor-with-preview .markdown-format-btn,
       .music-container .action-btn:not(.action-btn-big), .maple-query-quick button):not(:disabled, .active, .is-active, [aria-selected=true], [aria-pressed=true], [aria-current], :hover) {
     background: var(--hb-vote-glints), var(--hb-vote-fill), var(--hb-control-fill) !important;

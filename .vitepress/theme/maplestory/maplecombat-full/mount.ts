@@ -1,5 +1,5 @@
 import { createApp, nextTick, ref, toRaw, watch, watchEffect, type App as VueApp } from 'vue'
-import { createPinia, disposePinia, setActivePinia } from 'pinia'
+import { createPinia, disposePinia, getActivePinia, setActivePinia } from 'pinia'
 import type { DashboardData } from '../types'
 import type {
   MapleCombatSection,
@@ -11,7 +11,7 @@ import { useBuffsStore } from '@maplecombat/stores/buffs'
 import { useCharacterStore } from '@maplecombat/stores/character'
 import { useStateSlotsStore, type StateSlotId } from '@maplecombat/stores/stateSlots'
 import { isScenarioField, isSharedField, isWeightedField } from '@maplecombat/stores/stateSlots'
-import { useUiStore } from '@maplecombat/stores/ui'
+import { useUiStore, type ViewKey } from '@maplecombat/stores/ui'
 import { fieldDefById, fieldDefs } from '@maplecombat/constants/fields'
 import { emptyBuffState } from '@maplecombat/core/buffs/delta'
 import { applyDensity } from '@maplecombat/composables/useDensity'
@@ -120,6 +120,7 @@ export async function mountMapleCombat(
   shadow.append(style, root)
 
   const autoFill = createMapleCombatAutoFill(options.data)
+  const previousPinia = getActivePinia()
   const pinia = createPinia()
   setActivePinia(pinia)
   const character = useCharacterStore(pinia)
@@ -130,6 +131,7 @@ export async function mountMapleCombat(
   let lastResult: MapleCombatSectionResult | undefined
   let lastScenarioSlot: StateSlotId =
     slots.workspace.activeSlot === 'weighted' ? 'state1' : slots.workspace.activeSlot
+  let lastWeightedView: ViewKey = 'characterInput'
 
   const publishResult = () => {
     let baselinePower = character.powerValue(character.powerNoBuff)
@@ -328,13 +330,16 @@ export async function mountMapleCombat(
     activeSection.value = section
     host.dataset.calculatorSection = section
     if (section === 'weighted') {
-      if (slots.workspace.activeSlot !== 'weighted') lastScenarioSlot = slots.workspace.activeSlot
-      character.activateWorkspaceSlot('weighted')
-      ui.activeView = 'characterInput'
+      if (slots.workspace.activeSlot !== 'weighted') {
+        lastScenarioSlot = slots.workspace.activeSlot
+        character.activateWorkspaceSlot('weighted')
+        ui.activeView = lastWeightedView
+      }
       publishResult()
       return
     }
     if (slots.workspace.activeSlot === 'weighted') {
+      lastWeightedView = ui.activeView
       character.activateWorkspaceSlot(lastScenarioSlot)
     }
     if (section === 'equipment') ui.activeView = 'equipmentChange'
@@ -404,6 +409,7 @@ export async function mountMapleCombat(
       flush()
       app.unmount()
       disposePinia(pinia)
+      if (getActivePinia() === pinia) setActivePinia(previousPinia)
       releaseCompactThemeHost(host)
       shadow.replaceChildren()
     },

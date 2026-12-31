@@ -24,6 +24,10 @@ html body .maple-tab-scroll .pure-liquid-seg__btn {
 .maple-tab-scroll .pure-liquid-seg__btn svg { flex: none }
 .maple-tab-scroll .pure-liquid-seg__btn small { display: block; font-size: 11px }
 .maple-tab-short { display: none }
+/* Stack icons when the eleven toolbox labels no longer fit beside them. */
+@container (width < 1174px) {
+  html body .maple-utility-tabs .pure-liquid-seg__btn { flex-direction: column; gap: 2px; font-size: 12px }
+}
 @container (max-width: 760px) {
   html body .maple-tab-scroll .pure-liquid-seg__btn { flex-direction: column; gap: 2px; font-size: 12px }
   .maple-tab-short { display: inline }
@@ -37,10 +41,15 @@ html body .maple-tab-scroll .pure-liquid-seg__btn {
   container-type: normal;
   flex: none;
 }
-html body .maple-tab-scroll:is(.maple-number-tabs, .maple-trend-tabs) .pure-liquid-seg {
+.maple-tab-scroll.maple-compact-tabs {
+  width: fit-content;
+  container-type: normal;
+}
+html body .maple-tab-scroll:is(.maple-number-tabs, .maple-trend-tabs, .maple-compact-tabs) .pure-liquid-seg {
   height: 42px;
   width: max-content;
 }
+html body .maple-compact-tabs .pure-liquid-seg__btn { font-size: 13px }
 .maple-tab-live {
   display: inline-block;
   width: 6px;

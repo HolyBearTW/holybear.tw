@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import LiquidSegmented from '../../../../fuwari/components/LiquidSegmented.vue'
 import { useCharacterStore } from '@maplecombat/stores/character'
 import type { CalculatorMode } from '@maplecombat/stores/ui'
 import type { CombatFormulaInputs } from '@maplecombat/core/combatPower'
@@ -154,14 +155,12 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
 
         <div class="stat-preview-toolbar">
           <span class="stat-preview-mode">{{ modeLabel }}</span>
-          <div class="stat-preview-toggle" role="group" aria-label="原始 / 含 Buff 切換">
-            <button type="button" :class="{ active: !showBuff }" @click="showBuff = false">
-              原始
-            </button>
-            <button type="button" :class="{ active: showBuff }" @click="showBuff = true">
-              含 Buff
-            </button>
-          </div>
+          <LiquidSegmented
+            aria-label="原始 / 含 Buff 切換"
+            :options="[{ label: '原始' }, { label: '含 Buff' }]"
+            :value="showBuff ? 1 : 0"
+            @change="showBuff = $event === 1"
+          />
         </div>
 
         <p v-if="isCombat" class="stat-preview-note">

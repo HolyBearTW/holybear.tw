@@ -1,7 +1,7 @@
 import BossIcon from './BossIcon';
 import React from 'react';
-import { createPortal } from 'react-dom';
-import { Calculator, Check, ChevronDown, Loader2, Plus, RefreshCcw, Save, Search, Trash2, Users, X } from 'lucide-react';
+import GlassModalDialog, { GlassModalCloseButton } from './GlassModalDialog';
+import { Calculator, Check, ChevronDown, Loader2, Plus, RefreshCcw, Save, Search, Trash2, Users } from 'lucide-react';
 import {
   BOSS_DATA_META,
   BOSS_HEALTH_DATA,
@@ -17,10 +17,9 @@ import {
   getBossCombatMultiplier,
   restoreBossMeasurement,
 } from '../calculator/bossDamageCalculator';
-import type { BossDifficulty, BossHealthRow, StoredBossMeasurement } from '../calculator/bossDamageCalculator';
+import type { BossDifficulty, BossHealthRow, EligibleBoss, StoredBossMeasurement } from '../calculator/bossDamageCalculator';
 import { fetchBossTeammateProfile } from '../services/nexonService';
 import type { DashboardData } from '../types';
-import './modals.css';
 
 interface BossDamageCalculatorModalProps {
   data: DashboardData;
@@ -214,7 +213,7 @@ function BossPicker({ value, onChange }: { value: string; onChange: (name: strin
         role="combobox"
         aria-labelledby={labelId + ' ' + valueId}
         aria-expanded={open}
-        aria-controls={listId}
+        aria-controls={open ? listId : undefined}
         aria-activedescendant={open ? listId + '-' + highlightedIndex : undefined}
         className={FIELD_CLASS + ' flex items-center gap-2 text-left'}
         onClick={() => setHighlightedIndex(open ? null : selectedIndex)}
@@ -225,31 +224,32 @@ function BossPicker({ value, onChange }: { value: string; onChange: (name: strin
         <span id={valueId} className="min-w-0 flex-1 truncate">{value}</span>
         <ChevronDown className="h-4 w-4 shrink-0 opacity-75" aria-hidden="true" />
       </button>
-      <ul
-        id={listId}
-        role="listbox"
-        aria-labelledby={labelId}
-        hidden={!open}
-        className="maple-boss-picker-list absolute inset-x-0 top-full z-30 m-0 mt-1 max-h-[min(18rem,50dvh)] list-none overflow-y-auto overscroll-contain p-1"
-      >
-        {BOSS_NAMES.map((name, index) => (
-          <li
-            id={listId + '-' + index}
-            key={name}
-            ref={index === highlightedIndex ? highlightedOption : undefined}
-            role="option"
-            aria-selected={name === value}
-            className={'maple-boss-picker-option flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm'
-              + (index === highlightedIndex ? ' is-highlighted' : '')}
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => choose(name)}
-          >
-            <BossIcon name={name} compact />
-            <span className="min-w-0 flex-1">{name}</span>
-            {name === value && <Check className="maple-ui-accent h-4 w-4 shrink-0" aria-hidden="true" />}
-          </li>
-        ))}
-      </ul>
+      {open && (
+        <ul
+          id={listId}
+          role="listbox"
+          aria-labelledby={labelId}
+          className="maple-boss-picker-list absolute inset-x-0 top-full z-30 m-0 mt-1 max-h-[min(18rem,50dvh)] list-none overflow-y-auto overscroll-contain p-1"
+        >
+          {BOSS_NAMES.map((name, index) => (
+            <li
+              id={listId + '-' + index}
+              key={name}
+              ref={index === highlightedIndex ? highlightedOption : undefined}
+              role="option"
+              aria-selected={name === value}
+              className={'maple-boss-picker-option flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm'
+                + (index === highlightedIndex ? ' is-highlighted' : '')}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => choose(name)}
+            >
+              <BossIcon name={name} compact />
+              <span className="min-w-0 flex-1">{name}</span>
+              {name === value && <Check className="maple-ui-accent h-4 w-4 shrink-0" aria-hidden="true" />}
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }
@@ -272,6 +272,59 @@ function StatCard({ label, value, unit, tone = 'maple-ui-title', children }: { l
     </div>
   );
 }
+
+const EligibleBossRow = React.memo(function EligibleBossRow({ item }: { item: EligibleBoss }) {
+  return (
+    <tr className="transition-colors">
+      <td className="maple-ui-title p-3 font-bold">
+        <div className="flex items-center gap-2">
+          <BossIcon name={item.name} />
+          <div>
+            {item.name}
+            {BOSS_NOTES[item.name] && <div className="maple-ui-muted mt-1 text-xs font-normal">{BOSS_NOTES[item.name]}</div>}
+          </div>
+        </div>
+      </td>
+      <td className="p-3"><DifficultyBadge difficulty={item.difficulty} /></td>
+      <td className={`p-3 text-right font-mono ${item.hpTrillion / item.capacityTrillion > 0.8 ? 'maple-ui-warn font-bold' : ''}`}>{formatBossHp(item.hpTrillion)}</td>
+      <td className="p-3 text-right font-mono">
+        <span className={`font-black ${item.adjustmentRatio >= 1 ? 'maple-ui-ok' : 'maple-ui-warn'}`}>{relativeDamageText(item.adjustmentRatio)}</span>
+        <div className="maple-ui-muted mt-1 text-xs">這隻王倍率 {formatBossNumber(item.combat.combinedMultiplier * 100)}%・換算 ×{formatBossNumber(item.adjustmentRatio)}</div>
+        <div className="maple-ui-muted text-xs">{item.combat.requirementKnown ? `Lv.${item.combat.bossLevel}・${combatMultiplierText(item.combat)}` : combatMultiplierText(item.combat)}</div>
+      </td>
+      <td className="p-3 text-right font-mono">
+        {formatBossTime(item.estimatedSeconds)}
+        <div className="maple-ui-muted mt-1 text-xs">時限 {formatBossTime(item.timeLimitSeconds)}</div>
+      </td>
+      <td className="maple-ui-ok p-3 text-right font-mono font-black">+{formatBossNumber(item.marginPercent)}%</td>
+    </tr>
+  );
+});
+
+const ROWS_PER_FRAME = 12;
+
+const EligibleBossRows = React.memo(function EligibleBossRows({ bosses }: { bosses: EligibleBoss[] }) {
+  const rows = React.useDeferredValue(bosses);
+  const [limit, setLimit] = React.useState(0);
+  const pending = rows.length > ROWS_PER_FRAME && limit < rows.length;
+
+  // Let the restored summary paint first, then mount only one batch per frame.
+  React.useEffect(() => {
+    if (!pending) return;
+    const frame = window.requestAnimationFrame(() => {
+      React.startTransition(() => setLimit((count) => count + ROWS_PER_FRAME));
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [limit, pending]);
+
+  return (
+    <tbody aria-busy={pending || rows !== bosses}>
+      {(pending ? rows.slice(0, limit) : rows).map((item) => (
+        <EligibleBossRow key={`${item.name}-${item.difficulty}`} item={item} />
+      ))}
+    </tbody>
+  );
+});
 
 const BossDamageCalculatorModal: React.FC<BossDamageCalculatorModalProps> = ({ data, apiKey, onClose }) => {
   const characterName = data.basic.character_name || '';
@@ -322,7 +375,11 @@ const BossDamageCalculatorModal: React.FC<BossDamageCalculatorModalProps> = ({ d
     );
   }, [personalDamage, row, selfCombatPower, sourceCombat.combinedMultiplier]);
   const teamDamage = personalDamage + teammates.reduce((sum, entry) => sum + teammateDamage(entry), 0);
-  const eligibleBosses = historicalRecord || !result ? [] : getEligibleBosses(teamDamage, totalSeconds, row, player);
+  const canEstimate = !historicalRecord && result !== null;
+  const eligibleBosses = React.useMemo(
+    () => canEstimate ? getEligibleBosses(teamDamage, totalSeconds, row, player) : [],
+    [canEstimate, teamDamage, totalSeconds, row, player],
+  );
 
   const payload = React.useCallback((): StoredBossCalculator => ({
     bossName, difficulty, measuredHpTrillion, measurementVersion: BOSS_DATA_META.version, total, remaining,
@@ -347,20 +404,12 @@ const BossDamageCalculatorModal: React.FC<BossDamageCalculatorModalProps> = ({ d
   }, []);
 
   React.useEffect(() => {
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    const handleKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); };
-    document.addEventListener('keydown', handleKey);
     try {
       const raw = localStorage.getItem(`${storageRoot}_auto`);
       if (raw) applyStored(JSON.parse(raw));
     } catch { /* 保留預設值 */ }
     setHydrated(true);
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      document.removeEventListener('keydown', handleKey);
-    };
-  }, [applyStored, onClose, storageRoot]);
+  }, [applyStored, storageRoot]);
 
   React.useEffect(() => {
     if (!hydrated) return;
@@ -458,15 +507,14 @@ const BossDamageCalculatorModal: React.FC<BossDamageCalculatorModalProps> = ({ d
     }
   };
 
-  return createPortal((
-    <div
-      className="maple-ui-backdrop maple-calculator-backdrop fixed inset-0 z-[10020] flex items-center justify-center p-3 sm:p-6"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="boss-damage-calculator-title"
-      onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}
+  return (
+    <GlassModalDialog
+      variant="tool"
+      ariaLabelledBy="boss-damage-calculator-title"
+      maxWidth="1240px"
+      panelClassName="maple-calculator-panel maple-boss-calculator-panel"
+      onClose={onClose}
     >
-      <div className="maple-ui-modal maple-calculator-panel maple-boss-calculator-panel flex max-h-[94vh] w-full max-w-[1240px] flex-col overflow-hidden">
         <header className="maple-ui-header maple-calculator-titlebar flex shrink-0 items-start justify-between gap-3 border-b px-4 py-3 sm:px-6 sm:py-4">
           <div className="flex min-w-0 items-start gap-3">
             <span className="maple-ui-icon-badge mt-0.5 p-2.5"><Calculator className="h-5 w-5" /></span>
@@ -484,10 +532,10 @@ const BossDamageCalculatorModal: React.FC<BossDamageCalculatorModalProps> = ({ d
               </div>
             </div>
           </div>
-          <button type="button" onClick={onClose} className="maple-ui-btn-close maple-boss-calculator-close p-2" aria-label="關閉 BOSS 傷害計算機"><X className="h-5 w-5" /></button>
+          <GlassModalCloseButton label="關閉 BOSS 傷害計算機" className="maple-boss-calculator-close p-2" />
         </header>
 
-        <div className="maple-calculator-scroll min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
+        <div className="maple-calculator-scroll min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
           <section className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
             <BossPicker value={bossName} onChange={changeBoss} />
             <label className="block">
@@ -612,7 +660,7 @@ const BossDamageCalculatorModal: React.FC<BossDamageCalculatorModalProps> = ({ d
                 <div className="maple-ui-muted mt-1 max-w-3xl text-xs">依各 BOSS 難度的時限、等級及 ARC／AUT 需求換算。</div>
               </div>
             </div>
-            <div className="maple-boss-table-wrap max-h-[460px] overflow-auto">
+            <div className="maple-boss-table-wrap max-h-[460px] max-w-full overflow-auto">
               <table className="maple-boss-table w-full min-w-[940px] border-collapse text-left text-xs">
                 <thead className="sticky top-0 z-10 text-xs">
                   <tr>
@@ -624,33 +672,7 @@ const BossDamageCalculatorModal: React.FC<BossDamageCalculatorModalProps> = ({ d
                     <th className="p-3 text-right font-bold">時限輸出餘裕</th>
                   </tr>
                 </thead>
-                <tbody>
-                  {eligibleBosses.map((item) => (
-                    <tr key={`${item.name}-${item.difficulty}`} className="transition-colors">
-                      <td className="maple-ui-title p-3 font-bold">
-                        <div className="flex items-center gap-2">
-                          <BossIcon name={item.name} />
-                          <div>
-                            {item.name}
-                            {BOSS_NOTES[item.name] && <div className="maple-ui-muted mt-1 text-xs font-normal">{BOSS_NOTES[item.name]}</div>}
-                          </div>
-                        </div>
-                      </td>
-                      <td className="p-3"><DifficultyBadge difficulty={item.difficulty} /></td>
-                      <td className={`p-3 text-right font-mono ${item.hpTrillion / item.capacityTrillion > 0.8 ? 'maple-ui-warn font-bold' : ''}`}>{formatBossHp(item.hpTrillion)}</td>
-                      <td className="p-3 text-right font-mono">
-                        <span className={`font-black ${item.adjustmentRatio >= 1 ? 'maple-ui-ok' : 'maple-ui-warn'}`}>{relativeDamageText(item.adjustmentRatio)}</span>
-                        <div className="maple-ui-muted mt-1 text-xs">這隻王倍率 {formatBossNumber(item.combat.combinedMultiplier * 100)}%・換算 ×{formatBossNumber(item.adjustmentRatio)}</div>
-                        <div className="maple-ui-muted text-xs">{item.combat.requirementKnown ? `Lv.${item.combat.bossLevel}・${combatMultiplierText(item.combat)}` : combatMultiplierText(item.combat)}</div>
-                      </td>
-                      <td className="p-3 text-right font-mono">
-                        {formatBossTime(item.estimatedSeconds)}
-                        <div className="maple-ui-muted mt-1 text-xs">時限 {formatBossTime(item.timeLimitSeconds)}</div>
-                      </td>
-                      <td className="maple-ui-ok p-3 text-right font-mono font-black">+{formatBossNumber(item.marginPercent)}%</td>
-                    </tr>
-                  ))}
-                </tbody>
+                {eligibleBosses.length > 0 ? <EligibleBossRows bosses={eligibleBosses} /> : <tbody />}
               </table>
               {eligibleBosses.length === 0 && <div className="maple-ui-muted px-4 py-10 text-center text-sm">輸入有效擊殺時間後，這裡會列出可擊破的 BOSS。</div>}
             </div>
@@ -666,9 +688,8 @@ const BossDamageCalculatorModal: React.FC<BossDamageCalculatorModalProps> = ({ d
             <span className="ml-2">新楓之谷圖示 © NEXON</span>
           </div>
         </div>
-      </div>
-    </div>
-  ), document.body);
+    </GlassModalDialog>
+  );
 };
 
 export default BossDamageCalculatorModal;

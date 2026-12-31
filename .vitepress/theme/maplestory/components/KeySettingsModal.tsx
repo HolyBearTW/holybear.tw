@@ -1,13 +1,12 @@
 import React from 'react';
-import { GlassButton, GlassInput, GlassSheet } from '@zakisheriff/liquid-glass';
-import { ExternalLink, Settings, X } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { CircleX, ExternalLink, Settings, X } from 'lucide-react';
 import { isCompatibleAiModel } from '../data/aiModels';
 import type { AiModelOption } from '../data/aiModels';
 import './modals.css';
 
 interface KeySettingsModalProps {
-  show: boolean;
-  onClose: () => void;
+  dialogRef: React.RefObject<HTMLDialogElement | null>;
   geminiKey: string | null;
   setGeminiKey: (key: string | null) => void;
   openAiKey: string | null;
@@ -24,9 +23,41 @@ interface KeySettingsModalProps {
   modelSyncStatus: Partial<Record<'google' | 'openai', 'loading' | 'ok' | 'failed'>>;
 }
 
+function SettingsField({ label, storageKey, value, onValueChange, type, placeholder }: {
+  label: string;
+  storageKey: string;
+  value: string | null;
+  onValueChange: (value: string) => void;
+  type: 'password' | 'text' | 'url';
+  placeholder: string;
+}) {
+  const input = React.useRef<HTMLInputElement>(null);
+  const update = (text: string) => {
+    const next = text.trim();
+    onValueChange(next);
+    if (next) localStorage.setItem(storageKey, next);
+    else localStorage.removeItem(storageKey);
+  };
+
+  return (
+    <>
+      <label className="maple-ui-label block text-sm font-semibold mb-1.5" htmlFor={storageKey}>{label}</label>
+      <div className="maple-key-field">
+        <input ref={input} id={storageKey} type={type} value={value || ''} placeholder={placeholder}
+          autoComplete="off" spellCheck={false} onChange={event => update(event.target.value)} />
+        {value && (
+          <button type="button" data-no-glass aria-label={`清除 ${label}`}
+            onClick={() => { update(''); input.current?.focus(); }}>
+            <CircleX size={17} />
+          </button>
+        )}
+      </div>
+    </>
+  );
+}
+
 const KeySettingsModal: React.FC<KeySettingsModalProps> = ({
-  show,
-  onClose,
+  dialogRef,
   geminiKey,
   setGeminiKey,
   openAiKey,
@@ -42,30 +73,43 @@ const KeySettingsModal: React.FC<KeySettingsModalProps> = ({
   modelOptions,
   modelSyncStatus,
 }) => {
-  return (
-    <GlassSheet open={show} onClose={onClose} aria-label="設定 AI Key">
-      <div className="maple-key-settings-modal relative">
-        <GlassButton size="sm" variant="clear" icon={<X size={18} />}
-          type="button"
-          onClick={onClose}
-          aria-label="關閉 AI 設定"
-          style={{ position: "absolute", right: 0, top: 0 }}
-        />
+  const dragStart = React.useRef(0);
+  const contentRef = React.useRef<HTMLDivElement>(null);
+  const close = () => dialogRef.current?.close();
+
+  // Keep the moving sheet and its fields out of Liquid Glass's page capture loop.
+  return createPortal(
+    <dialog ref={dialogRef} className="maple-key-settings-modal" aria-labelledby="maple-key-settings-title" closedby="any"
+      onToggle={event => { if (event.currentTarget.open) contentRef.current!.scrollTop = 0; }}>
+      <div className="maple-key-grab" aria-hidden="true"
+        onPointerDown={event => {
+          dragStart.current = event.clientY;
+          event.currentTarget.setPointerCapture(event.pointerId);
+        }}
+        onPointerMove={event => {
+          if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+            dialogRef.current!.style.translate = `0 ${Math.max(0, event.clientY - dragStart.current)}px`;
+          }
+        }}
+        onPointerUp={event => {
+          if (event.currentTarget.hasPointerCapture(event.pointerId) && event.clientY - dragStart.current > 60) close();
+        }}
+        onLostPointerCapture={() => { dialogRef.current!.style.translate = ''; }}
+      />
+      <div ref={contentRef} className="maple-key-content">
+        <button className="maple-key-close" data-no-glass type="button" onClick={close} aria-label="關閉 AI 設定">
+          <X size={18} />
+        </button>
         <h2 id="maple-key-settings-title" className="maple-ui-title text-xl font-bold mb-4 flex items-center gap-2 pr-8">
           <Settings className="maple-ui-accent w-5 h-5 shrink-0" /> 設定 AI Key
         </h2>
         <div className="space-y-4 mb-6">
           <div>
-            <GlassInput label="Google Gemini API Key"
+            <SettingsField label="Google Gemini API Key" storageKey="gemini_api_key"
               type="password"
-              value={geminiKey || ''}
+              value={geminiKey}
               placeholder="貼上您的 Gemini API Key..."
-              onChange={(e) => {
-                const val = e.target.value.trim();
-                setGeminiKey(val || null);
-                if (val) localStorage.setItem('gemini_api_key', val);
-                else localStorage.removeItem('gemini_api_key');
-              }}
+              onValueChange={value => setGeminiKey(value || null)}
             />
             <p className="maple-ui-muted mt-1.5 text-xs leading-relaxed">
               還沒有金鑰？前往{' '}
@@ -75,16 +119,11 @@ const KeySettingsModal: React.FC<KeySettingsModalProps> = ({
             </p>
           </div>
           <div>
-            <GlassInput label="OpenAI API Key（GPT 模型）"
+            <SettingsField label="OpenAI API Key（GPT 模型）" storageKey="openai_api_key"
               type="password"
-              value={openAiKey || ''}
+              value={openAiKey}
               placeholder="貼上您的 OpenAI API Key..."
-              onChange={(e) => {
-                const val = e.target.value.trim();
-                setOpenAiKey(val || null);
-                if (val) localStorage.setItem('openai_api_key', val);
-                else localStorage.removeItem('openai_api_key');
-              }}
+              onValueChange={value => setOpenAiKey(value || null)}
             />
             <p className="maple-ui-muted mt-1.5 text-xs leading-relaxed">
               GPT 模型使用 OpenAI API Key（不是 ChatGPT 登入密碼）。前往{' '}
@@ -95,8 +134,8 @@ const KeySettingsModal: React.FC<KeySettingsModalProps> = ({
             </p>
           </div>
           <div>
-            <label className="maple-ui-label block text-xs font-bold mb-1 uppercase">AI 模型</label>
-            <select aria-label="AI 模型"
+            <label htmlFor="gemini_model" className="maple-ui-label block text-sm font-semibold mb-1.5">AI 模型</label>
+            <select id="gemini_model"
               value={geminiModel}
               onChange={(e) => {
                 setGeminiModel(e.target.value);
@@ -137,48 +176,30 @@ const KeySettingsModal: React.FC<KeySettingsModalProps> = ({
                 </p>
               </div>
               <div>
-                <GlassInput label="Base URL"
+                <SettingsField label="Base URL" storageKey="compatible_ai_base_url"
                   type="url"
                   value={compatibleAiBaseUrl}
                   placeholder="https://example.com/v1"
-                  spellCheck={false}
-                  onChange={(e) => {
-                    const val = e.target.value.trim();
-                    setCompatibleAiBaseUrl(val);
-                    if (val) localStorage.setItem('compatible_ai_base_url', val);
-                    else localStorage.removeItem('compatible_ai_base_url');
-                  }}
+                  onValueChange={setCompatibleAiBaseUrl}
                 />
                 <p className="maple-ui-muted mt-1.5 text-xs">
                   填服務提供的 HTTPS API 位址；系統會自動接上 <code>/chat/completions</code>。
                 </p>
               </div>
               <div>
-                <GlassInput label="模型 ID"
+                <SettingsField label="模型 ID" storageKey="compatible_ai_model"
                   type="text"
                   value={compatibleAiModel}
                   placeholder="例如：provider-model-id"
-                  spellCheck={false}
-                  onChange={(e) => {
-                    const val = e.target.value.trim();
-                    setCompatibleAiModel(val);
-                    if (val) localStorage.setItem('compatible_ai_model', val);
-                    else localStorage.removeItem('compatible_ai_model');
-                  }}
+                  onValueChange={setCompatibleAiModel}
                 />
               </div>
               <div>
-                <GlassInput label="第三方服務 API Key"
+                <SettingsField label="第三方服務 API Key" storageKey="compatible_ai_api_key"
                   type="password"
-                  value={compatibleAiKey || ''}
+                  value={compatibleAiKey}
                   placeholder="貼上第三方服務提供的 API Key..."
-                  autoComplete="off"
-                  onChange={(e) => {
-                    const val = e.target.value.trim();
-                    setCompatibleAiKey(val || null);
-                    if (val) localStorage.setItem('compatible_ai_api_key', val);
-                    else localStorage.removeItem('compatible_ai_api_key');
-                  }}
+                  onValueChange={value => setCompatibleAiKey(value || null)}
                 />
               </div>
               <p className="maple-ui-warn text-xs leading-relaxed">
@@ -191,10 +212,11 @@ const KeySettingsModal: React.FC<KeySettingsModalProps> = ({
           API Key 只會儲存在目前瀏覽器的本機儲存空間；請勿在公用裝置輸入或將金鑰分享給他人。
         </p>
         <div className="flex justify-end">
-          <GlassButton type="button" variant="filled" onClick={onClose}>完成</GlassButton>
+          <button className="maple-key-done" data-no-glass type="button" onClick={close}>完成</button>
         </div>
       </div>
-    </GlassSheet>
+    </dialog>,
+    document.body,
   );
 };
 

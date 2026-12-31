@@ -50,17 +50,13 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
+  gap: 8px;
   min-width: 44px;
   min-height: 44px;
   padding: 0 12px;
-  border: 1px solid #ffffff4a;
-  border-radius: 14px;
-  background: #121b3666;
-  color: #fff;
   font-size: 14px;
+  font-weight: 600;
 }
-#maplestory-root .maple-landscape button:hover { background: #23355399 }
 .maple-landscape :focus-visible { outline: 2px solid var(--vp-c-brand); outline-offset: 3px }
 @media (max-width: 520px) {
   #maplestory-root .maple-landscape { min-height: 104px; border-radius: 18px }

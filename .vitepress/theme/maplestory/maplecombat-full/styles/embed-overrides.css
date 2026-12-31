@@ -2498,7 +2498,6 @@ textarea {
 
 :host .ct-dialog-state-grid button,
 :host .ct-dialog-actions button,
-:host .stat-preview-toggle button,
 :host .buff-overlay-actions button {
   min-height: 34px;
   padding: 6px 11px;
@@ -2515,8 +2514,6 @@ textarea {
 
 :host .ct-dialog-state-grid button:hover:not(:disabled),
 :host .ct-dialog-state-grid button.active,
-:host .stat-preview-toggle button:hover,
-:host .stat-preview-toggle button.active,
 :host .buff-overlay-actions button:hover:not(:disabled) {
   border-color: color-mix(in srgb, var(--mc-accent) 52%, transparent);
   background: var(--mc-accent-soft);
@@ -2558,11 +2555,6 @@ textarea {
   color: var(--mc-muted);
   font-size: 10.5px;
   font-weight: 800;
-}
-
-:host .stat-preview-toggle {
-  display: inline-flex;
-  gap: 5px;
 }
 
 :host .stat-preview-table {
@@ -4224,7 +4216,7 @@ textarea {
   }
 }
 
-/* Inherit the theme's glass edges without framing list rows or covering artwork. */
+/* Native borders already define the controls. Keep press feedback without a second rim. */
 :host .maplecombat-shell :is(summary.ct-state-menu-trigger,
   .equipment-efficiency-custom-panel > summary),
 :host .maplecombat-shell button:enabled:not([aria-disabled='true']):is(
@@ -4234,23 +4226,11 @@ textarea {
   .buff-correction-compact-trigger, .buff-quick-all, .tower-ring-settings-btn,
   .equipment-efficiency-metric-trigger, .custom-select-trigger, .job-combobox-toggle,
   .power-coefficient-toggle, .fam-src-add, .fam-src-clear, .fam-src-confirm,
-  .ct-dialog-actions button, .ct-dialog-state-grid button, .stat-preview-toggle button,
+  .ct-dialog-actions button, .ct-dialog-state-grid button,
   .weighted-view-tabs button, .buff-overlay-actions button
 ) {
-  box-shadow: var(--hb-button-edge), inset 0 5px 9px #ffffff12 !important;
-
-  &:not(:hover, :focus-visible, .active, .is-active, .is-selected, .copied,
-    [aria-pressed=true], [aria-selected=true], [aria-expanded=true], details[open] > summary,
-    .ct-dialog-primary, .fam-src-confirm, .fam-src-clear) {
-    background: var(--mm-button-glass) !important;
-  }
-
-  &:is(:hover, :focus-visible) {
-    box-shadow: var(--hb-button-edge), inset 0 6px 10px #ffffff29 !important;
-  }
-
   @media (prefers-reduced-motion: no-preference) {
-    transition: scale 320ms cubic-bezier(.2, 1.65, .4, 1), box-shadow 160ms ease;
+    transition: scale 320ms cubic-bezier(.2, 1.65, .4, 1);
 
     &:active {
       scale: 1.025 .92;

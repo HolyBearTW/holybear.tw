@@ -385,6 +385,7 @@ export default function GuildLookupModal({
       `}</style>
       <div
         ref={dialogRef}
+        data-no-glass=""
         className="maple-ui-modal maple-guild-lookup-modal flex max-h-[92dvh] w-full flex-col overflow-hidden"
       >
         <header className="maple-ui-header flex shrink-0 items-start justify-between gap-3 border-b px-3 py-3 sm:px-5">

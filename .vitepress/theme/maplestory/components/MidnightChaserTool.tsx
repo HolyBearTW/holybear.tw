@@ -537,10 +537,9 @@ export default function MidnightChaserTool() {
                 aria-label={item.hint}
                 className={`mc-tone-${PRESET_TONES[item.id]} min-h-11 rounded-xl px-2 py-2 text-xs font-extrabold sm:text-sm`}
                 style={{
-                  borderWidth: 1,
+                  borderWidth: selected ? 2 : 1,
                   borderStyle: 'solid',
-                  outline: selected ? `2px solid ${cyan}` : 'none',
-                  outlineOffset: 1,
+                  borderColor: selected ? cyan : undefined,
                 }}
                 onClick={() => {
                   setBrush({ mode: 'preset', presetId: item.id });

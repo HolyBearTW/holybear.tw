@@ -292,13 +292,11 @@ html.dark #maplestory-root .maple-topbar {
   --banner-edge: rgb(186 238 255 / 22%);
   --banner-muted: #d8f2ff;
 }
-#maplestory-root .maple-topbar .maple-home-link h1,
-#maplestory-root .maple-topbar .maple-landscape button {
+#maplestory-root .maple-topbar .maple-home-link h1 {
   color: var(--banner-ink);
   text-shadow: 0 0 1px rgb(255 255 255 / 80%), 0 1px 4px rgb(255 255 255 / 50%);
 }
-html.dark #maplestory-root .maple-topbar .maple-home-link h1,
-html.dark #maplestory-root .maple-topbar .maple-landscape button {
+html.dark #maplestory-root .maple-topbar .maple-home-link h1 {
   text-shadow: 0 1px 2px rgb(0 8 20 / 88%), 0 0 8px rgb(0 8 20 / 56%);
 }
 /* Keep the forest sharp between controls, including on narrow screens. */
@@ -386,18 +384,6 @@ html[data-background-theme] #maplestory-root .maple-topbar .maple-query-field in
     color: var(--banner-ink) !important;
     padding-inline: 12px;
     font-weight: 600;
-  }
-  #maplestory-root .maple-topbar .maple-landscape button {
-    min-height: 44px;
-    height: 44px;
-    padding-inline: 12px;
-    border-radius: 11px;
-    border-color: transparent;
-    background: transparent;
-  }
-  #maplestory-root .maple-topbar .maple-landscape button:hover {
-    background: #ffffff24;
-    border-color: var(--query-border, rgba(8, 105, 125, 0.22));
   }
 }
 @media (max-width: 1023px) {

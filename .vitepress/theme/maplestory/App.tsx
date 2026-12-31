@@ -191,8 +191,7 @@ const AuthorizedApp: React.FC<{ bypassKey: string }> = ({ bypassKey }) => {
     compatibleAiBaseUrl, setCompatibleAiBaseUrl,
     compatibleAiModel, setCompatibleAiModel,
     geminiModel, setGeminiModel,
-    modelOptions, modelSyncStatus,
-    showKeySettings, setShowKeySettings,
+    modelOptions, modelSyncStatus, refreshModels,
     aiAnalysis,
     analyzing,
     elapsedTime,
@@ -200,6 +199,12 @@ const AuthorizedApp: React.FC<{ bypassKey: string }> = ({ bypassKey }) => {
     dropRateWarningData, setDropRateWarningData,
     aiResultRef, isHighScore, handleAiAnalyze
   } = useAiAnalysis(data, setError, error);
+
+  const keySettingsRef = React.useRef<HTMLDialogElement>(null);
+  const openKeySettings = () => {
+    keySettingsRef.current?.showModal();
+    if (geminiKey || openAiKey) refreshModels();
+  };
 
   const {
     abilityPreset, setAbilityPreset,
@@ -223,9 +228,8 @@ const AuthorizedApp: React.FC<{ bypassKey: string }> = ({ bypassKey }) => {
       <MapleSideAdsOverlay />
 
       {/* Key Settings Modal */}
-      <KeySettingsModal 
-        show={showKeySettings}
-        onClose={() => setShowKeySettings(false)}
+      <KeySettingsModal
+        dialogRef={keySettingsRef}
         geminiKey={geminiKey}
         setGeminiKey={setGeminiKey}
         openAiKey={openAiKey}
@@ -244,7 +248,7 @@ const AuthorizedApp: React.FC<{ bypassKey: string }> = ({ bypassKey }) => {
 
       {/* Search Section */}
       <div className={`max-w-[1600px] mx-auto px-6 pt-8 pb-4 flex flex-col items-center gap-6 relative${data ? ' maple-topbar' : ' maple-home-search'}`}>
-        <HeroHeader compact={!!data} onShowKeySettings={() => setShowKeySettings(true)} />
+        <HeroHeader compact={!!data} onShowKeySettings={openKeySettings} />
 
         <SearchForm 
           apiKey={apiKey}
@@ -337,7 +341,7 @@ const AuthorizedApp: React.FC<{ bypassKey: string }> = ({ bypassKey }) => {
               isHighScore={isHighScore}
               aiResultRef={aiResultRef}
               handleAiAnalyze={handleAiAnalyze}
-              setShowKeySettings={setShowKeySettings}
+              onShowKeySettings={openKeySettings}
               setDropRateWarningData={setDropRateWarningData}
               geminiModel={geminiModel}
               elapsedTime={elapsedTime}

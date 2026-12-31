@@ -1,6 +1,6 @@
-import { GlassButton, GlassCard, GlassInput } from '@zakisheriff/liquid-glass';
+import { GlassButton, GlassCard } from '@zakisheriff/liquid-glass';
 import React, { useState, useRef, useEffect } from 'react';
-import { Loader2, TrendingUp, Star, History, X, AlertCircle, LayoutGrid, ArrowLeft, Wrench } from 'lucide-react';
+import { Loader2, TrendingUp, Star, History, X, AlertCircle, LayoutGrid, ArrowLeft, Wrench, Search, CircleX } from 'lucide-react';
 import { SERVER_ICONS } from '../constants';
 import { fetchHolyBearCharacterRank, HolyBearCharacterRank } from '../services/holyBearService';
 import { fetchCharacterBasic } from '../services/nexonService';
@@ -381,28 +381,39 @@ const SearchForm: React.FC<SearchFormProps> = ({
                 </div>
                 <div className="maple-query-row">
                     <div className="maple-query-field">
-                        <GlassInput
-                            id="maple-character-name"
-                            type="search"
-                            autoComplete="off"
-                            autoCorrect="off"
-                            autoCapitalize="none"
-                            spellCheck={false}
-                            ref={searchInputRef}
-                            value={draft}
-                            onChange={(e) => updateDraftName(e.target.value)}
-                            aria-controls={historyOpen ? 'maple-search-history' : undefined}
-                            onFocus={() => setShowHistory(true)}
-                            onBlur={() => {
-                                setActiveRow(null);
-                                const name = (searchInputRef.current?.value ?? characterName).trim();
-                                if (name) safeSetStorage('maple_last_search_name', name);
-                            }}
-                            placeholder="輸入角色名稱"
-                            onClick={() => setShowHistory(true)}
-                            enterKeyHint="search"
-                            className="maple-character-search-input"
-                        />
+                        {/* Use the package's CSS only. Hidden 5.x canvases still capture the dashboard. */}
+                        <div className="lg-input maple-character-search-input">
+                            <div className="lg-glass lg-input__field" onClick={() => searchInputRef.current?.focus()}>
+                                <span className="lg-input__icon"><Search size={20} aria-hidden="true" /></span>
+                                <input
+                                    id="maple-character-name"
+                                    type="search"
+                                    autoComplete="off"
+                                    autoCorrect="off"
+                                    autoCapitalize="none"
+                                    spellCheck={false}
+                                    ref={searchInputRef}
+                                    value={draft}
+                                    onChange={(e) => updateDraftName(e.target.value)}
+                                    aria-controls={historyOpen ? 'maple-search-history' : undefined}
+                                    onFocus={() => setShowHistory(true)}
+                                    onBlur={() => {
+                                        setActiveRow(null);
+                                        const name = (searchInputRef.current?.value ?? characterName).trim();
+                                        if (name) safeSetStorage('maple_last_search_name', name);
+                                    }}
+                                    placeholder="輸入角色名稱"
+                                    onClick={() => setShowHistory(true)}
+                                    enterKeyHint="search"
+                                />
+                                {draft && (
+                                    <button type="button" className="lg-input__clear" data-no-glass aria-label="清除角色名稱"
+                                        onPointerDown={event => event.preventDefault()} onClick={() => updateDraftName('')}>
+                                        <CircleX size={18} />
+                                    </button>
+                                )}
+                            </div>
+                        </div>
                         {historyOpen && (
                             // 保留輸入框焦點，避免捲動或點選清單時因 blur 提前關閉。
                             <div id="maple-search-history" ref={historyPanelRef} role="group" aria-label="收藏與搜尋紀錄" onMouseDown={(e) => e.preventDefault()} className="maple-search-history-panel animate-in fade-in slide-in-from-top-2">
@@ -442,10 +453,10 @@ const SearchForm: React.FC<SearchFormProps> = ({
                             </div>
                         )}
                     </div>
-                    <GlassButton variant="filled" tint="#08768a" type="submit" disabled={loading || isScanningBest} className="maple-query-submit">
+                    <button type="submit" disabled={loading || isScanningBest} className="lg-glass lg-button lg-button--filled maple-query-submit">
                         {loading && !isScanningBest && <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" />}
                         查詢
-                    </GlassButton>
+                    </button>
                 </div>
             </form>
 
@@ -455,32 +466,32 @@ const SearchForm: React.FC<SearchFormProps> = ({
                     <input type="date" value={selectedDate} onChange={(e) => setSelectedDate(e.target.value)} />
                 </label>
                 <div className="maple-query-actions">
-                <GlassButton type="button" disabled={loading || isScanningBest} className="maple-search-best maple-query-tools"
+                <button type="button" disabled={loading || isScanningBest} className="lg-glass lg-button maple-search-best maple-query-tools"
                     title={toolsOnly ? '返回角色完整分析' : '開啟健檢、符文、核心、比較與功課'}
                     onClick={() => startSearch(onToolsSearch)}>
                     {toolsOnly ? <ArrowLeft size={16} /> : <LayoutGrid size={16} />}
                     {toolsOnly ? '返回完整分析' : '角色工具'}
-                </GlassButton>
-                <GlassButton
+                </button>
+                <button
                     type="button"
                     onClick={() => startSearch(handleBestSearch)}
                     disabled={loading || isScanningBest}
-                    className="maple-search-best"
+                    className="lg-glass lg-button maple-search-best"
                     title="自動搜尋近七日最高戰力"
                 >
                     {isScanningBest ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <TrendingUp className="w-4 h-4" aria-hidden="true" />}
                     近七日最高戰力
-                </GlassButton>
-                <GlassButton
+                </button>
+                <button
                     type="button"
                     onClick={() => setShowUtilityTools(true)}
-                    className="maple-search-best"
+                    className="lg-glass lg-button maple-search-best"
                     title="開啟楓幣分帳、每日經驗、無視防禦、HEXA 查表與 BOSS 資料庫"
                     aria-haspopup="dialog"
                 >
                     <Wrench size={16} aria-hidden="true" />
                     實用工具
-                </GlassButton>
+                </button>
                 </div>
             </div>
             {!data && <NewYearEventBanner variant="home" />}

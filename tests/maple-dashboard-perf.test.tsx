@@ -10,6 +10,8 @@ import StatRadarChart from '../.vitepress/theme/maplestory/components/StatRadarC
 import type { MapleCombatSectionResult } from '../.vitepress/theme/maplestory/components/FullMapleCombatEmbed';
 import type { DashboardData, EquipmentItem } from '../.vitepress/theme/maplestory/types';
 import { DEFAULT_CHARACTER_APPEARANCE } from '../.vitepress/theme/maplestory/characterAppearance';
+import { useAiAnalysis } from '../.vitepress/theme/maplestory/hooks/useAiAnalysis';
+import { CUSTOM_COMPATIBLE_AI_MODEL } from '../.vitepress/theme/maplestory/data/aiModels';
 
 vi.mock('../.vitepress/theme/maplestory/components/MapleAdPlacement', () => ({ default: () => null }));
 const renderEmbed = vi.hoisted(() => vi.fn((_props: { onResultChange: (result: MapleCombatSectionResult) => void }) => null));
@@ -39,6 +41,30 @@ afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+});
+
+it('defers model discovery when opening settings and preserves a custom model after sync', async () => {
+  vi.useFakeTimers();
+  localStorage.setItem('gemini_api_key', 'test-key');
+  localStorage.setItem('gemini_model', CUSTOM_COMPATIBLE_AI_MODEL);
+  const fetchModels = vi.fn(async () => Response.json({
+    models: [{ name: 'models/gemini-3.8-flash', supportedGenerationMethods: ['generateContent'] }],
+  }));
+  vi.stubGlobal('fetch', fetchModels);
+  const render = vi.fn();
+  function Dashboard() {
+    const { refreshModels, geminiModel, modelSyncStatus } = useAiAnalysis(data, vi.fn());
+    render();
+    return <button onClick={refreshModels}>{geminiModel} {modelSyncStatus.google}</button>;
+  }
+  act(() => root.render(<Dashboard />));
+  const settings = app.querySelector('button')!;
+  act(() => settings.click());
+  expect(render).toHaveBeenCalledOnce();
+  expect(fetchModels).not.toHaveBeenCalled();
+  await act(async () => { await vi.advanceTimersByTimeAsync(600); });
+  expect(fetchModels).toHaveBeenCalledOnce();
+  expect(settings.textContent).toBe(`${CUSTOM_COMPATIBLE_AI_MODEL} ok`);
 });
 
 it('only observes, measures and tracks side ad anchors while the viewport fits both ads', () => {

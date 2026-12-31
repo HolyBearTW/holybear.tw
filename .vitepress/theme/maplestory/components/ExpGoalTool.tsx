@@ -1,6 +1,5 @@
 import MapleTabs from './MapleTabs';
-import { GlassAlert, GlassButton } from '@zakisheriff/liquid-glass';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarDays, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import './modals.css';
 import './dashboard.css';
@@ -322,7 +321,7 @@ function calcNumeric(totalRaw: string, currentRaw: string, items: DailyItem[]): 
 }
 
 export default function ExpGoalTool() {
-  const [confirmReset, setConfirmReset] = useState(false);
+  const resetDialog = useRef<HTMLDialogElement>(null);
   const [ready, setReady] = useState(false);
   const [mode, setMode] = useState<Mode>('percent');
   const [currentPercent, setCurrentPercent] = useState('');
@@ -393,7 +392,14 @@ export default function ExpGoalTool() {
     setStorageHint(`已記錄 ${date}（台灣時間）的進度。`);
   }
 
+  function closeResetDialog() {
+    const dialog = resetDialog.current!;
+    if (dialog.close) dialog.close();
+    else dialog.open = false;
+  }
+
   function resetAll() {
+    closeResetDialog();
     clearSaved();
     setMode('percent');
     setCurrentPercent('');
@@ -564,10 +570,42 @@ export default function ExpGoalTool() {
           >
             記錄今日進度
           </button>
-          <GlassButton type="button" destructive icon={<RotateCcw size={14} />} onClick={() => setConfirmReset(true)}>重置</GlassButton>
-          <GlassAlert open={confirmReset} onClose={() => setConfirmReset(false)}
-            title="重置經驗目標與每日紀錄？" message="此動作無法復原。"
-            actions={[{ label: "取消", role: "cancel" }, { label: "重置", role: "destructive", onSelect: resetAll }]} />
+          <button
+            type="button" data-no-glass aria-haspopup="dialog"
+            className="maple-ui-btn-danger inline-flex items-center gap-1.5 px-3 py-2 text-sm font-bold"
+            onClick={() => {
+              const dialog = resetDialog.current!;
+              if (dialog.showModal) dialog.showModal();
+              else dialog.open = true;
+            }}
+          >
+            <RotateCcw size={14} aria-hidden="true" />重置
+          </button>
+          <dialog
+            ref={resetDialog}
+            aria-labelledby="maple-exp-reset-title"
+            aria-describedby="maple-exp-reset-message"
+            className="m-auto w-[calc(100%_-_2rem)] max-w-sm rounded-[18px] border border-[var(--mm-line-strong)] bg-[var(--mm-surface-elevated)] p-0 text-[var(--mm-ink)] shadow-xl backdrop:bg-[var(--mm-backdrop)]"
+            onClick={event => { if (event.target === event.currentTarget) closeResetDialog(); }}
+            onKeyDown={event => {
+              event.stopPropagation();
+              if (event.key === 'Escape') {
+                event.preventDefault();
+                closeResetDialog();
+              }
+            }}
+            onCancel={event => event.stopPropagation()}
+            onClose={event => event.stopPropagation()}
+          >
+            <div className="p-5">
+              <h3 id="maple-exp-reset-title" className="m-0 text-base font-bold">重置經驗目標與每日紀錄？</h3>
+              <p id="maple-exp-reset-message" className="mt-2 text-sm">此動作無法復原。</p>
+              <div className="mt-5 flex justify-end gap-2 text-sm font-bold">
+                <button type="button" data-no-glass className="maple-ui-btn px-4 py-2" onClick={closeResetDialog}>取消</button>
+                <button type="button" data-no-glass className="maple-ui-btn-danger px-4 py-2" onClick={resetAll}>確認重置</button>
+              </div>
+            </div>
+          </dialog>
         </div>
         {storageHint && <p className="m-0 text-xs text-[var(--mm-muted,var(--dash-muted))]">{storageHint}</p>}
         {logs.length === 0 ? (

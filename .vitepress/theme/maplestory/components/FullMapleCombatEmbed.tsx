@@ -36,6 +36,7 @@ const FullMapleCombatEmbed = React.forwardRef<FullMapleCombatEmbedHandle, FullMa
 }, ref) => {
   const hostRef = React.useRef<HTMLDivElement>(null);
   const controllerRef = React.useRef<MapleCombatController | null>(null);
+  const sectionRef = React.useRef(section);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState('');
 
@@ -49,35 +50,45 @@ const FullMapleCombatEmbed = React.forwardRef<FullMapleCombatEmbedHandle, FullMa
 
     const currentTheme = () => document.documentElement.classList.contains('dark') ? 'dark' : 'light';
     const observer = new MutationObserver(() => controllerRef.current?.setTheme(currentTheme()));
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 
-    import('../maplecombat-full/mount')
-      .then(({ mountMapleCombat }) => mountMapleCombat(host, {
-        data,
-        theme: currentTheme(),
-        section,
-        onDirtyChange,
-        onResultChange,
-      }))
-      .then((controller) => {
+    const mount = async () => {
+      try {
+        const { mountMapleCombat } = await import('../maplecombat-full/mount');
+        if (disposed) return;
+        const initialSection = sectionRef.current;
+        const controller = await mountMapleCombat(host, {
+          data,
+          theme: currentTheme(),
+          section: initialSection,
+          onDirtyChange,
+          onResultChange,
+        });
         if (disposed) {
           controller.unmount();
           return;
         }
         controllerRef.current = controller;
+        if (sectionRef.current !== initialSection) controller.setSection(sectionRef.current);
+        observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
         setLoading(false);
         onReadyChange?.(true);
-      })
-      .catch((reason) => {
+      } catch (reason) {
         if (disposed) return;
         console.error('[MapleCombat] 完整計算機載入失敗', reason);
         setError(reason instanceof Error ? reason.message : '完整計算機載入失敗');
         setLoading(false);
         onReadyChange?.(false);
-      });
+      }
+    };
+
+    // 先讓彈窗和載入提示繪製一幀，再載入 Vue 與建立 Shadow DOM。
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(mount);
+    });
 
     return () => {
       disposed = true;
+      cancelAnimationFrame(frame);
       observer.disconnect();
       controllerRef.current?.unmount();
       controllerRef.current = null;
@@ -87,6 +98,7 @@ const FullMapleCombatEmbed = React.forwardRef<FullMapleCombatEmbedHandle, FullMa
   }, [data, onDirtyChange, onReadyChange, onResultChange]);
 
   React.useEffect(() => {
+    sectionRef.current = section;
     controllerRef.current?.setSection(section);
   }, [section]);
 
@@ -124,7 +136,7 @@ const FullMapleCombatEmbed = React.forwardRef<FullMapleCombatEmbedHandle, FullMa
   return (
     <section className="mt-4">
       {loading && (
-        <div className="maple-calculator-full-loading flex min-h-80 items-center justify-center rounded-xl border border-slate-800 bg-[#0d1117]/65">
+        <div role="status" className="maple-calculator-full-loading flex min-h-80 items-center justify-center rounded-xl border border-slate-800 bg-[#0d1117]/65">
           <div className="flex flex-col items-center gap-3 text-sm font-bold text-emerald-300">
             <LoaderCircle className="h-7 w-7 animate-spin" />
             正在載入完整公式、Buff 與五狀態資料…

@@ -4,7 +4,8 @@ import { mapleAsset } from '../assets';
 import { getJobBackgroundMap, SERVER_ICONS } from '../constants';
 import React from 'react';
 import { calculateWeeklyGrowth } from './ExpTrendChart';
-import { ThumbsUp, Star, Globe, Zap, Info, Mail, Share2, Loader2, Wand2, Sword, Shield, Flame, Calculator, ImageDown, LayoutGrid, X } from 'lucide-react';
+import { ThumbsUp, Star, Globe, Zap, Info, Mail, Share2, Sword, Flame, LayoutGrid, X } from 'lucide-react';
+import CharacterActionModals, { ModalLoading } from './CharacterActionModals';
 import StatCard from './StatCard';
 import './dashboard.css';
 import MapleTools from './MapleTools';
@@ -37,10 +38,6 @@ import JobArtworkDecoration from './JobArtworkDecoration';
 import PowerTicker from './PowerTicker';
 import { formatCharacterLiberationStage } from '../services/growthEventFormat';
 
-// Keep the calculator and its formula code out of the character result's first paint.
-const CharacterCalculatorModal = React.lazy(() => import('./CharacterCalculatorModal'));
-const BossDamageCalculatorModal = React.lazy(() => import('./BossDamageCalculatorModal'));
-const CharacterCardModal = React.lazy(() => import('./CharacterCardModal'));
 const GuildLookupModal = React.lazy(() => import('./GuildLookupModal'));
 
 interface MainDashboardProps {
@@ -215,7 +212,7 @@ const MainDashboard: React.FC<MainDashboardProps> = ({
     toggleFavorite = () => {},
     setShowShareModal = () => {},
     analyzing = false,
-    handleAiAnalyze = () => {},
+    handleAiAnalyze,
     aiAnalysis = null,
     abilityPreset = 1,
     setAbilityPreset = () => {},
@@ -225,9 +222,6 @@ const MainDashboard: React.FC<MainDashboardProps> = ({
 }) => {
     const hasRecentLogin = String(data.basic.access_flag).toLowerCase() === 'true';
     const [showRecentLoginStatus, setShowRecentLoginStatus] = React.useState(false);
-    const [showCalculator, setShowCalculator] = React.useState(false);
-    const [showBossDamageCalculator, setShowBossDamageCalculator] = React.useState(false);
-    const [showCharacterCard, setShowCharacterCard] = React.useState(false);
     const [showGuildLookup, setShowGuildLookup] = React.useState(false);
     const [growthTrackingState, setGrowthTrackingState] = React.useState<GrowthTrackingState>('loading');
     const recentPowerRankRef = React.useRef<RecentPowerRankHandle>(null);
@@ -540,24 +534,18 @@ const MainDashboard: React.FC<MainDashboardProps> = ({
                         onTrackingStatusChange={setGrowthTrackingState}
                       />
 
-                      <div className="maple-tool-grid">
-                      <button ref={characterCardButtonRef} onClick={() => setShowCharacterCard(true)} aria-label={`生成 ${data.basic.character_name} 的角色圖卡`} className="maple-character-card-button w-full py-2.5 bg-violet-600 hover:bg-violet-500 text-white text-sm font-bold rounded-lg flex items-center justify-center gap-2 transition-all shadow-lg shadow-violet-900/20 hover:translate-y-[-1px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300">
-                         <ImageDown className="w-4 h-4" aria-hidden="true" />
-                         生成角色圖卡
-                      </button>
-                      <button ref={aiCheckButtonRef} onClick={handleAiAnalyze} disabled={analyzing} className="maple-ai-check-button mt-2.5 w-full py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-bold rounded-lg flex items-center justify-center gap-2 transition-all shadow-lg shadow-indigo-900/20 hover:translate-y-[-1px]">
-                         {analyzing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Wand2 className="w-4 h-4" />}
-                         {analyzing ? '分析中，查看結果' : aiAnalysis ? '重新分析' : 'AI 健檢'}
-                      </button>
-                      <button ref={calculatorButtonRef} onClick={() => setShowCalculator(true)} className="maple-calculator-open-button mt-2.5 w-full py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold rounded-lg flex items-center justify-center gap-2 transition-all shadow-lg shadow-emerald-900/20 hover:translate-y-[-1px]">
-                         <Calculator className="w-4 h-4" />
-                         戰力計算機
-                      </button>
-                      <button ref={bossCalculatorButtonRef} onClick={() => setShowBossDamageCalculator(true)} className="maple-boss-calculator-open-button mt-2.5 w-full py-2.5 bg-rose-600 hover:bg-rose-500 text-white text-sm font-bold rounded-lg flex items-center justify-center gap-2 transition-all shadow-lg shadow-rose-900/20 hover:translate-y-[-1px]">
-                         <Flame className="w-4 h-4" />
-                         BOSS 傷害計算機
-                      </button>
-                      </div>
+                      <CharacterActionModals
+                        data={data}
+                        apiKey={apiKey}
+                        characterImage={characterAppearanceImage}
+                        analyzing={analyzing}
+                        hasAnalysis={Boolean(aiAnalysis)}
+                        onAiAnalyze={handleAiAnalyze}
+                        characterCardButtonRef={characterCardButtonRef}
+                        aiCheckButtonRef={aiCheckButtonRef}
+                        calculatorButtonRef={calculatorButtonRef}
+                        bossCalculatorButtonRef={bossCalculatorButtonRef}
+                      />
                    </div>
                </div>
             </div>
@@ -674,36 +662,8 @@ const MainDashboard: React.FC<MainDashboardProps> = ({
               </header>
               {showTools && <MapleTools data={data} favorites={favorites} toolsOnly={false} />}
             </dialog>
-            {showCalculator && (
-              <React.Suspense fallback={(
-                <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/70 backdrop-blur-sm">
-                  <div className="flex items-center gap-2 rounded-xl border border-slate-700 bg-[#161b22] px-5 py-3 text-sm font-bold text-emerald-300 shadow-2xl">
-                    <Loader2 className="h-4 w-4 animate-spin" /> 正在開啟計算機...
-                  </div>
-                </div>
-              )}>
-                <CharacterCalculatorModal data={data} onClose={() => setShowCalculator(false)} />
-              </React.Suspense>
-            )}
-            {showBossDamageCalculator && (
-              <React.Suspense fallback={(
-                <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/70 backdrop-blur-sm">
-                  <div className="flex items-center gap-2 rounded-xl border border-slate-700 bg-[#161b22] px-5 py-3 text-sm font-bold text-rose-300 shadow-2xl">
-                    <Loader2 className="h-4 w-4 animate-spin" /> 正在開啟 BOSS 傷害計算機...
-                  </div>
-                </div>
-              )}>
-                <BossDamageCalculatorModal data={data} apiKey={apiKey} onClose={() => setShowBossDamageCalculator(false)} />
-              </React.Suspense>
-            )}
             {showGuildLookup && guildName ? (
-              <React.Suspense fallback={(
-                <div className="fixed inset-0 z-[10020] flex items-center justify-center bg-black/70 backdrop-blur-sm">
-                  <div className="flex items-center gap-2 rounded-xl border border-slate-700 bg-[#161b22] px-5 py-3 text-sm font-bold text-cyan-200 shadow-2xl">
-                    <Loader2 className="h-4 w-4 animate-spin" /> 正在開啟公會查詢...
-                  </div>
-                </div>
-              )}>
+              <React.Suspense fallback={<ModalLoading>正在開啟公會查詢...</ModalLoading>}>
                 <GuildLookupModal
                   onClose={() => setShowGuildLookup(false)}
                   initialGuildName={guildName}
@@ -715,21 +675,6 @@ const MainDashboard: React.FC<MainDashboardProps> = ({
                 />
               </React.Suspense>
             ) : null}
-            {showCharacterCard && (
-              <React.Suspense fallback={(
-                <div className="fixed inset-0 z-[10020] flex items-center justify-center bg-black/70 backdrop-blur-sm">
-                  <div className="maple-character-card-loading flex items-center gap-2 rounded-xl border border-slate-700 bg-[#161b22] px-5 py-3 text-sm font-bold text-cyan-200 shadow-2xl">
-                    <Loader2 className="h-4 w-4 animate-spin" /> 正在準備角色圖卡...
-                  </div>
-                </div>
-              )}>
-                <CharacterCardModal
-                  data={data}
-                  characterImage={characterAppearanceImage}
-                  onClose={() => setShowCharacterCard(false)}
-                />
-              </React.Suspense>
-            )}
             <MapleFeatureTour
               toolsTargetRef={toolsButtonRef}
               characterKey={data.ocid || data.basic.character_name}

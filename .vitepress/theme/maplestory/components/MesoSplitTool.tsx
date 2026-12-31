@@ -174,28 +174,14 @@ function UnitToggle({
   labelledBy: string;
 }) {
   return (
-    <div className="flex shrink-0 overflow-hidden rounded-[10px] border border-[var(--mm-line-strong)]" role="group" aria-labelledby={labelledBy}>
-      {([
-        ['yi', '億'],
-        ['meso', '楓幣'],
-      ] as const).map(([value, label]) => {
-        const active = unit === value;
-        return (
-          <button
-            key={value}
-            type="button"
-            aria-pressed={active}
-            className={`min-h-11 min-w-[3.25rem] px-2.5 text-xs font-extrabold ${
-              active
-                ? 'bg-[var(--mm-cyan-solid)] text-[var(--mm-cyan-on)]'
-                : 'bg-[var(--mm-btn-bg)] text-[var(--mm-ink)]'
-            }`}
-            onClick={() => onChange(value)}
-          >
-            {label}
-          </button>
-        );
-      })}
+    <div className="flex sm:w-28" role="group" aria-labelledby={labelledBy}>
+      <PureLiquidSegmented
+        aria-label="金額單位"
+        options={['億', '楓幣']}
+        value={unit === 'yi' ? 0 : 1}
+        onChange={index => onChange(index === 0 ? 'yi' : 'meso')}
+        style={{ minWidth: 0, width: '100%', height: 44 }}
+      />
     </div>
   );
 }

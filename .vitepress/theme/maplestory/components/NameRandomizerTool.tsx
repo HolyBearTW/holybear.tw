@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import MapleTabs from './MapleTabs';
 import { Check, Copy, Dices, History, Plus, RotateCcw, Sparkles, Star, Trash2 } from 'lucide-react';
 import { JOB_ARTWORK_MAPPING } from '../jobArtwork';
 import { BOSS_HEALTH_DATA } from '../calculator/bossDamageCalculator';
@@ -1044,20 +1045,9 @@ export default function NameRandomizerTool() {
         </div>
 
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-          <div className="flex min-w-0 flex-wrap gap-1.5" role="group" aria-label="抽選數量">
-            {DRAW_COUNTS.map((count) => (
-              <button
-                key={count}
-                type="button"
-                aria-pressed={config.drawCount === count}
-                className="min-h-9 min-w-[3.75rem] rounded-xl px-3 py-1.5 text-xs font-bold sm:text-sm"
-                style={chipStyle(config.drawCount === count)}
-                onClick={() => updateConfig('drawCount', count)}
-              >
-                {count === 1 ? '單抽 1' : `連抽 ${count}`}
-              </button>
-            ))}
-          </div>
+          <MapleTabs label="抽選數量" className="maple-compact-tabs" minSlot={62}
+            tabs={DRAW_COUNTS.map(count => ({ key: count, label: count === 1 ? '單抽 1' : `連抽 ${count}` }))}
+            value={config.drawCount} onChange={count => updateConfig('drawCount', count)} />
           <label className="flex min-w-0 cursor-pointer items-center gap-2 text-xs font-semibold sm:text-sm">
             <input
               type="checkbox"

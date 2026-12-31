@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 角色資料分頁：結果列常駐頂端 + 主要能力值/實戰面板。
 // 分頁切換、職業選擇與資料複製併入卡片頂部的 CharacterDataHead。
+import { reactive, watch } from 'vue'
 import { useUiStore } from '@maplecombat/stores/ui'
 import CharacterDataHead from './CharacterDataHead.vue'
 import CombatPowerSummary from './CombatPowerSummary.vue'
@@ -9,6 +10,8 @@ import CombatStatsPanel from './CombatStatsPanel.vue'
 import EffStatsPanel from './EffStatsPanel.vue'
 
 const ui = useUiStore()
+const visitedModes = reactive(new Set([ui.calculatorMode]))
+watch(() => ui.calculatorMode, mode => visitedModes.add(mode))
 </script>
 
 <template>
@@ -19,6 +22,8 @@ const ui = useUiStore()
       <BuffGainSummary :mode="ui.calculatorMode === 'calculator' ? 'combat' : 'eff'" />
     </div>
     <div
+      v-if="visitedModes.has('calculator')"
+      v-show="ui.calculatorMode === 'calculator'"
       id="calculatorMode"
       class="mode-panel"
       :class="{ active: ui.calculatorMode === 'calculator' }"
@@ -30,7 +35,13 @@ const ui = useUiStore()
         </template>
       </CombatStatsPanel>
     </div>
-    <div id="effStatsMode" class="mode-panel" :class="{ active: ui.calculatorMode === 'effStats' }">
+    <div
+      v-if="visitedModes.has('effStats')"
+      v-show="ui.calculatorMode === 'effStats'"
+      id="effStatsMode"
+      class="mode-panel"
+      :class="{ active: ui.calculatorMode === 'effStats' }"
+    >
       <EffStatsPanel>
         <template #head>
           <CharacterDataHead v-if="ui.calculatorMode === 'effStats'" />

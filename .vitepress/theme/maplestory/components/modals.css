@@ -86,7 +86,7 @@ html:is(.dark, :not(.dark)) body .maple-ui-backdrop,
   backdrop-filter: none !important;
 }
 
-html:is(.dark, :not(.dark)) body .maple-ui-modal {
+html:is(.dark, :not(.dark)) body .maple-ui-modal:where(:not(.maple-glass-dialog)) {
   box-sizing: border-box;
   border-radius: var(--mm-radius) !important;
   border: 1px solid var(--mm-line-strong) !important;
@@ -254,12 +254,20 @@ html:is(.dark, :not(.dark)) body .maple-ui-btn {
   transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
 }
 
-/* Shared with the embedded calculator through its shadow host. */
+/* Tool dialogs already have a glass surface. Keep the controls' own borders and state colours. */
+html:not(.dark) .maple-ui-modal[data-no-glass] {
+  --mm-cyan-solid: #087286;
+}
+
+html.dark .maple-ui-modal[data-no-glass] {
+  --mm-cyan-solid-hover: #107b91;
+}
+
 html body :is(.maple-ui-modal, .maple-ui-panel) button:is(
   .maple-ui-btn, .maple-ui-btn-close, .maple-ui-btn-cyan, .maple-share-social-btn,
   .maple-calculator-tab, .maple-calculator-data-menu button
 ):enabled:not(:hover, :focus-visible, .is-active, .maple-ui-btn-active, .maple-ui-btn-warn,
-  .maple-ui-btn-danger, [aria-pressed=true], [aria-selected=true], .pure-liquid-seg *) {
+  .maple-ui-btn-danger, [aria-pressed=true], [aria-selected=true], .pure-liquid-seg *, [data-no-glass] *) {
   background: var(--hb-vote-glints), var(--hb-vote-fill) !important;
   border-color: color-mix(in srgb, var(--mm-cyan) 28%, var(--mm-line)) !important;
   -webkit-backdrop-filter: blur(1px) saturate(135%);
@@ -1000,7 +1008,7 @@ html:is(.dark, :not(.dark)) body .maple-character-card-modal .maple-character-sh
     overflow-x: clip;
   }
 
-  html:is(.dark, :not(.dark)) body .maple-ui-modal {
+  html:is(.dark, :not(.dark)) body .maple-ui-modal:where(:not(.maple-glass-dialog)) {
     width: 100%;
     max-width: 100%;
     border-radius: var(--mm-radius) !important;
@@ -1016,7 +1024,220 @@ html:is(.dark, :not(.dark)) body .maple-character-card-modal .maple-character-sh
   }
 }
 
-.lg-sheet-layer:has(.maple-key-settings-modal) { z-index: 10020 }
+.lg-alert__card { --lg-panel-fill: rgb(250 252 255 / 88%) }
+html.dark .lg-alert__card { --lg-panel-fill: rgb(22 30 43 / 90%) }
 
-.lg-alert__card, .lg-sheet:has(.maple-key-settings-modal) { --lg-panel-fill: rgb(250 252 255 / 88%) }
-html.dark :is(.lg-alert__card, .lg-sheet:has(.maple-key-settings-modal)) { --lg-panel-fill: rgb(22 30 43 / 90%) }
+/* Keep the dashboard at the same width while the native dialog locks scrolling. */
+html:has(> body > :is(.maple-key-settings-modal, .maple-glass-dialog)[open]) {
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
+
+/* Only the native dialog owns the glass. Match the layer used by glass-cards.css. */
+@layer hb-cards {
+  dialog.maple-glass-dialog {
+    background: var(--hb-card-light), color-mix(in srgb, var(--mm-surface) 92%, transparent) !important;
+    box-shadow: var(--hb-card-shadow), var(--mm-shadow) !important;
+    -webkit-backdrop-filter: blur(12px) saturate(140%) !important;
+    backdrop-filter: blur(12px) saturate(140%) !important;
+  }
+  dialog.maple-glass-dialog :is(.maple-glass-panel, .maple-ui-header, .maple-calculator-titlebar, .maple-ui-footer, .maple-ui-body-sub) {
+    background: transparent !important;
+  }
+}
+
+.maple-glass-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  box-sizing: border-box;
+  width: calc(100% - 32px);
+  max-width: var(--maple-dialog-max, 1240px);
+  height: fit-content;
+  max-height: calc(100dvh - 48px);
+  padding: 0;
+  border: 0;
+  border-radius: 28px;
+  overflow: hidden;
+  color: var(--mm-ink);
+  font-family: var(--lg-font);
+
+  &[open] { display: flex; flex-direction: column }
+  &::backdrop { background: rgb(3 15 30 / 46%) }
+  @media (min-width: 640px) {
+    &[data-variant="sheet"] {
+      inset: auto 0 max(8px, env(safe-area-inset-bottom));
+      max-width: var(--maple-dialog-max, 560px);
+      --maple-dialog-offset: 100%;
+    }
+  }
+}
+
+.maple-glass-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+
+.maple-glass-body {
+  min-height: 0;
+  min-width: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  overflow-wrap: anywhere;
+
+  & > *, & :is(.maple-ui-panel, .maple-ui-subcard, .maple-ui-callout, .maple-calculator-input) { min-width: 0 }
+  & > .overflow-y-auto { overflow: visible }
+}
+
+/* Keep existing tool headers and footers visible when there is room for a separate scroll area. */
+@media (min-width: 640px) and (min-height: 540px) {
+  .maple-glass-body:has(> .overflow-y-auto) {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    scrollbar-gutter: auto;
+  }
+  .maple-glass-body > .overflow-y-auto {
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+  }
+}
+
+@media (max-width: 639px) {
+  dialog.maple-glass-dialog {
+    inset: auto 0 0;
+    width: 100%;
+    max-height: calc(100dvh - max(8px, env(safe-area-inset-top)));
+    border-radius: 24px 24px 0 0;
+    --maple-dialog-offset: 100%;
+  }
+  .maple-glass-panel {
+    padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .maple-glass-dialog[open] {
+    animation: maple-glass-enter 220ms cubic-bezier(.2, .8, .2, 1);
+  }
+  .maple-glass-dialog[open][data-closing="true"] {
+    animation: maple-glass-exit 160ms ease-in forwards;
+    pointer-events: none;
+    &::backdrop { animation: maple-glass-backdrop-exit 160ms ease-in forwards }
+  }
+  @keyframes maple-glass-enter {
+    from { transform: translateY(var(--maple-dialog-offset, 14px)); opacity: 0 }
+  }
+  @keyframes maple-glass-exit {
+    to { transform: translateY(var(--maple-dialog-offset, 14px)); opacity: 0 }
+  }
+  @keyframes maple-glass-backdrop-exit {
+    to { opacity: 0 }
+  }
+}
+
+.maple-key-settings-modal {
+  position: fixed;
+  inset: auto 0 max(8px, env(safe-area-inset-bottom));
+  margin: 0 auto;
+  width: min(560px, 100% - 16px);
+  max-width: none;
+  max-height: calc(100dvh - 48px - env(safe-area-inset-bottom));
+  padding: 0;
+  border: 0;
+  border-radius: 32px;
+  overflow: hidden;
+  color: var(--mm-ink);
+  font-family: var(--lg-font);
+  background: var(--hb-card-light), color-mix(in srgb, var(--mm-surface) 92%, transparent);
+  box-shadow: var(--hb-card-shadow), var(--mm-shadow);
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
+  backdrop-filter: blur(12px) saturate(140%);
+
+  &[open] { display: flex; flex-direction: column }
+  &::backdrop { background: rgb(3 15 30 / 46%) }
+  & :is(select, button, a):focus-visible { outline: 2px solid var(--mm-cyan); outline-offset: 2px }
+  & button { display: inline-grid; place-items: center; border-radius: 999px; cursor: pointer }
+  & button:active { scale: .96 }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .maple-key-settings-modal {
+    transition: transform 240ms cubic-bezier(.2, .8, .2, 1), opacity 180ms, display 240ms allow-discrete, overlay 240ms allow-discrete;
+    &:not([open]) { transform: translateY(100%); opacity: 0 }
+    @starting-style {
+      &[open] { transform: translateY(100%); opacity: 0 }
+    }
+  }
+}
+
+.maple-key-grab {
+  flex: none;
+  padding: 9px 0;
+  touch-action: none;
+  cursor: grab;
+  &::before {
+    content: "";
+    display: block;
+    width: 36px;
+    height: 4px;
+    margin: auto;
+    border-radius: 4px;
+    background: var(--mm-line-strong);
+  }
+}
+
+.maple-key-content {
+  position: relative;
+  padding: 6px clamp(16px, 4vw, 24px) 24px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  & .maple-ui-link { max-width: 100% }
+  & .maple-key-close, & .maple-key-done {
+    box-shadow: var(--hb-button-edge);
+    background: var(--hb-vote-glints), var(--hb-vote-fill), var(--mm-btn-bg);
+    &:hover { filter: brightness(1.1) }
+  }
+  & .maple-key-close {
+    position: absolute;
+    top: 4px;
+    right: clamp(16px, 4vw, 24px);
+    width: 36px;
+    height: 36px;
+  }
+  & .maple-key-done {
+    padding: 0 22px;
+    min-height: 44px;
+    background: var(--hb-vote-glints), linear-gradient(155deg, #098497, #075367);
+    color: #fff;
+    font-weight: 600;
+  }
+}
+
+.maple-key-field {
+  display: flex;
+  align-items: center;
+  padding-inline: 16px 5px;
+  border-radius: 22px;
+  background: var(--hb-card-light), color-mix(in srgb, var(--mm-input-bg) 76%, transparent);
+  box-shadow: var(--hb-button-edge);
+  &:focus-within { outline: 2px solid var(--mm-cyan); outline-offset: 2px }
+  & input {
+    flex: 1;
+    min-width: 0;
+    height: 44px;
+    background: transparent;
+    color: inherit;
+    font-size: 16px;
+    &:focus-visible { outline: none }
+    &::placeholder { color: var(--mm-muted); font-size: 14px }
+  }
+  & button { width: 34px; height: 34px; color: var(--mm-muted) }
+  & button:hover { color: var(--mm-cyan) }
+}

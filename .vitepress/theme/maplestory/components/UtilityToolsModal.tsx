@@ -1,8 +1,7 @@
 import MapleTabs from './MapleTabs';
-import { GlassButton } from '@zakisheriff/liquid-glass';
-import React, { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { BookOpen, Box, Coins, Dices, Gem, Grid3x3, Hexagon, Shield, ShieldOff, Sparkles, Swords, Target, TrendingUp, Wrench, X } from 'lucide-react';
+import GlassModalDialog, { GlassModalCloseButton } from './GlassModalDialog';
+import React, { useState } from 'react';
+import { BookOpen, Box, Coins, Dices, Gem, Grid3x3, Hexagon, Shield, ShieldOff, Sparkles, Swords, Target, TrendingUp, Wrench } from 'lucide-react';
 import MesoSplitTool from './MesoSplitTool';
 import MesoGoalTool from './MesoGoalTool';
 import ExpGoalTool from './ExpGoalTool';
@@ -16,7 +15,6 @@ import SymbolCalcTool from './SymbolCalcTool';
 import MidnightChaserTool from './MidnightChaserTool';
 import BossDatabaseModal from './BossDatabaseModal';
 import GuildLookupModal from './GuildLookupModal';
-import './modals.css';
 
 export type UtilityToolKey = 'meso' | 'meso-goal' | 'exp' | 'ied' | 'hexa' | 'cube' | 'extras' | 'symbol' | 'midnight' | 'job' | 'name';
 
@@ -44,60 +42,19 @@ export default function UtilityToolsModal({
   onSelectCharacter?: (name: string) => void;
 }) {
   const [tab, setTab] = useState<UtilityToolKey>(initialTab);
-  const [showBossDb, setShowBossDb] = useState(false);
-  const [showGuildLookup, setShowGuildLookup] = useState(false);
-  const dialogRef = useRef<HTMLDivElement>(null);
-  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const [lookup, setLookup] = useState<'boss' | 'guild' | null>(null);
 
-  useEffect(() => {
-    if (showBossDb || showGuildLookup) return;
-    const previousOverflow = document.body.style.overflow;
-    const previousFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    document.body.style.overflow = 'hidden';
-    closeButtonRef.current?.focus();
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.stopPropagation();
-        onClose();
-        return;
-      }
-      if (event.key !== 'Tab' || !dialogRef.current) return;
-      const focusable = Array.from(dialogRef.current.querySelectorAll<HTMLElement>(
-        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-      )).filter((el) => el.offsetParent !== null || el === document.activeElement);
-      if (focusable.length === 0) return;
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (event.shiftKey) {
-        if (document.activeElement === first || !dialogRef.current.contains(document.activeElement)) {
-          event.preventDefault();
-          last.focus();
-        }
-      } else if (document.activeElement === last || !dialogRef.current.contains(document.activeElement)) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      document.removeEventListener('keydown', handleKeyDown);
-      previousFocused?.focus();
-    };
-  }, [onClose, showBossDb, showGuildLookup]);
-
-  if (showBossDb) {
-    return <BossDatabaseModal onClose={() => setShowBossDb(false)} />;
+  // 子視窗掛在 body，先卸載工具箱的原生 dialog，避免 Top Layer 遮住查詢介面。
+  if (lookup === 'boss') {
+    return <BossDatabaseModal onClose={() => setLookup(null)} />;
   }
 
-  if (showGuildLookup) {
+  if (lookup === 'guild') {
     return (
       <GuildLookupModal
-        onClose={() => setShowGuildLookup(false)}
+        onClose={() => setLookup(null)}
         onSelectCharacter={onSelectCharacter ? (name) => {
-          setShowGuildLookup(false);
+          setLookup(null);
           onClose();
           onSelectCharacter(name);
         } : undefined}
@@ -107,102 +64,90 @@ export default function UtilityToolsModal({
 
   const activeBasis = TOOL_TABS.find(item => item.key === tab)?.basis;
 
-  if (typeof document === 'undefined') return null;
-
-  return createPortal((
-    <div
-      className="maple-ui-backdrop fixed inset-0 z-[10020] flex items-center justify-center p-3 sm:p-5"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="maple-utility-tools-title"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
+  return (
+    <GlassModalDialog
+      variant="tool"
+      ariaLabelledBy="maple-utility-tools-title"
+      maxWidth="1280px"
+      onClose={onClose}
     >
-      <div
-        ref={dialogRef}
-        className="maple-ui-modal flex max-h-[92dvh] w-full max-w-[1040px] flex-col overflow-hidden"
-      >
-        <header className="maple-ui-header flex shrink-0 items-start justify-between gap-3 border-b px-4 py-3.5 sm:px-5">
-          <div className="flex min-w-0 items-start gap-3">
-            <span className="maple-ui-icon-badge mt-0.5 inline-flex h-10 w-10 shrink-0 items-center justify-center" aria-hidden="true">
-              <Wrench size={20} />
-            </span>
-            <div className="min-w-0">
-              <h2 id="maple-utility-tools-title" className="maple-ui-title m-0 text-lg font-extrabold leading-tight">
-                楓之谷實用工具箱
-              </h2>
-              <p className="maple-ui-subtitle m-0 mt-1 text-xs">
-                免查角色即可使用的試算、查表與公會查詢工具（零 D1 消耗；數值僅採官方／可核實來源或純算術）
-              </p>
-            </div>
+      <header className="maple-ui-header flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b px-4 py-2.5 sm:px-5 sm:py-3.5">
+        <div className="flex min-w-0 flex-1 items-center gap-3 sm:items-start">
+          <span className="maple-ui-icon-badge inline-flex h-9 w-9 shrink-0 items-center justify-center sm:mt-0.5 sm:h-10 sm:w-10" aria-hidden="true">
+            <Wrench size={20} />
+          </span>
+          <div className="min-w-0">
+            <h2 id="maple-utility-tools-title" className="maple-ui-title m-0 text-lg font-extrabold leading-tight">
+              楓之谷實用工具箱
+            </h2>
+            <p className="maple-ui-subtitle sr-only m-0 mt-1 text-xs sm:not-sr-only">
+              免查角色即可使用的試算、查表與公會查詢工具（零 D1 消耗；數值僅採官方／可核實來源或純算術）
+            </p>
           </div>
-          <button
-            ref={closeButtonRef}
-            type="button"
-            onClick={onClose}
-            aria-label="關閉實用工具箱"
-            className="maple-ui-btn-close inline-flex h-9 w-9 shrink-0 items-center justify-center p-0"
-          >
-            <X size={18} aria-hidden="true" />
-          </button>
-        </header>
-
-        <nav
-          aria-label="選擇實用工具"
-          className="flex shrink-0 flex-wrap items-center gap-1.5 border-b px-4 py-2.5 sm:px-5"
-          style={{ borderColor: 'var(--mm-line)', background: 'var(--mm-surface-sub)' }}
-        >
-          <MapleTabs label="選擇實用工具" minSlot={106}
-            tabs={TOOL_TABS.map(({ key, label, icon: Icon }) => ({
-              key, label: <><Icon size={16} aria-hidden="true" />{label}</>,
-            }))}
-            value={tab} onChange={setTab} />
-          <div className="ml-auto flex flex-wrap items-center gap-1.5">
-            <GlassButton size="sm"
-              type="button"
-              onClick={() => setShowGuildLookup(true)}
-              className="maple-ui-btn inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold sm:text-sm"
-              aria-haspopup="dialog"
-            >
-              <Shield size={16} aria-hidden="true" />
-              公會查詢
-            </GlassButton>
-            <GlassButton size="sm"
-              type="button"
-              onClick={() => setShowBossDb(true)}
-              className="maple-ui-btn inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold sm:text-sm"
-              aria-haspopup="dialog"
-            >
-              <Swords size={16} aria-hidden="true" />
-              BOSS 資料庫
-            </GlassButton>
-          </div>
-        </nav>
-
-        <div className="maple-utility-body min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-5">
-          {tab === 'meso' && <MesoSplitTool />}
-          {tab === 'meso-goal' && <MesoGoalTool />}
-          {tab === 'exp' && <ExpGoalTool />}
-          {tab === 'ied' && <IedCalculatorTool />}
-          {tab === 'hexa' && <HexaTableTool />}
-          {tab === 'cube' && <CubeRateTool />}
-          {tab === 'extras' && <OfficialExtrasTool />}
-          {tab === 'symbol' && <SymbolCalcTool />}
-          {tab === 'midnight' && <MidnightChaserTool />}
-          {tab === 'job' && <JobRandomizerTool />}
-          {tab === 'name' && <NameRandomizerTool />}
         </div>
-
-        {activeBasis && (
-          <footer
-            className="shrink-0 border-t px-4 py-2 text-[11px] leading-relaxed sm:px-5"
-            style={{ borderColor: 'var(--mm-line)', background: 'var(--mm-surface-sub)', color: 'var(--mm-muted)' }}
+        <GlassModalCloseButton
+          label="關閉實用工具箱"
+          size={18}
+          className="inline-flex h-9 w-9 shrink-0 items-center justify-center p-0 md:order-last"
+        />
+        <div className="flex w-full flex-wrap items-center justify-end gap-1.5 md:w-auto">
+          <button
+            type="button"
+            data-no-glass=""
+            onClick={() => setLookup('guild')}
+            className="maple-ui-btn inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold sm:text-sm"
+            aria-haspopup="dialog"
           >
-            數據依據：{activeBasis}
-          </footer>
-        )}
+            <Shield size={16} aria-hidden="true" />
+            公會查詢
+          </button>
+          <button
+            type="button"
+            data-no-glass=""
+            onClick={() => setLookup('boss')}
+            className="maple-ui-btn inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold sm:text-sm"
+            aria-haspopup="dialog"
+          >
+            <Swords size={16} aria-hidden="true" />
+            BOSS 資料庫
+          </button>
+        </div>
+      </header>
+
+      <nav
+        aria-label="選擇實用工具"
+        className="shrink-0 border-b px-4 py-1.5 sm:px-5"
+        style={{ borderColor: 'var(--mm-line)', background: 'var(--mm-surface-sub)' }}
+      >
+        <MapleTabs label="選擇實用工具" className="maple-utility-tabs" minSlot={72}
+          tabs={TOOL_TABS.map(({ key, label, icon: Icon }) => ({
+            key, label: <><Icon size={16} aria-hidden="true" />{label}</>,
+          }))}
+          value={tab} onChange={setTab} />
+      </nav>
+
+      <div className="maple-utility-body min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-5">
+        {tab === 'meso' && <MesoSplitTool />}
+        {tab === 'meso-goal' && <MesoGoalTool />}
+        {tab === 'exp' && <ExpGoalTool />}
+        {tab === 'ied' && <IedCalculatorTool />}
+        {tab === 'hexa' && <HexaTableTool />}
+        {tab === 'cube' && <CubeRateTool />}
+        {tab === 'extras' && <OfficialExtrasTool />}
+        {tab === 'symbol' && <SymbolCalcTool />}
+        {tab === 'midnight' && <MidnightChaserTool />}
+        {tab === 'job' && <JobRandomizerTool />}
+        {tab === 'name' && <NameRandomizerTool />}
       </div>
-    </div>
-  ), document.body);
+
+      {activeBasis && (
+        <footer
+          className="shrink-0 border-t px-4 py-2 text-[11px] leading-relaxed sm:px-5"
+          style={{ borderColor: 'var(--mm-line)', background: 'var(--mm-surface-sub)', color: 'var(--mm-muted)' }}
+        >
+          數據依據：{activeBasis}
+        </footer>
+      )}
+    </GlassModalDialog>
+  );
 }

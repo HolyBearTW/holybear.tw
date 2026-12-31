@@ -356,24 +356,9 @@ export default function CubeRateTool() {
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="m-0 text-base font-extrabold">跳框期望試算：{selectedCube.name}</h3>
-                <div className="flex flex-wrap gap-1">
-                  {UPGRADE_PATHS.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      aria-pressed={upgradePath === item.id}
-                      className="rounded-lg px-2.5 py-1 text-xs font-bold"
-                      style={{
-                        border: `1px solid ${upgradePath === item.id ? cyan : line}`,
-                        background: upgradePath === item.id ? cyanSoft : fill,
-                        color: upgradePath === item.id ? cyan : ink,
-                      }}
-                      onClick={() => setUpgradePath(item.id)}
-                    >
-                      {item.label}
-                    </button>
-                  ))}
-                </div>
+                <MapleTabs label="跳框路徑" className="maple-compact-tabs" minSlot={96}
+                  tabs={UPGRADE_PATHS.map(({ id, label }) => ({ key: id, label }))}
+                  value={upgradePath} onChange={setUpgradePath} />
               </div>
 
               {calc && calc.metrics ? (

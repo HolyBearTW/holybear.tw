@@ -2648,7 +2648,7 @@ html:not(.dark) .maple-calculator-version {
     padding: 10px !important;
   }
 
-  .maple-calculator-backdrop {
+  .maple-ui-backdrop.maple-calculator-backdrop {
     align-items: flex-start !important;
     justify-content: center !important;
     overflow-x: hidden !important;
@@ -2656,7 +2656,7 @@ html:not(.dark) .maple-calculator-version {
     padding: max(8px, env(safe-area-inset-top)) 8px max(8px, env(safe-area-inset-bottom)) !important;
   }
 
-  .maple-calculator-panel {
+  .maple-ui-backdrop > .maple-calculator-panel {
     min-height: calc(100dvh - 16px) !important;
     max-height: none !important;
     overflow: hidden !important;
@@ -2666,9 +2666,12 @@ html:not(.dark) .maple-calculator-version {
     flex: none !important;
   }
 
-  .maple-calculator-scroll {
+  .maple-ui-backdrop .maple-calculator-scroll {
     flex: none !important;
     overflow: visible !important;
+  }
+
+  .maple-calculator-scroll {
     padding-right: 12px !important;
     padding-left: 12px !important;
   }

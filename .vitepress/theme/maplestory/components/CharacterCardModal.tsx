@@ -1,8 +1,7 @@
 import { useFullCharacterImage } from '../hooks/useFullCharacterImage';
 import React from 'react';
-import { createPortal } from 'react-dom';
-import { Check, Download, Image as ImageIcon, Loader2, QrCode, X } from 'lucide-react';
-import './modals.css';
+import { Check, Download, Image as ImageIcon, Loader2, QrCode } from 'lucide-react';
+import GlassModalDialog, { GlassModalCloseButton } from './GlassModalDialog';
 import CharacterShareCard, { type CharacterCardResourceState } from './CharacterShareCard';
 import { fetchHolyBearCharacterRank, type HolyBearCharacterRank } from '../services/holyBearService';
 import {
@@ -48,8 +47,6 @@ const waitForCardAssets = async (node: HTMLElement) => {
 const CharacterCardModal: React.FC<CharacterCardModalProps> = ({ data, characterImage, onClose }) => {
   const characterFigure = useFullCharacterImage(characterImage);
   const cardRef = React.useRef<HTMLDivElement>(null);
-  const dialogRef = React.useRef<HTMLDivElement>(null);
-  const closeButtonRef = React.useRef<HTMLButtonElement>(null);
   const previewRef = React.useRef<HTMLDivElement>(null);
   const [previewScale, setPreviewScale] = React.useState(0.5);
   const [showQrCode, setShowQrCode] = React.useState(false);
@@ -76,57 +73,20 @@ const CharacterCardModal: React.FC<CharacterCardModalProps> = ({ data, character
     };
   }, [characterName]);
 
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
+    const preview = previewRef.current!;
     const updateScale = () => {
-      const width = previewRef.current?.clientWidth || 0;
-      if (width > 0) setPreviewScale(Math.min(1, width / CHARACTER_CARD_WIDTH));
+      setPreviewScale(Math.min(1, preview.clientWidth / CHARACTER_CARD_WIDTH, preview.clientHeight / CHARACTER_CARD_HEIGHT));
     };
     updateScale();
-    const observer = typeof ResizeObserver !== 'undefined' && previewRef.current
-      ? new ResizeObserver(updateScale)
-      : null;
-    if (previewRef.current) observer?.observe(previewRef.current);
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateScale) : null;
+    observer?.observe(preview);
     window.addEventListener('resize', updateScale);
     return () => {
       observer?.disconnect();
       window.removeEventListener('resize', updateScale);
     };
   }, []);
-
-  React.useEffect(() => {
-    const previousFocus = document.activeElement as HTMLElement | null;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    closeButtonRef.current?.focus();
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        onClose();
-        return;
-      }
-      if (event.key !== 'Tab' || !dialogRef.current) return;
-      const focusable = Array.from(dialogRef.current.querySelectorAll<HTMLElement>(
-        'button:not([disabled]), input:not([disabled]), [href], [tabindex]:not([tabindex="-1"])',
-      ));
-      if (!focusable.length) return;
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = previousOverflow;
-      previousFocus?.focus();
-    };
-  }, [onClose]);
 
   React.useEffect(() => {
     setDownloaded(false);
@@ -168,100 +128,89 @@ const CharacterCardModal: React.FC<CharacterCardModalProps> = ({ data, character
   const preparing = resourceState === 'loading';
   const backgroundMissing = resourceState === 'background-missing';
 
-  const modal = (
-    <div
-      className="maple-ui-backdrop fixed inset-0 z-[10020] flex items-center justify-center p-2 sm:p-4"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
+  return (
+    <GlassModalDialog
+      variant="tool"
+      ariaLabelledBy="character-card-modal-title"
+      maxWidth="72rem"
+      dialogClassName="maple-character-card-modal"
+      onClose={onClose}
     >
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="character-card-modal-title"
-        className="maple-ui-modal maple-character-card-modal flex max-h-[96vh] w-full max-w-6xl flex-col overflow-hidden"
-        style={{ '--mm-modal-max': '72rem' } as React.CSSProperties}
-      >
-        <header className="maple-ui-header maple-character-card-modal-header flex shrink-0 items-center justify-between gap-4 border-b px-4 py-3 sm:px-5">
-          <div className="min-w-0">
-            <h2 id="character-card-modal-title" className="maple-ui-title maple-character-card-modal-title flex items-center gap-2 text-base font-black sm:text-lg">
-              <ImageIcon className="maple-ui-accent h-5 w-5 shrink-0" aria-hidden="true" />
-              生成角色圖卡
-            </h2>
-            <p className="maple-ui-subtitle maple-character-card-modal-subtitle mt-0.5 truncate text-xs">{characterName} · 1440 × 1080 PNG</p>
-          </div>
-          <button
-            ref={closeButtonRef}
-            type="button"
-            onClick={onClose}
-            aria-label="關閉角色圖卡視窗"
-            className="maple-ui-btn-close maple-character-card-modal-close p-2"
+      <header className="maple-ui-header maple-character-card-modal-header flex shrink-0 items-center justify-between gap-4 border-b px-4 py-3 sm:px-5">
+        <div className="min-w-0">
+          <h2 id="character-card-modal-title" className="maple-ui-title maple-character-card-modal-title flex items-center gap-2 text-base font-black sm:text-lg">
+            <ImageIcon className="maple-ui-accent h-5 w-5 shrink-0" aria-hidden="true" />
+            生成角色圖卡
+          </h2>
+          <p className="maple-ui-subtitle maple-character-card-modal-subtitle mt-0.5 truncate text-xs">{characterName} · 1440 × 1080 PNG</p>
+        </div>
+        <GlassModalCloseButton label="關閉角色圖卡視窗" className="maple-character-card-modal-close p-2" />
+      </header>
+
+      <div className="maple-ui-body-sub maple-character-card-modal-body flex min-h-0 flex-1 flex-col overflow-y-auto p-3 sm:p-5">
+        <div
+          ref={previewRef}
+          className="maple-character-card-preview relative min-h-0 w-full"
+          style={{ aspectRatio: `${CHARACTER_CARD_WIDTH} / ${CHARACTER_CARD_HEIGHT}` }}
+        >
+          <div
+            className="absolute inset-0 m-auto overflow-hidden rounded-xl bg-[#071323] ring-1 ring-slate-700/60"
+            style={{ width: CHARACTER_CARD_WIDTH * previewScale, height: CHARACTER_CARD_HEIGHT * previewScale }}
           >
-            <X className="h-5 w-5" aria-hidden="true" />
-          </button>
-        </header>
-
-        <div className="maple-ui-body-sub maple-character-card-modal-body min-h-0 flex-1 overflow-y-auto p-3 sm:p-5">
-          <div ref={previewRef} className="maple-character-card-preview mx-auto w-full overflow-hidden rounded-xl bg-[#071323] ring-1 ring-slate-700/60">
-            <div style={{ width: CHARACTER_CARD_WIDTH * previewScale, height: CHARACTER_CARD_HEIGHT * previewScale }}>
-              <div style={{ transform: `scale(${previewScale})`, transformOrigin: 'top left' }}>
-                <CharacterShareCard
-                  key={characterName}
-                  ref={cardRef}
-                  data={data}
-                  characterImage={characterImage}
-                  characterFigure={characterFigure}
-                  shareUrl={shareUrl}
-                  showQrCode={showQrCode}
-                  rank={rank}
-                  onResourceStateChange={setResourceState}
-                />
-              </div>
+            <div style={{ transform: `scale(${previewScale})`, transformOrigin: 'top left' }}>
+              <CharacterShareCard
+                key={characterName}
+                ref={cardRef}
+                data={data}
+                characterImage={characterImage}
+                characterFigure={characterFigure}
+                shareUrl={shareUrl}
+                showQrCode={showQrCode}
+                rank={rank}
+                onResourceStateChange={setResourceState}
+              />
             </div>
           </div>
-
-          {backgroundMissing && (
-            <div className="maple-ui-callout maple-ui-callout-warn mx-auto mt-3 max-w-2xl px-4 py-3 text-sm" role="alert">
-              找不到故事書背景檔：<code className="ml-1 font-mono">/public/maplestory/share-card/night-storybook.png</code>
-            </div>
-          )}
-          {exportError && (
-            <div className="maple-ui-callout maple-ui-callout-danger mx-auto mt-3 max-w-2xl px-4 py-3 text-sm" role="alert">
-              {exportError}
-            </div>
-          )}
         </div>
 
-        <footer className="maple-ui-footer maple-character-card-modal-footer flex shrink-0 flex-col gap-3 border-t px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-          <button
-            type="button"
-            role="switch"
-            aria-checked={showQrCode}
-            aria-label="在角色圖卡上顯示 QR Code"
-            onClick={() => setShowQrCode((current) => !current)}
-            className={`${showQrCode ? 'maple-ui-btn-active' : 'maple-ui-btn'} maple-character-card-qr-toggle inline-flex min-h-10 items-center justify-center gap-2 px-4 py-2 text-sm font-bold`}
-          >
-            {showQrCode ? <Check className="h-4 w-4" aria-hidden="true" /> : <QrCode className="h-4 w-4" aria-hidden="true" />}
-            顯示 QR Code
-          </button>
-
-          <button
-            type="button"
-            onClick={handleDownload}
-            disabled={preparing || backgroundMissing || exporting}
-            aria-label={`下載 ${characterName} 角色圖卡 PNG`}
-            className="maple-ui-btn-primary maple-character-card-download inline-flex min-h-11 items-center justify-center gap-2 px-5 py-2.5 text-sm font-black disabled:cursor-not-allowed disabled:opacity-55"
-          >
-            {exporting || preparing ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : downloaded ? <Check className="h-4 w-4" aria-hidden="true" /> : <Download className="h-4 w-4" aria-hidden="true" />}
-            {backgroundMissing ? '背景圖尚未就緒' : exporting ? '正在生成 PNG…' : preparing ? '圖卡準備中…' : downloaded ? '已下載，可再次下載' : '下載 PNG'}
-          </button>
-        </footer>
+        {backgroundMissing && (
+          <div className="maple-ui-callout maple-ui-callout-warn mx-auto mt-3 max-w-2xl px-4 py-3 text-sm" role="alert">
+            找不到故事書背景檔：<code className="ml-1 font-mono">/public/maplestory/share-card/night-storybook.png</code>
+          </div>
+        )}
+        {exportError && (
+          <div className="maple-ui-callout maple-ui-callout-danger mx-auto mt-3 max-w-2xl px-4 py-3 text-sm" role="alert">
+            {exportError}
+          </div>
+        )}
       </div>
-    </div>
-  );
 
-  return typeof document !== 'undefined' ? createPortal(modal, document.body) : modal;
+      <footer className="maple-ui-footer maple-character-card-modal-footer flex shrink-0 flex-col gap-3 border-t px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+        <button
+          type="button"
+          role="switch"
+          aria-checked={showQrCode}
+          aria-label="在角色圖卡上顯示 QR Code"
+          onClick={() => setShowQrCode((current) => !current)}
+          className={`${showQrCode ? 'maple-ui-btn-active' : 'maple-ui-btn'} maple-character-card-qr-toggle inline-flex min-h-10 items-center justify-center gap-2 px-4 py-2 text-sm font-bold`}
+        >
+          {showQrCode ? <Check className="h-4 w-4" aria-hidden="true" /> : <QrCode className="h-4 w-4" aria-hidden="true" />}
+          顯示 QR Code
+        </button>
+
+        <button
+          type="button"
+          onClick={handleDownload}
+          disabled={preparing || backgroundMissing || exporting}
+          aria-label={`下載 ${characterName} 角色圖卡 PNG`}
+          className="maple-ui-btn-primary maple-character-card-download inline-flex min-h-11 items-center justify-center gap-2 px-5 py-2.5 text-sm font-black disabled:cursor-not-allowed disabled:opacity-55"
+        >
+          {exporting || preparing ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : downloaded ? <Check className="h-4 w-4" aria-hidden="true" /> : <Download className="h-4 w-4" aria-hidden="true" />}
+          {backgroundMissing ? '背景圖尚未就緒' : exporting ? '正在生成 PNG…' : preparing ? '圖卡準備中…' : downloaded ? '已下載，可再次下載' : '下載 PNG'}
+        </button>
+      </footer>
+    </GlassModalDialog>
+  );
 };
 
 export default CharacterCardModal;
