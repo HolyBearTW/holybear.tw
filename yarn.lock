@@ -199,10 +199,10 @@
   resolved "https://registry.npmjs.org/@bufbuild/protobuf/-/protobuf-2.10.1.tgz"
   integrity sha512-ckS3+vyJb5qGpEYv/s1OebUHDi/xSNtfgw1wqKZo7MR9F2z+qXr0q5XagafAG/9O0QPVIUfST0smluYSTpYFkg==
 
-"@cloudflare/workers-types@^5.20261223.1":
-  version "5.20261223.1"
-  resolved "https://registry.yarnpkg.com/@cloudflare/workers-types/-/workers-types-5.20261223.1.tgz#18c1dac99fdbd3c978103aca400f31b2a6cc2ce0"
-  integrity sha512-PEjuRkN/BvRDV2Wi56s2LQLjmQplNfApEa9eA27NLV+Nk5NGjSpoharpasnc16Dxs7TesTsu+fsN3FOqXdGiHA==
+"@cloudflare/workers-types@^5.20261225.1":
+  version "5.20261225.1"
+  resolved "https://registry.yarnpkg.com/@cloudflare/workers-types/-/workers-types-5.20261225.1.tgz#8380e57bff20067c2acf51c757ec2a5f7a486189"
+  integrity sha512-3c/yTUEo8Th4aKwTkBikA+Q00JJKyvAT94K6Akj3dsopC+x0buwN1znORnK9MxG7DCCTHDugozhUjRa/ej1SJg==
 
 "@docsearch/css@3.9.0":
   version "3.9.0"
