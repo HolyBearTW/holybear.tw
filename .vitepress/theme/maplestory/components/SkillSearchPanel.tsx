@@ -91,22 +91,22 @@ export default function SkillSearchPanel({ data }: { data: DashboardData }) {
 
   if (skills.length === 0) {
     return (
-      <section className="w-full min-w-0 max-w-full overflow-x-hidden text-sm text-[var(--dash-ink)]" aria-label="已查詢角色技能搜尋">
+      <section className="w-full min-w-0 max-w-full text-sm text-[var(--dash-ink)]" aria-label="已查詢角色技能搜尋">
         <p className="m-0 break-words text-[var(--dash-muted)]">{LIGHTWEIGHT_MESSAGE}</p>
       </section>
     );
   }
 
   return (
-    <section className="w-full min-w-0 max-w-full space-y-3 overflow-x-hidden text-sm text-[var(--dash-ink)]" aria-label="已查詢角色技能搜尋">
+    <section className="w-full min-w-0 max-w-full space-y-3 text-sm text-[var(--dash-ink)]" aria-label="已查詢角色技能搜尋">
       <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-2">
         <h3 className="!m-0 min-w-0 break-words font-bold">技能搜尋</h3>
         <span className="min-w-0 break-words text-xs text-[var(--dash-muted)]">已載入：{loadedLabel || '無'}</span>
       </div>
 
-      <label className="relative block min-w-0">
+      <label className="relative isolate block min-w-0">
         <span className="sr-only">搜尋技能名稱、說明或效果</span>
-        <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--dash-muted)]" aria-hidden="true" />
+        <Search size={16} className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-[var(--dash-ink)]" aria-hidden="true" />
         <input
           type="search"
           value={keyword}

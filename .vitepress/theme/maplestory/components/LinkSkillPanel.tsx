@@ -120,10 +120,10 @@ const comparePresets = (baseline: LinkSkill[], selected: LinkSkill[]): SkillDiff
   return diffs;
 };
 
-const DIFF_LABEL: Record<DiffKind, string> = {
-  added: '新增',
-  removed: '移除',
-  level: '等級變化',
+const DIFF: Record<DiffKind, { label: string; color: string }> = {
+  added: { label: '新增', color: 'var(--hb-success)' },
+  removed: { label: '移除', color: 'var(--hb-error)' },
+  level: { label: '等級變化', color: 'var(--dash-cyan)' },
 };
 
 function SkillIcon({ skill }: { skill: LinkSkill }) {
@@ -159,30 +159,25 @@ function SkillRow({
 }) {
   const effect = formatSkillText(skill.skill_effect);
   const description = formatSkillText(skill.skill_description);
-  const toneClass =
-    tone === 'added'
-      ? 'border-[var(--dash-cyan)] bg-[var(--dash-glow)]'
-      : tone === 'removed'
-        ? 'border-[var(--dash-amber)] bg-[var(--dash-fill)]'
-        : tone === 'level'
-          ? 'border-[var(--dash-cyan)] bg-[var(--dash-fill)]'
-          : 'border-[var(--dash-line)] bg-[var(--dash-fill)]';
+  const accent = tone ? DIFF[tone].color : 'var(--dash-cyan)';
 
   return (
-    <li className={`flex min-w-0 items-start gap-2.5 rounded-xl border p-3 ${toneClass}`}>
+    <li
+      className="flex min-w-0 items-start gap-2.5 rounded-xl border p-3"
+      style={{
+        borderColor: tone ? accent : 'var(--dash-line)',
+        backgroundColor: tone === 'added' ? 'var(--dash-glow)' : 'var(--dash-fill)',
+      }}
+    >
       <SkillIcon skill={skill} />
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
           <strong className="min-w-0 break-words text-[var(--dash-ink)]">{skill.skill_name}</strong>
-          <span className="shrink-0 text-xs font-bold text-[var(--dash-cyan)]">
+          <span className="shrink-0 text-xs font-bold" style={{ color: accent }}>
             Lv.{Number.isFinite(skill.skill_level) ? skill.skill_level : '—'}
           </span>
           {badge && (
-            <span
-              className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                tone === 'removed' ? 'text-[var(--dash-amber)]' : 'text-[var(--dash-cyan)]'
-              }`}
-            >
+            <span className="rounded-md bg-current/10 px-2 py-0.5 text-xs font-bold" style={{ color: accent }}>
               {badge}
             </span>
           )}
@@ -375,7 +370,7 @@ export default function LinkSkillPanel({ data }: { data: DashboardData }) {
           <span className="min-w-0 break-words">傳授技能配置</span>
         </h3>
         {linkSkill && (
-          <span className="rounded-full bg-[var(--dash-fill)] px-2.5 py-1 text-xs font-semibold text-[var(--dash-muted)]">
+          <span className="rounded-md bg-current/10 px-2 py-0.5 text-xs font-semibold text-[var(--dash-cyan)]">
             使用中預設 {activePresetNo}
           </span>
         )}
@@ -436,11 +431,11 @@ export default function LinkSkillPanel({ data }: { data: DashboardData }) {
             </div>
           )}
 
-          <label className="relative block min-w-0">
+          <label className="relative isolate block min-w-0">
             <span className="sr-only">搜尋傳授技能</span>
             <Search
               size={16}
-              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--dash-muted)]"
+              className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-[var(--dash-ink)]"
               aria-hidden="true"
             />
             <input
@@ -510,8 +505,8 @@ export default function LinkSkillPanel({ data }: { data: DashboardData }) {
                       tone={diff.kind}
                       badge={
                         diff.kind === 'level'
-                          ? `${DIFF_LABEL.level} Lv.${diff.fromLevel} → Lv.${diff.toLevel}`
-                          : DIFF_LABEL[diff.kind]
+                          ? `${DIFF.level.label} Lv.${diff.fromLevel} → Lv.${diff.toLevel}`
+                          : DIFF[diff.kind].label
                       }
                     />
                   ))}

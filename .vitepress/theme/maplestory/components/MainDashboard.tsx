@@ -652,7 +652,7 @@ const MainDashboard: React.FC<MainDashboardProps> = ({
                 onSelectCharacter={onSelectCharacter}
               />
             </div>
-            <dialog ref={toolsDialog} className="maple-tools-dialog" aria-labelledby="maple-tools-title"
+            <dialog ref={toolsDialog} className="maple-tools-dialog" data-no-glass="" aria-labelledby="maple-tools-title"
               onClose={() => setShowTools(false)}
               onCancel={e => { e.preventDefault(); animateTools(true); }}
               onClick={e => { if (e.target === e.currentTarget) animateTools(true); }}>

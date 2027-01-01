@@ -75,7 +75,7 @@ html.dark {
 /* A data-no-glass container owns its controls' surfaces, including hover and press. */
 :where(button, input:is([type="button"], [type="submit"], [type="reset"]), [role="button"], a.VPButton):where(:not(
   .VPNav *, .VPLocalNav *, .VPMenu *, .fuwari-sidebar *, .fuwari-calendar *, .fuwari-toolbar *, .fuwari-post-meta *, .fuwari-search-panel__results *, .emoji-option, .slash-menu *, .menu-btn,
-  .hb-apple-home *, .maple-search-history-panel *, .maple-avatar-button, .forest-viewer *, [data-no-glass], [data-no-glass] *, .lg-glass, [data-liquid-glass] *, .pure-liquid-seg *, .lg-track *
+  .hb-apple-home *, .maple-search-history-panel *, .maple-avatar-button, .forest-viewer *, [data-no-glass], [data-no-glass] *, .lg-glass, .lg-switch, [data-liquid-glass] *, .pure-liquid-seg *, .lg-track *
 )) {
   box-shadow: var(--hb-vote-shadow);
   background-image: var(--hb-vote-glints), var(--hb-vote-fill);
@@ -91,14 +91,14 @@ body :is(button, input, [role="button"], a)[data-lg-refract]:not(.lg-glass, .for
   background-image: var(--lg-rim, none), radial-gradient(ellipse 72px 28px at var(--lg-mx, 50%) var(--lg-my, 0%), #ffffff47, transparent);
 }
 @media (prefers-reduced-motion: no-preference) {
-  :where(button, [role="button"], input:is([type="submit"], [type="button"], [type="reset"]), a.VPButton):not(:disabled, [aria-disabled="true"], .maple-avatar-button, .forest-viewer *, [data-no-glass], .lg-glass, [data-liquid-glass] *, .pure-liquid-seg *, .lg-track *):active {
+  :where(button, [role="button"], input:is([type="submit"], [type="button"], [type="reset"]), a.VPButton):not(:disabled, [aria-disabled="true"], .maple-avatar-button, .forest-viewer *, [data-no-glass], [data-no-glass] *, .lg-glass, .lg-switch, [data-liquid-glass] *, .pure-liquid-seg *, .lg-track *):active {
     scale: .98 .94;
   }
   :where(.VPNav, .VPLocalNav, .fuwari-sidebar) button:not(.lg-glass):is(:hover, :focus-visible) {
     filter: drop-shadow(0 1px 4px color-mix(in srgb, var(--vp-c-brand-1) 35%, transparent));
   }
 }
-html body :is(#maplestory-root .maple-tools, .maple-ui-modal, .maple-tools-dialog, #maplestory-root .maple-tool-grid) button:not([data-no-glass] *, [data-liquid-glass] *, .lg-input__clear, .pure-liquid-seg *) {
+html body :is(.maple-ui-modal, #maplestory-root .maple-tool-grid) button:not([data-no-glass] *, [data-liquid-glass] *, .lg-switch, .lg-input__clear, .pure-liquid-seg *) {
   box-shadow: var(--hb-button-edge) !important;
 }
 html body .maple-ui-modal:where(:not([data-no-glass])) :is(.maple-ui-btn, .maple-calculator-tab:not(.is-active)):not(:hover) {

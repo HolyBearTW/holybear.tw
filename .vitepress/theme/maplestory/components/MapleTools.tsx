@@ -166,7 +166,7 @@ export default function MapleTools({ data, favorites, toggleFavorite, toolsOnly,
   const fullFigure = useFullCharacterImage(toolsOnly ? basic.character_image : undefined);
   const power = data.stat.final_stat?.find(stat => ['戰鬥力', 'Combat Power'].includes(stat.stat_name))?.stat_value;
 
-  return <section aria-label="角色工具" className="maple-dashboard maple-result-surface maple-tools">
+  return <section aria-label="角色工具" className="maple-dashboard maple-result-surface maple-tools" data-no-glass="">
     {toolsOnly && <header className="mt-profile" style={{ ['--mt-banner-image' as string]: `url(${mapleAsset('map-banners/' + getJobBackgroundMap(basic.character_class) + '.webp')})` }}>
       {basic.character_image && <div className="mt-profile-avatar">
         <img

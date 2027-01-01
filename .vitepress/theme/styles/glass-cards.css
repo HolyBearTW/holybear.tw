@@ -159,6 +159,7 @@ html.dark {
     background: var(--hb-card-light), var(--hb-tool-fill) !important;
   }
   #maplestory-root .maple-tools-dialog .maple-tools {
+    border: 0 !important;
     background: transparent !important;
     box-shadow: none !important;
     -webkit-backdrop-filter: none !important;

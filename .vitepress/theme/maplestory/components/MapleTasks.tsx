@@ -851,10 +851,20 @@ function TaskList({
       <div className="flex items-center justify-between gap-1 text-xs">
         <span>{!tasks.length ? '尚未安排' : completed === tasks.length ? '全部完成' : `還有 ${tasks.length - completed} 項`}</span>
         {previous ? (
-          <button type="button" onClick={() => { setExpandedIndex(null); update(() => previous); }}>復原上一步</button>
+          <button
+            type="button"
+            className="min-h-8 px-2 py-1 hover:underline"
+            onClick={() => { setExpandedIndex(null); update(() => previous); }}
+          >
+            復原上一步
+          </button>
         ) : (
           completed > 0 && (
-            <button type="button" onClick={() => update(current => current.map(task => ({ ...task, done: false })), true)}>
+            <button
+              type="button"
+              className="min-h-8 px-2 py-1 hover:underline"
+              onClick={() => update(current => current.map(task => ({ ...task, done: false })), true)}
+            >
               <RotateCcw size={13} />重設勾選
             </button>
           )
@@ -1075,8 +1085,8 @@ function TaskList({
             {available.filter(name => name.includes(query.trim())).map(name => (
               <button key={name} type="button" onClick={() => addSuggestion(name)}>
                 {boss && <BossIcon name={name} compact />}
-                <Plus size={14} />
-                {name}
+                <Plus size={14} className="shrink-0" />
+                {boss ? <span className="min-w-0 whitespace-normal py-1 text-left leading-4">{name}</span> : name}
               </button>
             ))}
           </div>
