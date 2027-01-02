@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronDown, ChevronUp, LoaderCircle, Search, Shield, Users, X } from 'lucide-react';
+import { ChevronDown, ChevronUp, Crown, LoaderCircle, Search, Shield, Users, X } from 'lucide-react';
 import { SERVER_ICONS } from '../constants';
 import { maintenanceFetch } from '../services/maintenanceAccess';
 import { getTaiwanDate } from '../services/nexonService';
@@ -176,7 +176,8 @@ function SkillSection({
     <section className="maple-ui-subcard min-w-0 overflow-hidden">
       <button
         type="button"
-        className="maple-ui-btn flex w-full min-w-0 items-center justify-between gap-2 px-3 py-2.5 text-left"
+        data-no-glass=""
+        className="maple-ui-btn maple-guild-accordion-btn flex w-full min-w-0 items-center justify-between gap-2 px-3 py-2.5 text-left"
         aria-expanded={expanded}
         onClick={onToggle}
       >
@@ -504,7 +505,7 @@ export default function GuildLookupModal({
                 </dl>
               </section>
 
-              <section className="maple-ui-subcard min-w-0 p-3">
+              <section className="maple-ui-subcard min-w-0 p-2 sm:p-3">
                 <div className="mb-2 flex min-w-0 items-center gap-2">
                   <Users size={16} aria-hidden="true" style={{ color: 'var(--mm-cyan)' }} />
                   <h3 className="m-0 text-sm font-extrabold">成員名冊</h3>
@@ -546,9 +547,9 @@ export default function GuildLookupModal({
                     ) : null}
                   </div>
                 ) : null}
-                <ul className="mt-2 mb-0 flex max-h-56 list-none flex-col gap-1 overflow-x-hidden overflow-y-auto p-0">
+                <ul className="mt-2 mb-0 grid max-h-64 min-w-0 grid-cols-2 list-none gap-1.5 overflow-x-hidden overflow-y-auto p-1 sm:grid-cols-3 md:grid-cols-4">
                   {filteredMembers.length === 0 ? (
-                    <li className="maple-ui-muted px-1 py-2 text-sm">沒有符合條件的成員</li>
+                    <li className="maple-ui-muted col-span-full px-1 py-2 text-sm">沒有符合條件的成員</li>
                   ) : filteredMembers.map((name) => {
                     const isMaster = Boolean(masterName) && name === masterName;
                     const isSelected = selectedMember === name;
@@ -556,11 +557,14 @@ export default function GuildLookupModal({
                       <li key={name} className="min-w-0">
                         <button
                           type="button"
-                          className={`maple-ui-btn flex w-full min-w-0 items-center justify-between gap-2 px-3 py-2 text-left text-sm ${isSelected ? 'maple-ui-btn-active' : ''}`}
+                          data-no-glass=""
+                          className={`maple-ui-btn maple-guild-member-btn flex min-h-9 w-full min-w-0 items-center justify-between gap-1 px-1 py-1.5 text-left text-xs min-[360px]:text-[13px] sm:px-2 sm:text-sm ${isSelected ? 'maple-ui-btn-active' : ''}`}
+                          title={name}
+                          aria-pressed={isSelected}
                           onClick={() => setSelectedMember(name)}
                         >
                           <span className="min-w-0 truncate">{name}</span>
-                          {isMaster ? <span className="maple-ui-accent shrink-0 text-[11px] font-bold">會長</span> : null}
+                          {isMaster && <Crown className="shrink-0" size={13} role="img" aria-label="會長" />}
                         </button>
                       </li>
                     );

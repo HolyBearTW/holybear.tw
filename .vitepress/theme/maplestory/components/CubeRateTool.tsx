@@ -326,7 +326,8 @@ export default function CubeRateTool() {
                         <td className="py-2 pr-2 font-bold">
                           <button
                             type="button"
-                            className="cursor-pointer bg-transparent p-0 text-left font-bold"
+                            data-no-glass=""
+                            className="cursor-pointer bg-transparent p-0 text-left font-bold underline-offset-2 hover:underline focus-visible:underline"
                             style={{ color: isSelected ? cyan : ink }}
                             onClick={() => setSelectedCubeId(cube.id)}
                           >

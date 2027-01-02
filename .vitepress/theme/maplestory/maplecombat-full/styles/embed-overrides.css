@@ -4251,6 +4251,26 @@ textarea {
   scrollbar-width: thin;
   padding-block: 7px;
 }
+/* Vue's scoped fallback styles cannot reach the calculator shadow root. */
+:host .mc-water-tabs .liquid-segmented-fallback {
+  display: flex;
+  height: 46px;
+  padding: 3px;
+  border: 1px solid var(--mc-border-soft);
+  border-radius: 999px;
+}
+:host .mc-water-tabs .liquid-segmented-fallback button {
+  flex: 1;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  font-weight: 650;
+}
+:host .mc-water-tabs .liquid-segmented-fallback button.active {
+  background: var(--mc-border-soft);
+}
 :host .mc-water-tabs .pure-liquid-seg { display: flex; width: 100%; height: 46px; box-sizing: border-box }
 :host .mc-water-tabs .pure-liquid-seg__btn {
   min-width: 0;

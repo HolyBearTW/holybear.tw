@@ -256,7 +256,7 @@ export default function MapleCompare({ data, favorites }: { data: DashboardData;
           <div>
             <div className="mt-source">
               <span>{fromFavorites ? <><Star size={15} fill="currentColor" />收藏玩家</> : '比較對象'}</span>
-              {favorites.length > 0 && <button type="button" disabled={loading || full}
+              {favorites.length > 0 && <button type="button" data-no-glass="" disabled={loading || full}
                 onClick={() => { setManual(!manual); setName(''); setError(''); }}>
                 {fromFavorites ? '手動輸入' : '從收藏選擇'}
               </button>}
@@ -313,7 +313,7 @@ export default function MapleCompare({ data, favorites }: { data: DashboardData;
           </select></label>}
           {(!metricTab || metrics) && <span role="status">顯示 {count} / {gear ? slots.length : rows.length} 項</span>}
         </div>
-        {metricTab && (failed || metrics?.some(m => !m.size)) && <p role="status">部分角色沒有可比較的資料。 <button type="button" onClick={() => setRetry(retry + 1)}>重新載入</button></p>}
+        {metricTab && (failed || metrics?.some(m => !m.size)) && <p role="status">部分角色沒有可比較的資料。 <button type="button" data-no-glass="" onClick={() => setRetry(retry + 1)}>重新載入</button></p>}
         {metricTab && !failed && !metrics && <p role="status">正在讀取{comparisonTabs[tab]}…</p>}
         <table className="mt-duel" aria-label={comparisonTabs[tab]}>
           <thead><tr>
@@ -380,7 +380,7 @@ export default function MapleCompare({ data, favorites }: { data: DashboardData;
                   const item = items[i];
                   return <React.Fragment key={s.id}>
                     {i === 1 && <th scope="row">{slot}<small>{!margins.length ? '無可比資料' : wins[0] === wins[1] ? '平手' : wins.join(' : ')}</small></th>}
-                    <td>{item ? <button type="button" className="mt-item" aria-label={s.name + ' ' + slot + ' ' + item.item_name}
+                    <td>{item ? <button type="button" data-no-glass="" className="mt-item" aria-label={s.name + ' ' + slot + ' ' + item.item_name}
                       data-anchor={detail?.item === item && detail.side === i || undefined}
                       onPointerEnter={event => {
                         const node = tooltip.current;

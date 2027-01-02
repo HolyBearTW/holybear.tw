@@ -70,6 +70,7 @@ function makeData(overrides: Partial<DashboardData> = {}): DashboardData {
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
   localStorage.clear();
 });
 
@@ -419,6 +420,7 @@ describe('CubeRateTool and verified boss defense', () => {
     const bonusTab = Array.from(view.container.querySelectorAll('button[role="tab"]')).find(b => b.textContent?.includes('商城附加方塊'))!;
     await act(async () => bonusTab.click());
     const shinyBtn = Array.from(view.container.querySelectorAll('button')).find(b => b.textContent === '閃亮附加方塊')!;
+    expect(shinyBtn.hasAttribute('data-no-glass')).toBe(true);
     await act(async () => shinyBtn.click());
     expect(view.container.textContent).toContain('每次 +0.005%');
     expect(view.container.textContent).toContain('未公布保底顆數');
@@ -668,7 +670,7 @@ describe('UtilityToolsModal and MapleTools integration', () => {
     expect(view.container.textContent).toContain('師徒能力加成分析');
     expect(view.container.textContent).toContain('點裝附加技能');
 
-    const skillTab = Array.from(view.container.querySelectorAll('button')).find(b => b.textContent === '技能傳授')!;
+    const skillTab = Array.from(view.container.querySelectorAll('button')).find(b => b.querySelector('.maple-tab-full')?.textContent === '技能傳授')!;
     await act(async () => skillTab.click());
     expect(localStorage.getItem('maple:tools-active-tab')).toBe('技能傳授');
     expect(calledPaths().some(url => url.includes('link-skill'))).toBe(true);

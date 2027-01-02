@@ -74,6 +74,8 @@ it('mounts only the initial tab and mode, then keeps visited panels and input st
   controller = await calc.mountMapleCombat(host, { data, section: 'character', theme: 'light' })
   const root = host.shadowRoot!
   const ui = calc.useUiStore()
+  // The shared component's document stylesheet does not cross this shadow boundary.
+  expect(root.querySelector('style')!.textContent).toMatch(/\.liquid-segmented-fallback button\s*\{[^}]*background:\s*transparent/)
   // 相同角色在延後掛載前為 1,755 個元素、230 個 input。保留少量版面調整空間。
   expect(root.querySelectorAll('*').length).toBeLessThan(1100)
   expect(root.querySelectorAll('input').length).toBeLessThan(130)
@@ -178,7 +180,8 @@ it('paints the shell first, cancels pending frames and disposes a late controlle
   mountMapleCombat.mockReturnValueOnce(new Promise(resolve => { finishMount = resolve })).mockResolvedValueOnce(second)
 
   act(() => app.render(React.createElement(FullMapleCombatEmbed, { ...props, section: 'character' })))
-  expect(host.querySelector('[role=status]')).not.toBeNull()
+  // Reserve the embedded host's 680px minimum height during the desktop opening animation.
+  expect(host.querySelector('[role=status]')!.classList.contains('sm:min-h-[680px]')).toBe(true)
   vi.advanceTimersToNextFrame()
   expect(mountMapleCombat).not.toHaveBeenCalled()
   act(() => app.render(null))

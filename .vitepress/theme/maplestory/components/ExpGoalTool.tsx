@@ -622,8 +622,9 @@ export default function ExpGoalTool() {
                 </div>
                 <button
                   type="button"
+                  data-no-glass=""
                   aria-label={`刪除 ${log.date} 紀錄`}
-                  className="shrink-0 rounded-lg p-1 text-[var(--mm-muted,var(--dash-muted))]"
+                  className="shrink-0 rounded-lg p-1 text-[var(--mm-muted,var(--dash-muted))] hover:text-[var(--mm-danger)] focus-visible:text-[var(--mm-danger)]"
                   onClick={() => setLogs(prev => prev.filter(item => item.id !== log.id))}
                 >
                   <Trash2 size={14} aria-hidden="true" />

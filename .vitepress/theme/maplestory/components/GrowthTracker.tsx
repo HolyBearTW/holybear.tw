@@ -477,6 +477,7 @@ const GrowthTracker: React.FC<GrowthTrackerProps> = ({
     <div className="absolute right-1.5 top-1/2 z-10 -translate-y-1/2">
       <button
         type="button"
+        data-no-glass=""
         aria-label="顯示成長檔案說明"
         aria-expanded={showNote}
         onMouseEnter={() => setShowNote(true)}

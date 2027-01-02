@@ -2,8 +2,11 @@
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import CharacterActionModals from '../.vitepress/theme/maplestory/components/CharacterActionModals';
 import CharacterCalculatorModal from '../.vitepress/theme/maplestory/components/CharacterCalculatorModal';
 import CharacterCardModal from '../.vitepress/theme/maplestory/components/CharacterCardModal';
+import * as glass from '../.vitepress/theme/maplestory/components/GlassModalDialog';
+import SearchForm from '../.vitepress/theme/maplestory/components/SearchForm';
 import UtilityToolsModal from '../.vitepress/theme/maplestory/components/UtilityToolsModal';
 import type { DashboardData } from '../.vitepress/theme/maplestory/types';
 
@@ -21,11 +24,13 @@ const data = {
   equipment: { item_equipment: [], preset_no: 1 },
 } as DashboardData;
 
+let app: HTMLElement;
 let root: Root;
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
-  root = createRoot(document.createElement('div'));
+  app = document.createElement('div');
+  root = createRoot(app);
 });
 
 afterEach(() => {
@@ -40,6 +45,30 @@ function toolDialog(labelId: string) {
     `body > dialog.maple-glass-dialog[open][data-variant="tool"][aria-labelledby="${labelId}"]`,
   )!;
 }
+
+it('passes the actual action or search button through each tool to GlassModalDialog', async () => {
+  const dialog = vi.spyOn(glass, 'default');
+  act(() => root.render(<>
+    <CharacterActionModals data={data} apiKey="test" characterImage="/character.png" analyzing={false} hasAnalysis={false}
+      characterCardButtonRef={React.createRef()} aiCheckButtonRef={React.createRef()}
+      calculatorButtonRef={React.createRef()} bossCalculatorButtonRef={React.createRef()} />
+    <SearchForm data={data} selectedDate="" setSelectedDate={vi.fn()} characterName="" setCharacterName={vi.fn()}
+      handleSearch={vi.fn()} onToolsSearch={vi.fn()} toolsOnly={false} handleBestSearch={vi.fn()} loading={false}
+      isScanningBest={false} favorites={[]} toggleFavorite={vi.fn()} searchHistory={[]} setSearchHistory={vi.fn()} />
+  </>));
+  const triggers = app.querySelectorAll<HTMLButtonElement>('button[aria-haspopup="dialog"]');
+  expect(Array.from(triggers, button => button.textContent)).toEqual(['生成角色圖卡', '戰力計算機', 'BOSS 傷害計算機', '實用工具']);
+  for (const trigger of triggers) {
+    await act(async () => {
+      trigger.click();
+      await vi.dynamicImportSettled();
+    });
+    expect(dialog.mock.calls.at(-1)?.[0].sourceRef?.current).toBe(trigger);
+    const opened = document.querySelector<HTMLDialogElement>('body > dialog[open]')!;
+    act(() => opened.querySelector<HTMLButtonElement>('[aria-label^="關閉"]')!.click());
+    expect(opened.isConnected).toBe(false);
+  }
+});
 
 it('checks the embedded calculator draft once per Escape, backdrop or close button request', () => {
   const onClose = vi.fn();

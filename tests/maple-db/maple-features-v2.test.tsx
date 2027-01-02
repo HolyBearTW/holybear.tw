@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import BossDatabaseModal from '../../.vitepress/theme/maplestory/components/BossDatabaseModal';
 import MapleCheckup from '../../.vitepress/theme/maplestory/components/MapleCheckup';
 import MapleCompare from '../../.vitepress/theme/maplestory/components/MapleCompare';
@@ -16,14 +16,16 @@ import {
 import { buildExpiryIcs } from '../../.vitepress/theme/maplestory/services/mapleExpiry';
 import type { DashboardData, EquipmentItem, ItemOption } from '../../.vitepress/theme/maplestory/types';
 
-vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+});
 
 const LAST_UPDATED = '2026-12-05';
 
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
-  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   localStorage.clear();
   document.body.replaceChildren();
   document.body.style.overflow = '';
@@ -152,7 +154,7 @@ async function waitFor(assert: () => void, timeout = 2500) {
 }
 
 async function clickButton(scope: ParentNode, label: string) {
-  const button = Array.from(scope.querySelectorAll('button')).find(el => el.textContent?.trim() === label);
+  const button = Array.from(scope.querySelectorAll('button')).find(el => (el.querySelector('.maple-tab-full') ?? el).textContent?.trim() === label);
   if (!button) throw new Error(`找不到按鈕：${label}`);
   await act(async () => { button.click(); });
 }
@@ -716,13 +718,14 @@ describe('mapleComparison + MapleCompare', () => {
     expect(container.textContent).toContain('比較預設');
     expect(container.textContent).toContain('基準帽');
     expect(container.textContent).toContain('預設帽');
-    const statsToggle = container.querySelector<HTMLInputElement>('input[type=checkbox]')!;
+    expect(container.querySelector('.mt-item[data-no-glass]')).toBeTruthy();
+    const statsToggle = container.querySelector<HTMLButtonElement>('[aria-label="顯示屬性差異"]')!;
     await act(async () => { statsToggle.click(); });
     expect(container.textContent).toContain('攻擊力');
     expect(container.textContent).toContain('30');
     expect(container.textContent).toContain('18');
     const optionRows = Array.from(container.querySelectorAll('.mt-option-row')).map(row => row.textContent ?? '');
-    expect(optionRows.some(text => text.includes('STR'))).toBe(false);
+    expect(optionRows).toContain('—STR資料不全12');
 
     await unmount(root, container);
   });
@@ -747,6 +750,7 @@ describe('MapleTools HEXA planning', () => {
     }));
     const mounted = await mount(<MapleTools data={data} favorites={[]} toolsOnly={false} />);
     await clickButton(mounted.container, 'HEXA 資源');
+    expect(mounted.container.querySelector('.mt-hexa-summary button[data-no-glass]')?.textContent).toBe('自訂目標');
     await clickButton(mounted.container, '逐顆規劃');
     return mounted;
   }

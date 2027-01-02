@@ -853,6 +853,7 @@ function TaskList({
         {previous ? (
           <button
             type="button"
+            data-no-glass=""
             className="min-h-8 px-2 py-1 hover:underline"
             onClick={() => { setExpandedIndex(null); update(() => previous); }}
           >
@@ -862,6 +863,7 @@ function TaskList({
           completed > 0 && (
             <button
               type="button"
+              data-no-glass=""
               className="min-h-8 px-2 py-1 hover:underline"
               onClick={() => update(current => current.map(task => ({ ...task, done: false })), true)}
             >
@@ -930,6 +932,7 @@ function TaskList({
                 <div className="mt2-row-actions">
                   <button
                     type="button"
+                    data-no-glass=""
                     className="mt2-icon-btn"
                     aria-label={`上移${name}`}
                     disabled={index === 0}
@@ -939,6 +942,7 @@ function TaskList({
                   </button>
                   <button
                     type="button"
+                    data-no-glass=""
                     className="mt2-icon-btn"
                     aria-label={`下移${name}`}
                     disabled={index === tasks.length - 1}
@@ -949,6 +953,7 @@ function TaskList({
                   {boss && (
                     <button
                       type="button"
+                      data-no-glass=""
                       className="mt2-icon-btn"
                       aria-label={`設定${name}`}
                       aria-expanded={isExpanded}
@@ -959,6 +964,7 @@ function TaskList({
                   )}
                   <button
                     type="button"
+                    data-no-glass=""
                     className="mt2-icon-btn"
                     aria-label={`刪除${name}`}
                     onClick={() => {
@@ -1532,6 +1538,7 @@ export default function MapleTasks({ data, favorites = [] }: { data: DashboardDa
       <section className="mt2-roster" aria-label="多角色進度總覽">
         <button
           type="button"
+          data-no-glass=""
           className="mt2-roster-toggle"
           aria-expanded={rosterOpen}
           onClick={() => setRosterOpen(open => !open)}
@@ -1624,6 +1631,7 @@ export default function MapleTasks({ data, favorites = [] }: { data: DashboardDa
       <section className="mt2-reminder" aria-label="自訂時間提醒">
         <button
           type="button"
+          data-no-glass=""
           className="mt2-roster-toggle"
           aria-expanded={reminderOpen}
           onClick={() => setReminderOpen(open => !open)}

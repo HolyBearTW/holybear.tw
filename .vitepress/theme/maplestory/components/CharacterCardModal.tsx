@@ -16,6 +16,7 @@ import type { DashboardData } from '../types';
 interface CharacterCardModalProps {
   data: DashboardData;
   characterImage: string;
+  sourceRef?: React.RefObject<HTMLElement | null>;
   onClose: () => void;
 }
 
@@ -44,7 +45,7 @@ const waitForCardAssets = async (node: HTMLElement) => {
   }));
 };
 
-const CharacterCardModal: React.FC<CharacterCardModalProps> = ({ data, characterImage, onClose }) => {
+const CharacterCardModal: React.FC<CharacterCardModalProps> = ({ data, characterImage, sourceRef, onClose }) => {
   const characterFigure = useFullCharacterImage(characterImage);
   const cardRef = React.useRef<HTMLDivElement>(null);
   const previewRef = React.useRef<HTMLDivElement>(null);
@@ -130,6 +131,7 @@ const CharacterCardModal: React.FC<CharacterCardModalProps> = ({ data, character
 
   return (
     <GlassModalDialog
+      sourceRef={sourceRef}
       variant="tool"
       ariaLabelledBy="character-card-modal-title"
       maxWidth="72rem"

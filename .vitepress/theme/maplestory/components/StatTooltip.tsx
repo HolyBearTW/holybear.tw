@@ -108,7 +108,7 @@ function StatSource({ label, children, breakdown }: StatTooltipProps & { breakdo
         aria-label={label + '來源分析'} className="maple-stat-tooltip">
         <div className="maple-stat-heading">
           <div><strong>{label}</strong><b>{children}</b></div>
-          {pinned ? <button type="button" aria-label="關閉來源分析" onClick={dismiss}><X size={17} /></button>
+          {pinned ? <TextAction aria-label="關閉來源分析" className="hover:opacity-75" onClick={dismiss}><X size={17} /></TextAction>
             : <span><Pin size={12} />點擊固定</span>}
         </div>
         {breakdown.sections.map((section, index) => (

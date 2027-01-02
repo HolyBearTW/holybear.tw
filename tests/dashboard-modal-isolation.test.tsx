@@ -69,6 +69,10 @@ afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  vi.doUnmock('../.vitepress/theme/maplestory/components/CharacterCardModal');
+  vi.doUnmock('../.vitepress/theme/maplestory/components/CharacterCalculatorModal');
+  vi.doUnmock('../.vitepress/theme/maplestory/components/BossDamageCalculatorModal');
+  vi.doUnmock('../.vitepress/theme/maplestory/components/GuildLookupModal');
 });
 
 it('opens and closes all three lazy dialogs without running MainDashboard or its six stat calculations', async ({ onTestFinished }) => {
@@ -107,14 +111,16 @@ it('opens and closes all three lazy dialogs without running MainDashboard or its
 
   act(() => buttons[2].click());
   expect(analyze).toHaveBeenCalledOnce();
+  expect(document.querySelector('body > [role="status"]')).toBeNull();
   for (const [trigger, closeLabel] of [
     [buttons[1], '關閉角色圖卡視窗'], [buttons[3], '關閉計算機'], [buttons[4], '關閉 BOSS 傷害計算機'],
   ] as const) {
     trigger.focus();
     act(() => trigger.click());
-    const loading = document.querySelector('body > [role="status"]')!;
-    expect(loading.className).not.toContain('backdrop-blur');
+    expect(document.querySelector('body > [role="status"]')).toBeNull();
+    expect(document.body.textContent).not.toMatch(/正在準備角色圖卡|正在開啟(?: BOSS 傷害)?計算機/);
     await act(async () => { await vi.dynamicImportSettled(); });
+    expect(trigger.hasAttribute('aria-busy')).toBe(false);
     const close = document.querySelector<HTMLButtonElement>(`[aria-label="${closeLabel}"]`)!;
     expect(close).toBeTruthy();
     expect(close.closest('dialog[open]')).toBeTruthy();
@@ -132,6 +138,125 @@ it('opens and closes all three lazy dialogs without running MainDashboard or its
     expect(render).not.toHaveBeenCalled();
     expect(breakdown).not.toHaveBeenCalled();
   }
+});
+
+async function mountActions(guildName = '') {
+  // Isolate the module-level lazy cache so each test starts with cold downloads.
+  vi.resetModules();
+  let finishCard!: () => void;
+  const cardDownload = new Promise<void>(resolve => { finishCard = resolve; });
+  const requested = vi.fn((name: string) => ({ default: () => <div role="dialog">{name}</div> }));
+  vi.doMock('../.vitepress/theme/maplestory/components/CharacterCardModal', async () => {
+    const card = requested('card');
+    await cardDownload;
+    return card;
+  });
+  vi.doMock('../.vitepress/theme/maplestory/components/CharacterCalculatorModal', () => requested('calculator'));
+  vi.doMock('../.vitepress/theme/maplestory/components/BossDamageCalculatorModal', () => requested('boss'));
+  vi.doMock('../.vitepress/theme/maplestory/components/GuildLookupModal', () => requested('guild'));
+  const { default: Actions } = await import('../.vitepress/theme/maplestory/components/CharacterActionModals');
+  const analyze = vi.fn();
+  act(() => root.render(
+    <Actions data={{ ...data, basic: { ...data.basic, character_guild_name: guildName } }} apiKey="test" characterImage="" analyzing={false} hasAnalysis={false} onAiAnalyze={analyze}
+      characterCardButtonRef={React.createRef()} aiCheckButtonRef={React.createRef()}
+      calculatorButtonRef={React.createRef()} bossCalculatorButtonRef={React.createRef()} />,
+  ));
+  const [card, ai, calculator, boss] = app.querySelectorAll('button');
+  return { card, ai, calculator, boss, requested, analyze, finishCard };
+}
+
+it.each(['', '神將綠水帝國'])('preloads dialogs in order when idle, including guild lookup only for guild members (%s)', async guildName => {
+  const idle = vi.fn((_callback: () => void) => 42);
+  const cancel = vi.fn();
+  vi.stubGlobal('requestIdleCallback', idle);
+  vi.stubGlobal('cancelIdleCallback', cancel);
+  const { requested, finishCard } = await mountActions(guildName);
+  expect(requested).not.toHaveBeenCalled();
+  idle.mock.calls[0][0]();
+  await vi.waitFor(() => expect(requested).toHaveBeenCalledOnce());
+  expect(requested).toHaveBeenCalledWith('card');
+  finishCard();
+  await vi.dynamicImportSettled();
+  expect(requested.mock.calls).toEqual([['card'], ['calculator'], ['boss'], ...(guildName ? [['guild']] : [])]);
+  expect(document.querySelector('[role="dialog"], [role="status"], [aria-busy="true"]')).toBeNull();
+  act(() => root.render(null));
+  expect(cancel).toHaveBeenCalledWith(42);
+});
+
+it('uses the 600ms fallback and stops preloading after unmount', async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal('requestIdleCallback', undefined);
+  const { requested, card, finishCard } = await mountActions();
+  vi.advanceTimersByTime(599);
+  expect(requested).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(1);
+  await vi.waitFor(() => expect(requested).toHaveBeenCalledWith('card'));
+  act(() => card.click());
+  act(() => root.render(null));
+  expect(vi.getTimerCount()).toBe(0);
+  finishCard();
+  await vi.dynamicImportSettled();
+  expect(requested).toHaveBeenCalledOnce();
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
+});
+
+it('respects saveData but preloads on pointer entry and focus without opening a dialog', async () => {
+  vi.stubGlobal('navigator', { connection: { saveData: true } });
+  const idle = vi.fn();
+  vi.stubGlobal('requestIdleCallback', idle);
+  const { requested, card, calculator, finishCard } = await mountActions();
+  expect(idle).not.toHaveBeenCalled();
+  card.dispatchEvent(new MouseEvent('pointerover', { bubbles: true }));
+  finishCard();
+  await vi.dynamicImportSettled();
+  expect(requested.mock.calls).toEqual([['card']]);
+  calculator.focus();
+  await vi.dynamicImportSettled();
+  expect(requested.mock.calls).toEqual([['card'], ['calculator']]);
+  expect(document.querySelector('[role="dialog"], [role="status"], [aria-busy="true"]')).toBeNull();
+  const timer = vi.spyOn(window, 'setTimeout');
+  await act(async () => calculator.click());
+  expect(timer.mock.calls.some(([, delay]) => delay === 180)).toBe(false);
+  expect(document.querySelector('[role="dialog"]')?.textContent).toBe('calculator');
+});
+
+it('shows feedback only on the clicked button after 180ms and opens when ready', async () => {
+  vi.useFakeTimers();
+  const { card, finishCard } = await mountActions();
+  act(() => card.click());
+  act(() => vi.advanceTimersByTime(179));
+  expect(card.hasAttribute('aria-busy')).toBe(false);
+  act(() => vi.advanceTimersByTime(1));
+  expect(Array.from(app.querySelectorAll('[aria-busy="true"]'))).toEqual([card]);
+  expect(card.querySelector('.animate-spin')).not.toBeNull();
+  expect(document.querySelector('[role="dialog"], [role="status"]')).toBeNull();
+  await act(async () => {
+    finishCard();
+    await vi.dynamicImportSettled();
+  });
+  expect(card.hasAttribute('aria-busy')).toBe(false);
+  expect(card.querySelector('.animate-spin')).toBeNull();
+  expect(document.querySelector('[role="dialog"]')?.textContent).toBe('card');
+});
+
+it.each(['boss', 'ai', 'tools'] as const)('keeps the latest action (%s) when a previous download finishes late', async name => {
+  vi.useFakeTimers();
+  const { card, ai, boss, analyze, finishCard } = await mountActions();
+  const tools = document.createElement('button');
+  tools.textContent = '角色工具';
+  app.before(tools);
+  act(() => card.click());
+  act(() => vi.advanceTimersByTime(180));
+  act(() => ({ boss, ai, tools })[name].click());
+  tools.remove();
+  expect(card.hasAttribute('aria-busy')).toBe(false);
+  await act(async () => {
+    finishCard();
+    await vi.dynamicImportSettled();
+  });
+  expect(analyze).toHaveBeenCalledTimes(name === 'ai' ? 1 : 0);
+  expect(document.querySelector('[role="dialog"]')?.textContent).toBe(name === 'boss' ? 'boss' : undefined);
+  expect(document.querySelector('[role="status"], [aria-busy="true"]')).toBeNull();
 });
 
 function openBossCalculator() {

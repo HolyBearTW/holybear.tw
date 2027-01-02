@@ -34,10 +34,12 @@ const TOOL_TABS = [
 
 export default function UtilityToolsModal({
   onClose,
+  sourceRef,
   initialTab = 'meso',
   onSelectCharacter,
 }: {
   onClose: () => void;
+  sourceRef?: React.RefObject<HTMLElement | null>;
   initialTab?: UtilityToolKey;
   onSelectCharacter?: (name: string) => void;
 }) {
@@ -66,6 +68,7 @@ export default function UtilityToolsModal({
 
   return (
     <GlassModalDialog
+      sourceRef={sourceRef}
       variant="tool"
       ariaLabelledBy="maple-utility-tools-title"
       maxWidth="1280px"

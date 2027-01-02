@@ -51,7 +51,7 @@ const SurveyCard = ({ source }: { source: 'home' | 'result' }) => {
           {result ? (
             <div className="maple-survey-stars" role="group" aria-label="整體滿意度" onMouseLeave={() => setHighlight(0)}>
               {[1, 2, 3, 4, 5].map((n) => (
-                <button type="button" key={n} aria-label={`評 ${n} 分並開啟問卷`} aria-haspopup="dialog"
+                <button type="button" data-no-glass="" key={n} aria-label={`評 ${n} 分並開啟問卷`} aria-haspopup="dialog"
                   onMouseEnter={() => setHighlight(n)} onFocus={() => setHighlight(n)} onBlur={() => setHighlight(0)}
                   onClick={() => open(String(n))}>
                   <Star size={25} fill={n <= highlight ? 'currentColor' : 'none'} />
@@ -66,7 +66,7 @@ const SurveyCard = ({ source }: { source: 'home' | 'result' }) => {
       <dialog ref={dialog} className="maple-survey-dialog" aria-labelledby="survey-dialog-title" onClose={() => setScore(null)}>
         <header>
           <strong id="survey-dialog-title">戰力分析使用體驗問卷</strong>
-          <button type="button" className="maple-survey-close" aria-label="關閉問卷" onClick={() => dialog.current?.close()}><X size={20} /></button>
+          <button type="button" data-no-glass="" className="maple-survey-close hover:opacity-70 focus-visible:outline-2" aria-label="關閉問卷" onClick={() => dialog.current?.close()}><X size={20} /></button>
         </header>
         {score !== null && (
           <React.Suspense fallback={<p role="status">正在載入問卷…</p>}>

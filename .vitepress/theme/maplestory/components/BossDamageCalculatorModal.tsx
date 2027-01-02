@@ -24,6 +24,7 @@ import type { DashboardData } from '../types';
 interface BossDamageCalculatorModalProps {
   data: DashboardData;
   apiKey: string;
+  sourceRef?: React.RefObject<HTMLElement | null>;
   onClose: () => void;
 }
 
@@ -326,7 +327,7 @@ const EligibleBossRows = React.memo(function EligibleBossRows({ bosses }: { boss
   );
 });
 
-const BossDamageCalculatorModal: React.FC<BossDamageCalculatorModalProps> = ({ data, apiKey, onClose }) => {
+const BossDamageCalculatorModal: React.FC<BossDamageCalculatorModalProps> = ({ data, apiKey, sourceRef, onClose }) => {
   const characterName = data.basic.character_name || '';
   const [measurement, setMeasurement] = React.useState({ row: DEFAULT_BOSS, hpTrillion: DEFAULT_BOSS.hpTrillion });
   const [total, setTotal] = React.useState(() => bossTimeValue(DEFAULT_BOSS));
@@ -509,6 +510,7 @@ const BossDamageCalculatorModal: React.FC<BossDamageCalculatorModalProps> = ({ d
 
   return (
     <GlassModalDialog
+      sourceRef={sourceRef}
       variant="tool"
       ariaLabelledBy="boss-damage-calculator-title"
       maxWidth="1240px"

@@ -136,7 +136,7 @@ const FullMapleCombatEmbed = React.forwardRef<FullMapleCombatEmbedHandle, FullMa
   return (
     <section className="mt-4">
       {loading && (
-        <div role="status" className="maple-calculator-full-loading flex min-h-80 items-center justify-center rounded-xl border border-slate-800 bg-[#0d1117]/65">
+        <div role="status" className="maple-calculator-full-loading flex min-h-80 sm:min-h-[680px] items-center justify-center rounded-xl border border-slate-800 bg-[#0d1117]/65">
           <div className="flex flex-col items-center gap-3 text-sm font-bold text-emerald-300">
             <LoaderCircle className="h-7 w-7 animate-spin" />
             正在載入完整公式、Buff 與五狀態資料…

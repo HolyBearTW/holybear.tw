@@ -98,7 +98,7 @@ body :is(button, input, [role="button"], a)[data-lg-refract]:not(.lg-glass, .for
     filter: drop-shadow(0 1px 4px color-mix(in srgb, var(--vp-c-brand-1) 35%, transparent));
   }
 }
-html body :is(.maple-ui-modal, #maplestory-root .maple-tool-grid) button:not([data-no-glass] *, [data-liquid-glass] *, .lg-switch, .lg-input__clear, .pure-liquid-seg *) {
+html body :is(.maple-ui-modal, #maplestory-root .maple-tool-grid) button:not([data-no-glass], [data-no-glass] *, [data-liquid-glass] *, .lg-switch, .lg-input__clear, .pure-liquid-seg *) {
   box-shadow: var(--hb-button-edge) !important;
 }
 html body .maple-ui-modal:where(:not([data-no-glass])) :is(.maple-ui-btn, .maple-calculator-tab:not(.is-active)):not(:hover) {
@@ -113,6 +113,12 @@ html body .maple-ui-modal button.lg-button {
 }
 html body .maple-ui-modal .lg-button__label { white-space: nowrap }
 
+/* Keep keyboard focus inside the scrollable roster and clipped skill headers. */
+.maple-ui-modal.maple-guild-lookup-modal :is(.maple-guild-member-btn, .maple-guild-accordion-btn):focus-visible {
+  outline-color: currentColor !important;
+  outline-offset: -3px;
+}
+
 /* Apple Spring liquid interaction: tactile hover lift + cursor-tracking sheen + jelly press. */
 :is(
   .lg-button,
@@ -121,7 +127,7 @@ html body .maple-ui-modal .lg-button__label { white-space: nowrap }
   .vote-button,
   a.VPButton,
   #maplestory-root .maple-tool-grid > button,
-  .maple-ui-modal .maple-ui-btn,
+  .maple-ui-modal .maple-ui-btn:not([data-no-glass]),
   .maple-profile-actions button,
   .theme-music-prompt button,
   .share-container .icon-btn
@@ -144,7 +150,7 @@ html body .maple-ui-modal .lg-button__label { white-space: nowrap }
     .vote-button,
     a.VPButton,
     #maplestory-root .maple-tool-grid > button,
-    .maple-ui-modal .maple-ui-btn,
+    .maple-ui-modal .maple-ui-btn:not([data-no-glass]),
     .maple-profile-actions button,
     .theme-music-prompt button,
     .share-container .icon-btn
@@ -189,7 +195,7 @@ html body .maple-ui-modal .lg-button__label { white-space: nowrap }
     .vote-button,
     a.VPButton,
     #maplestory-root .maple-tool-grid > button,
-    .maple-ui-modal .maple-ui-btn,
+    .maple-ui-modal .maple-ui-btn:not([data-no-glass]),
     .maple-profile-actions button,
     .theme-music-prompt button,
     .share-container .icon-btn

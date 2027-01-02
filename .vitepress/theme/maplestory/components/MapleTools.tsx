@@ -233,7 +233,7 @@ export default function MapleTools({ data, favorites, toggleFavorite, toolsOnly,
               {plan.length > 0 && <button type="button" className="mt-action" onClick={() => { setCustom(false); setPlanning(!planning); }}>
                 {planning ? '返回滿級試算' : '逐顆規劃'}
               </button>}
-              <button type="button" className="font-bold text-[var(--dash-cyan)]" onClick={() => { setPlanning(false); setCustom(!custom); }}>
+              <button type="button" data-no-glass="" className="font-bold text-[var(--dash-cyan)]" onClick={() => { setPlanning(false); setCustom(!custom); }}>
                 {custom ? '使用滿級需求' : '自訂目標'}
               </button>
             </div>

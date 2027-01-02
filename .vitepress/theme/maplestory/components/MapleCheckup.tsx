@@ -881,6 +881,7 @@ export default function MapleCheckup({ data }: { data: DashboardData }) {
                 </strong>
                 <button
                   type="button"
+                  data-no-glass=""
                   className="inline-flex min-h-8 items-center gap-1 px-2 py-1 text-xs font-bold text-[var(--dash-cyan)] hover:underline"
                   onClick={() => updateRules(prev => ({ ...prev, ignoredKeys: [] }))}
                 >
@@ -897,6 +898,7 @@ export default function MapleCheckup({ data }: { data: DashboardData }) {
                       <span className="min-w-0 break-words">{issue.slot} · {issue.name}（{issue.badge}）</span>
                       <button
                         type="button"
+                        data-no-glass=""
                         className="min-h-8 flex-none px-2 py-1 font-bold text-[var(--dash-cyan)] hover:underline"
                         onClick={() => updateRules(prev => ({
                           ...prev,

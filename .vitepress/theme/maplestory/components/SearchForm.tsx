@@ -150,6 +150,7 @@ const SearchForm: React.FC<SearchFormProps> = ({
     const [loadRanks, setLoadRanks] = useState(false);
     const [showHistory, setShowHistory] = useState(false);
     const [showUtilityTools, setShowUtilityTools] = useState(false);
+    const utilityToolsTriggerRef = useRef<HTMLButtonElement>(null);
     const searchInputRef = useRef<HTMLInputElement>(null);
     const historyPanelRef = useRef<HTMLDivElement>(null);
     const [activeRow, setActiveRow] = useState<{ key: string; keyboard: boolean } | null>(null);
@@ -484,6 +485,7 @@ const SearchForm: React.FC<SearchFormProps> = ({
                 </button>
                 <button
                     type="button"
+                    ref={utilityToolsTriggerRef}
                     onClick={() => setShowUtilityTools(true)}
                     className="lg-glass lg-button maple-search-best"
                     title="開啟楓幣分帳、每日經驗、無視防禦、HEXA 查表與 BOSS 資料庫"
@@ -497,6 +499,7 @@ const SearchForm: React.FC<SearchFormProps> = ({
             {!data && <NewYearEventBanner variant="home" />}
             {showUtilityTools && (
               <UtilityToolsModal
+                sourceRef={utilityToolsTriggerRef}
                 onClose={() => setShowUtilityTools(false)}
                 onSelectCharacter={(name) => {
                   setShowUtilityTools(false);

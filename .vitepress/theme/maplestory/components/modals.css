@@ -1068,7 +1068,7 @@ html:has(> body > :is(.maple-key-settings-modal, .maple-glass-dialog)[open]) {
     &[data-variant="sheet"] {
       inset: auto 0 max(8px, env(safe-area-inset-bottom));
       max-width: var(--maple-dialog-max, 560px);
-      --maple-dialog-offset: 100%;
+      --maple-dialog-slide: translateY(100%);
     }
   }
 }
@@ -1114,30 +1114,42 @@ html:has(> body > :is(.maple-key-settings-modal, .maple-glass-dialog)[open]) {
     width: 100%;
     max-height: calc(100dvh - max(8px, env(safe-area-inset-top)));
     border-radius: 24px 24px 0 0;
-    --maple-dialog-offset: 100%;
+    --maple-dialog-slide: translateY(100%);
   }
   .maple-glass-panel {
     padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   }
 }
 
+@keyframes maple-glass-enter {
+  from { transform: var(--maple-dialog-slide, scale(.92) translateY(20px)); opacity: 0 }
+}
+@keyframes maple-glass-exit {
+  to { transform: var(--maple-dialog-slide, scale(.94) translateY(16px)); opacity: 0 }
+}
+@keyframes maple-glass-backdrop-enter {
+  from { opacity: 0 }
+}
+@keyframes maple-glass-backdrop-exit {
+  to { opacity: 0 }
+}
+
 @media (prefers-reduced-motion: no-preference) {
-  .maple-glass-dialog[open] {
-    animation: maple-glass-enter 220ms cubic-bezier(.2, .8, .2, 1);
+  .maple-glass-dialog[open][data-motion="pending"] {
+    opacity: 0;
+    &::backdrop { opacity: 0 }
+  }
+  .maple-glass-dialog[open][data-motion="css"] {
+    animation: maple-glass-enter 260ms cubic-bezier(.2, .82, .24, 1);
+    &::backdrop { animation: maple-glass-backdrop-enter 260ms cubic-bezier(.2, .82, .24, 1) }
+  }
+  .maple-glass-dialog[open][data-motion="flip"]::backdrop {
+    animation: maple-glass-backdrop-enter 320ms cubic-bezier(.2, .82, .24, 1);
   }
   .maple-glass-dialog[open][data-closing="true"] {
-    animation: maple-glass-exit 160ms ease-in forwards;
     pointer-events: none;
-    &::backdrop { animation: maple-glass-backdrop-exit 160ms ease-in forwards }
-  }
-  @keyframes maple-glass-enter {
-    from { transform: translateY(var(--maple-dialog-offset, 14px)); opacity: 0 }
-  }
-  @keyframes maple-glass-exit {
-    to { transform: translateY(var(--maple-dialog-offset, 14px)); opacity: 0 }
-  }
-  @keyframes maple-glass-backdrop-exit {
-    to { opacity: 0 }
+    &[data-motion="css"] { animation: maple-glass-exit 200ms ease-in forwards }
+    &::backdrop { animation: maple-glass-backdrop-exit 200ms ease-in forwards }
   }
 }
 

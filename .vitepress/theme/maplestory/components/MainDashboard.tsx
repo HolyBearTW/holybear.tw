@@ -5,7 +5,7 @@ import { getJobBackgroundMap, SERVER_ICONS } from '../constants';
 import React from 'react';
 import { calculateWeeklyGrowth } from './ExpTrendChart';
 import { ThumbsUp, Star, Globe, Zap, Info, Mail, Share2, Sword, Flame, LayoutGrid, X } from 'lucide-react';
-import CharacterActionModals, { ModalLoading } from './CharacterActionModals';
+import CharacterActionModals, { GuildLookupModal, preloadGuildLookup } from './CharacterActionModals';
 import StatCard from './StatCard';
 import './dashboard.css';
 import MapleTools from './MapleTools';
@@ -37,8 +37,6 @@ import { getJobArtwork } from '../jobArtwork';
 import JobArtworkDecoration from './JobArtworkDecoration';
 import PowerTicker from './PowerTicker';
 import { formatCharacterLiberationStage } from '../services/growthEventFormat';
-
-const GuildLookupModal = React.lazy(() => import('./GuildLookupModal'));
 
 interface MainDashboardProps {
     data: any;
@@ -456,9 +454,13 @@ const MainDashboard: React.FC<MainDashboardProps> = ({
                          {guildName ? (
                            <button
                              type="button"
-                             className="underline decoration-dotted underline-offset-2 hover:text-indigo-300 focus-visible:text-indigo-300 focus-visible:outline-none"
+                             data-no-glass=""
+                             className="underline decoration-dotted underline-offset-2 hover:decoration-solid hover:decoration-2 focus-visible:outline-2 focus-visible:outline-offset-2"
                              aria-label={`查詢公會 ${guildName}`}
-                             onClick={() => setShowGuildLookup(true)}
+                             aria-haspopup="dialog"
+                             onPointerEnter={preloadGuildLookup}
+                             onFocus={preloadGuildLookup}
+                             onClick={() => React.startTransition(() => setShowGuildLookup(true))}
                            >
                              {guildName}
                            </button>
@@ -662,8 +664,8 @@ const MainDashboard: React.FC<MainDashboardProps> = ({
               </header>
               {showTools && <MapleTools data={data} favorites={favorites} toolsOnly={false} />}
             </dialog>
-            {showGuildLookup && guildName ? (
-              <React.Suspense fallback={<ModalLoading>正在開啟公會查詢...</ModalLoading>}>
+            <React.Suspense fallback={null}>
+              {showGuildLookup && guildName ? (
                 <GuildLookupModal
                   onClose={() => setShowGuildLookup(false)}
                   initialGuildName={guildName}
@@ -673,8 +675,8 @@ const MainDashboard: React.FC<MainDashboardProps> = ({
                     onSelectCharacter(name);
                   }}
                 />
-              </React.Suspense>
-            ) : null}
+              ) : null}
+            </React.Suspense>
             <MapleFeatureTour
               toolsTargetRef={toolsButtonRef}
               characterKey={data.ocid || data.basic.character_name}

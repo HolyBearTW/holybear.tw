@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import CharacterCalculatorModal from '../../.vitepress/theme/maplestory/components/CharacterCalculatorModal';
 import {
   calculateProjection,
@@ -11,7 +11,10 @@ import {
 } from '../../.vitepress/theme/maplestory/calculator/mapleCombatCalculator';
 import type { DashboardData } from '../../.vitepress/theme/maplestory/types';
 
-vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+});
 
 vi.mock('../../.vitepress/theme/maplestory/components/FullMapleCombatEmbed', async () => {
   const ReactModule = await import('react');
@@ -28,7 +31,6 @@ const LAST_UPDATED = '2026-12-21';
 
 afterEach(() => {
   vi.unstubAllGlobals();
-  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   localStorage.clear();
   document.body.replaceChildren();
   document.body.style.overflow = '';

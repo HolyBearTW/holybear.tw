@@ -174,6 +174,7 @@ const PuzzleBoard: React.FC<{
         <span className="maple-puzzle-board-title text-sm font-bold tracking-wide !text-slate-900 dark:!text-slate-100">拼圖</span>
         <button
           type="button"
+          data-no-glass=""
           aria-label="關閉拼圖"
           className="maple-puzzle-board-close flex h-6 w-6 items-center justify-center rounded-md border border-transparent !text-slate-500 transition-colors hover:border-slate-300 hover:bg-slate-100 hover:!text-slate-900 dark:!text-slate-400 dark:hover:border-slate-600 dark:hover:bg-slate-800 dark:hover:!text-white"
           onClick={onClose}
@@ -197,6 +198,7 @@ const PuzzleBoard: React.FC<{
             <button
               key={`${piece.item_equipment_slot}-${piece.item_name}`}
               type="button"
+              data-no-glass=""
               aria-label={`查看${piece.item_name}`}
               aria-pressed={isSelected}
               className={`relative m-0 h-12 w-12 overflow-hidden border-0 bg-black p-0 focus-visible:z-10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 ${isSelected ? 'z-10 shadow-[inset_0_0_0_2px_rgba(34,211,238,0.9)]' : ''}`}
@@ -423,6 +425,7 @@ const Slot = React.memo(function Slot({
       {skillRingToggle && (
         <button
           type="button"
+          data-no-glass=""
           aria-label={`${skillRingToggle.isOpen ? '關閉' : '開啟'}輔助特殊技能戒指：${skillRingToggle.ringName}`}
           aria-pressed={skillRingToggle.isOpen}
           title={`${skillRingToggle.isOpen ? '關閉' : '開啟'}輔助特殊技能戒指：${skillRingToggle.ringName}`}
@@ -443,6 +446,7 @@ const Slot = React.memo(function Slot({
       {zeroWeaponToggle && (
         <button
           type="button"
+          data-no-glass=""
           aria-label={`切換神之子武器：${zeroWeaponToggle.currentName} → ${zeroWeaponToggle.nextName}`}
           aria-pressed={zeroWeaponToggle.isAlternate}
           title={`切換為 ${zeroWeaponToggle.nextName}`}
@@ -814,6 +818,7 @@ const EquipmentGrid: React.FC<EquipmentGridProps> = ({ equipment, setEffect, cha
             <div ref={mapSelectorRef} className="maple-map-scene-controls absolute right-1 top-1 z-[80] flex flex-col items-center gap-0.5">
              <button
                type="button"
+               data-no-glass=""
                aria-label="選擇地圖"
                aria-expanded={showMapSelector}
                title="選擇地圖"
@@ -841,6 +846,7 @@ const EquipmentGrid: React.FC<EquipmentGridProps> = ({ equipment, setEffect, cha
               </button>
               <button
                 type="button"
+                data-no-glass=""
                 aria-label="恢復職業預設地圖"
                 title="恢復職業預設地圖"
                 onClick={() => {

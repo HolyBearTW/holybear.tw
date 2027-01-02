@@ -81,6 +81,7 @@ const FamiliarNameTooltip: React.FC<FamiliarNameTooltipProps> = ({ displayName, 
       >
         <button
           type="button"
+          data-no-glass=""
           onClick={(event) => {
             event.stopPropagation();
             setIsOpen(value => !value);
@@ -89,7 +90,7 @@ const FamiliarNameTooltip: React.FC<FamiliarNameTooltipProps> = ({ displayName, 
           onMouseLeave={() => setIsHovered(false)}
           onFocus={() => setIsHovered(true)}
           onBlur={() => setIsHovered(false)}
-          className="maple-familiar-name-btn min-w-0 max-w-full cursor-help truncate rounded border-b border-dashed text-left text-base font-bold transition-colors focus:outline-none"
+          className="maple-familiar-name-btn min-w-0 max-w-full cursor-help truncate border-b border-dashed text-left text-base font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
           aria-expanded={showTooltip}
         >
           {displayName}

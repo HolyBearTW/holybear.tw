@@ -73,6 +73,7 @@ function button(label: string) {
 
 function clickTextAction(label: string) {
   const target = button(label);
+  expect(target.hasAttribute('data-no-glass')).toBe(true);
   expect([...target.classList]).toEqual(expect.arrayContaining(['min-h-8', 'px-2', 'py-1']));
   act(() => target.click());
 }
@@ -134,6 +135,8 @@ describe('角色工具子元件', () => {
     const add = button('守護天使綠水靈');
     expect([...add.querySelector('span')!.classList]).toEqual(expect.arrayContaining(['whitespace-normal', 'py-1']));
     act(() => add.click());
+    expect(host.querySelectorAll('.mt2-roster-toggle[data-no-glass]')).toHaveLength(2);
+    expect(host.querySelectorAll('.mt2-icon-btn[data-no-glass]')).toHaveLength(4);
     const checkbox = () => host.querySelector<HTMLInputElement>('.mt2-task-label input[type="checkbox"]')!;
     act(() => checkbox().click());
     expect(checkbox().checked).toBe(true);

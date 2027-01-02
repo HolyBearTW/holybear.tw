@@ -33,6 +33,7 @@ import {
 
 interface CharacterCalculatorModalProps {
   data: DashboardData;
+  sourceRef?: React.RefObject<HTMLElement | null>;
   onClose: () => void;
 }
 
@@ -386,7 +387,7 @@ const adjustmentKeys: Array<{
   { key: 'finalDamage', label: () => '新增獨立終傷倍率', suffix: '%' },
 ];
 
-const CharacterCalculatorModal: React.FC<CharacterCalculatorModalProps> = ({ data, onClose }) => {
+const CharacterCalculatorModal: React.FC<CharacterCalculatorModalProps> = ({ data, sourceRef, onClose }) => {
   const fullCalculatorRef = React.useRef<FullMapleCombatEmbedHandle>(null);
   const dataMenuRef = React.useRef<HTMLDivElement>(null);
   const importInputRef = React.useRef<HTMLInputElement>(null);
@@ -666,6 +667,7 @@ const CharacterCalculatorModal: React.FC<CharacterCalculatorModalProps> = ({ dat
 
   return (
     <GlassModalDialog
+      sourceRef={sourceRef}
       variant="tool"
       ariaLabelledBy="maple-calculator-title"
       maxWidth="1240px"
