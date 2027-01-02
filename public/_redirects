@@ -10,3 +10,7 @@
 /maplestory/class-artwork/* https://cdn.holybear.tw/maplestory/class-artwork/:splat 302
 /theme-previews/* https://cdn.holybear.tw/theme-previews/:splat 302
 /themes/* https://cdn.holybear.tw/themes/:splat 302
+
+# 舊版 2026 新年的氣息網址永久導向 2027 羊年新版
+/MSnewyear2026 /MSnewyear2027 301
+/MSnewyear2026/* /MSnewyear2027 301

@@ -39,9 +39,7 @@ describe('Cloudflare Pages public/_redirects rules', () => {
     .map((line) => line.trim())
     .filter((line) => line.length > 0 && !line.startsWith('#'))
 
-  it('defines valid redirect rules covering all 7 static media directories', () => {
-    expect(rules).toHaveLength(EXPECTED_PREFIXES.length)
-
+  it('defines valid redirect rules covering all 7 static media directories and legacy New Year URLs', () => {
     const parsed = rules.map((line) => {
       const parts = line.split(/\s+/)
       expect(parts).toHaveLength(3)
@@ -54,6 +52,13 @@ describe('Cloudflare Pages public/_redirects rules', () => {
       expect(match, `缺少 ${prefix}/* 重導向規則`).toBeDefined()
       expect(match?.destination).toBe(`${MEDIA_CDN_ORIGIN}${prefix}/:splat`)
       expect(['301', '302']).toContain(match?.status)
+    }
+
+    for (const legacy of ['/MSnewyear2026', '/MSnewyear2026/*']) {
+      const match = parsed.find((rule) => rule.source === legacy)
+      expect(match, `缺少 ${legacy} 重導向規則`).toBeDefined()
+      expect(match?.destination).toBe('/MSnewyear2027')
+      expect(match?.status).toBe('301')
     }
   })
 
