@@ -22,7 +22,7 @@ html body .maple-tab-scroll .pure-liquid-seg {
   display: flex;
   width: 100%;
   box-sizing: border-box;
-  height: 54px;
+  height: 58px;
   background-color: color-mix(in srgb, var(--vp-c-bg) 35%, transparent);
 }
 html body .maple-tab-scroll .pure-liquid-seg__btn {

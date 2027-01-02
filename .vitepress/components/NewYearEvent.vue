@@ -6,6 +6,7 @@ import {
   ShieldCheck, ShoppingBag, Sparkle, Terminal, Ticket, Tickets, Trophy
 } from 'lucide-vue-next'
 import StatusToast from './StatusToast.vue'
+import LiquidSegmented from '../theme/fuwari/components/LiquidSegmented.vue'
 import frenzyTotemIcon from '../theme/maplestory/assets/newyear2027-frenzy-totem.webp?url'
 import yetiWeaponIcon from '../theme/maplestory/assets/newyear2027-yeti-weapon.webp?url'
 import labyrinthRingIcon from '../theme/maplestory/assets/newyear2027-labyrinth-ring.webp?url'
@@ -71,6 +72,8 @@ const TABS = {
   record: '📜 歷史紀錄',
   simulator: '🔮 輪迴模擬器'
 }
+const TAB_KEYS = Object.keys(TABS)
+const TAB_OPTIONS = Object.values(TABS).map(label => ({ label }))
 
 const DRAW_OPTIONS = [
   { times: 1, icon: Ticket },
@@ -130,6 +133,11 @@ const history = ref([])
 const lastDrawMessage = ref('')
 const isRareDraw = ref(false)
 const activeTab = ref('draw')
+const activeTabIndex = computed(() => Math.max(0, TAB_KEYS.indexOf(activeTab.value)))
+const onTabChange = (index) => {
+  const next = TAB_KEYS[index]
+  if (next) activeTab.value = next
+}
 const autoDrawInterval = ref(null)
 const simInterval = ref(null)
 const countdown = ref({ label: '載入中…', parts: ['--', '--', '--', '--'] })
@@ -566,11 +574,14 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <div class="glass event-tabs" role="group" aria-label="活動功能">
-      <button v-for="(label, tab) in TABS" :key="tab" data-no-glass
-        :aria-pressed="activeTab === tab" @click="activeTab = tab">
-        {{ label }}
-      </button>
+    <div class="event-tabs-wrap" data-no-glass>
+      <LiquidSegmented
+        :options="TAB_OPTIONS"
+        :value="activeTabIndex"
+        :min-slot="122"
+        aria-label="活動功能"
+        @change="onTabChange"
+      />
     </div>
 
     <section v-if="activeTab === 'draw'" class="glass panel">
@@ -810,7 +821,7 @@ html.dark .newyear-event-container {
   backdrop-filter: blur(10px) saturate(125%);
 }
 .panel { padding: var(--pad) }
-.two-cols, .metrics, .draw-actions, .signs, .stock, .event-tabs, .digits, .sim-metrics {
+.two-cols, .metrics, .draw-actions, .signs, .stock, .digits, .sim-metrics {
   display: grid;
   gap: var(--gap);
 }
@@ -969,19 +980,67 @@ html.dark .newyear-event-container {
 .complete strong { color: var(--amber) }
 .update { display: flex; align-items: center; min-height: 2.4em; font-weight: 650; justify-self: start }
 .update.gold { min-height: 36px; font-size: 14px; border-radius: 14px }
-.event-tabs { grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 6px; gap: 4px }
-.event-tabs button {
-  min-height: 46px;
-  border-radius: 16px;
-  color: var(--vp-c-text-2);
-  font-size: clamp(14px, 1.55cqw, 17px);
+.event-tabs-wrap {
+  width: 100%;
+  min-width: 0;
+  overflow: visible;
+  padding-block: 4px;
 }
-.event-tabs button[aria-pressed="true"], .action {
+.event-tabs-wrap :deep(.liquid-segmented-wrap),
+.event-tabs-wrap :deep(.liquid-segmented-host),
+.event-tabs-wrap :deep(.pure-liquid-seg),
+.event-tabs-wrap :deep(.liquid-segmented-fallback) {
+  width: 100%;
+}
+.event-tabs-wrap :deep(.pure-liquid-seg) {
+  display: flex;
+  box-sizing: border-box;
+  height: 62px;
+  padding: 3px;
+  border: 1px solid var(--line) !important;
+  background: var(--hb-card-light), color-mix(in srgb, var(--hb-panel-fill) 56%, transparent) !important;
+  -webkit-backdrop-filter: blur(8px) saturate(145%);
+  backdrop-filter: blur(8px) saturate(145%);
+  box-shadow: var(--hb-card-shadow) !important;
+}
+.event-tabs-wrap :deep(.pure-liquid-seg__btn) {
+  font-size: clamp(13.5px, 1.45cqw, 16px);
+  font-weight: 700;
+  gap: 6px;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: color-mix(in srgb, #fffaf1 calc(var(--coverage, 0) * 100%), var(--vp-c-text-2)) !important;
+  text-shadow: 0 1px 2px rgb(40 6 14 / calc(var(--coverage, 0) * 50%)) !important;
+}
+/* 靜止時為飽和新春紅金；按住拖拉 (--drop-lift -> 1) 化為透光紅寶石液態折射水滴 */
+.event-tabs-wrap :deep(.pure-liquid-seg__lens) {
+  background:
+    radial-gradient(ellipse 46% 24% at var(--glint, 24%) 12%, rgb(255 245 214 / calc(0.42 + var(--drop-lift) * 0.24)), transparent 72%),
+    radial-gradient(ellipse 64% 30% at 50% 94%, rgb(255 186 120 / calc(0.18 + var(--drop-lift) * 0.24)), transparent 76%),
+    linear-gradient(
+      130deg,
+      rgb(214 58 54 / calc(0.95 - var(--drop-lift) * 0.46)),
+      rgb(166 24 47 / calc(0.96 - var(--drop-lift) * 0.48)) 74%,
+      rgb(144 22 44 / calc(0.95 - var(--drop-lift) * 0.46))
+    ) !important;
+  box-shadow:
+    0 calc(3px + var(--drop-lift) * 8px) calc(11px + var(--drop-lift) * 16px) -3px rgb(116 11 45 / calc(0.48 + var(--drop-lift) * 0.14)),
+    inset 0 1.5px 1px rgb(255 245 199 / calc(0.46 + var(--drop-lift) * 0.24)),
+    inset 0 -1.5px 2px rgb(255 170 120 / calc(0.18 + var(--drop-lift) * 0.22)),
+    inset 0 0 0 1px rgb(255 224 166 / calc(0.32 + var(--drop-lift) * 0.28)) !important;
+}
+.event-tabs-wrap :deep(.pure-liquid-seg__lens::after) {
+  background:
+    radial-gradient(ellipse 26% 7% at var(--glint, 24%) 5%, #fff7df, transparent),
+    radial-gradient(ellipse 34% 10% at calc(100% - var(--glint, 24%)) 95%, rgb(255 196 142 / 72%), transparent);
+  box-shadow: inset 1px 2px 3px rgb(255 246 218 / 45%), inset -1px -3px 4px rgb(120 12 36 / 35%);
+}
+.action {
   color: #fffaf1;
   background: var(--crimson);
   box-shadow: inset 0 1px 1px #fff5c766, 0 4px 9px -4px #740b2d66;
 }
-.event-tabs button[aria-pressed="false"]:hover { background: var(--line); color: var(--vp-c-text-1) }
 
 /* Draw controls and the four collection tiers */
 .draw-actions { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 24px }
@@ -1207,9 +1266,15 @@ html.dark .newyear-event-container {
   .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)) }
   .latest { grid-column: 1 / -1; display: flex; align-items: center; justify-content: start; gap: 14px; padding-block: 10px }
   .caption { flex-shrink: 0 }
-  .event-tabs { grid-template-columns: repeat(6, minmax(0, 1fr)) }
-  .event-tabs button { grid-column: span 2; min-height: 42px; border-radius: 13px }
-  .event-tabs button:nth-last-child(-n+2) { grid-column: span 3 }
+  .event-tabs-wrap :deep(.liquid-segmented-host) {
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    padding: 12px 10px;
+    margin: -8px -10px;
+  }
+  .event-tabs-wrap :deep(.liquid-segmented-host)::-webkit-scrollbar { display: none }
   .two-cols { grid-template-columns: minmax(0, 1fr) }
   .scroll { padding-block: 23px; gap: 10px }
   .draw-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 18px }
@@ -1254,7 +1319,7 @@ html.dark .newyear-event-container {
   .festival { padding: 18px 14px }
   .badges .pill, .clock-head .pill { padding-inline: 6px }
   .reset, .clock-head .pill { font-size: 12px }
-  .event-tabs button { font-size: 13px }
+  .event-tabs-wrap :deep(.pure-liquid-seg__btn) { font-size: 13px }
   .sign { padding: 8px 6px }
   .odds { font-size: 12px }
   .stock > div { padding: 6px 3px }
@@ -1265,7 +1330,7 @@ html.dark .newyear-event-container {
   .seal { display: none }
   .ram { width: 28%; top: 48px }
   .festival-copy p { max-width: none; font-size: 13px }
-  .event-tabs button { font-size: 12px }
+  .event-tabs-wrap :deep(.pure-liquid-seg__btn) { font-size: 12px }
   .latest { display: grid; gap: 4px }
 }
 </style>

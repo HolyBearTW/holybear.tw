@@ -56,6 +56,9 @@ export default function PureLiquidSegmented({
     const labels = track.querySelectorAll<HTMLButtonElement>('.pure-liquid-seg__btn');
     let slot = 0;
     let height = 30;
+    let growX = 18;
+    let growY = 18;
+    const pad = 3;
     const squash = createSpring(0, { stiffness: 440, damping: 30 }, paint);
     const x = createSpring(valueRef.current, { stiffness: 520, damping: 36 }, (_, velocity) => {
       squash.set(Math.min(0.16, Math.abs(velocity * slot) / 4500));
@@ -71,9 +74,10 @@ export default function PureLiquidSegmented({
     function paint() {
       const h = Math.max(0, lift.value);
       const stretch = squash.value * h;
-      const sx = (slot + 18 * h) / (slot + 18) + stretch;
-      const sy = (height + 18 * h) / (height + 18) - stretch * 0.5;
-      lens.style.transform = `translate3d(${x.value * slot - 6}px, 0, 0) scale(${sx}, ${sy})`;
+      const sx = (slot + growX * h) / (slot + growX) + stretch;
+      const sy = (height + growY * h) / (height + growY) - stretch * 0.5;
+      const offsetX = pad - growX / 2;
+      lens.style.transform = `translate3d(${x.value * slot + offsetX}px, 0, 0) scale(${sx}, ${sy})`;
       lens.style.setProperty('--drop-lift', String(h));
       lens.style.setProperty('--glint', (24 + 52 * x.value / Math.max(1, count - 1)) + '%');
       labels.forEach((label, index) => {
@@ -85,11 +89,14 @@ export default function PureLiquidSegmented({
 
     const ro = new ResizeObserver(() => {
       if (!track.clientWidth || !track.clientHeight) return;
-      slot = (track.clientWidth - 6) / count;
-      height = track.clientHeight - 6;
-      lens.style.height = (height + 18) + 'px';
-      lens.style.top = '-6px';
-      lens.style.width = (slot + 18) + 'px';
+      slot = (track.clientWidth - pad * 2) / count;
+      height = track.clientHeight - pad * 2;
+      // 依單格寬高動態調整水滴膨脹量，讓寬格與小格按住浮起都四邊對稱飽滿
+      growY = Math.round(Math.max(14, Math.min(22, height * 0.36)));
+      growX = Math.round(Math.max(growY, Math.min(30, slot * 0.14)));
+      lens.style.height = (height + growY) + 'px';
+      lens.style.top = (pad - growY / 2) + 'px';
+      lens.style.width = (slot + growX) + 'px';
       paint();
     });
     ro.observe(track);

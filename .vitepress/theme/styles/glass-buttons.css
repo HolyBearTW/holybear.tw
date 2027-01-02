@@ -215,7 +215,7 @@ html body .maple-ui-modal .lg-button__label { white-space: nowrap }
       .about-button, .portfolio-button, .primary-action, .wish-button, .celebration-entry,
       .music-container .action-btn, .sidebar-toggle, .player-toggle, .theme-music-prompt button,
       .theme-music-setting, .hb-admin-button, .hb-admin-copy, .survey-admin-export-button,
-      .hb-admin-page :is(.secondary, .danger), .nav-btn, .close-btn, .btn-primary, .delete-btn, .newyear-event-container button:not([data-no-glass])) {
+      .hb-admin-page :is(.secondary, .danger), .nav-btn, .close-btn, .btn-primary, .delete-btn, .newyear-event-container button:not([data-no-glass], .pure-liquid-seg *)) {
     box-shadow: var(--hb-vote-shadow) !important;
   }
   :is(.editor-with-preview :is(.toolbar-btn, .tab-button), .fixed-toolbar button, .markdown-format-btn, .tab-add,
