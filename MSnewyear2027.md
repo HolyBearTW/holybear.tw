@@ -5,7 +5,10 @@ description: 歡迎來到新年特別活動！收集十二生肖的氣息，兌�
 ---
 
 <script setup>
-import NewYearEvent from '/.vitepress/components/NewYearEvent.vue'
+import { defineAsyncComponent } from 'vue'
+
+// 透過獨立 chunk 載入，避免包在 <ClientOnly> 內的靜態 SVG 被 VitePress .lean.js 剝離成空節點
+const NewYearEvent = defineAsyncComponent(() => import('/.vitepress/components/NewYearEvent.vue'))
 </script>
 
 <ClientOnly>
