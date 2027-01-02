@@ -6,6 +6,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import locales from './locales/index.ts'
 import gitMetaPlugin from './git-meta.ts'
+import { createDevAndPreviewProxyConfig } from './mediaProxy.ts'
 import TelegramRoseBotDocsSidebar from './sidebars/Telegram-Rose-Bot-docs.sidebar.ts'
 import VitepressBlogDocsSidebar from './sidebars/Vitepress-Blog-docs-sidebar.ts'
 import SpoilerComponentDocsSidebar from './sidebars/spoiler-component-docs-sidebar.ts'
@@ -687,6 +688,10 @@ const config = defineConfig({
     },
     // 啟用 cleanUrls，移除路由中的 .html 後綴
     cleanUrls: true,
+    // 根路徑媒體由 Pages 重導向或 Vite 代理處理，僅將相對路徑編譯成資產匯入。
+    vue: {
+        template: { transformAssetUrls: { includeAbsolute: false } },
+    },
     markdown: {
         config(md) {
             const addDeferredImageAttributes = (html: string) => html.replace(/<img\b[^>]*>/gi, (tag) => {
@@ -773,18 +778,9 @@ const config = defineConfig({
         server: {
             host: true,
             // VitePress dev does not execute Cloudflare Pages Functions. Proxy
-            // only local /api requests to production so maintenance auth and
-            // MapleStory queries use the same encrypted server-side secrets.
-            proxy: {
-                '/api': {
-                    target: 'https://holybear.tw',
-                    changeOrigin: true,
-                    secure: true,
-                    headers: {
-                        origin: 'https://holybear.tw',
-                    },
-                },
-            },
+            // /api requests to production and fall back missing local media
+            // assets to the Cloudflare R2 CDN.
+            proxy: createDevAndPreviewProxyConfig(),
             hmr: {
                 // 如果只針對 Vite 中的 React 禁用 HMR (這樣 @vitejs/plugin-react 就不會載入 refresh-runtime)
                 // 這不會影響 Vue 的 HMR
@@ -797,6 +793,11 @@ const config = defineConfig({
                 deny: ['.env', '.env.*', '*.{pem,crt,key}', 'node_modules/**']
             },
             // 增加 CORS 限制
+            cors: true,
+        },
+        preview: {
+            host: true,
+            proxy: createDevAndPreviewProxyConfig(),
             cors: true,
         },
         plugins: [

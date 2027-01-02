@@ -127,6 +127,7 @@ html body .maple-ui-modal .lg-button__label { white-space: nowrap }
   .vote-button,
   a.VPButton,
   #maplestory-root .maple-tool-grid > button,
+  #maplestory-root .maple-growth-create-button,
   .maple-ui-modal .maple-ui-btn:not([data-no-glass]),
   .maple-profile-actions button,
   .theme-music-prompt button,
@@ -150,6 +151,7 @@ html body .maple-ui-modal .lg-button__label { white-space: nowrap }
     .vote-button,
     a.VPButton,
     #maplestory-root .maple-tool-grid > button,
+    #maplestory-root .maple-growth-create-button,
     .maple-ui-modal .maple-ui-btn:not([data-no-glass]),
     .maple-profile-actions button,
     .theme-music-prompt button,
@@ -163,7 +165,6 @@ html body .maple-ui-modal .lg-button__label { white-space: nowrap }
     .maple-search-best,
     .vote-button:not(.active),
     a.VPButton.alt,
-    #maplestory-root .maple-tool-grid > button,
     .maple-ui-modal:where(:not([data-no-glass])) .maple-ui-btn,
     .maple-profile-actions button,
     .share-container .icon-btn
@@ -177,7 +178,6 @@ html body .maple-ui-modal .lg-button__label { white-space: nowrap }
     .maple-search-best,
     .vote-button:not(.active),
     a.VPButton.alt,
-    #maplestory-root .maple-tool-grid > button,
     .maple-ui-modal:where(:not([data-no-glass])) .maple-ui-btn,
     .maple-profile-actions button,
     .share-container .icon-btn
@@ -195,6 +195,7 @@ html body .maple-ui-modal .lg-button__label { white-space: nowrap }
     .vote-button,
     a.VPButton,
     #maplestory-root .maple-tool-grid > button,
+    #maplestory-root .maple-growth-create-button,
     .maple-ui-modal .maple-ui-btn:not([data-no-glass]),
     .maple-profile-actions button,
     .theme-music-prompt button,
@@ -220,7 +221,7 @@ html body .maple-ui-modal .lg-button__label { white-space: nowrap }
   :is(.editor-with-preview :is(.toolbar-btn, .tab-button), .fixed-toolbar button, .markdown-format-btn, .tab-add,
       .plugin-tabs--tab, .opencc-converter-page .buttons-group button, .maple-survey-score-options input:not(:checked) + span,
       .music-container .action-btn:not(.action-btn-big), .global-scroll-cue,
-      .maple-query-quick button, .maple-tool-grid > button, .theme-music-decline, .hb-admin-copy, .maple-profile-actions button):not(.active, .is-active, :disabled, :hover, [aria-selected=true], [aria-pressed=true]) {
+      .maple-query-quick button, .theme-music-decline, .hb-admin-copy, .maple-profile-actions button):not(.active, .is-active, :disabled, :hover, [aria-selected=true], [aria-pressed=true]) {
     background-image: var(--hb-vote-glints), var(--hb-vote-fill) !important;
     box-shadow: var(--hb-vote-shadow) !important;
   }
@@ -269,7 +270,7 @@ html body .maple-ui-modal .lg-button__label { white-space: nowrap }
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
   }
-  :is(.vote-panel .vote-button, .share-container .icon-btn, .maple-tool-grid > button,
+  :is(.vote-panel .vote-button, .share-container .icon-btn,
       .maple-profile-actions button, .maple-ui-modal:where(:not([data-no-glass])) .maple-ui-btn, .opencc-converter-page .buttons-group button,
       .editor-with-preview .toolbar-btn, .editor-with-preview .markdown-format-btn,
       .music-container .action-btn:not(.action-btn-big), .maple-query-quick button):not(:disabled, .active, .is-active, [aria-selected=true], [aria-pressed=true], [aria-current], :hover) {
@@ -280,7 +281,7 @@ html body .maple-ui-modal .lg-button__label { white-space: nowrap }
   /* Let one spring own scale, even when a library button sets an inline scale. */
   :is(.lg-button, .vote-button, .share-container .icon-btn, .maple-survey-toggle, .maple-landscape button,
       .theme-music-prompt button, .fuwari-toolbar__clear, .maple-query-submit, .maple-search-best,
-      .maple-tool-grid > button, .maple-profile-actions button, .maple-ui-modal .maple-ui-btn,
+      .maple-tool-grid > button, .maple-growth-create-button, .maple-profile-actions button, .maple-ui-modal .maple-ui-btn,
       .maple-query-quick button, .maple-survey-submit, .maple-pagination-go-button, .new-post-btn,
       .pagination-button, .opencc-converter-page .buttons-group button, .opencc-converter-page .copy-button,
       .about-button, .portfolio-button, .service-notice-back, .fuwari-pagination button,

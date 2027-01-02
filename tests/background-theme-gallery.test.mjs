@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import test from 'node:test'
 import sharp from 'sharp'
 import { backgroundThemes, themeCategories } from '../.vitepress/theme/background/themes.ts'
@@ -21,17 +21,46 @@ test('the 69 original Bits scenes remain registered with their demo interactions
   assert.match(bitThemes.griddistortion.options(false).imageSrc, /night-landscape\.webp$/)
 })
 
-test('every selectable scene has a unique ID, a thumbnail and a high-resolution preview', async () => {
+test('every selectable scene has a unique ID, valid preview paths, and R2 redirect coverage', async () => {
   const ids = backgroundThemes.map(([, , id]) => id)
   assert.equal(new Set(ids).size, ids.length)
+
+  const redirectsRaw = readFileSync(new URL('../public/_redirects', import.meta.url), 'utf8')
+  const redirectRules = redirectsRaw
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0 && !line.startsWith('#'))
+    .map((line) => line.split(/\s+/))
+  const previewRedirect = redirectRules.find(([source]) => source === '/theme-previews/*')
+  assert.ok(previewRedirect, 'public/_redirects 必須涵蓋 /theme-previews/*')
+  assert.equal(previewRedirect[1], 'https://cdn.holybear.tw/theme-previews/:splat')
+  assert.ok(['301', '302'].includes(previewRedirect[2]))
+
+  const navHandler = readFileSync(new URL('../.vitepress/theme/NavThemeHandler.vue', import.meta.url), 'utf8')
+  const bitsBackground = readFileSync(new URL('../.vitepress/theme/background/BitsBackground.vue', import.meta.url), 'utf8')
+  assert.match(navHandler, /withBase\(['"]\/theme-previews\/['"]\s*\+\s*(?:preview|item)\.id\s*\+\s*['"]\.webp['"]\)/)
+  assert.match(navHandler, /withBase\(['"]\/theme-previews\/large\/['"]\s*\+\s*preview\.id\s*\+\s*['"]\.webp['"]\)/)
+  assert.match(bitsBackground, /withBase\(['"]\/theme-previews\/['"]\s*\+\s*theme\s*\+\s*['"]\.webp['"]\)/)
+
+  const themePreviewsDir = new URL('../public/theme-previews/', import.meta.url)
+  const hasLocalPreviews = existsSync(themePreviewsDir)
+
   for (const id of ids) {
     if (id === 'none') continue
-    const preview = new URL('../public/theme-previews/' + id + '.webp', import.meta.url)
-    const { width, height, format } = await sharp(readFileSync(preview)).metadata()
-    assert.deepEqual([width, height, format], [384, 216, 'webp'], id)
-    const large = new URL('../public/theme-previews/large/' + id + '.webp', import.meta.url)
-    const image = await sharp(readFileSync(large)).metadata()
-    assert.deepEqual([image.width, image.height, image.format], [1152, 1152, 'webp'], id)
+    assert.match(id, /^[a-z0-9]+$/, id)
+    const previewPath = `/theme-previews/${id}.webp`
+    const largePath = `/theme-previews/large/${id}.webp`
+    assert.match(previewPath, /^\/theme-previews\/[a-z0-9]+\.webp$/, id)
+    assert.match(largePath, /^\/theme-previews\/large\/[a-z0-9]+\.webp$/, id)
+
+    if (hasLocalPreviews) {
+      const preview = new URL(`../public${previewPath}`, import.meta.url)
+      const { width, height, format } = await sharp(readFileSync(preview)).metadata()
+      assert.deepEqual([width, height, format], [384, 216, 'webp'], id)
+      const large = new URL(`../public${largePath}`, import.meta.url)
+      const image = await sharp(readFileSync(large)).metadata()
+      assert.deepEqual([image.width, image.height, image.format], [1152, 1152, 'webp'], id)
+    }
   }
 })
 

@@ -1357,12 +1357,12 @@ html:not(.dark) #maplestory-root .maple-symbol-stats {
 }
 
 html:not(.dark) #maplestory-root .maple-familiar-slot {
-  background: rgba(255, 239, 248, 0.8) !important;
-  border-color: rgba(219, 73, 145, 0.3) !important;
+  background: var(--familiar-card, rgba(246, 252, 254, 0.92)) !important;
+  border-color: rgba(36, 94, 112, 0.22) !important;
 }
 
 html:not(.dark) #maplestory-root .maple-familiar-slot.is-active {
-  background: rgba(231, 249, 240, 0.9) !important;
+  background: rgba(236, 251, 244, 0.94) !important;
   border-color: rgba(8, 122, 75, 0.34) !important;
 }
 
@@ -1379,9 +1379,9 @@ html:not(.dark) #maplestory-root .maple-familiar-slot-status.is-active {
 }
 
 html:not(.dark) #maplestory-root .maple-familiar-card {
-  background: var(--hb-glass) !important;
+  background: var(--familiar-card, rgba(246, 252, 254, 0.92)) !important;
   border-color: rgba(36, 94, 112, 0.22) !important;
-  box-shadow: 0 5px 18px rgba(35, 76, 94, 0.07) !important;
+  box-shadow: 0 2px 8px rgba(8, 45, 65, 0.06) !important;
 }
 
 html:not(.dark) #maplestory-root .maple-familiar-card.is-special {

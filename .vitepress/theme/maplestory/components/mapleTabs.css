@@ -2,11 +2,21 @@
   width: 100%;
   min-width: 0;
   max-width: 100%;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scrollbar-width: thin;
+  overflow: visible;
   padding-block: 7px;
   container-type: inline-size;
+}
+/* 僅當內容真的超出容器寬度時才啟用橫向捲動，隱藏原生拉桿並預留液態透鏡緩衝空間 */
+.maple-tab-scroll.is-scrollable {
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  padding: 12px 10px;
+  margin: -5px -10px;
+}
+.maple-tab-scroll.is-scrollable::-webkit-scrollbar {
+  display: none;
 }
 html body .maple-tab-scroll .pure-liquid-seg {
   display: flex;
@@ -34,16 +44,12 @@ html body .maple-tab-scroll .pure-liquid-seg__btn {
   .maple-tab-full { display: none }
 }
 
-.maple-tab-scroll:is(.maple-number-tabs, .maple-trend-tabs) {
+.maple-tab-scroll:is(.maple-number-tabs, .maple-trend-tabs, .maple-compact-tabs) {
   width: max-content;
-  /* Let the raised lens extend beyond the last slot without scrolling the track. */
+  /* 讓拖拉抬升與橡皮筋延伸的液態透鏡不被邊界裁切、也不產生捲動條 */
   overflow: visible;
   container-type: normal;
   flex: none;
-}
-.maple-tab-scroll.maple-compact-tabs {
-  width: fit-content;
-  container-type: normal;
 }
 html body .maple-tab-scroll:is(.maple-number-tabs, .maple-trend-tabs, .maple-compact-tabs) .pure-liquid-seg {
   height: 42px;
@@ -54,8 +60,9 @@ html body .maple-compact-tabs .pure-liquid-seg__btn { font-size: 13px }
   display: inline-block;
   width: 6px;
   height: 6px;
-  margin-inline-start: 3px;
+  margin-inline-start: 4px;
   vertical-align: middle;
   background: #16b981;
   border-radius: 50%;
+  box-shadow: 0 0 6px rgb(22 185 129 / 55%);
 }

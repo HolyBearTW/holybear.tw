@@ -1,0 +1,12 @@
+# Cloudflare Pages 靜態媒體目錄過渡期重導向至 Cloudflare R2 (https://cdn.holybear.tw)
+# 注意：Cloudflare Pages 預設採「靜態資產優先」策略——當本機建置輸出仍存在該檔案時，
+# Pages 會直接提供靜態檔；將大檔移出 Git 或僅於 R2 新增檔案後，即自動觸發 302 導向 R2。
+# 確認 R2 線上服務完全穩定後，可將下方 302 改為 301。
+
+/music/* https://cdn.holybear.tw/music/:splat 302
+/video/* https://cdn.holybear.tw/video/:splat 302
+/media/* https://cdn.holybear.tw/media/:splat 302
+/image/* https://cdn.holybear.tw/image/:splat 302
+/maplestory/class-artwork/* https://cdn.holybear.tw/maplestory/class-artwork/:splat 302
+/theme-previews/* https://cdn.holybear.tw/theme-previews/:splat 302
+/themes/* https://cdn.holybear.tw/themes/:splat 302

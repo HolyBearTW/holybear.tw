@@ -100,7 +100,7 @@ describe('角色工具子元件', () => {
 
   it('preserves each preset difference border and matching status text without the generic fill class', () => {
     act(() => root.render(<LinkSkillPanel data={data} />));
-    act(() => button('預設 2').click());
+    act(() => button('2').click());
     const rows = host.querySelectorAll<HTMLElement>('[aria-label="預設差異比對"] li');
     expect(rows).toHaveLength(3);
     for (const [label, color] of [

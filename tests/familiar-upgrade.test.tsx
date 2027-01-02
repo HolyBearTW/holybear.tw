@@ -1,25 +1,44 @@
 // @vitest-environment jsdom
+import fs from 'node:fs';
+import path from 'node:path';
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import Familiar, { formatFamiliarOption, inferFamiliarGrade } from '../.vitepress/theme/maplestory/components/Familiar';
-import { resolveFamiliarMedia } from '../.vitepress/theme/maplestory/data/familiarAssets';
+import Familiar, { formatFamiliarOption, getFamiliarGridClass, inferFamiliarGrade } from '../.vitepress/theme/maplestory/components/Familiar';
+import { FAMILIAR_UI_ASSETS, getFamiliarGradeIndex, resolveFamiliarGradeUi, resolveFamiliarMedia } from '../.vitepress/theme/maplestory/data/familiarAssets';
 import type { CharacterFamiliar, DashboardData, FamiliarInfo } from '../.vitepress/theme/maplestory/types';
 
-const api = 'https://maplestory.io/api/TWMS/256';
+const cdn = 'https://cdn.holybear.tw/familiars';
+const uiCdn = `${cdn}/ui`;
 const finalDamage = (value: string) => ({ option_name: '最終傷害 (%)', option_value: value });
 
-it('resolves the exact look first, falls back to the original or a card, and never guesses a missing image', () => {
+it.each([
+  ['子剛', 2871763, 9970832],
+  ['殺人鯨(軍團長)', 2871658, 9970703],
+  ['賽蓮(太陽神聖女)', 2871709, 9970754],
+  ['露希妲(櫻花處)', 2871723, 9970772],
+  ['咖凌(解決師)', 2871746, 9970818],
+  ['希拉(赤紅女皇)', 2871785, 9970844],
+  ['上忍', 2871741, 9970813],
+  ['上級忍者', 2871741, 9970813],
+  ['黑化拉尼亞', 2870862, 9970228],
+])('resolves the TWMS card and full sprite for %s', (name, iconId, largeId) => {
+  const media = { matchedBy: 'name', iconUrl: `${cdn}/icons/${iconId}.png`, spriteUrl: `${cdn}/large/${largeId}.webp` };
+  expect(resolveFamiliarMedia(name)).toEqual(media);
+  expect(resolveFamiliarMedia(` ${name}萌獸 `)).toEqual(media);
+});
+
+it('checks exact aliases before trimming the suffix, prioritizes looks, and never guesses missing images', () => {
+  expect(resolveFamiliarMedia('威爾').spriteUrl).toBe(cdn + '/large/9970262.webp');
+  expect(resolveFamiliarMedia('威爾萌獸').spriteUrl).toBe(cdn + '/large/9970338.webp');
   expect(resolveFamiliarMedia('綠水靈', '嫩寶')).toEqual({
-    matchedBy: 'look', iconUrl: api + '/item/2870000/icon', spriteUrl: api + '/mob/100000/icon',
+    matchedBy: 'look', iconUrl: cdn + '/icons/2870000.png', spriteUrl: cdn + '/large/9970000.webp',
   });
-  expect(resolveFamiliarMedia('綠水靈萌獸', '子剛')).toEqual({
-    matchedBy: 'name', iconUrl: api + '/item/2870008/icon', spriteUrl: api + '/mob/100006/icon',
+  expect(resolveFamiliarMedia('綠水靈 萌獸', '未知外型')).toEqual({
+    matchedBy: 'name', iconUrl: cdn + '/icons/2870008.png', spriteUrl: cdn + '/large/9970008.webp',
   });
-  expect(resolveFamiliarMedia('綠水靈', '黑化拉尼亞')).toEqual({
-    matchedBy: 'look', iconUrl: api + '/item/2870862/icon', spriteUrl: api + '/item/2870862/icon',
-  });
-  expect(resolveFamiliarMedia('子剛', null)).toEqual({ matchedBy: 'none', iconUrl: null, spriteUrl: null });
+  expect(resolveFamiliarMedia('未知萌獸', null)).toEqual({ matchedBy: 'none', iconUrl: null, spriteUrl: null });
+  expect(resolveFamiliarMedia('constructor', '__proto__')).toEqual(resolveFamiliarMedia());
   expect(resolveFamiliarMedia('aa5')).toEqual(resolveFamiliarMedia());
 });
 
@@ -110,10 +129,12 @@ describe('familiar previews and links', () => {
     expect(slot('3').textContent).toContain('未配置');
     expect(slot('vip').textContent).toContain('未啟用');
     expect(slot('vip').textContent).toContain('嫩寶');
-    expect(slot('vip').querySelector('img')?.src).toBe(api + '/item/2870000/icon');
+    expect(slot('vip').querySelector('img')?.src).toBe(cdn + '/icons/2870000.png');
     act(() => slot('2').querySelector('button')!.click());
     expect(detail()?.textContent).toContain('乙');
-    expect(detail()?.textContent).toContain('推算 · 罕見');
+    expect(detail()?.textContent).not.toContain('推算 ·');
+    expect(detail()?.querySelector<HTMLImageElement>('.maple-familiar-symbol-img')?.src).toBe(`${uiCdn}/symbol-3.png`);
+    expect(detail()?.querySelector<HTMLImageElement>('.maple-familiar-grade-banner-img')?.src).toBe(`${uiCdn}/tooltip-grade-3.png`);
   });
 
   it('uses the Taiwan clock today, midnight for historical snapshots, and supports slot-only data', () => {
@@ -138,17 +159,19 @@ describe('familiar previews and links', () => {
     vi.stubGlobal('innerHeight', 500);
     render({ familiar_list: [special] });
     expect(host.textContent).toContain('外型：嫩寶');
-    expect(document.querySelector('img[src*="/mob/"]')).toBeNull();
+    expect(document.querySelector('img[src*="/large/"]')).toBeNull();
     const button = trigger();
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
       return this === button ? new DOMRect(300, 10, 60, 280) : new DOMRect(0, 0, 312, 380);
     });
     expect([...host.querySelectorAll('button')].every(b => b.hasAttribute('data-no-glass'))).toBe(true);
     act(() => { button.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); });
-    expect(detail()?.querySelector('img')?.src).toBe(api + '/mob/100000/icon');
+    expect(detail()?.querySelector('img')?.src).toBe(cdn + '/large/9970000.webp');
     expect(detail()?.textContent).toContain('小綠「綠水靈」外型：嫩寶');
     expect(detail()?.textContent).toContain('閃電');
-    expect(detail()?.textContent).toContain('推算 · 傳說');
+    expect(detail()?.textContent).not.toContain('推算 ·');
+    expect(detail()?.querySelector<HTMLImageElement>('.maple-familiar-symbol-img')?.src).toBe(`${uiCdn}/symbol-7.png`);
+    expect(detail()?.querySelector<HTMLImageElement>('.maple-familiar-grade-banner-img')?.src).toBe(`${uiCdn}/tooltip-grade-7.png`);
     expect(detail()?.querySelectorAll('.maple-familiar-option')).toHaveLength(3);
     expect(detail()?.style.left).toBe('36px');
     expect(detail()?.style.top).toBe('108px');
@@ -169,22 +192,44 @@ describe('familiar previews and links', () => {
   });
 
   it('removes failed images, shows paws for missing assets, and labels fallback art', () => {
-    render({ familiar_info: [{ ...special, look_name: '子剛' }] });
-    const icon = trigger().querySelector('img')!;
+    render({ familiar_info: [{ ...special, familiar_name: '子剛', look_name: '未知外型' }] });
+    const icon = trigger().querySelector<HTMLImageElement>('.maple-familiar-media-img')!;
+    expect(icon.src).toBe(cdn + '/icons/2871763.png');
     expect(icon.getAttribute('loading')).toBe('lazy');
     expect(icon.getAttribute('decoding')).toBe('async');
     expect(icon.alt).toBe('');
     act(() => { icon.dispatchEvent(new Event('error')); });
-    expect(trigger().querySelector('img')).toBeNull();
+    expect(trigger().querySelector('.maple-familiar-media-img')).toBeNull();
     expect(trigger().querySelector('.maple-familiar-art svg')).toBeTruthy();
+
+    const edge = trigger().querySelector<HTMLImageElement>('.maple-familiar-card-edge')!;
+    expect(edge.src).toBe(`${uiCdn}/card-edge-special-4.png`);
+    act(() => { edge.dispatchEvent(new Event('error')); });
+    expect(trigger().querySelector('.maple-familiar-card-edge')).toBeNull();
+
     act(() => trigger().click());
     expect(detail()?.textContent).toContain('此外型尚無圖資，顯示原始萌獸');
-    act(() => { detail()!.querySelector('img')!.dispatchEvent(new Event('error')); });
-    expect(detail()?.querySelector('img')).toBeNull();
+    const largeImg = detail()!.querySelector<HTMLImageElement>('.maple-familiar-media-img')!;
+    expect(largeImg.src).toBe(cdn + '/large/9970832.webp');
+    act(() => { largeImg.dispatchEvent(new Event('error')); });
+    expect(detail()?.querySelector('.maple-familiar-media-img')).toBeNull();
     expect(detail()?.querySelector('.maple-familiar-art svg')).toBeTruthy();
+
+    const symbolImg = detail()!.querySelector<HTMLImageElement>('.maple-familiar-symbol-img')!;
+    expect(symbolImg.src).toBe(`${uiCdn}/symbol-7.png`);
+    act(() => { symbolImg.dispatchEvent(new Event('error')); });
+    expect(detail()?.querySelector('.maple-familiar-symbol-img')).toBeNull();
+    expect(detail()?.querySelector('.maple-familiar-symbol-corner')?.textContent).toContain('傳說');
+
+    const bannerImg = detail()!.querySelector<HTMLImageElement>('.maple-familiar-grade-banner-img')!;
+    expect(bannerImg.src).toBe(`${uiCdn}/tooltip-grade-7.png`);
+    act(() => { bannerImg.dispatchEvent(new Event('error')); });
+    expect(detail()?.querySelector('.maple-familiar-grade-banner-img')).toBeNull();
+    expect(detail()?.querySelector('.maple-familiar-grade-banner-fallback')?.textContent).toBe('特別萌獸 · 傳說');
+
     act(() => document.body.click());
-    render({ familiar_info: [{ familiar_name: '子剛', summoned_flag: 'true' }] });
-    expect(trigger().querySelector('img')).toBeNull();
+    render({ familiar_info: [{ familiar_name: '未知萌獸', summoned_flag: 'true' }] });
+    expect(trigger().querySelector('.maple-familiar-media-img')).toBeNull();
     expect(trigger().querySelector('.maple-familiar-art svg')).toBeTruthy();
   });
 
@@ -206,5 +251,109 @@ describe('familiar previews and links', () => {
     expect(names()).toEqual(['召喚', '羈絆', '終傷', '雙攻', '一般']);
     act(() => toggle.click());
     expect(names()).toHaveLength(4);
+  });
+
+  it('renders official empty link slots, VIP gold overlay, and silent error fallbacks', () => {
+    render({
+      familiar_link_slot: [
+        { slot_id: '1', active_flag: 'false', familiar_name: null },
+        { slot_id: '2', active_flag: 'false', familiar_name: null, expire_date: '2026-12-20' },
+        { slot_id: 'vip', active_flag: 'false', familiar_name: null },
+      ],
+    });
+    const slot1EmptyImg = slot('1').querySelector<HTMLImageElement>('.maple-familiar-slot-empty-bg')!;
+    expect(slot1EmptyImg.src).toBe(FAMILIAR_UI_ASSETS.linkSlotEmpty);
+    expect(slot('1').textContent).toContain('尚未放入萌獸');
+
+    const slot2LockedImg = slot('2').querySelector<HTMLImageElement>('.maple-familiar-slot-empty-bg')!;
+    expect(slot2LockedImg.src).toBe(FAMILIAR_UI_ASSETS.linkSlotLocked);
+
+    const vipEmptyImg = slot('vip').querySelector<HTMLImageElement>('.maple-familiar-slot-empty-bg')!;
+    const vipMarkImg = slot('vip').querySelector<HTMLImageElement>('.maple-familiar-slot-vip-mark')!;
+    expect(vipEmptyImg.src).toBe(FAMILIAR_UI_ASSETS.linkSlotEmpty);
+    expect(vipMarkImg.src).toBe(FAMILIAR_UI_ASSETS.linkSlotVipMark);
+
+    act(() => {
+      vipEmptyImg.dispatchEvent(new Event('error'));
+      vipMarkImg.dispatchEvent(new Event('error'));
+    });
+    expect(slot('vip').querySelector('.maple-familiar-slot-empty-fallback.is-vip')).toBeTruthy();
+    expect(slot('vip').querySelector('.maple-familiar-vip-fallback-tag')?.textContent).toBe('VIP');
+
+    render({
+      familiar_info: [{ familiar_name: '嫩寶', slot_id: 'vip', option: [finalDamage('2')] }],
+      familiar_link_slot: [{ slot_id: 'vip', active_flag: 'true', familiar_name: '嫩寶' }],
+    });
+    expect(slot('vip').querySelector<HTMLImageElement>('.maple-familiar-card-vip-mark')?.src).toBe(FAMILIAR_UI_ASSETS.linkSlotVipMark);
+  });
+
+  it('maps grade indices, official symbols, banners, and card edges for normal and special familiars', () => {
+    expect(getFamiliarGradeIndex('普通', false)).toBe(0);
+    expect(getFamiliarGradeIndex('特殊', false)).toBe(1);
+    expect(getFamiliarGradeIndex('稀有', false)).toBe(2);
+    expect(getFamiliarGradeIndex('罕見', false)).toBe(3);
+    expect(getFamiliarGradeIndex('傳說', false)).toBe(4);
+    expect(getFamiliarGradeIndex('稀有', true)).toBe(5);
+    expect(getFamiliarGradeIndex('罕見', true)).toBe(6);
+    expect(getFamiliarGradeIndex('傳說', true)).toBe(7);
+    expect(getFamiliarGradeIndex('階級未知', false)).toBeNull();
+
+    expect(resolveFamiliarGradeUi('罕見', false)).toEqual({
+      index: 3,
+      symbolUrl: `${uiCdn}/symbol-3.png`,
+      tooltipGradeUrl: `${uiCdn}/tooltip-grade-3.png`,
+      cardEdgeUrl: `${uiCdn}/card-edge-normal-3.png`,
+    });
+    expect(resolveFamiliarGradeUi('傳說', true)).toEqual({
+      index: 7,
+      symbolUrl: `${uiCdn}/symbol-7.png`,
+      tooltipGradeUrl: `${uiCdn}/tooltip-grade-7.png`,
+      cardEdgeUrl: `${uiCdn}/card-edge-special-4.png`,
+    });
+    expect(resolveFamiliarGradeUi('階級未知', false)).toEqual({
+      index: null,
+      symbolUrl: null,
+      tooltipGradeUrl: null,
+      cardEdgeUrl: null,
+    });
+
+    render({ familiar_info: [{ familiar_name: '子剛', familiar_special_flag: 'true', look_name: '嫩寶', option: [finalDamage('25')] }] });
+    act(() => trigger().click());
+    expect(detail()?.querySelector<HTMLImageElement>('.maple-familiar-symbol-img')?.src).toBe(`${uiCdn}/symbol-7.png`);
+    expect(detail()?.querySelector<HTMLImageElement>('.maple-familiar-tooltip-mask')?.src).toBe(FAMILIAR_UI_ASSETS.tooltipMask);
+    expect(detail()?.querySelector<HTMLImageElement>('.maple-familiar-appearance-bg')?.src).toBe(FAMILIAR_UI_ASSETS.tooltipAppearance);
+    expect(detail()?.querySelector<HTMLImageElement>('.maple-familiar-grade-banner-img')?.src).toBe(`${uiCdn}/tooltip-grade-7.png`);
+  });
+
+  it('uses 5-column desktop grid and preserves clean light-mode card & original-size detail styling', () => {
+    expect(getFamiliarGridClass(0)).toBe('grid-cols-1');
+    expect(getFamiliarGridClass(1)).toBe('grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5');
+    expect(getFamiliarGridClass(2)).toBe('grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5');
+    expect(getFamiliarGridClass(5)).toBe('grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5');
+
+    const makeCards = (count: number) => Array.from({ length: count }, (_, idx) => ({
+      familiar_name: '綠水靈',
+      familiar_nickname: `萌獸${idx + 1}`,
+      summoned_flag: 'true',
+    }));
+
+    render({ familiar_info: makeCards(2) });
+    expect(host.querySelector('.maple-familiar-cards')?.className).toContain('grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5');
+
+    render({ familiar_info: makeCards(5) });
+    expect(host.querySelector('.maple-familiar-cards')?.className).toContain('grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5');
+
+    const css = fs.readFileSync(path.resolve(process.cwd(), '.vitepress/theme/maplestory/components/modals.css'), 'utf8');
+    const familiarSection = css.slice(css.indexOf('8. Familiar Section'), css.indexOf('9. Exported Character Share Card'));
+    expect(familiarSection).not.toContain('--hb-button-edge');
+    expect(familiarSection).toContain('--familiar-card: rgba(246, 252, 254, 0.92)');
+    expect(familiarSection).toContain('rgba(8, 105, 125, 0.22)');
+    expect(familiarSection).toContain('rgba(8, 130, 155, 0.08)');
+    expect(familiarSection).toContain('width: min(329px, calc(100vw - 20px))');
+    expect(familiarSection).toContain('max-width: 280px');
+    expect(familiarSection).toContain('max-height: 240px');
+    expect(familiarSection).toContain('image-rendering: pixelated');
+    expect(familiarSection).toContain('width: 24px');
+    expect(familiarSection).toContain('height: 32px');
   });
 });

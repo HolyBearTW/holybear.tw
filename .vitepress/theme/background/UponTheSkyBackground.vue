@@ -401,6 +401,7 @@ const loadImage = (url: string): Promise<HTMLImageElement> => {
 
   const promise = (async () => {
     const image = new Image()
+    image.crossOrigin = 'anonymous'
     image.decoding = 'async'
     image.src = url
 

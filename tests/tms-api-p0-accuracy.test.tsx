@@ -117,17 +117,20 @@ describe('TMS 傳授技能', () => {
     act(() => root.render(<><CharacterDetails data={current} apiKey="" /><LinkSkillPanel data={current} /></>));
     const section = host.querySelector('.maple-link-section')!;
     const panel = host.querySelector('[aria-label="傳授技能配置"]')!;
-    expect(section.textContent).toContain('預設 2使用中');
+    const linkTabs = section.querySelectorAll<HTMLButtonElement>('[aria-label="連結技能預設切換"] [role="tab"]');
+    expect([...linkTabs].map(tab => tab.textContent?.trim())).toEqual(['0', '1', '2', '3']);
+    expect(linkTabs[2].querySelector('.maple-tab-live')).not.toBeNull();
+    expect(linkTabs[0].querySelector('.maple-tab-live')).toBeNull();
     expect(section.textContent).toContain('BOSS 傷害+15%');
     expect(panel.textContent).toContain('使用中預設 2');
     expect(getStatBreakdown(current, 'BOSS怪物傷害')!.sections[0].items)
       .toContainEqual({ label: '傳授技能', value: '15%' });
-    for (const group of ['連結技能預設切換', '傳授技能預設切換']) clickTab(group, '預設 1');
+    for (const group of ['連結技能預設切換', '傳授技能預設切換']) clickTab(group, '1');
     expect(section.textContent).toContain('靈魂契約');
     expect(section.textContent).not.toContain('BOSS 傷害');
     expect(panel.querySelector('[aria-label="自身持有傳授"]')?.textContent).toContain('靈魂契約');
     expect(panel.querySelector('[aria-label="預設差異比對"]')?.textContent).toContain('蒼刃傳授');
-    clickTab('連結技能預設切換', '目前生效');
+    clickTab('連結技能預設切換', '0');
     expect(section.textContent).toContain('蒼刃傳授');
     expect(section.textContent).not.toContain('靈魂契約');
   });
@@ -136,11 +139,14 @@ describe('TMS 傳授技能', () => {
     const linkSkill = { ...links, preset_no: 1, character_link_skill: [skill('滲透')] };
     const current = { ...data, linkSkill };
     act(() => root.render(<><CharacterDetails data={current} apiKey="" /><LinkSkillPanel data={current} /></>));
+    const linkTabs = host.querySelectorAll<HTMLButtonElement>('[aria-label="連結技能預設切換"] [role="tab"]');
+    expect(linkTabs[0].querySelector('.maple-tab-live')).not.toBeNull();
+    expect(linkTabs[1].querySelector('.maple-tab-live')).toBeNull();
     expect(host.textContent).toContain('目前生效');
     expect(host.textContent).not.toContain('使用中');
     expect(host.textContent).not.toContain('紫扇傳授');
     expect(host.querySelectorAll('.maple-rs-link-name')[1].textContent).toBe('滲透');
-    clickTab('傳授技能預設切換', '預設 1');
+    clickTab('傳授技能預設切換', '1');
     expect(host.textContent).toContain('目前生效 → 預設 1');
     details({ linkSkill: { ...linkSkill, character_link_skill: [] } });
     expect(host.textContent).not.toContain('紫扇傳授');
@@ -152,7 +158,7 @@ describe('TMS 傳授技能', () => {
   it('工具頁按需取得資料時保留預設 3 的自身技能', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => Response.json(links)));
     await act(async () => root.render(<LinkSkillPanel data={data} />));
-    clickTab('傳授技能預設切換', '預設 3');
+    clickTab('傳授技能預設切換', '3');
     expect(host.querySelector('[aria-label="自身持有傳授"]')?.textContent).toContain('氣魄');
   });
 
@@ -190,13 +196,59 @@ it('列出三隻寵物各階雙數值、舊欄名與裝備外型，略過未開�
   } });
   const pets = host.querySelectorAll('.maple-rs-pet-item');
   expect(pets).toHaveLength(3);
-  expect(pets[0].textContent).toContain('物理攻擊力 +8 / +9');
-  expect(pets[0].textContent).not.toContain('第 2 階');
-  expect(pets[0].textContent).toContain('第 3 階魔力 +11 / +12');
+  expect(pets[0].textContent).toContain('寵物強化');
+  expect(pets[0].textContent).not.toContain('寵物潛能');
+  expect(pets[0].textContent).toContain('1 階物理攻擊力 +8 / +9');
+  expect(pets[0].textContent).not.toContain('2 階');
+  expect(pets[0].textContent).toContain('3 階魔力 +11 / +12');
   expect(pets[1].textContent).toContain('防禦力 +13 / +14');
-  expect(pets[2].textContent).toContain('爆擊率 5% / 6%');
+  expect(pets[2].textContent).toContain('爆擊率 +5% / +6%');
   expect(pets[2].querySelector('img[alt="白雪"]')?.getAttribute('src')).toBe('/snow.png');
   expect(pets[2].textContent).toContain('裝備外型：白雪');
+});
+
+it('正確格式化台版寵物強化百分比、平值與尚未強化狀態', () => {
+  details({ petEquipment: {
+    date: data.lastUpdated,
+    pet_1_name: '神寵一號',
+    pet_2_name: '神寵二號',
+    pet_1_potential: [
+      { potential_step: '1', potential_type: '全屬性', potential_increase1: '12' },
+      { potential_step: '2', potential_type: 'BOSS怪物傷害', potential_increase1: '8' },
+      { potential_step: '3', potential_type: '經驗值獲得量', potential_increase1: '+8%%' },
+    ],
+    pet_2_potential: [],
+  } });
+  const pets = host.querySelectorAll('.maple-rs-pet-item');
+  expect(pets).toHaveLength(2);
+  expect(pets[0].textContent).toContain('寵物強化');
+  expect(pets[0].textContent).toContain('1 階全屬性 +12');
+  expect(pets[0].textContent).toContain('2 階BOSS怪物傷害 +8%');
+  expect(pets[0].textContent).toContain('3 階經驗值獲得量 +8%');
+  expect(pets[1].textContent).toContain('寵物強化');
+  expect(pets[1].textContent).toContain('尚未強化');
+  expect(pets[1].textContent).not.toContain('無寵物潛能資料');
+});
+
+it('三隻寵物同類型強化自動依台版公式還原 1/2/3 階並累加總和', () => {
+  details({ petEquipment: {
+    date: data.lastUpdated,
+    pet_1_name: '蕭公',
+    pet_2_name: '菇菇寶貝',
+    pet_3_name: '迷你綠水靈',
+    pet_1_potential: [{ potential_step: '3', potential_type: 'BOSS怪物傷害', potential_increase1: '8' }],
+    pet_2_potential: [{ potential_step: '3', potential_type: 'BOSS怪物傷害', potential_increase1: '8' }],
+    pet_3_potential: [{ potential_step: '3', potential_type: 'BOSS怪物傷害', potential_increase1: '8' }],
+  } });
+  const pets = host.querySelectorAll('.maple-rs-pet-item');
+  expect(pets).toHaveLength(3);
+  expect(pets[0].textContent).toContain('1 階BOSS怪物傷害 +5%');
+  expect(pets[1].textContent).toContain('2 階BOSS怪物傷害 +7%');
+  expect(pets[2].textContent).toContain('3 階BOSS怪物傷害 +8%');
+  const summary = host.querySelector('.maple-rs-pet-summary');
+  expect(summary?.textContent).toContain('BOSS怪物傷害');
+  expect(summary?.textContent).toContain('+20%');
+  expect(summary?.textContent).toContain('(5% + 7% + 8%)');
 });
 
 it('保留全部神器效果原文、等級與未識別項目，依旗標判讀過期，顯示冠軍個人徽章', () => {
@@ -232,7 +284,11 @@ it('保留全部神器效果原文、等級與未識別項目，依旗標判讀�
   expect(host.textContent).toContain('神器經驗值 850');
   expect(host.textContent).toContain('神器點數 0');
   const card = host.querySelector('.maple-champion-card')!;
-  for (const text of ['欄位 2', '全屬性 +12', '爆擊傷害 +1%']) expect(card.textContent).toContain(text);
+  expect(card.textContent).toContain('欄位 2');
+  expect(card.textContent).not.toContain('全屬性 +12');
+  const flagTitles = [...card.querySelectorAll<HTMLButtonElement>('.maple-champion-flag-btn')].map(b => b.title);
+  expect(flagTitles.join(' ')).toContain('全屬性 +12');
+  expect(flagTitles.join(' ')).toContain('爆擊傷害 +1%');
 });
 
 it('HEXA 傷害增加主、副屬性套用不同係數，切換各核心儲存預設時重算總和', () => {
@@ -254,13 +310,13 @@ it('HEXA 傷害增加主、副屬性套用不同係數，切換各核心儲存�
   expect(stats.querySelector('.is-main .maple-rs-hexa-row-val')?.textContent).toBe('+4.50%');
   expect(stats.querySelectorAll('.maple-hexa-core')[1].textContent).toContain('傷害增加+2.25%');
   expect(summary()).toContain('傷害增加+12.75%');
-  clickTab('HEXA 屬性預設切換', '儲存預設 1');
+  clickTab('HEXA 屬性預設切換', '1');
   for (const text of ['DEX+600', 'INT+600', '爆擊傷害+2.10%']) expect(summary()).toContain(text);
   expect(summary()).not.toContain('傷害增加');
-  clickTab('HEXA 屬性預設切換', '儲存預設 2');
+  clickTab('HEXA 屬性預設切換', '2');
   expect(summary()).toContain('LUK+600');
   expect(stats.querySelectorAll('.maple-hexa-core')).toHaveLength(1);
-  clickTab('HEXA 屬性預設切換', '目前生效');
+  clickTab('HEXA 屬性預設切換', '0');
   expect(summary()).toContain('傷害增加+12.75%');
 });
 

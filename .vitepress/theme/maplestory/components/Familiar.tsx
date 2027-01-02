@@ -1,7 +1,7 @@
 import React, { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CheckSquare, Link2, PawPrint, Sparkles, Square } from 'lucide-react';
-import { resolveFamiliarMedia } from '../data/familiarAssets';
+import { FAMILIAR_UI_ASSETS, resolveFamiliarGradeUi, resolveFamiliarMedia } from '../data/familiarAssets';
 import { getTaiwanDate } from '../services/nexonService';
 import { formatCrystalExpiry } from '../services/mapleExpiry';
 import type { DashboardData, FamiliarInfo, FamiliarOption } from '../types';
@@ -48,8 +48,11 @@ export function formatFamiliarOption(option: FamiliarOption) {
   const percent = /[%％]/.test(name + raw)
     || /^(最終傷害|爆擊機?率|無視(?:怪物)?防禦率?|加持(?:技能)?持續時間|依照角色一定的(?:攻擊力|屬性)來追加萌獸攻擊力)$/.test(label);
   const unit = percent ? '%' : '';
+  const num = Number(numeric[1]);
+  // 官方對大量未召喚／無數值效果潛能直接回傳 "0"，不硬印多餘的 "+0"。
+  if (num === 0) return { label, value: '', stat: label + unit, amount: 0 };
   const sign = /^[+-]/.test(numeric[1]) || label.endsWith('效果') ? '' : '+';
-  return { label, value: sign + numeric[1] + unit, stat: label + unit, amount: Number(numeric[1]) };
+  return { label, value: sign + numeric[1] + unit, stat: label + unit, amount: num };
 }
 
 export function inferFamiliarGrade(card: FamiliarInfo) {
@@ -69,14 +72,95 @@ export function inferFamiliarGrade(card: FamiliarInfo) {
   return grade ?? '階級未知';
 }
 
-function FamiliarArt({ src, large = false }: { src: string | null; large?: boolean }) {
+function UiImage({ src, className, fallback }: {
+  src?: string | null;
+  className?: string;
+  fallback?: React.ReactNode;
+}) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
+  if (!src || failed) return <>{fallback ?? null}</>;
+  return (
+    <img
+      src={src}
+      alt=""
+      loading="lazy"
+      decoding="async"
+      aria-hidden="true"
+      className={className}
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
+function EmptySlotVisual({ isVip, expired }: { isVip: boolean; expired: boolean }) {
+  const slotSrc = expired ? FAMILIAR_UI_ASSETS.linkSlotLocked : FAMILIAR_UI_ASSETS.linkSlotEmpty;
+  return (
+    <div className={`maple-familiar-slot-empty-col ${isVip ? 'is-vip' : ''}`}>
+      <div className={`maple-familiar-slot-empty-wrap ${isVip ? 'is-vip' : ''}`}>
+        <div className="maple-familiar-slot-empty-stage" aria-hidden="true">
+          <UiImage
+            src={slotSrc}
+            className="maple-familiar-ui-img maple-familiar-slot-empty-bg"
+            fallback={(
+              <span className={`maple-familiar-slot-empty-fallback ${isVip ? 'is-vip' : ''}`}>
+                <PawPrint size={20} />
+              </span>
+            )}
+          />
+          {isVip && (
+            <UiImage
+              src={FAMILIAR_UI_ASSETS.linkSlotVipMark}
+              className="maple-familiar-ui-img maple-familiar-slot-vip-mark"
+              fallback={<span className="maple-familiar-vip-fallback-tag">VIP</span>}
+            />
+          )}
+        </div>
+        <span className="maple-familiar-slot-empty-label">尚未放入萌獸</span>
+      </div>
+      <div className="maple-familiar-options" aria-hidden="true">
+        {[0, 1, 2].map(idx => (
+          <div key={idx} className="maple-familiar-option maple-familiar-option-placeholder">
+            <span>—</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function FamiliarArt({ src, large = false, cardEdgeUrl, isVip = false }: {
+  src: string | null;
+  large?: boolean;
+  cardEdgeUrl?: string | null;
+  isVip?: boolean;
+}) {
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
   return (
-    <span className={`maple-familiar-art ${large ? 'is-large' : ''}`} aria-hidden="true">
+    <span className={`maple-familiar-art ${large ? 'is-large' : ''} ${isVip ? 'is-vip' : ''}`} aria-hidden="true">
       {status !== 'ready' && <PawPrint size={large ? 44 : 20} />}
       {src && status !== 'failed' && (
-        <img src={src} alt="" loading="lazy" decoding="async" className={status === 'ready' ? 'is-ready' : ''}
-          onLoad={() => setStatus('ready')} onError={() => setStatus('failed')} />
+        <img
+          src={src}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          className={`maple-familiar-media-img ${status === 'ready' ? 'is-ready' : ''}`}
+          onLoad={() => setStatus('ready')}
+          onError={() => setStatus('failed')}
+        />
+      )}
+      {!large && cardEdgeUrl && (
+        <UiImage src={cardEdgeUrl} className="maple-familiar-ui-img maple-familiar-card-edge" />
+      )}
+      {!large && isVip && (
+        <UiImage
+          src={FAMILIAR_UI_ASSETS.linkSlotVipMark}
+          className="maple-familiar-ui-img maple-familiar-card-vip-mark"
+          fallback={<span className="maple-familiar-vip-fallback-tag">VIP</span>}
+        />
       )}
     </span>
   );
@@ -122,7 +206,9 @@ function FamiliarDetail({ preview, setPreview }: { preview: Preview; setPreview:
   const media = resolveFamiliarMedia(card.familiar_name, card.look_name);
   const original = card.familiar_name || '未知萌獸';
   const nickname = card.familiar_nickname !== original && card.familiar_nickname;
+  const special = card.familiar_special_flag === 'true';
   const grade = inferFamiliarGrade(card);
+  const gradeUi = resolveFamiliarGradeUi(grade, special);
 
   useLayoutEffect(() => {
     const popup = ref.current!;
@@ -163,19 +249,42 @@ function FamiliarDetail({ preview, setPreview }: { preview: Preview; setPreview:
 
   return createPortal(
     <div ref={ref} id={`${anchor.id}-detail`} role="tooltip" data-no-glass=""
-      className={`maple-familiar-detail ${pinned ? 'is-pinned' : ''}`}>
+      className={`maple-familiar-detail ${pinned ? 'is-pinned' : ''} ${special ? 'is-special' : ''}`}>
       <div className="maple-familiar-portrait">
-        <span className="maple-familiar-grade" data-grade={grade}>{grade === '階級未知' ? grade : `推算 · ${grade}`}</span>
         <FamiliarArt key={media.spriteUrl} src={media.spriteUrl} large />
+        <UiImage src={FAMILIAR_UI_ASSETS.tooltipMask} className="maple-familiar-ui-img maple-familiar-tooltip-mask" />
+        {gradeUi.symbolUrl && (
+          <div className="maple-familiar-symbol-corner">
+            <UiImage
+              src={gradeUi.symbolUrl}
+              className="maple-familiar-ui-img maple-familiar-symbol-img"
+              fallback={<span className="maple-familiar-grade" data-grade={grade}>{grade}</span>}
+            />
+          </div>
+        )}
       </div>
       <div className="maple-familiar-identity">
         <strong>{nickname || `「${original}」`}</strong>
-        {nickname && <span>「{original}」</span>}
-        {card.look_name && <span className="maple-familiar-look">外型：{card.look_name}</span>}
+        {nickname && <span className="maple-familiar-detail-original">「{original}」</span>}
+        {card.look_name && (
+          <span className="maple-familiar-appearance-bar">
+            <UiImage src={FAMILIAR_UI_ASSETS.tooltipAppearance} className="maple-familiar-ui-img maple-familiar-appearance-bg" />
+            <span className="maple-familiar-look">外型：{card.look_name}</span>
+          </span>
+        )}
         {card.look_name && media.matchedBy === 'name' && <small>此外型尚無圖資，顯示原始萌獸</small>}
         {media.matchedBy === 'none' && <small>尚無圖資</small>}
       </div>
-      {card.familiar_special_flag === 'true' && <SpecialSkill card={card} />}
+      {gradeUi.tooltipGradeUrl && (
+        <div className="maple-familiar-grade-banner">
+          <UiImage
+            src={gradeUi.tooltipGradeUrl}
+            className="maple-familiar-ui-img maple-familiar-grade-banner-img"
+            fallback={<span className="maple-familiar-grade-banner-fallback" data-grade={grade}>{special ? `特別萌獸 · ${grade}` : grade}</span>}
+          />
+        </div>
+      )}
+      {special && <SpecialSkill card={card} />}
       <FamiliarOptions card={card} />
     </div>,
     document.body,
@@ -186,17 +295,20 @@ interface EntryProps {
   id: string;
   card: FamiliarInfo;
   compact?: boolean;
+  isVip?: boolean;
   expanded: boolean;
   setPreview: SetPreview;
 }
 
 // 預覽只重繪開啟與關閉的卡片，即使在「顯示全部」時也不重算整份清單。
-const FamiliarEntry = memo(function FamiliarEntry({ id, card, compact, expanded, setPreview }: EntryProps) {
+const FamiliarEntry = memo(function FamiliarEntry({ id, card, compact, isVip = false, expanded, setPreview }: EntryProps) {
   const original = card.familiar_name || '未知萌獸';
   const name = card.familiar_nickname || original;
   const media = resolveFamiliarMedia(card.familiar_name, card.look_name);
   const linked = card.slot_id?.toLowerCase();
   const special = card.familiar_special_flag === 'true';
+  const grade = inferFamiliarGrade(card);
+  const gradeUi = resolveFamiliarGradeUi(grade, special);
   const show = (event: React.SyntheticEvent<HTMLButtonElement>) => {
     const anchor = event.currentTarget;
     setPreview(prev => prev?.pinned ? prev : { anchor, card, pinned: false });
@@ -216,8 +328,8 @@ const FamiliarEntry = memo(function FamiliarEntry({ id, card, compact, expanded,
         setPreview(prev => prev?.anchor === anchor && prev.pinned ? null : { anchor, card, pinned: true });
       }}>
       <span className="maple-familiar-heading">
-        <FamiliarArt key={media.iconUrl} src={media.iconUrl} />
-        <span className="min-w-0">
+        <FamiliarArt key={media.iconUrl} src={media.iconUrl} cardEdgeUrl={gradeUi.cardEdgeUrl} isVip={isVip} />
+        <span className="maple-familiar-heading-meta min-w-0 flex-1">
           <strong className="block">{name}</strong>
           {name !== original && <span className="maple-familiar-original">「{original}」</span>}
           {card.look_name && <span className="maple-familiar-look">外型：{card.look_name}</span>}
@@ -227,9 +339,15 @@ const FamiliarEntry = memo(function FamiliarEntry({ id, card, compact, expanded,
         <>
           <span className="maple-familiar-badges">
             {special && <span className="maple-ui-badge-warn maple-familiar-special-badge">傲天</span>}
-            {card.summoned_flag === 'true' && <span className="maple-ui-badge-ok maple-familiar-summoned-badge">召喚中</span>}
+            {card.summoned_flag === 'true' && (
+              <span className="maple-ui-badge-ok maple-familiar-summoned-badge">
+                <UiImage src={FAMILIAR_UI_ASSETS.markSummoned} className="maple-familiar-ui-img maple-familiar-mark-icon" />
+                召喚中
+              </span>
+            )}
             {linked && slotIds.includes(linked) && (
               <span className="maple-ui-badge-pink maple-familiar-linked-badge">
+                <UiImage src={FAMILIAR_UI_ASSETS.markLinked} className="maple-familiar-ui-img maple-familiar-mark-icon" />
                 已放入{linked === 'vip' ? 'VIP' : `羈絆 ${linked}`}
               </span>
             )}
@@ -241,6 +359,11 @@ const FamiliarEntry = memo(function FamiliarEntry({ id, card, compact, expanded,
     </button>
   );
 });
+
+export function getFamiliarGridClass(count: number) {
+  if (count <= 0) return 'grid-cols-1';
+  return 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5';
+}
 
 const Familiar: React.FC<{ data: DashboardData }> = ({ data }) => {
   const [showAll, setShowAll] = useState(false);
@@ -333,9 +456,16 @@ const Familiar: React.FC<{ data: DashboardData }> = ({ data }) => {
                   <span className={`maple-familiar-slot-status ${expired ? 'is-expired' : active && card ? 'is-active' : ''}`}>{state}</span>
                 </div>
                 {card ? (
-                  <FamiliarEntry id={buttonId} card={card} compact expanded={preview?.anchor.id === buttonId} setPreview={setPreview} />
+                  <FamiliarEntry
+                    id={buttonId}
+                    card={card}
+                    compact
+                    isVip={id === 'vip'}
+                    expanded={preview?.anchor.id === buttonId}
+                    setPreview={setPreview}
+                  />
                 ) : (
-                  <span className="maple-familiar-heading"><FamiliarArt src={null} />尚未放入萌獸</span>
+                  <EmptySlotVisual isVip={id === 'vip'} expired={expired} />
                 )}
                 {Number.isFinite(expires) && <time className="maple-familiar-expiry" dateTime={expiry!}>截止 {formatCrystalExpiry(new Date(expires).toISOString())}</time>}
               </div>
@@ -344,7 +474,7 @@ const Familiar: React.FC<{ data: DashboardData }> = ({ data }) => {
         </div>
       )}
       {sorted.length > 0 && (
-        <div className="maple-familiar-cards">
+        <div className={`maple-familiar-cards ${getFamiliarGridClass(displayed.length)}`}>
           {displayed.length ? displayed.map(({ card, id }) => (
             <div key={id} className={`maple-familiar-card ${card.familiar_special_flag === 'true' ? 'is-special' : ''}`}>
               <FamiliarEntry id={id} card={card} expanded={preview?.anchor.id === id} setPreview={setPreview} />

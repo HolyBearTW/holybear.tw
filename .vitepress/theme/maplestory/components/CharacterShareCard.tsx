@@ -159,6 +159,7 @@ const CharacterShareCard = React.forwardRef<HTMLDivElement, CharacterShareCardPr
         <img
           ref={jobArtworkImageRef}
           src={jobArtworkUrl}
+          crossOrigin="anonymous"
           alt={`${view.characterClass || '角色'}職業立繪`}
           className="absolute left-[796px] top-[432px] z-10 h-[300px] w-[300px] object-contain object-bottom [filter:drop-shadow(0_7px_5px_rgba(2,10,22,0.72))]"
           onLoad={(event) => {

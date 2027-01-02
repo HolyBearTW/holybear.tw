@@ -489,6 +489,7 @@ const Slot = React.memo(function Slot({
              />
            ) : (
              preview?.content ?? (item && <EquipmentTooltip item={{ ...item, item_icon: displayIcon || item.item_icon }}
+               originalIcon={item.item_icon}
                medalShape={medalShape} setEffect={setEffect} characterJob={characterJob} slotType={slotKey}
                showSetEffect={slotKey === 'Puzzle' || showSetEffect} />)
            )}

@@ -55,7 +55,37 @@
 #maplestory-root .maple-champion-card .maple-rs-champion-meta { color: #bcd3df; font-size: 13px }
 #maplestory-root .maple-champion-card .maple-rs-champion-name { color: #fff; font-size: 16px; font-weight: 700; text-shadow: inherit }
 .maple-champion-flags { position: relative; z-index: 4; display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px }
-.maple-champion-flags img { display: block; width: 100%; height: auto; image-rendering: pixelated }
+.maple-champion-flag-btn {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  border-radius: 6px;
+}
+.maple-champion-flag-btn:focus-visible { outline: 2px solid #7fe8fa; outline-offset: 2px }
+.maple-champion-flags img { display: block; width: 100%; height: auto; image-rendering: pixelated; transition: transform 140ms ease }
+.maple-champion-flag-btn:hover img.is-active { transform: translateY(-2px) }
 .maple-champion-flags img:not(.is-active) { filter: grayscale(1) brightness(.75); opacity: .55 }
+.maple-champion-flag-tooltip {
+  position: fixed;
+  z-index: 20050;
+  max-width: min(260px, calc(100vw - 20px));
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(124, 232, 250, 0.34);
+  background: rgba(14, 24, 38, 0.96);
+  color: #f4f9fc;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(12px);
+  pointer-events: none;
+  font-size: 12px;
+  line-height: 1.45;
+  text-align: center;
+}
+.maple-champion-flag-tooltip-title { color: #8cf2ff; font-weight: 700; margin-bottom: 2px }
+.maple-champion-flag-tooltip-stat { color: #ffffff; font-weight: 600 }
+.maple-champion-flag-tooltip-empty { color: #9ab6c7 }
 .holy-bear-constrained-device .maple-champion-smoke i { animation: none }
 @media (prefers-reduced-motion: reduce) { .maple-champion-smoke i { animation: none } }

@@ -2,6 +2,7 @@
 
 import { mapleAsset } from '../assets';
 import { getJobBackgroundMap, SERVER_ICONS } from '../constants';
+import { resolveUnionBadgeUrl } from '../data/unionAssets';
 import React from 'react';
 import { calculateWeeklyGrowth } from './ExpTrendChart';
 import { ThumbsUp, Star, Globe, Zap, Info, Mail, Share2, Sword, Flame, LayoutGrid, X } from 'lucide-react';
@@ -311,6 +312,7 @@ const MainDashboard: React.FC<MainDashboardProps> = ({
     const guildName = String(data.basic.character_guild_name || '').trim();
     const guildWorldName = String(data.basic.world_name || '').trim();
     const profileMapId = getJobBackgroundMap(data.basic.character_class);
+    const unionBadge = resolveUnionBadgeUrl(data.union?.union_grade);
     const profileBannerScene = mapleAsset(`map-banners/${profileMapId}.webp`);
     const selectedMapId = useCharacterMapScene(
       data.basic.character_name,
@@ -497,9 +499,16 @@ const MainDashboard: React.FC<MainDashboardProps> = ({
                             <WeeklyGrowthValue key={data.basic.character_name} characterName={data.basic.character_name} apiKey={apiKey} />
                            </span>
                          </div>
-                         <div className="flex justify-between border-b border-slate-800/50 pb-1.5">
+                         <div className="flex items-center justify-between border-b border-slate-800/50 pb-1.5">
                             <span>聯盟戰地</span>
-                            <span className="text-slate-300 font-mono">{data.union?.union_level ?? '尚無資料'}</span>
+                            <span className="inline-flex items-center gap-1 text-slate-300 font-mono">
+                              {unionBadge && (
+                                <img key={unionBadge} src={unionBadge} alt={data.union.union_grade}
+                                  width={16} height={16} className="w-4 h-4 object-contain"
+                                  loading="lazy" decoding="async" onError={event => { event.currentTarget.style.display = 'none'; }} />
+                              )}
+                              {data.union?.union_level ?? '尚無資料'}
+                            </span>
                          </div>
                          <div className="flex justify-between border-b border-slate-800/50 pb-1.5">
                             <span>神器等級</span>

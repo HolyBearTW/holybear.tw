@@ -19,7 +19,14 @@ const minimumSavingRatio = 0.05
 const concurrency = 3
 
 async function collectImages(directory) {
-    const entries = await readdir(directory, { withFileTypes: true })
+    let entries
+    try {
+        entries = await readdir(directory, { withFileTypes: true })
+    } catch (error) {
+        if (error && error.code === 'ENOENT') return []
+        throw error
+    }
+
     const images = []
 
     for (const entry of entries) {

@@ -443,11 +443,30 @@ export default function LinkSkillPanel({ data }: { data: DashboardData }) {
           </section>
 
           <section className="min-w-0" aria-label="傳授技能預設" data-no-glass="">
-            <MapleTabs<TabId> label="傳授技能預設切換" minSlot={104} value={tab} onChange={setTab}
-              tabs={[{key: 'active', label: '目前生效'}, ...PRESET_NOS.map(key => {
-                const empty = !linkSkill[`character_link_skill_preset_${key}`]?.length && !linkSkill[`character_owned_link_skill_preset_${key}`];
-                return { key, label: <span>預設 {key}<small>{key === activePresetNo ? '使用中' : empty ? ' 空' : ''}</small></span> };
-              })]} />
+            <MapleTabs<TabId> label="傳授技能預設切換" className="maple-number-tabs" minSlot={40} value={tab} onChange={setTab}
+              tabs={[
+                {
+                  key: 'active',
+                  label: (
+                    <span title="目前生效" aria-label="目前生效">
+                      0{activePresetNo == null && <span className="maple-tab-live" aria-hidden="true" />}
+                    </span>
+                  ),
+                },
+                ...PRESET_NOS.map(key => {
+                  const empty = !linkSkill[`character_link_skill_preset_${key}`]?.length && !linkSkill[`character_owned_link_skill_preset_${key}`];
+                  const live = key === activePresetNo;
+                  const title = `預設 ${key}${live ? '（目前生效）' : empty ? '（空）' : ''}`;
+                  return {
+                    key,
+                    label: (
+                      <span title={title} aria-label={title} className={empty && !live ? 'opacity-60' : undefined}>
+                        {key}{live && <span className="maple-tab-live" aria-hidden="true" />}
+                      </span>
+                    ),
+                  };
+                }),
+              ]} />
 
             {selectedPresetEmpty ? (
               <p className="m-0 text-xs text-[var(--dash-muted)]">此預設沒有其他角色的傳授技能。</p>

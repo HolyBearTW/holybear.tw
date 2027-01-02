@@ -6,9 +6,9 @@
 #maplestory-root {
   --rs-ink: var(--forest-ink, var(--dash-ink, #0b2635));
   --rs-muted: var(--forest-sub, var(--dash-muted, #1e3d4f));
-  --rs-cyan: var(--dash-cyan, #00687c);
-  --rs-cyan-solid: #00687c;
-  --rs-cyan-solid-hover: #005364;
+  --rs-cyan: var(--dash-cyan, #0b7c93);
+  --rs-cyan-solid: #149cb3;
+  --rs-cyan-solid-hover: #0e8297;
   --rs-cyan-on: #ffffff;
   --rs-cyan-soft: var(--dash-glow, #bff5fa);
   --rs-amber: var(--dash-amber, #934900);
@@ -26,21 +26,21 @@
   --rs-radius-xs: 8px;
 
   /* Charts & Radar */
-  --rs-chart-line: #00687c;
-  --rs-chart-axis: rgb(8 105 125 / 24%);
+  --rs-chart-line: #149cb3;
+  --rs-chart-axis: rgb(14 116 144 / 22%);
   --rs-chart-tick: #1e3d4f;
-  --rs-radar-grid: rgb(8 105 125 / 22%);
-  --rs-radar-fill: rgb(0 104 124 / 16%);
-  --rs-radar-stroke: #00687c;
-  --rs-radar-ref: #0284c7;
+  --rs-radar-grid: rgb(14 116 144 / 20%);
+  --rs-radar-fill: rgb(22 159 181 / 18%);
+  --rs-radar-stroke: #149cb3;
+  --rs-radar-ref: #3b82f6;
 
   /* Calendar heatmap (cyan scale) */
-  --rs-heat-empty: rgb(8 105 125 / 8%);
-  --rs-heat-0: rgb(8 105 125 / 14%);
-  --rs-heat-1: #b8ecf2;
-  --rs-heat-2: #68d0de;
-  --rs-heat-3: #1b9cb0;
-  --rs-heat-4: #00687c;
+  --rs-heat-empty: rgb(14 116 144 / 8%);
+  --rs-heat-0: rgb(14 116 144 / 14%);
+  --rs-heat-1: #c5f1f6;
+  --rs-heat-2: #7ad7e4;
+  --rs-heat-3: #2cb4c8;
+  --rs-heat-4: #149cb3;
 }
 
 html.dark #maplestory-root {
@@ -102,6 +102,12 @@ html:is(.dark, :not(.dark)) #maplestory-root .maple-radar-panel {
 html.dark #maplestory-root .maple-rs-card,
 html.dark #maplestory-root .maple-radar-panel {
   box-shadow: 0 10px 28px rgb(0 0 0 / 24%) !important;
+}
+
+html:not(.dark) #maplestory-root .maple-rs-card {
+  --rs-inner-edge: rgb(8 105 125 / 20%);
+  --rs-inner-light: linear-gradient(180deg, rgb(255 255 255 / 52%), rgb(255 255 255 / 26%));
+  --rs-inner-shadow: 0 1px 3px rgb(8 45 65 / 6%);
 }
 
 html.dark #maplestory-root .maple-rs-card {
@@ -384,10 +390,16 @@ html:is(.dark, :not(.dark)) #maplestory-root .maple-rs-card .maple-core-toggle:h
   background: var(--rs-cyan-soft) !important;
 }
 
-html:is(.dark, :not(.dark)) #maplestory-root .maple-rs-card .maple-core-toggle.is-active {
+html.dark #maplestory-root .maple-rs-card .maple-core-toggle.is-active {
   border-color: var(--rs-cyan-solid) !important;
   background: var(--rs-cyan-solid) !important;
   color: var(--rs-cyan-on) !important;
+}
+
+html:not(.dark) #maplestory-root .maple-rs-card .maple-core-toggle.is-active {
+  border-color: rgb(20 156 179 / 42%) !important;
+  background: rgb(219 246 250 / 92%) !important;
+  color: #0b7c93 !important;
 }
 
 /* Pagination */
@@ -597,13 +609,13 @@ html:not(.dark) #maplestory-root .maple-radar-panel {
   --hb-result-saturate: 105%;
   --rs-muted: #254256;
   --dash-muted: var(--rs-muted);
-  --rs-cyan: #00596b;
-  --rs-radar-grid: rgb(34 77 99 / 38%);
-  --rs-radar-fill: rgb(0 155 176 / 23%);
-  --rs-radar-stroke: #006374;
-  --rs-radar-ref: #4149a3;
+  --rs-cyan: #0b7c93;
+  --rs-radar-grid: rgb(14 116 144 / 24%);
+  --rs-radar-fill: rgb(30 168 190 / 22%);
+  --rs-radar-stroke: #149cb3;
+  --rs-radar-ref: #3b82f6;
   /* Keep reference dashes visible behind coincident 2px ability lines. */
-  & .maple-rs-radar-reference { stroke-width: 3.5; stroke-linejoin: round }
+  & .maple-rs-radar-reference { stroke-width: 3; stroke-linejoin: round }
   & .maple-rs-radar-point { stroke: white; stroke-width: 1.25; paint-order: stroke }
 }
 
@@ -713,30 +725,49 @@ html:not(.dark) #maplestory-root .maple-radar-panel .maple-rs-radar-label {
 }
 
 html:is(.dark, :not(.dark)) #maplestory-root .maple-rs-tracker .maple-growth-create-button {
+  --growth-glass-edge:
+    inset 0 1px 1px rgb(255 255 255 / 62%),
+    inset 0 -1px 1px rgb(0 0 0 / 16%),
+    inset 0 5px 10px rgb(255 255 255 / 16%);
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
   width: 100%;
-  min-height: 42px;
+  min-height: 44px;
   padding: 9px 40px;
-  border-radius: var(--rs-radius-sm);
-  border: 1px solid var(--rs-cyan-solid) !important;
-  background: var(--rs-cyan-solid) !important;
-  color: var(--rs-cyan-on) !important;
-  -webkit-text-fill-color: var(--rs-cyan-on) !important;
+  border-radius: 14px;
+  border: 1px solid rgb(255 255 255 / 44%) !important;
+  background:
+    linear-gradient(180deg, rgb(255 255 255 / 32%), rgb(255 255 255 / 6%) 46%, transparent 54%),
+    linear-gradient(135deg, rgb(251 191 36 / 90%), rgb(245 158 11 / 94%) 55%, rgb(217 119 6 / 92%)) !important;
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+  text-shadow: 0 1px 2px rgb(120 53 15 / 45%) !important;
   font-size: 13.5px;
   font-weight: 700;
-  box-shadow: none !important;
-  transition: background-color 150ms ease, border-color 150ms ease;
+  box-shadow: var(--growth-glass-edge), 0 6px 18px -4px rgb(217 119 6 / 38%) !important;
+  -webkit-backdrop-filter: blur(4px) saturate(145%) !important;
+  backdrop-filter: blur(4px) saturate(145%) !important;
+  transition: transform 180ms cubic-bezier(.22, 1, .36, 1), background 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+}
+
+html.dark #maplestory-root .maple-rs-tracker .maple-growth-create-button {
+  border-color: rgb(255 255 255 / 34%) !important;
+  background:
+    linear-gradient(180deg, rgb(255 255 255 / 26%), rgb(255 255 255 / 4%) 46%, transparent 54%),
+    linear-gradient(135deg, rgb(245 158 11 / 78%), rgb(217 119 6 / 86%) 55%, rgb(180 83 9 / 86%)) !important;
+  box-shadow: var(--growth-glass-edge), 0 6px 20px -4px rgb(217 119 6 / 42%) !important;
 }
 
 html:is(.dark, :not(.dark)) #maplestory-root .maple-rs-tracker .maple-growth-create-button:hover:not(:disabled),
 html:is(.dark, :not(.dark)) #maplestory-root .maple-rs-tracker .maple-growth-create-button:focus-visible {
-  background: var(--rs-cyan-solid-hover) !important;
-  border-color: var(--rs-cyan-solid-hover) !important;
-  box-shadow: none !important;
-  transform: none !important;
+  background:
+    radial-gradient(ellipse 110px 56px at var(--lg-mx, 50%) var(--lg-my, 28%), rgb(255 255 255 / 44%), rgb(255 255 255 / 12%) 46%, transparent 76%),
+    linear-gradient(180deg, rgb(255 255 255 / 38%), rgb(255 255 255 / 8%) 46%, transparent 54%),
+    linear-gradient(135deg, rgb(252 211 77 / 94%), rgb(245 158 11 / 96%) 55%, rgb(217 119 6 / 95%)) !important;
+  border-color: rgb(255 255 255 / 68%) !important;
+  box-shadow: var(--growth-glass-edge), 0 8px 22px -4px rgb(217 119 6 / 50%) !important;
 }
 
 html:is(.dark, :not(.dark)) #maplestory-root .maple-rs-tracker .maple-growth-create-button:disabled {
@@ -745,8 +776,8 @@ html:is(.dark, :not(.dark)) #maplestory-root .maple-rs-tracker .maple-growth-cre
 }
 
 html:is(.dark, :not(.dark)) #maplestory-root .maple-rs-tracker .maple-growth-create-button svg {
-  color: var(--rs-cyan-on) !important;
-  stroke: var(--rs-cyan-on) !important;
+  color: #ffffff !important;
+  stroke: #ffffff !important;
 }
 
 html:is(.dark, :not(.dark)) #maplestory-root .maple-rs-tracker .maple-growth-note-button {
@@ -755,8 +786,11 @@ html:is(.dark, :not(.dark)) #maplestory-root .maple-rs-tracker .maple-growth-not
   justify-content: center;
   width: 28px;
   height: 28px;
+  padding: 0;
+  border: 0 !important;
   border-radius: 999px;
   background: transparent !important;
+  box-shadow: none !important;
   color: rgb(255 255 255 / 88%) !important;
   transition: background-color 150ms ease, color 150ms ease;
 }
@@ -816,7 +850,7 @@ html:is(.dark, :not(.dark)) #maplestory-root .maple-rs-tracker .maple-growth-pro
 }
 
 html:is(.dark, :not(.dark)) #maplestory-root .maple-rs-tracker .maple-growth-progress-fill {
-  background: var(--rs-cyan) !important;
+  background: var(--dash-bar, linear-gradient(90deg, #1ea8be, #48c9db)) !important;
   box-shadow: none !important;
 }
 
@@ -834,6 +868,8 @@ html:is(.dark, :not(.dark)) #maplestory-root .maple-growth-notice {
   background: var(--rs-tooltip-bg) !important;
   color: var(--rs-ink) !important;
   box-shadow: 0 18px 40px rgb(4 30 36 / 26%) !important;
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
+  backdrop-filter: blur(12px) saturate(140%);
 }
 
 html:is(.dark, :not(.dark)) #maplestory-root .maple-growth-notice-title {
@@ -853,13 +889,19 @@ html:is(.dark, :not(.dark)) #maplestory-root .maple-growth-notice-link {
 }
 
 html:is(.dark, :not(.dark)) #maplestory-root .maple-growth-notice-primary {
-  background: var(--rs-cyan-solid) !important;
-  color: var(--rs-cyan-on) !important;
-  border: 1px solid var(--rs-cyan-solid) !important;
+  background:
+    linear-gradient(180deg, rgb(255 255 255 / 30%), rgb(255 255 255 / 6%) 46%, transparent 54%),
+    linear-gradient(135deg, rgb(251 191 36 / 92%), rgb(245 158 11 / 96%) 55%, rgb(217 119 6 / 94%)) !important;
+  color: #ffffff !important;
+  border: 1px solid rgb(255 255 255 / 44%) !important;
+  box-shadow: inset 0 1px 1px rgb(255 255 255 / 55%), 0 4px 12px -3px rgb(217 119 6 / 40%) !important;
+  text-shadow: 0 1px 2px rgb(120 53 15 / 42%) !important;
 }
 
 html:is(.dark, :not(.dark)) #maplestory-root .maple-growth-notice-primary:hover {
-  background: var(--rs-cyan-solid-hover) !important;
+  background:
+    linear-gradient(180deg, rgb(255 255 255 / 36%), rgb(255 255 255 / 8%) 46%, transparent 54%),
+    linear-gradient(135deg, rgb(252 211 77 / 96%), rgb(245 158 11 / 98%) 55%, rgb(217 119 6 / 96%)) !important;
 }
 
 html:is(.dark, :not(.dark)) #maplestory-root .maple-growth-notice-secondary {
@@ -1117,11 +1159,112 @@ html:is(.dark, :not(.dark)) #maplestory-root .maple-rs-card .maple-growth-perman
   font-weight: 600;
 }
 
-/* Calendar heatmap (cyan scale, inner horizontal scroll only) */
-#maplestory-root .maple-rs-calendar-scroll {
-  overflow-x: auto;
+/* Calendar heatmap (desktop full-fit without scrollbars + mobile monthly grid) */
+#maplestory-root .maple-rs-calendar-desktop {
+  width: 100%;
   max-width: 100%;
-  padding-bottom: 6px;
+  overflow: visible;
+}
+
+#maplestory-root .maple-rs-mobile-cal {
+  width: 100%;
+  max-width: 100%;
+}
+
+#maplestory-root .maple-rs-mobile-cal-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+#maplestory-root .maple-rs-mobile-cal-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--rs-ink);
+}
+
+html:is(.dark, :not(.dark)) #maplestory-root .maple-rs-card .maple-rs-mobile-cal-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  border: 1px solid var(--rs-line) !important;
+  background: var(--rs-tile) !important;
+  color: var(--rs-ink) !important;
+  box-shadow: none !important;
+  cursor: pointer;
+}
+
+html:is(.dark, :not(.dark)) #maplestory-root .maple-rs-card .maple-rs-mobile-cal-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+#maplestory-root .maple-rs-mobile-cal-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
+  margin-bottom: 6px;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--rs-muted);
+}
+
+#maplestory-root .maple-rs-mobile-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
+}
+
+html:is(.dark, :not(.dark)) #maplestory-root .maple-rs-card .maple-rs-mobile-cal-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  width: 100%;
+  border-radius: 8px !important;
+  border: 1px solid transparent !important;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--rs-ink) !important;
+  text-shadow: none !important;
+  cursor: pointer;
+  padding: 0;
+}
+
+html:not(.dark) #maplestory-root .maple-rs-card .maple-rs-mobile-cal-cell:is(.is-heat-3, .is-heat-4) {
+  color: #ffffff !important;
+}
+
+html.dark #maplestory-root .maple-rs-card .maple-rs-mobile-cal-cell.is-heat-4 {
+  color: #042530 !important;
+}
+
+html:is(.dark, :not(.dark)) #maplestory-root .maple-rs-card .maple-rs-mobile-cal-cell.is-outside {
+  background: transparent !important;
+  color: var(--rs-muted) !important;
+  opacity: 0.35;
+  cursor: default;
+}
+
+html:is(.dark, :not(.dark)) #maplestory-root .maple-rs-card .maple-rs-mobile-cal-cell.is-selected {
+  border-color: var(--rs-cyan) !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--rs-cyan) 28%, transparent) !important;
+}
+
+#maplestory-root .maple-rs-mobile-cal-detail {
+  margin-top: 10px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--rs-tile);
+  border: 1px solid var(--rs-line);
+  font-size: 12px;
 }
 
 html:is(.dark, :not(.dark)) #maplestory-root .maple-rs-card .maple-growth-calendar-cell {
@@ -1345,7 +1488,7 @@ html:is(.dark, :not(.dark)) #maplestory-root .maple-rs-card .maple-growth-event-
 #maplestory-root .maple-rs-link-grid {
   display: grid;
   grid-template-columns: repeat(1, minmax(0, 1fr));
-  gap: 10px 18px;
+  gap: 12px 14px;
 }
 
 @media (min-width: 768px) {
@@ -1380,10 +1523,9 @@ html:is(.dark, :not(.dark)) #maplestory-root .maple-rs-card .maple-growth-event-
 }
 
 #maplestory-root .maple-rs-link-head {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) max-content;
+  display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
 }
 
@@ -1394,6 +1536,7 @@ html:is(.dark, :not(.dark)) #maplestory-root .maple-rs-card .maple-growth-event-
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  min-width: 0;
 }
 
 #maplestory-root .maple-rs-link-item.is-owned .maple-rs-link-name {
@@ -1404,7 +1547,6 @@ html:is(.dark, :not(.dark)) #maplestory-root .maple-rs-card .maple-growth-event-
   font-size: 10.5px;
   font-weight: 700;
   color: var(--rs-cyan);
-  margin-left: 5px;
   flex-shrink: 0;
 }
 
@@ -1475,6 +1617,10 @@ html:is(.dark, :not(.dark)) #maplestory-root .maple-rs-card .maple-growth-event-
   background: var(--rs-fill);
   object-fit: contain;
   flex-shrink: 0;
+}
+
+html:not(.dark) #maplestory-root .maple-rs-crystal-grade {
+  filter: drop-shadow(0 0 0.8px rgb(6 46 66 / 85%)) brightness(0.66) contrast(1.6) saturate(1.45);
 }
 
 #maplestory-root .maple-rs-crystal-img.is-inactive {
@@ -1657,6 +1803,86 @@ html:is(.dark, :not(.dark)) #maplestory-root .maple-rs-card .maple-pet-type-badg
   padding: 0;
 }
 
+#maplestory-root .maple-rs-card .maple-pet-step-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.1;
+  flex-shrink: 0;
+  background: rgb(255 255 255 / 76%);
+  color: #08748a;
+  border: 1px solid rgb(8 116 138 / 22%);
+  text-shadow: none;
+}
+
+html.dark #maplestory-root .maple-rs-card .maple-pet-step-badge {
+  background: rgb(118 230 246 / 12%);
+  color: #76e6f6;
+  border-color: rgb(118 230 246 / 28%);
+}
+
+#maplestory-root .maple-rs-pet-summary {
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgb(255 255 255 / 52%);
+  border: 1px solid rgb(8 105 125 / 16%);
+}
+
+html.dark #maplestory-root .maple-rs-pet-summary {
+  background: rgb(8 22 36 / 38%);
+  border-color: rgb(157 209 231 / 18%);
+}
+
+#maplestory-root .maple-rs-pet-summary-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 10px;
+  margin-bottom: 6px;
+}
+
+#maplestory-root .maple-rs-pet-summary-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--rs-ink);
+}
+
+#maplestory-root .maple-rs-pet-summary-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+#maplestory-root .maple-rs-pet-summary-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+#maplestory-root .maple-rs-pet-summary-name {
+  color: var(--rs-muted);
+  font-weight: 600;
+}
+
+#maplestory-root .maple-rs-pet-summary-val {
+  color: var(--rs-cyan);
+  font-weight: 700;
+}
+
+#maplestory-root .maple-rs-pet-summary-break {
+  margin-left: 6px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--rs-muted);
+}
+
 /* Set Effects (divider-separated groups) */
 #maplestory-root .maple-rs-set-group {
   padding: 12px 0;
@@ -1723,7 +1949,7 @@ html:is(.dark, :not(.dark)) #maplestory-root .maple-rs-card .maple-set-count-bad
 #maplestory-root .maple-rs-progress-fill {
   height: 100%;
   border-radius: 999px;
-  background: var(--rs-cyan);
+  background: var(--dash-bar, linear-gradient(90deg, #1ea8be, #48c9db));
 }
 
 #maplestory-root .maple-rs-hexa-progress-num {
@@ -1906,11 +2132,11 @@ html:is(.dark, :not(.dark)) #maplestory-root .maple-rs-card .maple-hexa-stat-row
   border-radius: 2px;
   background: color-mix(in srgb, var(--rs-ink) 13%, transparent);
 }
-#maplestory-root .rs-level-meter > .is-filled { background: var(--rs-cyan) }
+#maplestory-root .rs-level-meter > .is-filled { background: var(--dash-bar-solid, #169fb5) }
 #maplestory-root .maple-hexa-stat-row .maple-rs-progress-fill {
   display: block;
   height: 100%;
-  background: linear-gradient(90deg, var(--rs-cyan), #16b8ac) !important;
+  background: var(--dash-bar, linear-gradient(90deg, #1ea8be, #48c9db)) !important;
 }
 #maplestory-root .maple-hexa-stat-row.is-main .maple-rs-progress-fill {
   background: linear-gradient(90deg, #7659cf, #ba83ef) !important;
@@ -1922,12 +2148,20 @@ html:is(.dark, :not(.dark)) #maplestory-root .maple-rs-card .maple-hexa-stat-row
   background: color-mix(in srgb, #9472ef 20%, transparent);
 }
 
-#maplestory-root .maple-rs-link-grid { align-items: start }
-#maplestory-root details.maple-rs-link-item { display: block }
+#maplestory-root .maple-rs-link-grid { align-items: stretch }
+#maplestory-root .maple-rs-link-grid:has(details[open]) { align-items: start }
+#maplestory-root details.maple-rs-link-item {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 76px;
+}
+#maplestory-root details.maple-rs-link-item[open] { justify-content: flex-start }
 #maplestory-root .maple-rs-link-item summary {
   display: flex;
   align-items: center;
   gap: 10px;
+  width: 100%;
   list-style: none;
   cursor: pointer;
 }
@@ -1945,8 +2179,14 @@ html:is(.dark, :not(.dark)) #maplestory-root .maple-rs-card .maple-hexa-stat-row
 #maplestory-root .maple-rs-link-item[open] { outline: 1px solid var(--rs-cyan) }
 #maplestory-root .maple-rs-link-desc { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--rs-line); font-size: 13px }
 #maplestory-root .maple-rs-link-effect { display: block; font-size: 13px; overflow-wrap: anywhere }
-#maplestory-root .maple-rs-link-lv { margin-left: auto }
-#maplestory-root .maple-rs-link-name { white-space: normal; overflow-wrap: anywhere }
+#maplestory-root details.maple-rs-link-item:not([open]) .maple-rs-link-effect {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+#maplestory-root .maple-rs-link-lv { margin-left: auto; flex-shrink: 0 }
+#maplestory-root .maple-rs-link-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 #maplestory-root .maple-rs-link-own { white-space: nowrap }
 #maplestory-root .maple-rs-timeline-head { justify-content: flex-start }
 #maplestory-root .maple-rs-timeline-item:has(.is-latest) {

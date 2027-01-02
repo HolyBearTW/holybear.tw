@@ -1,6 +1,6 @@
 import MapleTabs from './MapleTabs';
 import React, { useEffect, useMemo, useState } from 'react';
-import { CalendarDays, Clock3, Info, RefreshCw, TrendingUp } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, Clock3, Info, RefreshCw, TrendingUp } from 'lucide-react';
 import {
   Line,
   LineChart,
@@ -415,6 +415,9 @@ const CharacterGrowthHistory: React.FC<CharacterGrowthHistoryProps> = ({ data, a
   const [eventsError, setEventsError] = useState<string | null>(null);
   const [fullHistory, setFullHistory] = useState(false);
   const [archiveFilling, setArchiveFilling] = useState(false);
+  const [desktopCalYear, setDesktopCalYear] = useState<string>('recent');
+  const [mobileMonthIndex, setMobileMonthIndex] = useState<number>(-1);
+  const [selectedMobileDate, setSelectedMobileDate] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -617,28 +620,109 @@ const CharacterGrowthHistory: React.FC<CharacterGrowthHistoryProps> = ({ data, a
   }, [deferredHistory]);
   const insightDays = historyDays ?? weeklyDays;
 
-  const calendar = useMemo(() => {
+  const calendarRange = useMemo(() => {
     if (!deferredHistory || !historyDays) return null;
     const end = parseDate(fullHistory ? deferredHistory.end : (deferredHistory.availableEndDate || deferredHistory.end));
     const oneYearStart = addDays(end, -364);
     const archiveStart = fullHistory ? parseDate(deferredHistory.start) : oneYearStart;
     const start = archiveStart.getTime() <= end.getTime() ? archiveStart : oneYearStart;
-    const dayCount = Math.floor((end.getTime() - start.getTime()) / DAY_MS) + 1;
+    const totalDays = Math.floor((end.getTime() - start.getTime()) / DAY_MS) + 1;
+    const totalWeeks = Math.ceil((start.getUTCDay() + totalDays) / 7);
+    const years: string[] = [];
+    for (let y = end.getUTCFullYear(); y >= start.getUTCFullYear(); y -= 1) {
+      years.push(String(y));
+    }
     const dayMap = new Map(historyDays.map((day) => [day.date, day]));
-    const leading = start.getUTCDay();
+
+    // 手機版按月清單（由舊到新），每個月對應標準 7 欄月曆資料
+    const months: Array<{
+      key: string;
+      year: number;
+      month: number;
+      label: string;
+      activeDays: number;
+      leading: number;
+      days: Array<{ date: string; dayNum: number; day: GrowthHistoryDay | null; inRange: boolean }>;
+    }> = [];
+    let cursorY = start.getUTCFullYear();
+    let cursorM = start.getUTCMonth();
+    const endY = end.getUTCFullYear();
+    const endM = end.getUTCMonth();
+    while (cursorY < endY || (cursorY === endY && cursorM <= endM)) {
+      const firstOfMonth = new Date(Date.UTC(cursorY, cursorM, 1));
+      const daysInMonth = new Date(Date.UTC(cursorY, cursorM + 1, 0)).getUTCDate();
+      const leading = firstOfMonth.getUTCDay();
+      const monthDays: Array<{ date: string; dayNum: number; day: GrowthHistoryDay | null; inRange: boolean }> = [];
+      let activeDays = 0;
+      for (let d = 1; d <= daysInMonth; d += 1) {
+        const dt = new Date(Date.UTC(cursorY, cursorM, d));
+        const key = formatDate(dt);
+        const inRange = dt.getTime() >= start.getTime() && dt.getTime() <= end.getTime();
+        const found = inRange ? (dayMap.get(key) || null) : null;
+        if (found && !found.expPending && Number(found.expGain) > 0) activeDays += 1;
+        monthDays.push({ date: key, dayNum: d, day: found, inRange });
+      }
+      months.push({
+        key: `${cursorY}-${String(cursorM + 1).padStart(2, '0')}`,
+        year: cursorY,
+        month: cursorM + 1,
+        label: `${cursorY} 年 ${cursorM + 1} 月`,
+        activeDays,
+        leading,
+        days: monthDays,
+      });
+      cursorM += 1;
+      if (cursorM >= 12) {
+        cursorM = 0;
+        cursorY += 1;
+      }
+    }
+
+    return { start, end, totalWeeks, years, dayMap, months };
+  }, [deferredHistory, fullHistory, historyDays]);
+
+  useEffect(() => {
+    setDesktopCalYear('recent');
+    setMobileMonthIndex(-1);
+    setSelectedMobileDate(null);
+  }, [deferredHistory?.end, fullHistory]);
+
+  const calendar = useMemo(() => {
+    if (!calendarRange) return null;
+    const { start: fullStart, end: fullEnd, totalWeeks, years, dayMap } = calendarRange;
+    const needsYearSplit = totalWeeks > 66 && years.length > 1;
+    let viewStart = fullStart;
+    let viewEnd = fullEnd;
+    if (needsYearSplit) {
+      if (desktopCalYear === 'recent') {
+        const oneYearAgo = addDays(fullEnd, -364);
+        viewStart = oneYearAgo.getTime() > fullStart.getTime() ? oneYearAgo : fullStart;
+      } else {
+        const y = Number(desktopCalYear);
+        if (Number.isFinite(y)) {
+          const yearStart = new Date(Date.UTC(y, 0, 1));
+          const yearEnd = new Date(Date.UTC(y, 11, 31));
+          viewStart = yearStart.getTime() > fullStart.getTime() ? yearStart : fullStart;
+          viewEnd = yearEnd.getTime() < fullEnd.getTime() ? yearEnd : fullEnd;
+        }
+      }
+    }
+
+    const dayCount = Math.max(1, Math.floor((viewEnd.getTime() - viewStart.getTime()) / DAY_MS) + 1);
+    const leading = viewStart.getUTCDay();
     const cells: Array<{ key: string; day: GrowthHistoryDay | null; empty?: boolean }> = [];
     for (let index = 0; index < leading; index += 1) {
       cells.push({ key: `empty-${index}`, day: null, empty: true });
     }
     for (let index = 0; index < dayCount; index += 1) {
-      const date = formatDate(addDays(start, index));
+      const date = formatDate(addDays(viewStart, index));
       cells.push({ key: date, day: dayMap.get(date) || null });
     }
     const monthLabels: Array<{ key: string; label: string; week: number }> = [];
     let previousMonth = -1;
     let previousYear = -1;
     for (let index = 0; index < dayCount; index += 1) {
-      const date = addDays(start, index);
+      const date = addDays(viewStart, index);
       const month = date.getUTCMonth();
       const year = date.getUTCFullYear();
       if (index === 0 || month !== previousMonth || year !== previousYear) {
@@ -652,13 +736,15 @@ const CharacterGrowthHistory: React.FC<CharacterGrowthHistoryProps> = ({ data, a
       previousYear = year;
     }
     return {
-      start: formatDate(start),
-      end: formatDate(end),
+      start: formatDate(viewStart),
+      end: formatDate(viewEnd),
       cells,
       monthLabels,
       weekCount: Math.ceil(cells.length / 7),
+      needsYearSplit,
+      years,
     };
-  }, [deferredHistory, fullHistory, historyDays]);
+  }, [calendarRange, desktopCalYear]);
 
   if ((loading || historyRenderPending || weeklyLoading) && !deferredHistory && !weeklyDays.length) {
     return (
@@ -773,13 +859,37 @@ const CharacterGrowthHistory: React.FC<CharacterGrowthHistoryProps> = ({ data, a
                 : '顯示近一年；角色建立前或可查詢範圍外的日期會顯示為無資料。'}
             </p>
           </div>
+          {calendar.needsYearSplit && (
+            <div className="hidden md:block">
+              <MapleTabs
+                label="年度日曆年份切換"
+                className="maple-compact-tabs"
+                minSlot={64}
+                value={desktopCalYear}
+                onChange={setDesktopCalYear}
+                tabs={[
+                  { key: 'recent', label: '近一年' },
+                  ...calendar.years.map((y) => ({ key: y, label: y })),
+                ]}
+              />
+            </div>
+          )}
         </div>
-        <div className="maple-rs-calendar-scroll">
-          <div style={{ minWidth: Math.max(890, calendar.weekCount * 17) }}>
-            <div className="maple-rs-note ml-10 grid h-5 gap-1" style={{ gridTemplateColumns: `repeat(${calendar.weekCount}, minmax(0, 1fr))` }}>
+
+        {/* 桌機版：完整年度熱力圖，依容器寬度等比鋪滿，無橫向拉桿 */}
+        <div className="maple-rs-calendar-desktop hidden md:block">
+          <div className="w-full">
+            <div
+              className="maple-rs-note ml-10 grid h-5 gap-[3px] overflow-hidden"
+              style={{ gridTemplateColumns: `repeat(${calendar.weekCount}, minmax(0, 1fr))` }}
+            >
               {calendar.monthLabels.map((month, idx) => {
                 const next = calendar.monthLabels[idx + 1];
                 if (next && next.week - month.week < 3) return null;
+                const nearRightEdge = calendar.weekCount - month.week < 4;
+                if (nearRightEdge && idx === calendar.monthLabels.length - 1 && calendar.monthLabels.length > 1) {
+                  return null;
+                }
                 return (
                   <span key={month.key} className="whitespace-nowrap" style={{ gridColumnStart: month.week + 1, gridRow: 1 }}>
                     {month.label}
@@ -788,7 +898,7 @@ const CharacterGrowthHistory: React.FC<CharacterGrowthHistoryProps> = ({ data, a
               })}
             </div>
             <div className="flex items-start">
-              <div className="maple-rs-note mr-2 grid w-8 shrink-0 grid-rows-7 gap-1 leading-3" aria-hidden="true">
+              <div className="maple-rs-note mr-2 grid w-8 shrink-0 grid-rows-7 gap-[3px] leading-3" aria-hidden="true">
                 <span />
                 <span>週一</span>
                 <span />
@@ -797,9 +907,12 @@ const CharacterGrowthHistory: React.FC<CharacterGrowthHistoryProps> = ({ data, a
                 <span>週五</span>
                 <span />
               </div>
-              <div className="grid min-w-0 flex-1 grid-flow-col grid-rows-7 gap-1" style={{ gridTemplateColumns: `repeat(${calendar.weekCount}, minmax(0, 1fr))` }}>
+              <div
+                className="grid min-w-0 flex-1 grid-flow-col grid-rows-7 gap-[3px]"
+                style={{ gridTemplateColumns: `repeat(${calendar.weekCount}, minmax(0, 1fr))` }}
+              >
                 {calendar.cells.map((cell) => {
-                  if (cell.empty) return <span key={cell.key} className="h-3 w-3 justify-self-center" />;
+                  if (cell.empty) return <span key={cell.key} className="aspect-square w-full max-w-[14px] justify-self-center" />;
                   const bucket = Math.max(0, Math.min(4, cell.day?.growthBucket || 0));
                   const label = cell.day
                     ? cell.day.expPending
@@ -810,7 +923,7 @@ const CharacterGrowthHistory: React.FC<CharacterGrowthHistoryProps> = ({ data, a
                     <span
                       key={cell.key}
                       title={label}
-                      className={`maple-growth-calendar-cell h-3 w-3 justify-self-center ${cell.day ? HEAT_COLORS[bucket] : 'is-unavailable'}`}
+                      className={`maple-growth-calendar-cell aspect-square w-full max-w-[14px] justify-self-center ${cell.day ? HEAT_COLORS[bucket] : 'is-unavailable'}`}
                     />
                   );
                 })}
@@ -821,6 +934,112 @@ const CharacterGrowthHistory: React.FC<CharacterGrowthHistoryProps> = ({ data, a
             </div>
           </div>
         </div>
+
+        {/* 手機版：按月大格觸控月曆，無橫向拉桿且可直接點選檢視當日成長 */}
+        {calendarRange && calendarRange.months.length > 0 && (() => {
+          const months = calendarRange.months;
+          const activeIdx = mobileMonthIndex >= 0 && mobileMonthIndex < months.length
+            ? mobileMonthIndex
+            : months.length - 1;
+          const activeMonth = months[activeIdx];
+          const defaultDay = [...activeMonth.days].reverse().find((d) => d.day) || activeMonth.days.find((d) => d.inRange);
+          const pickedEntry = activeMonth.days.find((d) => d.date === selectedMobileDate) || defaultDay || null;
+          return (
+            <div className="maple-rs-mobile-cal block md:hidden" aria-label="手機月份成長日曆">
+              <div className="maple-rs-mobile-cal-nav">
+                <button
+                  type="button"
+                  data-no-glass=""
+                  className="maple-rs-mobile-cal-btn"
+                  aria-label="上一個月"
+                  disabled={activeIdx <= 0}
+                  onClick={() => {
+                    setMobileMonthIndex(Math.max(0, activeIdx - 1));
+                    setSelectedMobileDate(null);
+                  }}
+                >
+                  <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                </button>
+                <div className="text-center">
+                  <div className="maple-rs-mobile-cal-title">{activeMonth.label}</div>
+                  <div className="maple-rs-note">本月活躍 {activeMonth.activeDays} 天</div>
+                </div>
+                <button
+                  type="button"
+                  data-no-glass=""
+                  className="maple-rs-mobile-cal-btn"
+                  aria-label="下一個月"
+                  disabled={activeIdx >= months.length - 1}
+                  onClick={() => {
+                    setMobileMonthIndex(Math.min(months.length - 1, activeIdx + 1));
+                    setSelectedMobileDate(null);
+                  }}
+                >
+                  <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+
+              <div className="maple-rs-mobile-cal-weekdays" aria-hidden="true">
+                {['日', '一', '二', '三', '四', '五', '六'].map((wd) => (
+                  <span key={wd}>{wd}</span>
+                ))}
+              </div>
+
+              <div className="maple-rs-mobile-cal-grid">
+                {Array.from({ length: activeMonth.leading }, (_, i) => (
+                  <span key={`lead-${i}`} aria-hidden="true" />
+                ))}
+                {activeMonth.days.map((item) => {
+                  const bucket = Math.max(0, Math.min(4, item.day?.growthBucket || 0));
+                  const isSelected = pickedEntry?.date === item.date;
+                  const toneClass = !item.inRange
+                    ? 'is-outside'
+                    : item.day
+                      ? HEAT_COLORS[bucket]
+                      : 'is-unavailable';
+                  return (
+                    <button
+                      key={item.date}
+                      type="button"
+                      data-no-glass=""
+                      disabled={!item.inRange}
+                      aria-pressed={isSelected}
+                      aria-label={item.day
+                        ? `${item.date} Lv.${item.day.level} +${compactNumber(item.day.expGain)} EXP`
+                        : `${item.date} 無資料`}
+                      onClick={() => setSelectedMobileDate(item.date)}
+                      className={`maple-growth-calendar-cell maple-rs-mobile-cal-cell ${toneClass}${isSelected ? ' is-selected' : ''}`}
+                    >
+                      {item.dayNum}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {pickedEntry && (
+                <div className="maple-rs-mobile-cal-detail">
+                  <div className="font-mono font-bold" style={{ color: 'var(--rs-ink)' }}>{pickedEntry.date}</div>
+                  {pickedEntry.day ? (
+                    <div className="mt-0.5 text-xs" style={{ color: 'var(--rs-muted)' }}>
+                      <span className="font-mono font-bold" style={{ color: 'var(--rs-cyan)' }}>
+                        {pickedEntry.day.expPending
+                          ? '當日增量尚未結算'
+                          : `+${compactNumber(pickedEntry.day.expGain)} EXP`}
+                      </span>
+                      {' · '}Lv.{pickedEntry.day.level} ({pickedEntry.day.expRate}%)
+                    </div>
+                  ) : (
+                    <div className="mt-0.5 text-xs" style={{ color: 'var(--rs-muted)' }}>當日無成長資料</div>
+                  )}
+                </div>
+              )}
+
+              <div className="maple-rs-note mt-3 flex items-center justify-end gap-1">
+                <span>較少</span>{HEAT_COLORS.map((color) => <span key={color} className={`maple-growth-calendar-cell h-3 w-3 ${color}`} />)}<span>較多</span>
+              </div>
+            </div>
+          );
+        })()}
       </div>
 
       <div className="maple-rs-divider">

@@ -1,13 +1,19 @@
 import MapleTabs from './MapleTabs';
 import { isPermanentExpiry, formatCrystalExpiry } from '../services/mapleExpiry';
 import React, { useState, useEffect, useRef, useLayoutEffect } from 'react';
-import type { DashboardData, PetEquipment, UnionChampionInfo } from '../types';
+import { createPortal } from 'react-dom';
+import type { CharacterUnionArtifact, DashboardData, PetEquipment, UnionChampionInfo } from '../types';
+import {
+  normalizeUnionCrystalName, resolveUnionArtifactCrystalUrl, resolveUnionArtifactGradeUrl,
+  resolveUnionBadgeUrl, unionArtifactCrystalNames,
+} from '../data/unionAssets';
 import { getHyperStatPreset, getLinkSkillPreset, matchLinkSkillPreset, PRESET_NOS, type PresetNo } from '../services/statCalculator';
 import { 
-  Zap, Star, Crown, Layers, PawPrint, Hexagon, Sword, Info, 
+  Zap, Star, Crown, Layers, Gem, PawPrint, Hexagon, Sword, Info,
   CheckSquare, Square, Trophy, User, Link, Atom 
 } from 'lucide-react';
 import Familiar from './Familiar';
+import { PetEquipmentTooltip } from './EquipmentTooltip';
 import './championCard.css';
 import UnionRaiderSection from './UnionRaiderSection';
 import { mapleAsset } from '../assets';
@@ -27,26 +33,6 @@ interface CharacterDetailsProps {
 // ---------------------------
 // 1. 常數與設定
 // ---------------------------
-
-const artifactCrystalImages = [
-  mapleAsset('artifact/Artifact1.png'), mapleAsset('artifact/Artifact2.png'),
-  mapleAsset('artifact/Artifact3.png'), mapleAsset('artifact/Artifact4.png'),
-  mapleAsset('artifact/Artifact5.png'), mapleAsset('artifact/Artifact6.png'),
-  mapleAsset('artifact/Artifact7.png'), mapleAsset('artifact/Artifact8.png'),
-  mapleAsset('artifact/Artifact9.png'),
-];
-
-const artifactCrystalNames = [
-  '水晶：菇菇寶貝',
-  '水晶：綠水靈',
-  '水晶：刺菇菇',
-  '水晶：木妖',
-  '水晶：石巨人',
-  '水晶：巴洛古',
-  '水晶：殘暴炎魔',
-  '水晶：粉豆',
-  '水晶：拉圖斯',
-];
 
 const championAsset = (name: string) => mapleAsset(`unionChampion/${name}`);
 const HEXA_STAT_CORE_ICONS = [
@@ -128,6 +114,49 @@ const SectionHeader: React.FC<{
   </div>
 );
 
+function UnionBadge({ grade }: { grade?: string | null }) {
+  const [failed, setFailed] = useState(false);
+  const src = resolveUnionBadgeUrl(grade);
+  if (!grade || !src || failed) return <Layers />;
+  return (
+    <img src={src} alt={grade} width={64} height={64} className="w-16 h-16 object-contain drop-shadow-md"
+      loading="lazy" decoding="async" onError={() => setFailed(true)} />
+  );
+}
+
+function artifactSlots(crystals: CharacterUnionArtifact['union_artifact_crystal']) {
+  // 保留 API 排序，僅用未出現過的水晶補空位。
+  const present = new Set(crystals.map(crystal => normalizeUnionCrystalName(crystal?.name)));
+  const missing = unionArtifactCrystalNames.filter(name => !present.has(name));
+  return unionArtifactCrystalNames.map((_, index) => {
+    const crystal = crystals[index];
+    return { crystal, name: crystal?.name?.trim() || `水晶：${missing.shift()}` };
+  });
+}
+
+function ArtifactCrystalArt({ name, level, active }: { name: string; level: number; active: boolean }) {
+  const [failed, setFailed] = useState(false);
+  const src = resolveUnionArtifactCrystalUrl(name, level, active);
+  if (!src || failed) {
+    return <span className="maple-rs-crystal-img flex items-center justify-center" aria-hidden="true"><Gem size={24} /></span>;
+  }
+  const small = active && resolveUnionArtifactCrystalUrl(name, level, true, 'small');
+  const grade = resolveUnionArtifactGradeUrl(level, active ? 'small' : 'disabled');
+  const gradeLarge = active && resolveUnionArtifactGradeUrl(level, 'enabled');
+  return (
+    <div className="flex w-[52px] shrink-0 flex-col items-center gap-1">
+      <img src={src} srcSet={small ? `${small} 1x, ${src} 2x` : undefined} alt={name}
+        className="maple-rs-crystal-img" width={52} height={52}
+        loading="lazy" decoding="async" onError={() => setFailed(true)} />
+      {grade && (
+        <img src={grade} srcSet={gradeLarge ? `${gradeLarge} 2x` : undefined} alt=""
+          className="maple-rs-crystal-grade h-3.5 max-w-full object-contain drop-shadow-sm" loading="lazy" decoding="async"
+          onError={event => { event.currentTarget.style.display = 'none'; }} />
+      )}
+    </div>
+  );
+}
+
 const CoreItem: React.FC<{ icon?: string; name: string; level: number; children?: React.ReactNode }> = ({ icon, name, level, children }) => (
   <div className="maple-core-item">
     {icon ? <img src={icon} alt="" className="w-8 h-8 mb-1 rounded object-contain" /> : <div className="w-8 h-8 mb-1 rounded flex items-center justify-center text-[10px]" style={{ background: 'var(--rs-fill)', color: 'var(--rs-muted)' }}>?</div>}
@@ -188,11 +217,30 @@ const LinkSkillSection = ({ linkSkill }: Pick<DashboardData, 'linkSkill'>) => {
   return (
     <div className="maple-result-surface maple-rs-card maple-link-section w-full min-w-0 h-full">
       <SectionHeader icon={<Link />} title="連結技能 (Link Skills)" meta={
-        <MapleTabs<'active' | PresetNo> label="連結技能預設切換" className="maple-compact-tabs" minSlot={68}
+        <MapleTabs<'active' | PresetNo> label="連結技能預設切換" className="maple-number-tabs" minSlot={40}
           value={selectedPreset} onChange={setSelectedPreset}
-          tabs={[{ key: 'active', label: '目前生效' }, ...PRESET_NOS.map(key => ({
-            key, label: <span>預設 {key}{activePresetNo === key && <small>使用中</small>}</span>,
-          }))]} />
+          tabs={[
+            {
+              key: 'active',
+              label: (
+                <span title="目前生效" aria-label="目前生效">
+                  0{activePresetNo == null && <span className="maple-tab-live" aria-hidden="true" />}
+                </span>
+              ),
+            },
+            ...PRESET_NOS.map(key => {
+              const live = activePresetNo === key;
+              const title = `預設 ${key}${live ? '（目前生效）' : ''}`;
+              return {
+                key,
+                label: (
+                  <span title={title} aria-label={title}>
+                    {key}{live && <span className="maple-tab-live" aria-hidden="true" />}
+                  </span>
+                ),
+              };
+            }),
+          ]} />
       } />
       {Object.keys(totals).length > 0 && (
         <div className="mb-5">
@@ -315,15 +363,41 @@ const ChampionCard: React.FC<{
     }, [champ.champion_name, apiKey, image, championLevel]);
 
     const effects = champ.champion_badge_info ?? [];
-    const hasStat = (keyword: string) => effects.some(b => b.stat.toLowerCase().includes(keyword.toLowerCase()));
-  
+    const findStat = (...keywords: string[]) =>
+      effects.find(b => keywords.some(k => b.stat.toLowerCase().includes(k.toLowerCase())))?.stat;
+
     const badges = [
-      ['01.png', '全屬性', hasStat('全屬性') || hasStat('All Stat')],
-      ['02.png', '攻擊力/魔力', hasStat('攻擊力') || hasStat('Attack')],
-      ['03.png', 'BOSS 傷害', hasStat('Boss')],
-      ['04.png', '爆擊傷害', hasStat('爆擊傷害') || hasStat('Critical Damage')],
-      ['05.png', '無視防禦', hasStat('無視') || hasStat('Ignore')],
+      ['01.png', '全屬性', findStat('全屬性', 'All Stat')],
+      ['02.png', '攻擊力/魔力', findStat('攻擊力', '魔力', 'Attack')],
+      ['03.png', 'BOSS 傷害', findStat('Boss')],
+      ['04.png', '爆擊傷害', findStat('爆擊傷害', 'Critical Damage')],
+      ['05.png', '無視防禦', findStat('無視', 'Ignore')],
     ] as const;
+
+    const [activeFlag, setActiveFlag] = useState<{ label: string; stat?: string; anchor: HTMLElement } | null>(null);
+    const flagTooltipRef = useRef<HTMLDivElement>(null);
+
+    useLayoutEffect(() => {
+      if (!activeFlag || !flagTooltipRef.current) return;
+      const position = () => {
+        const tip = flagTooltipRef.current;
+        if (!tip) return;
+        const rect = activeFlag.anchor.getBoundingClientRect();
+        const { width, height } = tip.getBoundingClientRect();
+        const vw = Math.min(window.innerWidth, document.documentElement.clientWidth || window.innerWidth);
+        const left = Math.max(10, Math.min(rect.left + rect.width / 2 - width / 2, vw - width - 10));
+        const top = rect.top >= height + 12 ? rect.top - height - 8 : rect.bottom + 8;
+        tip.style.left = `${left}px`;
+        tip.style.top = `${Math.max(10, top)}px`;
+      };
+      position();
+      window.addEventListener('resize', position);
+      window.addEventListener('scroll', position, true);
+      return () => {
+        window.removeEventListener('resize', position);
+        window.removeEventListener('scroll', position, true);
+      };
+    }, [activeFlag]);
 
     return (
       <div className="maple-champion-card">
@@ -342,12 +416,39 @@ const ChampionCard: React.FC<{
           <span className="maple-rs-champion-name">{champ.champion_name}</span>
         </div>
         <div className="maple-champion-flags">
-          {badges.map(([file, title, active]) => <img key={file} src={championAsset(file)} alt={title} title={title} className={active ? 'is-active' : undefined} />)}
+          {badges.map(([file, label, stat]) => {
+            const active = Boolean(stat);
+            const tipText = stat ? `${label}：${stat}` : `${label}：尚未獲得`;
+            return (
+              <button
+                key={file}
+                type="button"
+                data-no-glass=""
+                className="maple-champion-flag-btn"
+                title={tipText}
+                aria-label={tipText}
+                onMouseEnter={e => setActiveFlag({ label, stat, anchor: e.currentTarget })}
+                onMouseLeave={() => setActiveFlag(cur => (cur?.label === label ? null : cur))}
+                onFocus={e => setActiveFlag({ label, stat, anchor: e.currentTarget })}
+                onBlur={() => setActiveFlag(cur => (cur?.label === label ? null : cur))}
+                onClick={e => {
+                  e.stopPropagation();
+                  setActiveFlag(cur => (cur?.label === label ? null : { label, stat, anchor: e.currentTarget }));
+                }}
+              >
+                <img src={championAsset(file)} alt={label} className={active ? 'is-active' : undefined} />
+              </button>
+            );
+          })}
         </div>
-        {effects.length > 0 && (
-          <div className="relative mt-2 text-xs leading-5" style={{ color: '#fff' }} aria-label="個人徽章效果">
-            {effects.map(({ stat }, i) => <div key={i}>{stat}</div>)}
-          </div>
+        {activeFlag && typeof document !== 'undefined' && createPortal(
+          <div ref={flagTooltipRef} role="tooltip" className="maple-champion-flag-tooltip">
+            <div className="maple-champion-flag-tooltip-title">{activeFlag.label}</div>
+            <div className={activeFlag.stat ? 'maple-champion-flag-tooltip-stat' : 'maple-champion-flag-tooltip-empty'}>
+              {activeFlag.stat || '尚未獲得此徽章'}
+            </div>
+          </div>,
+          document.body,
         )}
       </div>
     );
@@ -357,11 +458,15 @@ const ChampionCard: React.FC<{
 // 4. 主元件 CharacterDetails
 // ---------------------------
 
-// [新增] 寵物裝備顯示 (支援手機點擊)
+// 寵物裝備 Tooltip：統一採用站內裝備區深色遊戲 Tooltip 風格 + Portal 智慧定位
 const PetEquipDisplay: React.FC<{ equip: PetEquipment }> = ({ equip }) => {
-  const [isOpen, setIsOpen] = useState(false);
+  const [pinned, setPinned] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const tooltipRef = useRef<HTMLDivElement>(null);
-  const [adjustStyle, setAdjustStyle] = useState<React.CSSProperties>({});
+  const [posStyle, setPosStyle] = useState<React.CSSProperties>({ visibility: 'hidden' });
+  const visible = pinned || hovered;
+
   const hasVisibleContent = Boolean(
     equip?.item_icon || equip?.item_shape_icon ||
     equip?.item_name ||
@@ -371,88 +476,88 @@ const PetEquipDisplay: React.FC<{ equip: PetEquipment }> = ({ equip }) => {
     (Array.isArray(equip?.item_option) && equip.item_option.length > 0)
   );
 
-  // 智慧定位：確保 Tooltip 不會超出左右邊界 (透過 right 偏移修正，保留預設 positioning)
+  useEffect(() => {
+    if (!pinned) return;
+    const onOutside = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (!triggerRef.current?.contains(target) && !tooltipRef.current?.contains(target)) setPinned(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setPinned(false);
+    };
+    document.addEventListener('mousedown', onOutside);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onOutside);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [pinned]);
+
   useLayoutEffect(() => {
-    if (isOpen && tooltipRef.current) {
-        const tooltipEl = tooltipRef.current;
-        const parentEl = tooltipEl.parentElement;
-        
-        if (parentEl) {
-            // const parentRect = parentEl.getBoundingClientRect(); // Unused
-            const tooltipRect = tooltipEl.getBoundingClientRect();
-            
-            const vw = Math.min(window.innerWidth, document.documentElement.clientWidth || window.innerWidth);
-            const padding = 10; 
-
-            const currentLeft = tooltipRect.left;
-            const currentRight = tooltipRect.right;
-
-            let shiftX = 0;
-
-            if (currentLeft < padding) {
-                 shiftX = padding - currentLeft; // 向右移
-            } else if (currentRight > vw - padding) {
-                 shiftX = (vw - padding) - currentRight; // 向左移
-            }
-
-            if (shiftX !== 0) {
-                 // 預設為 right-0。
-                 // 向右移 (shiftX > 0) -> right 應該變小 (負值)
-                 // 向左移 (shiftX < 0) -> right 應該變大 (正值)
-                 // newRight = 0 - shiftX
-                 setAdjustStyle({ right: `${-shiftX}px` });
-            } else {
-                 setAdjustStyle({});
-            }
-        }
-    }
-  }, [isOpen]);
+    if (!visible) return;
+    const updatePosition = () => {
+      const trigger = triggerRef.current;
+      const tip = tooltipRef.current;
+      if (!trigger || !tip) return;
+      const rect = trigger.getBoundingClientRect();
+      const tipRect = tip.getBoundingClientRect();
+      const vw = Math.min(window.innerWidth, document.documentElement.clientWidth || window.innerWidth);
+      const vh = window.innerHeight;
+      const padding = 10;
+      const width = tipRect.width || 272;
+      const height = tipRect.height || 180;
+      const left = Math.max(padding, Math.min(rect.left + rect.width / 2 - width / 2, vw - width - padding));
+      const top = rect.top >= height + 14 ? rect.top - height - 10 : Math.min(vh - height - padding, rect.bottom + 10);
+      setPosStyle({ left, top: Math.max(padding, top), visibility: 'visible' });
+    };
+    updatePosition();
+    const frame = window.requestAnimationFrame(updatePosition);
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
+    };
+  }, [visible]);
 
   if (!equip || !hasVisibleContent) return null;
-  
+  const iconSrc = equip.item_icon || equip.item_shape_icon || undefined;
+
   return (
-    <div 
-        className={`relative group/equip shrink-0 ${isOpen ? 'z-[100]' : 'z-0 hover:z-50'}`}
-        onClick={() => setIsOpen(!isOpen)}
-        onMouseLeave={() => setIsOpen(false)}
-    >
-        <img src={equip.item_icon || equip.item_shape_icon || undefined} alt={equip.item_name} className="w-8 h-8 rounded p-0.5 cursor-pointer" style={{ background: 'var(--rs-fill)', border: '1px solid var(--rs-line)' }} />
-        
-        {/* Tooltip */}
-        <div 
-            ref={tooltipRef} 
-            style={adjustStyle}
-            className={`maple-rs-tooltip absolute bottom-full right-0 mb-2 w-48 p-3 z-[200] 
-                        ${isOpen ? 'block' : 'hidden group-hover/equip:block'} pointer-events-none
-                        md:bottom-full md:right-0 md:mb-2`}
+    <>
+      <button
+        ref={triggerRef}
+        type="button"
+        data-no-glass=""
+        aria-expanded={visible}
+        aria-label={`檢視寵物裝備：${equip.item_name || '寵物裝備'}`}
+        className="shrink-0 w-9 h-9 rounded-lg p-1 flex items-center justify-center cursor-pointer transition-colors"
+        style={{ background: 'var(--rs-fill)', border: '1px solid var(--rs-line)' }}
+        onMouseEnter={() => setHovered(true)}
+        onMouseLeave={() => setHovered(false)}
+        onFocus={() => setHovered(true)}
+        onBlur={() => setHovered(false)}
+        onClick={event => {
+          event.stopPropagation();
+          setPinned(value => !value);
+        }}
+      >
+        {iconSrc && <img src={iconSrc} alt={equip.item_name || '寵物裝備'} className="w-7 h-7 object-contain" />}
+      </button>
+
+      {visible && typeof document !== 'undefined' && createPortal(
+        <div
+          ref={tooltipRef}
+          role="tooltip"
+          style={posStyle}
+          className={`fixed z-[20000] w-[280px] max-w-[calc(100vw-20px)] ${pinned ? 'pointer-events-auto' : 'pointer-events-none'}`}
         >
-            <div className="flex flex-col items-center">
-                {equip.item_icon && <img src={equip.item_icon} alt="" className="w-10 h-10 mb-2 rounded p-1" style={{ background: 'var(--rs-fill)' }} />}
-                <div className="text-sm font-bold mb-1 break-words w-full leading-tight text-center" style={{ color: 'var(--rs-ink)' }}>{equip.item_name}</div>
-                <div className="maple-rs-note">寵物裝備</div>
-               {equip.item_description && (
-                  <div className="maple-rs-note w-full mt-2 text-center break-words">
-                    {equip.item_description}
-                  </div>
-               )}
-                {((equip.scroll_upgrade ?? 0) > 0) && (
-                     <div className="w-full mt-2 pt-2 text-xs text-center" style={{ borderTop: '1px solid var(--rs-line)' }}>
-                        <div className="font-bold" style={{ color: 'var(--rs-cyan)' }}>強化次數: {equip.scroll_upgrade}</div>
-                    {typeof equip.scroll_upgradable === 'number' && <div className="maple-rs-note mt-0.5">可升級次數: {equip.scroll_upgradable}</div>}
-                     </div>
-                )}
-                {equip.item_option && equip.item_option.length > 0 && (
-                     <div className="w-full mt-2 pt-2 text-xs text-center space-y-0.5" style={{ borderTop: '1px solid var(--rs-line)', color: 'var(--rs-ink)' }}>
-                        {equip.item_option.map((opt, idx) => (
-                             <div key={idx}>
-                                {opt.option_type === '攻擊力' ? '攻擊力' : opt.option_type === '魔法攻擊力' ? '魔力' : opt.option_type} : +{opt.option_value}
-                             </div>
-                        ))}
-                     </div>
-                )}
-            </div>
-        </div>
-    </div>
+          <PetEquipmentTooltip equip={equip} />
+        </div>,
+        document.body,
+      )}
+    </>
   );
 };
 
@@ -462,10 +567,130 @@ const formatPetDate = (value?: string) => {
   return value.replace('T', ' ').replace('+08:00', '');
 };
 
+const PET_PERCENT_TYPE_PATTERN = /%|％|傷害|經驗值獲得量|爆擊機?率|無視.*防禦率|楓幣獲得量|道具掉落率|加持技能持續時間|最大\s*HP|最大\s*MP/i;
+
+// 台版專屬「寵物強化箱」官方 1/2/3 隻重疊遞增累加表（Nexon API 多隻重疊時會重複回傳最高階數值，需依序還原）
+const TMS_PET_REINFORCEMENT_TABLE: readonly {
+  pattern: RegExp;
+  unit: '%' | '';
+  tiers: readonly [number, number, number];
+}[] = [
+  { pattern: /物理攻擊力|魔法攻擊力|攻擊力|魔力/i, unit: '', tiers: [3, 6, 9] },
+  { pattern: /boss|首領/i, unit: '%', tiers: [5, 7, 8] },
+  { pattern: /無視/i, unit: '%', tiers: [5, 7, 8] },
+  { pattern: /爆擊|暴擊/i, unit: '%', tiers: [7, 10, 13] },
+  { pattern: /hp|mp/i, unit: '%', tiers: [7, 10, 13] },
+  { pattern: /經驗/i, unit: '%', tiers: [5, 7, 8] },
+];
+
+const formatPetPotentialValue = (raw: string | number, isPercent: boolean): string => {
+  const text = String(raw).trim();
+  if (!text) return '';
+  if (!/\d/.test(text)) return text;
+  const hasPercentUnit = isPercent || /[%％]/.test(text);
+  let core = text.replace(/[%％]/g, '').replace(/^\++/, '+').trim();
+  if (!/^[+-]/.test(core)) core = `+${core}`;
+  return hasPercentUnit ? `${core}%` : core;
+};
+
+const parseNumericPotential = (raw?: string | number | null): number | null => {
+  if (raw == null) return null;
+  const cleaned = String(raw).replace(/[+%％\s]/g, '');
+  if (!cleaned || !/^-?\d+(?:\.\d+)?$/.test(cleaned)) return null;
+  return Number(cleaned);
+};
+
+interface ResolvedPetPotential {
+  step: string;
+  type: string;
+  values: string;
+  numericValue: number | null;
+  unit: '%' | '';
+}
+
+const resolvePetReinforcements = (petEquipment?: PetEquipment | null) => {
+  const perPet: Record<1 | 2 | 3, ResolvedPetPotential[]> = { 1: [], 2: [], 3: [] };
+  if (!petEquipment) return { perPet, totals: [] as { type: string; total: number; unit: '%' | ''; breakdown: string[] }[] };
+
+  const activePets = ([1, 2, 3] as const).filter(num => Boolean(petEquipment[`pet_${num}_name`]));
+  const typeCount = new Map<string, number>();
+
+  activePets.forEach(num => {
+    const seenInPet = new Set<string>();
+    (petEquipment[`pet_${num}_potential`] ?? []).forEach(potential => {
+      const type = potential?.potential_type?.trim();
+      if (!type || seenInPet.has(type)) return;
+      seenInPet.add(type);
+      typeCount.set(type, (typeCount.get(type) ?? 0) + 1);
+    });
+  });
+
+  const runningRank = new Map<string, number>();
+  const summaryMap = new Map<string, { type: string; total: number; unit: '%' | ''; breakdown: string[] }>();
+
+  activePets.forEach(num => {
+    const list = (petEquipment[`pet_${num}_potential`] ?? []).flatMap((potential, index) => {
+      if (!potential) return [];
+      const type = potential.potential_type?.trim() ?? '';
+      const raw1 = potential.potential_increase1 ?? potential.potential_increase_1;
+      const raw2 = potential.potential_increase2 ?? potential.potential_increase_2;
+      const rawList = [raw1, raw2].filter((value): value is string | number => value != null && String(value).trim() !== '');
+      if (!type && rawList.length === 0) return [];
+
+      const rule = type ? TMS_PET_REINFORCEMENT_TABLE.find(item => item.pattern.test(type)) : undefined;
+      const isPercent = rule ? rule.unit === '%' : PET_PERCENT_TYPE_PATTERN.test(type);
+      const unit: '%' | '' = isPercent ? '%' : '';
+      const apiStepNum = Number.parseInt(String(potential.potential_step ?? '').trim(), 10);
+      const totalPetsWithType = type ? (typeCount.get(type) ?? 0) : 0;
+      const num1 = parseNumericPotential(raw1);
+      const num2 = parseNumericPotential(raw2);
+
+      // Nexon API 在 2/3 隻重疊時會把每隻都回傳為「最高階與最高階增量」，若吻合台版官方表則依序還原 1/2/3 階
+      const matchesStackedApi =
+        Boolean(rule) &&
+        totalPetsWithType >= 2 &&
+        totalPetsWithType <= 3 &&
+        apiStepNum === totalPetsWithType &&
+        num1 !== null &&
+        num1 === rule!.tiers[apiStepNum - 1] &&
+        (num2 === null || num2 === rule!.tiers[apiStepNum - 1]);
+
+      if (matchesStackedApi && rule && type) {
+        const rank = Math.min(3, (runningRank.get(type) ?? 0) + 1);
+        runningRank.set(type, rank);
+        const tierVal = rule.tiers[rank - 1];
+        const formattedSingle = formatPetPotentialValue(tierVal, isPercent);
+        const values = num2 !== null ? `${formattedSingle} / ${formattedSingle}` : formattedSingle;
+        const entry = summaryMap.get(type) ?? { type, total: 0, unit, breakdown: [] };
+        entry.total += tierVal;
+        entry.breakdown.push(`${tierVal}${unit}`);
+        summaryMap.set(type, entry);
+        return [{ step: String(rank), type, values, numericValue: tierVal, unit }];
+      }
+
+      const values = rawList.map(value => formatPetPotentialValue(value, isPercent)).join(' / ');
+      const step = String(potential.potential_step || index + 1).trim();
+      if (type && num1 !== null && num2 === null) {
+        const entry = summaryMap.get(type) ?? { type, total: 0, unit, breakdown: [] };
+        entry.total += num1;
+        entry.breakdown.push(`${num1}${unit}`);
+        summaryMap.set(type, entry);
+      }
+      return [{ step, type, values, numericValue: num1, unit }];
+    });
+
+    perPet[num] = list;
+  });
+
+  const totals = Array.from(summaryMap.values()).filter(item => item.breakdown.length >= 2);
+  return { perPet, totals };
+};
+
 const CharacterDetails: React.FC<CharacterDetailsProps> = ({ data, apiKey }) => {
   const { union, unionArtifact, symbolEquipment, petEquipment, familiar, setEffect, vMatrix, hexaMatrix, hexaMatrixStat, dojo, linkSkill, skill0, skill1, skill2, skill3, skill4, skillHyper, skill5, skill6, hyperStat, unionChampion } = data;
   const artifactExp = unionArtifact?.union_artifact_exp ?? union?.union_artifact_exp;
   const artifactPoints = union?.union_artifact_point ?? unionArtifact?.union_artifact_point;
+  const crystals = unionArtifact ? artifactSlots(unionArtifact.union_artifact_crystal ?? []) : [];
   const slotPoints = vMatrix?.character_v_matrix_remain_slot_upgrade_point;
   const [includeJanus, setIncludeJanus] = useState(true);
   const [includeHecate, setIncludeHecate] = useState(true);
@@ -536,11 +761,12 @@ const CharacterDetails: React.FC<CharacterDetailsProps> = ({ data, apiKey }) => 
         <LinkSkillSection linkSkill={linkSkill} />
       </div>
 
-      <div className="columns-1 lg:columns-2 gap-6 [column-fill:_balance] lg:-mb-6">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+      <div className="flex flex-col gap-6 min-w-0">
 
       {/* Union & Artifact - w-full + min-w-0 */}
-      <div className="maple-result-surface maple-rs-card w-full max-w-full min-w-0 break-inside-avoid mb-6 block self-stretch">
-        <SectionHeader icon={<Layers />} title="聯盟 & 神器" />
+      <div className="maple-result-surface maple-rs-card w-full max-w-full min-w-0">
+        <SectionHeader icon={<UnionBadge key={union?.union_grade} grade={union?.union_grade} />} title="聯盟 & 神器" />
         {(union || unionArtifact) && (
           <dl className="maple-rs-kpi-strip has-dividers">
             {union && (
@@ -567,25 +793,21 @@ const CharacterDetails: React.FC<CharacterDetailsProps> = ({ data, apiKey }) => 
           <>
             <div className="maple-rs-divider">
               <div className="maple-rs-crystal-grid">
-                {artifactCrystalNames.map((crystalName, idx) => {
-                  const crystal = unionArtifact.union_artifact_crystal?.[idx];
+                {crystals.map(({ crystal, name }, idx) => {
                   const expired = crystal?.validity_flag === '1';
-                  const active = Boolean(crystal) && !expired;
-                  const isLastSingleMobile = idx === artifactCrystalNames.length - 1 && artifactCrystalNames.length % 2 === 1;
+                  const level = crystal?.level ?? 0;
+                  const active = level > 0 && !expired;
+                  const isLastSingleMobile = idx === crystals.length - 1 && crystals.length % 2 === 1;
 
                   return (
-                    <div key={crystalName} className={`maple-rs-crystal-item ${active ? '' : 'is-inactive'} ${isLastSingleMobile ? 'col-span-2 lg:col-span-1' : ''}`}>
-                      <img
-                        src={artifactCrystalImages[idx]}
-                        alt={crystalName}
-                        className={`maple-rs-crystal-img ${active ? '' : 'is-inactive'}`}
-                      />
+                    <div key={`${idx}-${name}`} className={`maple-rs-crystal-item ${active ? '' : 'is-inactive'} ${isLastSingleMobile ? 'col-span-2 lg:col-span-1' : ''}`}>
+                      <ArtifactCrystalArt key={`${level}-${active}`} name={name} level={level} active={active} />
                       <div className="flex-1 min-w-0">
                         <div className="maple-rs-crystal-name">
-                          {(crystal?.name || crystalName)} <span style={{ color: active ? 'var(--rs-cyan)' : 'var(--rs-muted)' }}>Lv.{crystal?.level ?? 0}</span>
+                          {name} <span style={{ color: active ? 'var(--rs-cyan)' : 'var(--rs-muted)' }}>Lv.{level}</span>
                           {expired && <strong style={{ color: 'var(--hb-error)' }}> 已過期</strong>}
                         </div>
-                        {crystal ? (
+                        {crystal && (active || expired) ? (
                           <>
                             <div className="maple-rs-crystal-opt">{crystal?.crystal_option_name_1}</div>
                             <div className="maple-rs-crystal-opt">{crystal?.crystal_option_name_2}</div>
@@ -620,8 +842,126 @@ const CharacterDetails: React.FC<CharacterDetailsProps> = ({ data, apiKey }) => 
         )}
       </div>
 
-      {/* Symbols - w-full + min-w-0 */}
-      <div className="maple-result-surface maple-rs-card w-full min-w-0 break-inside-avoid mb-6 inline-block align-top">
+      {/* Pets - left column card */}
+      <div className="maple-result-surface maple-rs-card w-full min-w-0">
+        <SectionHeader icon={<PawPrint />} title="寵物資訊" />
+        {petEquipment ? (() => {
+          const { perPet, totals } = resolvePetReinforcements(petEquipment);
+          return (
+          <div>
+            {totals.length > 0 && (
+              <div className="maple-rs-pet-summary" aria-label="寵物強化效果總和">
+                <div className="maple-rs-pet-summary-head">
+                  <span className="maple-rs-pet-summary-title">寵物強化總和</span>
+                  <span className="maple-rs-note">依台版 1～3 隻遞增累加計算</span>
+                </div>
+                <div className="maple-rs-pet-summary-list">
+                  {totals.map(item => (
+                    <div key={item.type} className="maple-rs-pet-summary-row">
+                      <span className="maple-rs-pet-summary-name">{item.type}</span>
+                      <span className="maple-rs-pet-summary-val font-mono">
+                        +{item.total}{item.unit}
+                        <span className="maple-rs-pet-summary-break">({item.breakdown.join(' + ')})</span>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            {([1, 2, 3] as const).map(num => {
+              const petName = petEquipment[`pet_${num}_name`];
+              if (!petName) return null;
+              const petNick = petEquipment[`pet_${num}_nickname`];
+              const petIcon = petEquipment[`pet_${num}_icon`];
+              const petDescription = petEquipment[`pet_${num}_description`];
+              const petType = petEquipment[`pet_${num}_pet_type`];
+              const petSkills = petEquipment[`pet_${num}_skill`];
+              const petExpire = petEquipment[`pet_${num}_date_expire`];
+              const petAppearance = petEquipment[`pet_${num}_appearance`];
+              const petAppearanceIcon = petEquipment[`pet_${num}_appearance_icon`];
+              const petAuto = petEquipment[`pet_${num}_auto_skill`];
+              const petEquip = petEquipment[`pet_${num}_equipment`];
+              const potentials = perPet[num];
+              return (
+                <div key={num} className="maple-rs-pet-item">
+                  <div className="flex items-start gap-3">
+                    <img src={petIcon} alt={petName} className="maple-rs-pet-avatar" />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                        <div className="font-bold text-sm break-words" style={{ color: 'var(--rs-ink)' }}>{petNick || petName}</div>
+                        {petType && <span className="maple-pet-type-badge">{petType}</span>}
+                      </div>
+                      {petNick && petNick !== petName && <div className="maple-rs-note mt-0.5">名稱：{petName}</div>}
+                      {petDescription && <div className="maple-rs-muted mt-1">{petDescription}</div>}
+                    </div>
+                    {petEquip && <PetEquipDisplay equip={petEquip} />}
+                  </div>
+
+                  <div className="maple-rs-pet-meta-grid">
+                    <div className="space-y-1">
+                      <div>魔法時間：<span className="maple-rs-pet-val font-mono">{formatPetDate(petExpire)}</span></div>
+                      <div className="flex items-center gap-1.5">
+                        <span>外型：<span className="maple-rs-pet-val">{petAppearance || '-'}</span></span>
+                        {petAppearanceIcon && <img src={petAppearanceIcon} alt={petAppearance || petName} className="w-4 h-4 rounded object-contain" />}
+                      </div>
+                      {(petEquip?.item_shape || petEquip?.item_shape_icon) && (
+                        <div className="flex items-center gap-1.5">
+                          <span>裝備外型：<span className="maple-rs-pet-val">{petEquip.item_shape}</span></span>
+                          {petEquip.item_shape_icon && <img src={petEquip.item_shape_icon} alt={petEquip.item_shape || '裝備外型'} className="w-5 h-5 object-contain" />}
+                        </div>
+                      )}
+                      <div>技能：<span className="maple-rs-pet-val">{petSkills && petSkills.length > 0 ? petSkills.join('、') : '-'}</span></div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <div>
+                        <div className="font-bold mb-1" style={{ color: 'var(--rs-ink)' }}>自動加持技能</div>
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-1.5">
+                            {petAuto?.skill_1_icon && <img src={petAuto.skill_1_icon} className="w-4 h-4" />}
+                            <span className="maple-rs-pet-val">{petAuto?.skill_1 || '-'}</span>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            {petAuto?.skill_2_icon && <img src={petAuto.skill_2_icon} className="w-4 h-4" />}
+                            <span className="maple-rs-pet-val">{petAuto?.skill_2 || '-'}</span>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="pt-1">
+                        <div className="font-bold mb-1" style={{ color: 'var(--rs-ink)' }}>寵物強化</div>
+                        {potentials.length ? (
+                          <div className="space-y-1">
+                            {potentials.map(({ step, type, values }, idx) => (
+                              <div key={`${step}-${idx}`} className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+                                <span className="maple-pet-step-badge">
+                                  {/^\d+$/.test(step) ? `${step} 階` : step}
+                                </span>
+                                <span className="maple-rs-pet-val">
+                                  {[type, values].filter(Boolean).join(' ')}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <div className="maple-rs-note">尚未強化</div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          );
+        })() : (<div className="maple-rs-empty">無寵物資料</div>)}
+      </div>
+
+      </div>
+
+      <div className="flex flex-col gap-6 min-w-0">
+
+      {/* Symbols - right column top card */}
+      <div className="maple-result-surface maple-rs-card w-full min-w-0">
         <SectionHeader icon={<Hexagon />} title="符文 & 力量" />
         {symbolEquipment && (
           <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
@@ -712,99 +1052,8 @@ const CharacterDetails: React.FC<CharacterDetailsProps> = ({ data, apiKey }) => 
         })()}
       </div>
 
-      {/* Pets - independent column card */}
-      <div className="maple-result-surface maple-rs-card w-full min-w-0 break-inside-avoid mb-6 inline-block align-top">
-        <SectionHeader icon={<PawPrint />} title="寵物資訊" />
-        {petEquipment ? (
-          <div>
-            {([1, 2, 3] as const).map(num => {
-              const petName = petEquipment[`pet_${num}_name`];
-              if (!petName) return null;
-              const petNick = petEquipment[`pet_${num}_nickname`];
-              const petIcon = petEquipment[`pet_${num}_icon`];
-              const petDescription = petEquipment[`pet_${num}_description`];
-              const petType = petEquipment[`pet_${num}_pet_type`];
-              const petSkills = petEquipment[`pet_${num}_skill`];
-              const petExpire = petEquipment[`pet_${num}_date_expire`];
-              const petAppearance = petEquipment[`pet_${num}_appearance`];
-              const petAppearanceIcon = petEquipment[`pet_${num}_appearance_icon`];
-              const petAuto = petEquipment[`pet_${num}_auto_skill`];
-              const petEquip = petEquipment[`pet_${num}_equipment`];
-              const potentials = (petEquipment[`pet_${num}_potential`] ?? []).flatMap((potential, index) => {
-                if (!potential) return [];
-                const values = [
-                  potential.potential_increase1 ?? potential.potential_increase_1,
-                  potential.potential_increase2 ?? potential.potential_increase_2,
-                ].filter(value => value != null && value !== '').join(' / ');
-                if (!potential.potential_type && !values) return [];
-                const step = potential.potential_step || String(index + 1);
-                return [{ step, type: potential.potential_type, values }];
-              });
-              return (
-                <div key={num} className="maple-rs-pet-item">
-                  <div className="flex items-start gap-3">
-                    <img src={petIcon} alt={petName} className="maple-rs-pet-avatar" />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                        <div className="font-bold text-sm break-words" style={{ color: 'var(--rs-ink)' }}>{petNick || petName}</div>
-                        {petType && <span className="maple-pet-type-badge">{petType}</span>}
-                      </div>
-                      {petNick && petNick !== petName && <div className="maple-rs-note mt-0.5">名稱：{petName}</div>}
-                      {petDescription && <div className="maple-rs-muted mt-1">{petDescription}</div>}
-                    </div>
-                    {petEquip && <PetEquipDisplay equip={petEquip} />}
-                  </div>
-
-                  <div className="maple-rs-pet-meta-grid">
-                    <div className="space-y-1">
-                      <div>魔法時間：<span className="maple-rs-pet-val font-mono">{formatPetDate(petExpire)}</span></div>
-                      <div className="flex items-center gap-1.5">
-                        <span>外型：<span className="maple-rs-pet-val">{petAppearance || '-'}</span></span>
-                        {petAppearanceIcon && <img src={petAppearanceIcon} alt={petAppearance || petName} className="w-4 h-4 rounded object-contain" />}
-                      </div>
-                      {(petEquip?.item_shape || petEquip?.item_shape_icon) && (
-                        <div className="flex items-center gap-1.5">
-                          <span>裝備外型：<span className="maple-rs-pet-val">{petEquip.item_shape}</span></span>
-                          {petEquip.item_shape_icon && <img src={petEquip.item_shape_icon} alt={petEquip.item_shape || '裝備外型'} className="w-5 h-5 object-contain" />}
-                        </div>
-                      )}
-                      <div>技能：<span className="maple-rs-pet-val">{petSkills && petSkills.length > 0 ? petSkills.join('、') : '-'}</span></div>
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <div>
-                        <div className="font-bold mb-1" style={{ color: 'var(--rs-ink)' }}>自動加持技能</div>
-                        <div className="space-y-1">
-                          <div className="flex items-center gap-1.5">
-                            {petAuto?.skill_1_icon && <img src={petAuto.skill_1_icon} className="w-4 h-4" />}
-                            <span className="maple-rs-pet-val">{petAuto?.skill_1 || '-'}</span>
-                          </div>
-                          <div className="flex items-center gap-1.5">
-                            {petAuto?.skill_2_icon && <img src={petAuto.skill_2_icon} className="w-4 h-4" />}
-                            <span className="maple-rs-pet-val">{petAuto?.skill_2 || '-'}</span>
-                          </div>
-                        </div>
-                      </div>
-                      <div className="pt-1">
-                        <div className="font-bold mb-1" style={{ color: 'var(--rs-ink)' }}>寵物潛能</div>
-                        {potentials.length ? potentials.map(({ step, type, values }) => (
-                          <div key={step} className="flex flex-wrap items-baseline gap-x-1.5">
-                            <span className="maple-rs-note">{/^\d+$/.test(step) ? `第 ${step} 階` : step}</span>
-                            <span className="maple-rs-pet-val">{type} {values}</span>
-                          </div>
-                        )) : '無寵物潛能資料'}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        ) : (<div className="maple-rs-empty">無寵物資料</div>)}
-      </div>
-
-      {/* Set Effects - w-full + min-w-0 */}
-      <div className="maple-result-surface maple-rs-card w-full min-w-0 break-inside-avoid mb-6 inline-block align-top">
+      {/* Set Effects - right column middle card */}
+      <div className="maple-result-surface maple-rs-card w-full min-w-0">
         <SectionHeader icon={<Crown />} title="套裝效果" />
         <div>
           {setEffect?.set_effect.map((set, idx) => {
@@ -836,8 +1085,8 @@ const CharacterDetails: React.FC<CharacterDetailsProps> = ({ data, apiKey }) => 
         </div>
       </div>
 
-      {/* Dojo - w-full + min-w-0 */}
-      <div className="maple-result-surface maple-rs-card w-full min-w-0 self-start break-inside-avoid mb-6 block">
+      {/* Dojo - right column bottom card */}
+      <div className="maple-result-surface maple-rs-card w-full min-w-0">
            <SectionHeader icon={<Sword />} title="武陵道場" />
            {dojo ? (
              <div>
@@ -856,8 +1105,12 @@ const CharacterDetails: React.FC<CharacterDetailsProps> = ({ data, apiKey }) => 
            ) : (<div className="maple-rs-empty">無武陵道場紀錄</div>)}
       </div>
 
-      {/* Skills (V/Hexa) - w-full + min-w-0 */}
-      <div className="maple-result-surface maple-rs-card maple-core-skills w-full min-w-0 break-inside-avoid mb-6 inline-block align-top">
+      </div>
+      </div>
+
+      <div className="space-y-6">
+      {/* Skills (V/Hexa) - full width 6-column grid so upper 2-column masonry stays balanced */}
+      <div className="maple-result-surface maple-rs-card maple-core-skills w-full min-w-0">
         {hexaMatrix && hexaMatrix.character_hexa_core_equipment && hexaMatrix.character_hexa_core_equipment.length > 0 && (
           <div>
             {(() => {
@@ -892,7 +1145,7 @@ const CharacterDetails: React.FC<CharacterDetailsProps> = ({ data, apiKey }) => 
                     </div>
                 );
             })()}
-            <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2.5">
               {hexaMatrix.character_hexa_core_equipment.map((core, idx) => (
                    <CoreItem key={idx} icon={findSkillIcon(core.hexa_core_name)} name={core.hexa_core_name} level={core.hexa_core_level}>
                      {!!core.linked_skill?.length && (
@@ -912,7 +1165,7 @@ const CharacterDetails: React.FC<CharacterDetailsProps> = ({ data, apiKey }) => 
               <h4 className="maple-rs-subhead-title">V 矩陣</h4>
               {slotPoints != null && <span className="maple-rs-meta-inline">剩餘欄位強化點數 <strong>{slotPoints}</strong></span>}
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2.5">
               {[...vMatrix.character_v_core_equipment].sort((a, b) => b.slot_level - a.slot_level).map(core => {
                 const skills = [core.v_core_skill_1, core.v_core_skill_2, core.v_core_skill_3].filter(Boolean);
                 return (
@@ -927,20 +1180,25 @@ const CharacterDetails: React.FC<CharacterDetailsProps> = ({ data, apiKey }) => 
         )}
       </div>
 
-      </div>
-
-        <div className="space-y-6 -mt-6 lg:mt-0">
         <Familiar data={{ ...data, familiar }} />
 
         {/* HEXA Stats - full width like LinkSkillSection */}
         {hexaMatrixStat && (
         <div className="maple-result-surface maple-rs-card maple-hexa-stats w-full min-w-0">
           <SectionHeader icon={<Hexagon />} title="HEXA 屬性" meta={savedCount > 0 && (
-            <MapleTabs<number> label="HEXA 屬性預設切換" className="maple-compact-tabs" minSlot={94}
+            <MapleTabs<number> label="HEXA 屬性預設切換" className="maple-number-tabs" minSlot={40}
               value={hexaPreset} onChange={setHexaPreset}
-              tabs={Array.from({ length: savedCount + 1 }, (_, key) => ({
-                key, label: key === 0 ? '目前生效' : `儲存預設 ${key}`,
-              }))} />
+              tabs={Array.from({ length: savedCount + 1 }, (_, key) => {
+                const title = key === 0 ? '目前生效' : `儲存預設 ${key}`;
+                return {
+                  key,
+                  label: (
+                    <span title={title} aria-label={title}>
+                      {key}{key === 0 && <span className="maple-tab-live" aria-hidden="true" />}
+                    </span>
+                  ),
+                };
+              })} />
           )} />
           {(() => {
             const totals: Record<string, number> = {};

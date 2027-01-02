@@ -2,15 +2,15 @@
   --dash-ink: #0b2635;
   --dash-muted: #1e3d4f;
   --dash-amber: #8a4b00;
-  --dash-cyan: #045466;
+  --dash-cyan: #0b7c93;
   --dash-line: #08697d33;
   --dash-fill: #e8f5f7;
   --dash-glow: #bff5fa;
   --dash-bar: linear-gradient(90deg, #1ea8be, #48c9db);
   --dash-bar-solid: #169fb5;
   --dash-bar-soft: #169fb528;
-  --dash-accent-btn: #0d8ea3;
-  --dash-accent-btn-hover: #0a788a;
+  --dash-accent-btn: #149cb3;
+  --dash-accent-btn-hover: #0e8297;
 }
 
 .dark .maple-dashboard {
@@ -466,52 +466,81 @@ html[data-background-theme] #maplestory-root .maple-topbar .maple-query-field in
   }
 }
 
-/* Tools read as one set instead of four competing colours. */
+/* Tinted liquid-glass action buttons: restore each tool's signature hue while keeping liquid glass & spring motion. */
 .maple-tool-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100% }
 .maple-tool-grid:has(> .maple-open-tools) { margin-bottom: 8px }
+
 html body #maplestory-root#maplestory-root .maple-tool-grid > button[class] {
+  --tool-bg: linear-gradient(135deg, rgb(34 211 238 / 84%), rgb(14 165 183 / 90%) 55%, rgb(8 145 178 / 90%));
+  --tool-bg-hover: linear-gradient(135deg, rgb(103 232 249 / 92%), rgb(6 182 212 / 95%) 55%, rgb(14 116 144 / 94%));
+  --tool-bg-dark: linear-gradient(135deg, rgb(6 182 212 / 74%), rgb(8 145 178 / 84%) 55%, rgb(14 116 144 / 84%));
+  --tool-border: rgb(255 255 255 / 42%);
+  --tool-border-hover: rgb(255 255 255 / 68%);
+  --tool-glow: rgb(8 145 178 / 34%);
+  --tool-glow-hover: rgb(8 145 178 / 48%);
+  --hb-button-edge:
+    inset 0 1px 1px rgb(255 255 255 / 62%),
+    inset 0 -1px 1px rgb(0 0 0 / 16%),
+    inset 0 5px 10px rgb(255 255 255 / 14%);
   flex-direction: column;
   gap: 6px;
   margin: 0;
   padding: 12px 6px;
-  border: 1px solid rgb(255 255 255 / 72%) !important;
+  border: 1px solid var(--tool-border) !important;
   border-radius: 14px;
   background:
-    var(--hb-card-light),
-    linear-gradient(135deg, rgb(255 255 255 / 52%), rgb(196 244 255 / 20%) 55%, rgb(255 255 255 / 30%)),
-    rgb(255 255 255 / 22%) !important;
-  box-shadow: var(--hb-button-edge) !important;
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
-  color: var(--dash-cyan) !important;
+    radial-gradient(ellipse 64px 36px at var(--lg-mx, 50%) var(--lg-my, 50%), var(--hb-press-light, var(--hb-hover-light, transparent)), transparent),
+    linear-gradient(180deg, rgb(255 255 255 / 32%), rgb(255 255 255 / 6%) 46%, transparent 54%),
+    var(--tool-bg) !important;
+  box-shadow: var(--hb-button-edge), 0 6px 16px -4px var(--tool-glow) !important;
+  color: #ffffff !important;
   font-size: 12.5px;
-  text-shadow: 0 0 1px rgb(255 255 255 / 92%), 0 1px 5px rgb(255 255 255 / 68%) !important;
-  -webkit-text-fill-color: currentColor !important;
-  & svg { color: inherit !important; stroke: currentColor !important; filter: none !important }
+  text-shadow: 0 1px 2px rgb(0 12 24 / 42%) !important;
+  -webkit-text-fill-color: #ffffff !important;
+  & svg { color: #ffffff !important; stroke: #ffffff !important; filter: drop-shadow(0 1px 2px rgb(0 12 24 / 32%)) !important }
 }
-html body #maplestory-root#maplestory-root .maple-tool-grid > button[class]:is(:hover, :focus-visible):not(:disabled) {
-  border-color: rgb(8 138 164 / 54%) !important;
-  background:
-    var(--hb-card-light),
-    linear-gradient(135deg, rgb(255 255 255 / 68%), rgb(180 244 255 / 36%)),
-    rgb(224 250 255 / 34%) !important;
+html body #maplestory-root#maplestory-root .maple-tool-grid > button.maple-character-card-button {
+  --tool-bg: linear-gradient(135deg, rgb(167 139 250 / 88%), rgb(139 92 246 / 92%) 55%, rgb(124 58 237 / 92%));
+  --tool-bg-hover: linear-gradient(135deg, rgb(196 181 253 / 94%), rgb(139 92 246 / 96%) 55%, rgb(109 40 217 / 95%));
+  --tool-bg-dark: linear-gradient(135deg, rgb(139 92 246 / 76%), rgb(124 58 237 / 86%) 55%, rgb(109 40 217 / 86%));
+  --tool-glow: rgb(124 58 237 / 34%);
+  --tool-glow-hover: rgb(124 58 237 / 48%);
+}
+html body #maplestory-root#maplestory-root .maple-tool-grid > button.maple-ai-check-button {
+  --tool-bg: linear-gradient(135deg, rgb(129 140 248 / 88%), rgb(99 102 241 / 92%) 55%, rgb(79 70 229 / 92%));
+  --tool-bg-hover: linear-gradient(135deg, rgb(165 180 252 / 94%), rgb(99 102 241 / 96%) 55%, rgb(67 56 202 / 95%));
+  --tool-bg-dark: linear-gradient(135deg, rgb(99 102 241 / 76%), rgb(79 70 229 / 86%) 55%, rgb(67 56 202 / 86%));
+  --tool-glow: rgb(79 70 229 / 34%);
+  --tool-glow-hover: rgb(79 70 229 / 48%);
+}
+html body #maplestory-root#maplestory-root .maple-tool-grid > button.maple-calculator-open-button {
+  --tool-bg: linear-gradient(135deg, rgb(52 211 153 / 86%), rgb(16 185 129 / 92%) 55%, rgb(5 150 105 / 92%));
+  --tool-bg-hover: linear-gradient(135deg, rgb(110 231 183 / 92%), rgb(16 185 129 / 96%) 55%, rgb(4 120 87 / 95%));
+  --tool-bg-dark: linear-gradient(135deg, rgb(16 185 129 / 76%), rgb(5 150 105 / 86%) 55%, rgb(4 120 87 / 86%));
+  --tool-glow: rgb(5 150 105 / 34%);
+  --tool-glow-hover: rgb(5 150 105 / 48%);
+}
+html body #maplestory-root#maplestory-root .maple-tool-grid > button.maple-boss-calculator-open-button {
+  --tool-bg: linear-gradient(135deg, rgb(251 113 133 / 88%), rgb(244 63 94 / 92%) 55%, rgb(225 29 72 / 92%));
+  --tool-bg-hover: linear-gradient(135deg, rgb(253 164 175 / 94%), rgb(244 63 94 / 96%) 55%, rgb(190 18 60 / 95%));
+  --tool-bg-dark: linear-gradient(135deg, rgb(244 63 94 / 76%), rgb(225 29 72 / 86%) 55%, rgb(190 18 60 / 86%));
+  --tool-glow: rgb(225 29 72 / 34%);
+  --tool-glow-hover: rgb(225 29 72 / 48%);
 }
 html.dark body #maplestory-root#maplestory-root .maple-tool-grid > button[class] {
-  border-color: rgb(190 240 255 / 34%) !important;
   background:
-    var(--hb-card-light),
-    linear-gradient(135deg, rgb(255 255 255 / 14%), rgb(126 234 248 / 6%) 55%, rgb(165 184 255 / 10%)),
-    rgb(186 238 255 / 7%) !important;
-  color: #9ef3ff !important;
-  text-shadow: 0 1px 2px rgb(0 8 20 / 92%), 0 0 7px rgb(0 8 20 / 68%) !important;
+    radial-gradient(ellipse 64px 36px at var(--lg-mx, 50%) var(--lg-my, 50%), var(--hb-press-light, var(--hb-hover-light, transparent)), transparent),
+    linear-gradient(180deg, rgb(255 255 255 / 26%), rgb(255 255 255 / 4%) 46%, transparent 54%),
+    var(--tool-bg-dark) !important;
+  box-shadow: var(--hb-button-edge), 0 6px 18px -4px var(--tool-glow) !important;
 }
-html.dark body #maplestory-root#maplestory-root .maple-tool-grid > button[class]:is(:hover, :focus-visible):not(:disabled) {
-  border-color: rgb(142 243 255 / 64%) !important;
+html body #maplestory-root#maplestory-root .maple-tool-grid > button[class]:is(:hover, :focus-visible):not(:disabled) {
+  border-color: var(--tool-border-hover) !important;
   background:
-    var(--hb-card-light),
-    linear-gradient(135deg, rgb(255 255 255 / 22%), rgb(118 230 246 / 16%)),
-    rgb(126 234 248 / 14%) !important;
-  color: #ecfdff !important;
+    radial-gradient(ellipse 96px 56px at var(--lg-mx, 50%) var(--lg-my, 28%), rgb(255 255 255 / 42%), rgb(255 255 255 / 12%) 46%, transparent 76%),
+    linear-gradient(180deg, rgb(255 255 255 / 38%), rgb(255 255 255 / 8%) 46%, transparent 54%),
+    var(--tool-bg-hover) !important;
+  box-shadow: var(--hb-button-edge), 0 8px 22px -4px var(--tool-glow-hover) !important;
 }
 
 /* The radar fills the column under the attributes, so the middle never ends early. */
@@ -527,8 +556,8 @@ html.dark body #maplestory-root#maplestory-root .maple-tool-grid > button[class]
 #maplestory-root .maple-radar-panel :is(div, details, summary, p) { color: var(--dash-muted) }
 #maplestory-root .maple-radar-panel svg text.text-xs { fill: var(--dash-ink) }
 #maplestory-root .maple-radar-panel svg :is(polygon, line)[stroke="#334155"] { stroke: var(--dash-muted); stroke-opacity: .38 }
-#maplestory-root .maple-radar-panel svg polygon[stroke="#818cf8"] { stroke: var(--dash-cyan); fill: var(--dash-cyan); fill-opacity: .2 }
-#maplestory-root .maple-radar-panel svg circle[fill="#818cf8"] { fill: var(--dash-cyan) }
+#maplestory-root .maple-radar-panel svg polygon[stroke="#818cf8"] { stroke: var(--dash-bar-solid, #169fb5); fill: var(--dash-bar-solid, #169fb5); fill-opacity: .2 }
+#maplestory-root .maple-radar-panel svg circle[fill="#818cf8"] { fill: var(--dash-bar-solid, #169fb5) }
 
 /* The job's home town stays, as a taller scene that melts into the card. */
 html[data-background-theme] body #maplestory-root .maple-profile-banner {

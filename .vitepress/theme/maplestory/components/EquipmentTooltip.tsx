@@ -1,6 +1,6 @@
 import React from 'react';
 import { Flame } from 'lucide-react';
-import type { AndroidEquipmentPreset, CharacterAndroidEquipment, CharacterEquipment, EquipmentItem, CharacterSetEffect } from '../types';
+import type { AndroidEquipmentPreset, CharacterAndroidEquipment, CharacterEquipment, EquipmentItem, CharacterSetEffect, PetEquipment } from '../types';
 import { inferPotentialLineGrade } from '../potentialInference';
 import { detectWeaponItemLiberationStage, formatWeaponLiberationStage } from '../services/growthEventFormat';
 import { formatCrystalExpiry, isPermanentExpiry } from '../services/mapleExpiry';
@@ -8,6 +8,7 @@ import { TooltipWindowFrame, windowAsset, windowBg } from './TooltipWindowFrame'
 
 interface EquipmentTooltipProps {
   item: EquipmentItem;
+  originalIcon?: string;
   setEffect?: CharacterSetEffect;
   characterJob?: string;
   slotType?: string;
@@ -102,6 +103,15 @@ const getWeaponMetadata = (item: EquipmentItem, slotType?: string): WeaponMetada
   return WEAPON_METADATA.find(({ matcher }) => matcher.test(text))?.metadata || null;
 };
 
+// 光輝飾品（光輝 Boss 套裝）道具名稱清單
+const BRILLIANT_BOSS_ACCESSORY_KEYWORDS = [
+  '恍惚的惡夢',
+  '飢餓的血色冤魂',
+  '根源的耳語',
+  '死亡之誓',
+  '不朽的遺產',
+] as const;
+
 const getScissorUsageLabel = (item: EquipmentItem, setName?: string): string => {
   const cuttableCount = Number(item.cuttable_count);
   if (!Number.isFinite(cuttableCount) || cuttableCount <= 0 || cuttableCount >= 255) return '';
@@ -109,7 +119,7 @@ const getScissorUsageLabel = (item: EquipmentItem, setName?: string): string => 
   // 台版目前已知會顯示白金神奇剪刀次數的裝備範圍。
   const itemName = String(item.item_name || '');
   const isEternal = itemName.includes('永恆') && /斗篷|披風|手套|鞋/.test(itemName);
-  const isBrilliantBoss = setName?.includes('光輝Boss') || /根源的耳語|死亡之誓|不朽的遺產/.test(itemName);
+  const isBrilliantBoss = /光輝/i.test(setName || '') || BRILLIANT_BOSS_ACCESSORY_KEYWORDS.some(k => itemName.includes(k));
   const isKnownLimitedCutItem = /米特拉的憤怒|全面控制核心/.test(itemName);
   if (!isEternal && !isBrilliantBoss && !isKnownLimitedCutItem) return '';
 
@@ -355,10 +365,106 @@ const AppearanceDetail = ({ label, name, icon, description }: {
   </div>
 );
 
-export const TitleTooltip = ({ title }: { title: NonNullable<CharacterEquipment['title']> }) => (
+export const PetEquipmentTooltip = ({ equip }: { equip: PetEquipment }) => {
+  const iconSrc = equip.item_icon || equip.item_shape_icon || '';
+  const scrollCount = Number(equip.scroll_upgrade || 0);
+  const hasAlternateShape = Boolean(equip.item_shape && equip.item_shape !== equip.item_name);
+  const formattedDesc = equip.item_description ? formatDescription(equip.item_description, equip.item_name || '') : '';
+  const hasStats = Boolean(equip.item_option?.length) || equip.scroll_upgradable !== undefined;
+
+  return (
+    <EquipmentWindow>
+      <div className="px-3 pt-[0px] pb-[3px] text-center relative leading-none">
+        <h3 className="font-bold text-white relative z-10 block m-0 p-0 text-sm leading-none">
+          {equip.item_name || '寵物裝備'}
+          {scrollCount > 0 ? ` (+${scrollCount})` : ''}
+        </h3>
+      </div>
+
+      <DotDivider />
+
+      <div className="pl-3 pr-1 py-[3px] relative">
+        <div className="relative flex justify-between items-end gap-3">
+          <div className="relative w-[64px] h-[64px] bg-no-repeat bg-[length:64px_64px]" style={windowBg('itemIcon_base.png')}>
+            <div className="absolute inset-0 pointer-events-none bg-[length:64px_64px]" style={windowBg('itemIcon_shade.png')} />
+            <div className="relative w-full h-full overflow-hidden">
+              {iconSrc && (
+                <img
+                  src={iconSrc}
+                  alt={equip.item_name || '寵物裝備'}
+                  className="absolute max-w-6 max-h-6 top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 scale-[2]"
+                />
+              )}
+            </div>
+          </div>
+          <div className="flex flex-col items-end gap-y-[4px] text-[12px] leading-3">
+            <div className="flex flex-wrap justify-end gap-1">
+              <CategoryBadge label="寵物裝備" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {hasAlternateShape && (
+        <>
+          <DotDivider />
+          <div className="px-3 py-[3px] space-y-1 relative z-10">
+            <div className="flex items-center text-[11px] leading-tight">
+              <span className="text-slate-400 w-24 shrink-0 font-medium text-left">目前外型</span>
+              <span className="text-white">{equip.item_shape}</span>
+            </div>
+          </div>
+        </>
+      )}
+
+      {hasStats && (
+        <>
+          <DotDivider />
+          <div className="px-3 py-[2px] relative z-10 bg-transparent space-y-[2px]">
+            {equip.item_option?.map((opt, idx) => (
+              <div key={idx} className="flex items-start text-[11px] leading-none">
+                <span className="text-slate-300 w-24 shrink-0 font-medium">
+                  {opt.option_type === '魔法攻擊力' ? '魔法攻擊力' : opt.option_type}:
+                </span>
+                <div className="flex-1 min-w-0 whitespace-nowrap">
+                  <span className="text-white">+{opt.option_value}</span>
+                </div>
+              </div>
+            ))}
+            {equip.scroll_upgradable !== undefined && (
+              <div className="flex items-center text-[11px] leading-none">
+                <span className="text-slate-300 w-24 shrink-0 font-medium">可使用卷軸數:</span>
+                <span className="text-white">{equip.scroll_upgradable}</span>
+              </div>
+            )}
+          </div>
+        </>
+      )}
+
+      {formattedDesc && (
+        <>
+          <DotDivider />
+          <div className="px-3 py-[2px] text-xs text-slate-300 text-left relative z-10 leading-relaxed whitespace-pre-wrap break-words">
+            {formattedDesc}
+          </div>
+        </>
+      )}
+    </EquipmentWindow>
+  );
+};
+
+export const TitleTooltip = ({ title }: { title: NonNullable<CharacterEquipment['title']> }) => {
+  const hasDistinctShape = Boolean(
+    title.title_shape_name && (
+      title.title_shape_name !== title.title_name ||
+      (title.title_shape_icon && title.title_shape_icon !== title.title_icon) ||
+      (title.title_shape_description && title.title_shape_description !== title.title_description)
+    ),
+  );
+  return (
   <EquipmentWindow>
     <AppearanceDetail label="稱號本體" name={title.title_name} icon={title.title_icon} description={title.title_description} />
-    {title.title_shape_name && (
+    {hasDistinctShape && (
       <>
         <DotDivider />
         <AppearanceDetail label="套用外型" name={title.title_shape_name} icon={title.title_shape_icon} description={title.title_shape_description} />
@@ -377,7 +483,8 @@ export const TitleTooltip = ({ title }: { title: NonNullable<CharacterEquipment[
       );
     })}
   </EquipmentWindow>
-);
+  );
+};
 
 export const AndroidTooltip = ({ android, active, selected, available, onSelect }: {
   android: AndroidEquipmentPreset & Pick<CharacterAndroidEquipment, 'android_cash_item_equipment'>;
@@ -459,7 +566,7 @@ export const AndroidTooltip = ({ android, active, selected, available, onSelect 
   );
 };
 
-const EquipmentTooltip: React.FC<EquipmentTooltipProps> = ({ item, setEffect, characterJob, slotType, showSetEffect, medalShape }) => {
+const EquipmentTooltip: React.FC<EquipmentTooltipProps> = ({ item, originalIcon, setEffect, characterJob, slotType, showSetEffect, medalShape }) => {
   const isPuzzlePiece = slotType === 'PuzzlePiece';
   const isGem = item.item_name.includes('寶玉') || item.item_equipment_part === '寶石' || item.item_equipment_slot === '寶石';
   const getPotGradeInfo = (grade: string) => {
@@ -689,12 +796,9 @@ const EquipmentTooltip: React.FC<EquipmentTooltipProps> = ({ item, setEffect, ch
           if (keywords.some(k => itemName.includes(k))) return true;
       }
 
-      // 光輝Boss套裝
-      if (setName.includes('光輝Boss')) {
-          const keywords = [
-             '根源的耳語', '死亡之誓', '不朽的遺產'
-          ];
-          if (keywords.some(k => itemName.includes(k))) return true;
+      // 光輝飾品 / 光輝Boss套裝
+      if (/光輝/i.test(setName)) {
+          if (BRILLIANT_BOSS_ACCESSORY_KEYWORDS.some(k => itemName.includes(k))) return true;
       }
 
       // Dawn Boss (黎明BOSS)
@@ -878,20 +982,53 @@ const EquipmentTooltip: React.FC<EquipmentTooltipProps> = ({ item, setEffect, ch
            )}
           </div>
 
-          {medalShape?.medal_shape_name && (
-            <>
-              <DotDivider />
-              <AppearanceDetail label="勳章外型" name={medalShape.medal_shape_name} icon={medalShape.medal_shape_icon}
-                description={medalShape.medal_shape_description !== item.item_description ? medalShape.medal_shape_description : null} />
-            </>
-          )}
-          {medalShape?.medal_shape_changed_name && (
-            <>
-              <DotDivider />
-              <AppearanceDetail label="套用勳章外型" name={medalShape.medal_shape_changed_name} icon={medalShape.medal_shape_changed_icon}
-                description={medalShape.medal_shape_changed_description} />
-            </>
-          )}
+          {(() => {
+            const baseName = medalShape?.medal_shape_name?.trim();
+            const changedName = medalShape?.medal_shape_changed_name?.trim();
+            const sameAsChanged = Boolean(
+              baseName && changedName &&
+              baseName === changedName &&
+              (medalShape?.medal_shape_icon || '') === (medalShape?.medal_shape_changed_icon || '') &&
+              (medalShape?.medal_shape_description || '') === (medalShape?.medal_shape_changed_description || ''),
+            );
+            const showBaseShape = Boolean(
+              baseName && !sameAsChanged && (
+                baseName !== item.item_name ||
+                (medalShape?.medal_shape_description && medalShape.medal_shape_description !== item.item_description)
+              ),
+            );
+            const showChangedShape = Boolean(
+              changedName && (
+                changedName !== item.item_name ||
+                (medalShape?.medal_shape_changed_description && medalShape.medal_shape_changed_description !== item.item_description)
+              ),
+            );
+            const showOriginalFallback = Boolean(showChangedShape && !showBaseShape && item.item_name);
+            return (
+              <>
+                {showBaseShape && (
+                  <>
+                    <DotDivider />
+                    <AppearanceDetail label="勳章本體" name={medalShape?.medal_shape_name} icon={medalShape?.medal_shape_icon}
+                      description={medalShape?.medal_shape_description !== item.item_description ? medalShape?.medal_shape_description : null} />
+                  </>
+                )}
+                {showOriginalFallback && (
+                  <>
+                    <DotDivider />
+                    <AppearanceDetail label="勳章本體" name={item.item_name} icon={originalIcon || item.item_icon} />
+                  </>
+                )}
+                {showChangedShape && (
+                  <>
+                    <DotDivider />
+                    <AppearanceDetail label="套用外型" name={medalShape?.medal_shape_changed_name} icon={medalShape?.medal_shape_changed_icon}
+                      description={medalShape?.medal_shape_changed_description !== item.item_description ? medalShape?.medal_shape_changed_description : null} />
+                  </>
+                )}
+              </>
+            );
+          })()}
 
           {slotType !== 'Puzzle' && <DotDivider />}
 

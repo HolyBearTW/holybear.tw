@@ -813,7 +813,7 @@ html:is(.dark, :not(.dark)) body #maplestory-root .maple-ai-settings-button:hove
 }
 
 /* ==========================================================================
- * 8. Familiar Section (High-Contrast VIP/Link Slots, Unified Cyan Chrome)
+ * 8. Familiar Section (Official UI Integration, Unified Cards & Tooltip)
  * ========================================================================== */
 
 html:is(.dark, :not(.dark)) body #maplestory-root .maple-familiar-section {
@@ -829,17 +829,23 @@ html:is(.dark, :not(.dark)) body #maplestory-root .maple-familiar-section {
 }
 
 :is(.maple-familiar-section, .maple-familiar-detail) {
-  --familiar-card: rgb(255 255 255 / 86%);
-  --familiar-row: rgb(233 246 249 / 88%);
+  --familiar-card: rgba(246, 252, 254, 0.92);
+  --familiar-card-border: rgba(8, 105, 125, 0.22);
+  --familiar-card-shadow: 0 2px 8px rgba(8, 45, 65, 0.06);
+  --familiar-row: rgba(8, 130, 155, 0.08);
+  --familiar-row-border: rgba(8, 105, 125, 0.14);
   --familiar-sub: #405f6e;
   --familiar-accent: #055769;
-  --familiar-gold: #754300;
+  --familiar-gold: #8a5200;
   overflow-wrap: anywhere;
 }
 
 html.dark :is(.maple-familiar-section, .maple-familiar-detail) {
-  --familiar-card: rgb(10 26 42 / 90%);
-  --familiar-row: rgb(24 52 70 / 86%);
+  --familiar-card: rgb(10 26 42 / 86%);
+  --familiar-card-border: rgba(118, 230, 246, 0.22);
+  --familiar-card-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+  --familiar-row: rgb(24 52 70 / 82%);
+  --familiar-row-border: rgba(118, 230, 246, 0.16);
   --familiar-sub: #bfd5e2;
   --familiar-accent: #88eaf9;
   --familiar-gold: #ffe092;
@@ -862,24 +868,26 @@ html.dark :is(.maple-familiar-section, .maple-familiar-detail) {
     }
   }
 
-  & :is(.maple-familiar-slots, .maple-familiar-cards) {
+  & .maple-familiar-slots {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 12px;
   }
 
   & .maple-familiar-cards {
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 205px), 1fr));
+    display: grid;
+    gap: 14px;
     margin-top: 20px;
   }
 
   & :is(.maple-familiar-slot, .maple-familiar-card) {
     min-width: 0;
     border-radius: var(--mm-radius-md);
-    border: 1px solid var(--mm-line) !important;
-    background: var(--hb-card-light, linear-gradient(transparent, transparent)), var(--familiar-card) !important;
+    border: 1px solid var(--familiar-card-border) !important;
+    background: var(--familiar-card) !important;
     color: var(--mm-ink) !important;
-    box-shadow: var(--hb-button-edge) !important;
+    box-shadow: var(--familiar-card-shadow) !important;
+    transition: border-color 150ms ease, box-shadow 150ms ease;
     &:has(.maple-familiar-name-btn:is(:hover, :focus-visible, [aria-expanded="true"])) {
       border-color: var(--mm-cyan) !important;
     }
@@ -891,7 +899,83 @@ html.dark :is(.maple-familiar-section, .maple-familiar-detail) {
     gap: 10px;
     padding: 12px;
     &.is-active { border-color: var(--mm-ok-line) !important }
-    &.is-vip .maple-familiar-slot-title { color: var(--mm-pink) !important }
+    &.is-vip {
+      border-color: rgba(202, 138, 4, 0.34) !important;
+      & .maple-familiar-slot-title { color: var(--familiar-gold) !important }
+    }
+  }
+
+  & .maple-familiar-slot-empty-col {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  & .maple-familiar-slot-empty-wrap {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 10px;
+    padding: 0;
+    text-align: left;
+  }
+
+  & .maple-familiar-option-placeholder {
+    border-style: dashed !important;
+    background: transparent !important;
+    opacity: 0.48;
+    justify-content: center;
+    color: var(--familiar-sub) !important;
+  }
+
+  & .maple-familiar-slot-empty-stage {
+    position: relative;
+    width: 24px;
+    height: 32px;
+    display: grid;
+    place-items: center;
+    flex: none;
+  }
+
+  & .maple-familiar-slot-empty-bg {
+    width: 24px;
+    height: 32px;
+    object-fit: contain;
+    image-rendering: pixelated;
+  }
+
+  & .maple-familiar-slot-vip-mark {
+    position: absolute;
+    inset: -2px;
+    width: 28px;
+    height: 36px;
+    max-width: none;
+    object-fit: contain;
+    image-rendering: pixelated;
+    pointer-events: none;
+  }
+
+  & .maple-familiar-slot-empty-fallback {
+    width: 24px;
+    height: 32px;
+    display: grid;
+    place-items: center;
+    border-radius: 4px;
+    border: 1px dashed var(--mm-line-strong);
+    background: var(--familiar-row);
+    color: var(--familiar-sub);
+    &.is-vip {
+      border-color: rgba(217, 152, 24, 0.62);
+      box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.28);
+      color: var(--familiar-gold);
+    }
+  }
+
+  & .maple-familiar-slot-empty-label {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--familiar-sub);
   }
 
   & .maple-familiar-slot-status {
@@ -918,8 +1002,8 @@ html.dark :is(.maple-familiar-section, .maple-familiar-detail) {
   }
 
   & .maple-familiar-card.is-special {
-    border-color: var(--mm-warn-line) !important;
-    background: linear-gradient(145deg, rgb(251 191 36 / 12%), transparent 60%), var(--familiar-card) !important;
+    border-color: rgba(180, 118, 18, 0.42) !important;
+    background: linear-gradient(145deg, rgb(251 191 36 / 9%), transparent 56%), var(--familiar-card) !important;
   }
 
   & .maple-familiar-name-btn {
@@ -945,34 +1029,66 @@ html.dark :is(.maple-familiar-section, .maple-familiar-detail) {
   & .maple-familiar-heading {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 12px;
     min-width: 0;
     font-size: 14px;
-    line-height: 1.4;
-    & strong { font-size: 15px }
+    line-height: 1.45;
+    & strong {
+      font-size: 15px;
+      line-height: 1.35;
+    }
+  }
+
+  & .maple-familiar-heading-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
   }
 
   & .maple-familiar-original {
     display: block;
     font-size: 12px;
+    line-height: 1.35;
     color: var(--familiar-sub);
   }
 
   & .maple-familiar-badges {
     display: flex;
-    gap: 4px;
+    gap: 5px;
     flex-wrap: wrap;
+    align-items: center;
     &:empty { display: none }
   }
 
   & :is(.maple-familiar-badges > span, .maple-familiar-slot-status) {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
     border-radius: 999px;
     padding: 2px 8px;
     font-size: 12px;
     font-weight: 700;
     line-height: 1.45;
   }
+
+  & .maple-familiar-mark-icon {
+    width: 12px;
+    height: 12px;
+    object-fit: contain;
+    image-rendering: pixelated;
+    flex: none;
+  }
+
   & .maple-familiar-special-badge { color: var(--familiar-gold) !important }
+}
+
+html.dark #maplestory-root .maple-familiar-section .maple-familiar-card.is-special {
+  border-color: rgba(251, 191, 36, 0.36) !important;
+  background: linear-gradient(145deg, rgb(251 191 36 / 10%), transparent 58%), var(--familiar-card) !important;
+}
+
+html.dark #maplestory-root .maple-familiar-section .maple-familiar-slot.is-vip {
+  border-color: rgba(251, 191, 36, 0.38) !important;
 }
 
 html:not(.dark) #maplestory-root .maple-familiar-section :is(.maple-familiar-summoned-badge, .maple-familiar-slot-status.is-active) {
@@ -991,19 +1107,28 @@ html:not(.dark) #maplestory-root .maple-familiar-section :is(.maple-familiar-sum
   display: grid;
   place-items: center;
   flex: none;
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
+  width: 24px;
+  height: 32px;
+  border-radius: 4px;
   color: var(--familiar-accent);
   background: var(--mm-cyan-soft);
+  &.is-vip {
+    box-shadow: 0 0 0 1.5px rgba(234, 179, 8, 0.65), 0 2px 8px rgba(180, 120, 10, 0.2);
+  }
   &.is-large {
-    width: 100%;
-    height: 110px;
+    width: auto;
+    height: auto;
+    min-width: 72px;
+    min-height: 72px;
+    max-width: 280px;
+    max-height: 240px;
+    border-radius: 0;
     background: transparent;
   }
-  & img {
+  & .maple-familiar-media-img {
     position: absolute;
     inset: 0;
+    z-index: 1;
     margin: auto;
     width: 100%;
     height: 100%;
@@ -1013,6 +1138,53 @@ html:not(.dark) #maplestory-root .maple-familiar-section :is(.maple-familiar-sum
     &.is-ready { opacity: 1 }
     @media (prefers-reduced-motion: no-preference) { transition: opacity 140ms ease }
   }
+  &.is-large .maple-familiar-media-img {
+    position: relative;
+    inset: auto;
+    width: auto;
+    height: auto;
+    max-width: 280px;
+    max-height: 240px;
+    object-fit: contain;
+    image-rendering: pixelated;
+  }
+  & .maple-familiar-card-edge {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    width: 100%;
+    height: 100%;
+    object-fit: fill;
+    image-rendering: pixelated;
+    pointer-events: none;
+  }
+  & .maple-familiar-card-vip-mark {
+    position: absolute;
+    inset: -3px;
+    z-index: 3;
+    width: calc(100% + 6px);
+    height: calc(100% + 6px);
+    object-fit: fill;
+    image-rendering: pixelated;
+    pointer-events: none;
+  }
+}
+
+.maple-familiar-vip-fallback-tag {
+  position: absolute;
+  top: -5px;
+  right: -6px;
+  z-index: 4;
+  padding: 1px 4px;
+  border-radius: 999px;
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: 0.04em;
+  background: linear-gradient(135deg, #f59e0b, #b45309);
+  color: #fffbeb;
+  border: 1px solid rgba(254, 243, 199, 0.78);
+  pointer-events: none;
 }
 
 :is(#maplestory-root .maple-familiar-section, .maple-familiar-detail) {
@@ -1020,6 +1192,7 @@ html:not(.dark) #maplestory-root .maple-familiar-section :is(.maple-familiar-sum
     display: block;
     font-size: 13px;
     font-weight: 700;
+    line-height: 1.35;
     color: var(--familiar-accent);
   }
 
@@ -1036,6 +1209,7 @@ html:not(.dark) #maplestory-root .maple-familiar-section :is(.maple-familiar-sum
     gap: 6px;
     padding: 6px 9px;
     border-radius: var(--mm-radius-sm);
+    border: 1px solid var(--familiar-row-border) !important;
     background: var(--familiar-row) !important;
     color: var(--mm-ink) !important;
     font-size: 13px;
@@ -1074,58 +1248,179 @@ html:not(.dark) #maplestory-root .maple-familiar-section :is(.maple-familiar-sum
 }
 
 body .maple-familiar-detail {
+  --familiar-detail-ink: #f4f9fc;
+  --familiar-detail-sub: #c6dce8;
+  --familiar-detail-accent: #8cf2ff;
+  --familiar-detail-row: rgba(255, 255, 255, 0.08);
+  --familiar-detail-row-border: rgba(148, 210, 232, 0.22);
+  --familiar-accent: #8cf2ff;
+  --familiar-sub: #c6dce8;
+  --familiar-row: rgba(255, 255, 255, 0.08);
+  --familiar-row-border: rgba(148, 210, 232, 0.22);
+  --mm-ink: #f4f9fc;
   position: fixed;
   z-index: 20000;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   box-sizing: border-box;
-  width: min(312px, calc(100vw - 24px));
+  width: min(329px, calc(100vw - 20px));
   max-height: calc(100dvh - 24px);
   padding: 12px;
   overflow: auto;
   overscroll-behavior: contain;
   pointer-events: none;
-  background: linear-gradient(155deg, rgb(119 224 246 / 10%), transparent 62%),
-    color-mix(in srgb, var(--mm-surface-elevated) 94%, transparent);
-  border: 1px solid var(--mm-line-strong);
-  border-radius: var(--mm-radius);
-  color: var(--mm-ink);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 22%), var(--mm-shadow);
+  background: linear-gradient(180deg, rgba(24, 34, 48, 0.96) 0%, rgba(14, 22, 34, 0.97) 58%, rgba(10, 16, 26, 0.98) 100%);
+  border: 1px solid rgba(168, 206, 230, 0.3);
+  border-radius: 14px;
+  color: var(--familiar-detail-ink);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 18px 44px rgba(0, 0, 0, 0.56);
   -webkit-backdrop-filter: blur(16px) saturate(150%);
   backdrop-filter: blur(16px) saturate(150%);
   line-height: 1.45;
   text-align: left;
   &.is-pinned { pointer-events: auto }
+  &.is-special { border-color: rgba(251, 191, 36, 0.44) }
   & .maple-familiar-portrait {
     position: relative;
-    padding: 22px 12px 8px;
-    border-radius: var(--mm-radius-md);
-    background: radial-gradient(ellipse at 50% 85%, rgb(35 190 213 / 24%), transparent 62%), var(--familiar-row);
+    display: grid;
+    place-items: center;
+    min-height: 248px;
+    padding: 18px 16px 14px;
+    border-radius: 10px;
+    overflow: hidden;
+    border: 1px solid rgba(148, 200, 228, 0.2);
+    background: radial-gradient(ellipse at 50% 78%, rgba(56, 189, 248, 0.22), rgba(14, 24, 38, 0.92) 68%), #0c1624;
   }
-  & .maple-familiar-grade {
+  & .maple-familiar-art.is-large {
+    color: var(--familiar-detail-accent);
+  }
+  & .maple-familiar-tooltip-mask {
     position: absolute;
-    z-index: 1;
+    inset: 0;
+    z-index: 2;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    opacity: 0.36;
+    pointer-events: none;
+  }
+  & .maple-familiar-symbol-corner {
+    position: absolute;
+    z-index: 3;
     top: 8px;
     left: 8px;
+    display: flex;
+    align-items: center;
+  }
+  & .maple-familiar-symbol-img {
+    width: auto;
+    height: auto;
+    max-width: 36px;
+    max-height: 36px;
+    image-rendering: pixelated;
+    filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.55));
+  }
+  & .maple-familiar-grade-tag {
+    position: absolute;
+    z-index: 3;
+    top: 8px;
+    right: 8px;
+  }
+  & .maple-familiar-grade {
     border-radius: 999px;
     padding: 3px 9px;
-    color: var(--mm-ink);
-    background: var(--mm-surface-elevated);
-    font-size: 12px;
+    color: #eef7fc;
+    background: rgba(24, 42, 62, 0.88);
+    border: 1px solid rgba(148, 197, 224, 0.28);
+    font-size: 11px;
     font-weight: 700;
-    &[data-grade="傳說"] { color: #fffbeb; background: #78500e }
-    &[data-grade="罕見"] { color: #faf5ff; background: #713e91 }
-    &[data-grade="稀有"] { color: #effcff; background: #085d75 }
+    &[data-grade="傳說"] { color: #fffbeb; background: rgba(120, 80, 14, 0.92); border-color: rgba(251, 191, 36, 0.48) }
+    &[data-grade="罕見"] { color: #faf5ff; background: rgba(113, 62, 145, 0.92); border-color: rgba(216, 180, 254, 0.42) }
+    &[data-grade="稀有"] { color: #effcff; background: rgba(8, 93, 117, 0.92); border-color: rgba(103, 232, 249, 0.42) }
   }
   & .maple-familiar-identity {
     display: grid;
-    gap: 3px;
+    gap: 4px;
     font-size: 13px;
-    color: var(--familiar-sub);
+    color: var(--familiar-detail-sub);
     text-align: center;
-    & strong { font-size: 17px; color: var(--mm-ink) }
-    & small { font-size: 12px }
+    & strong { font-size: 17px; color: #ffffff }
+    & .maple-familiar-detail-original { font-size: 13px; color: var(--familiar-detail-sub) }
+    & small { font-size: 12px; color: var(--familiar-detail-sub) }
+  }
+  & .maple-familiar-appearance-bar {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin: 2px auto 0;
+    padding: 4px 14px;
+    min-height: 28px;
+    max-width: 100%;
+    border-radius: 6px;
+    overflow: hidden;
+    border: 1px solid rgba(124, 232, 250, 0.24);
+    background: rgba(16, 36, 52, 0.88);
+  }
+  & .maple-familiar-appearance-bg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    opacity: 0.32;
+    pointer-events: none;
+  }
+  & .maple-familiar-look {
+    position: relative;
+    z-index: 1;
+    color: #8ef0ff !important;
+    font-weight: 700;
+  }
+  & .maple-familiar-grade-banner {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+  }
+  & .maple-familiar-grade-banner-img {
+    width: auto;
+    height: auto;
+    max-width: 100%;
+    max-height: 30px;
+    object-fit: contain;
+    image-rendering: pixelated;
+  }
+  & .maple-familiar-grade-banner-fallback {
+    display: inline-block;
+    padding: 3px 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    color: #f8fafc;
+    background: rgba(30, 58, 82, 0.9);
+    border: 1px solid rgba(148, 197, 224, 0.28);
+  }
+  & .maple-familiar-option {
+    background: rgba(255, 255, 255, 0.08) !important;
+    border: 1px solid rgba(148, 210, 232, 0.22) !important;
+    color: #f1f8fc !important;
+  }
+  & .maple-familiar-option-label {
+    color: #f1f8fc !important;
+  }
+  & .maple-familiar-option-value {
+    color: #7ceeff !important;
+  }
+  & .maple-familiar-special-box {
+    border-color: rgba(251, 191, 36, 0.42);
+    background: rgba(120, 74, 12, 0.38);
+    color: #fde68a;
+  }
+  & .maple-familiar-empty {
+    border-color: rgba(148, 197, 224, 0.28);
+    background: rgba(15, 29, 44, 0.72);
+    color: var(--familiar-detail-sub);
   }
 }
 

@@ -161,6 +161,7 @@ export const GrowthBackfillNotice = ({
         <div className="mt-5 flex flex-wrap justify-end gap-2">
           <button
             type="button"
+            data-no-glass=""
             onClick={onClose}
             className="maple-growth-notice-secondary rounded-lg border px-3 py-2 text-sm transition-colors"
           >
@@ -168,6 +169,7 @@ export const GrowthBackfillNotice = ({
           </button>
           <button
             type="button"
+            data-no-glass=""
             autoFocus
             onClick={onConfirm}
             className="maple-growth-notice-primary rounded-lg px-3 py-2 text-sm font-bold transition-colors"
@@ -445,7 +447,7 @@ const GrowthTracker: React.FC<GrowthTrackerProps> = ({
           onClick={() => { void handleResume(); }}
           className="maple-growth-create-button"
         >
-          {submitting ? <Loader2 className="h-3.5 w-3.5" /> : <Database className="h-3.5 w-3.5" />}
+          {submitting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Database className="h-3.5 w-3.5" />}
           {submitting ? '正在繼續追蹤...' : '繼續追蹤成長報告'}
         </button>
       </div>
@@ -473,6 +475,8 @@ const GrowthTracker: React.FC<GrowthTrackerProps> = ({
     ? `今日已送出 ${status.dailySubmitted ?? 0} / ${status.dailyLimit}`
     : null;
 
+  const inProgressCard = Boolean(creating || submitted || status?.tracked);
+
   const note = (
     <div className="absolute right-1.5 top-1/2 z-10 -translate-y-1/2">
       <button
@@ -485,7 +489,7 @@ const GrowthTracker: React.FC<GrowthTrackerProps> = ({
         onFocus={() => setShowNote(true)}
         onBlur={() => setShowNote(false)}
         onClick={() => setShowNote(true)}
-        className={`maple-growth-note-button ${creating ? 'maple-growth-note-button-progress' : ''}`}
+        className={`maple-growth-note-button ${inProgressCard ? 'maple-growth-note-button-progress' : ''}`}
       >
         <Info className="h-4 w-4" />
       </button>
@@ -570,7 +574,7 @@ const GrowthTracker: React.FC<GrowthTrackerProps> = ({
           onClick={() => setNoticeOpen(true)}
           className="maple-growth-create-button"
         >
-          {submitting ? <Loader2 className="h-3.5 w-3.5" /> : <Database className="h-3.5 w-3.5" />}
+          {submitting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Database className="h-3.5 w-3.5" />}
           {submitting ? '正在驗證並生成...' : '生成成長檔案'}
         </button>
         {note}

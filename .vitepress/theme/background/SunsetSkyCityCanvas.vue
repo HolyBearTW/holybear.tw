@@ -44,6 +44,7 @@ function setReady(value: boolean) {
 function loadImage(file: string) {
   return new Promise<HTMLImageElement>((resolve, reject) => {
     const image = new Image()
+    image.crossOrigin = 'anonymous'
     image.decoding = 'async'
     image.onload = () => {
       if (disposed) { image.src = ''; reject(new Error('Scene unmounted')); return }

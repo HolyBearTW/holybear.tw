@@ -73,10 +73,45 @@ describe('MapleStory job artwork mapping', () => {
     ]).toContain(first)
   })
 
-  it('references every imported source image exactly once and only existing files', () => {
+  it('references every artwork filename once, formats valid R2 paths, and covers them in _redirects', () => {
     expect(new Set(mappedFilenames).size).toBe(61)
     expect(mappedFilenames).toHaveLength(61)
-    expect(mappedFilenames.filter((filename) => !existsSync(join(artworkDirectory, filename)))).toEqual([])
+
+    for (const filename of mappedFilenames) {
+      expect(filename).toMatch(/^ClassArtwork_[A-Za-z0-9_(),.-]+\.png$/)
+    }
+
+    for (const [jobName, artwork] of Object.entries(JOB_ARTWORK_MAPPING)) {
+      if (!artwork) continue
+      if (typeof artwork === 'string') {
+        expect(resolveJobArtworkUrl(jobName)).toBe(`/maplestory/class-artwork/${artwork}`)
+      } else {
+        if (artwork.default) {
+          expect(resolveJobArtworkUrl(jobName)).toBe(`/maplestory/class-artwork/${artwork.default}`)
+        }
+        if (artwork.male) {
+          expect(resolveJobArtworkUrl(jobName, 'male')).toBe(`/maplestory/class-artwork/${artwork.male}`)
+        }
+        if (artwork.female) {
+          expect(resolveJobArtworkUrl(jobName, 'female')).toBe(`/maplestory/class-artwork/${artwork.female}`)
+        }
+      }
+    }
+
+    const redirectsRaw = readFileSync(join(process.cwd(), 'public', '_redirects'), 'utf8')
+    const redirectRules = redirectsRaw
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0 && !line.startsWith('#'))
+      .map((line) => line.split(/\s+/))
+    const artworkRedirect = redirectRules.find(([source]) => source === '/maplestory/class-artwork/*')
+    expect(artworkRedirect).toBeDefined()
+    expect(artworkRedirect?.[1]).toBe('https://cdn.holybear.tw/maplestory/class-artwork/:splat')
+    expect(['301', '302']).toContain(artworkRedirect?.[2])
+
+    if (existsSync(artworkDirectory)) {
+      expect(mappedFilenames.filter((filename) => !existsSync(join(artworkDirectory, filename)))).toEqual([])
+    }
   })
 
   it('returns a public URL without eagerly importing the image', () => {
