@@ -1,4 +1,4 @@
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import { GoogleGenerativeAI, HarmBlockThreshold, HarmCategory } from "@google/generative-ai";
 import { DashboardData } from "../types";
 import { DEFAULT_AI_MODEL, getAiModelOption, getGeminiModelsToTry, isCompatibleAiModel, isOpenAiModel } from "../data/aiModels";
 import type { AiModelOption, CompatibleAiServiceConfig } from "../data/aiModels";
@@ -6,6 +6,7 @@ import type { BossDamageAiSnapshot } from "../calculator/bossDamageCalculator";
 import { redactAiSecrets } from './aiErrorPrivacy';
 import { resolveCharacterLiberationDetails } from './growthEventFormat';
 import { getActiveUnionStats, isLegacyUnionSnapshot } from './unionRaider';
+import { getHyperStatPreset } from './statCalculator';
 
 // === Helper: 錯誤訊息美化 ===
 const extractRawErrorMessage = (error: any): string => {
@@ -93,6 +94,7 @@ const buildAiSnapshot = (data: DashboardData) => {
   const familiar = data.familiar;
   const familiarList = familiar?.familiar_list || familiar?.familiar_info || [];
   const previous = data.character_basic_7days_ago;
+  const hyper = getHyperStatPreset(data.hyperStat);
 
   const liberationDetails = resolveCharacterLiberationDetails(data.basic, data.equipment);
 
@@ -117,7 +119,7 @@ const buildAiSnapshot = (data: DashboardData) => {
     unspentResources: {
       ap: data.stat?.remain_ap || 0,
       abilityFame: data.ability?.remain_fame || 0,
-      hyperStatPoints: data.hyperStat?.hyper_stat_preset_1_remain_point || 0,
+      hyperStatPoints: hyper.remainPoints ?? data.hyperStat?.use_available_hyper_stat ?? 0,
       artifactAp: data.unionArtifact?.union_artifact_remain_ap || 0,
     },
     equipmentPreset: data.equipment?.preset_no,
@@ -127,9 +129,11 @@ const buildAiSnapshot = (data: DashboardData) => {
       grade: data.ability?.ability_grade,
       lines: (data.ability?.ability_info || []).map(line => ({ grade: line.ability_grade, value: line.ability_value })),
     },
-    hyperStats: (data.hyperStat?.hyper_stat_preset_1 || []).filter(stat => stat.stat_level > 0).map(stat => ({
+    hyperStatPreset: hyper.activePresetNo,
+    hyperStats: hyper.stats.filter(stat => stat.stat_level > 0).map(stat => ({
       type: stat.stat_type,
       level: stat.stat_level,
+      points: stat.stat_point,
       increase: stat.stat_increase,
     })),
     linkSkills: (data.linkSkill?.character_link_skill || []).map(skill => ({
@@ -689,10 +693,10 @@ export const analyzeCharacter = async (data: DashboardData, bossDamageSnapshot: 
       const model = genAI.getGenerativeModel({ 
         model: currentModel,
         safetySettings: [
-            { category: 'HARM_CATEGORY_HARASSMENT', threshold: 'BLOCK_NONE' },
-            { category: 'HARM_CATEGORY_HATE_SPEECH', threshold: 'BLOCK_NONE' },
-            { category: 'HARM_CATEGORY_SEXUALLY_EXPLICIT', threshold: 'BLOCK_NONE' },
-            { category: 'HARM_CATEGORY_DANGEROUS_CONTENT', threshold: 'BLOCK_NONE' },
+            { category: HarmCategory.HARM_CATEGORY_HARASSMENT, threshold: HarmBlockThreshold.BLOCK_NONE },
+            { category: HarmCategory.HARM_CATEGORY_HATE_SPEECH, threshold: HarmBlockThreshold.BLOCK_NONE },
+            { category: HarmCategory.HARM_CATEGORY_SEXUALLY_EXPLICIT, threshold: HarmBlockThreshold.BLOCK_NONE },
+            { category: HarmCategory.HARM_CATEGORY_DANGEROUS_CONTENT, threshold: HarmBlockThreshold.BLOCK_NONE },
         ]
       });
 
@@ -748,7 +752,7 @@ export const analyzeCharacter = async (data: DashboardData, bossDamageSnapshot: 
         }
       } catch (error) {
         if (iterator.return) {
-          await iterator.return().catch(() => undefined);
+          await iterator.return(undefined).catch(() => undefined);
         }
         throw error;
       }

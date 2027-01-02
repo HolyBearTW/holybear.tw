@@ -1,5 +1,5 @@
 import type {
-  CharacterBasic, CharacterEquipment, CharacterStat, DashboardData, OcidResponse
+  CharacterBasic, CharacterEquipment, CharacterSkill, CharacterStat, DashboardData, OcidResponse
 } from '../types';
 import { normalizeCharacterBasic } from './growthEventFormat';
 import { maintenanceFetch } from './maintenanceAccess';
@@ -316,7 +316,38 @@ export const fetchBossTeammateProfile = async (characterName: string, apiKey: st
   };
 };
 
-export const fetchCharacterData = async (characterName: string, apiKey: string, specificDate?: string, mode: 'full' | 'tools' | 'compare' = 'full'): Promise<DashboardData> => {
+// Keep the existing skill0 … skill6 properties for consumers of the full dashboard.
+export const SKILL_GRADES = [
+  { grade: '0', key: 'skill0' },
+  { grade: '1', key: 'skill1' },
+  { grade: '1.5', key: 'skill1_5' },
+  { grade: '2', key: 'skill2' },
+  { grade: '2.5', key: 'skill2_5' },
+  { grade: '3', key: 'skill3' },
+  { grade: '4', key: 'skill4' },
+  { grade: 'hyperpassive', key: 'skillHyperPassive' },
+  { grade: 'hyperactive', key: 'skillHyperActive' },
+  { grade: '5', key: 'skill5' },
+  { grade: '6', key: 'skill6' },
+] as const;
+
+type SkillGroups = Partial<Record<(typeof SKILL_GRADES)[number]['key'], CharacterSkill>>;
+export type SkillDashboardData = DashboardData & SkillGroups;
+
+const skillGradesFor = (basic: CharacterBasic) => {
+  const job = basic.character_class?.trim().toLowerCase();
+  const dualBlade = job === '影武者' || job === 'dual blade';
+  const advancement = readFiniteNumber(basic.character_class_level);
+  // Some profiles omit the advancement. A name-only profile has no job to query.
+  const includeHyper = advancement == null ? Boolean(job) : advancement >= 4;
+  return SKILL_GRADES.filter(({ grade }) => {
+    if (grade === '1.5' || grade === '2.5') return dualBlade;
+    if (grade === 'hyperpassive' || grade === 'hyperactive') return includeHyper;
+    return true;
+  });
+};
+
+export const fetchCharacterData = async (characterName: string, apiKey: string, specificDate?: string, mode: 'full' | 'tools' | 'compare' = 'full'): Promise<SkillDashboardData> => {
   const headers = {
     'x-bypass-key': apiKey,
     'accept': 'application/json'
@@ -371,48 +402,47 @@ export const fetchCharacterData = async (characterName: string, apiKey: string, 
     buildUrl('/character/set-effect', ocid, dateParam),
     buildUrl('/character/vmatrix', ocid, dateParam),
     buildUrl('/character/dojang', ocid, dateParam),
-    // Skills need extra params, so we build manually but conditionally add date
-    `${BASE_URL}/character/skill?ocid=${ocid}&character_skill_grade=5${dateParam ? `&date=${dateParam}` : ''}`,
-    `${BASE_URL}/character/skill?ocid=${ocid}&character_skill_grade=6${dateParam ? `&date=${dateParam}` : ''}`,
-    `${BASE_URL}/character/skill?ocid=${ocid}&character_skill_grade=0${dateParam ? `&date=${dateParam}` : ''}`,
-    `${BASE_URL}/character/skill?ocid=${ocid}&character_skill_grade=1${dateParam ? `&date=${dateParam}` : ''}`,
-    `${BASE_URL}/character/skill?ocid=${ocid}&character_skill_grade=2${dateParam ? `&date=${dateParam}` : ''}`,
-    `${BASE_URL}/character/skill?ocid=${ocid}&character_skill_grade=3${dateParam ? `&date=${dateParam}` : ''}`,
-    `${BASE_URL}/character/skill?ocid=${ocid}&character_skill_grade=4${dateParam ? `&date=${dateParam}` : ''}`,
     buildUrl('/character/popularity', ocid, dateParam),
     buildUrl('/character/hexamatrix-stat', ocid, dateParam),
     buildUrl('/character/beauty-equipment', ocid, dateParam),
     buildUrl('/character/android-equipment', ocid, dateParam),
   );
 
-  const responses: Response[] = [];
-  const BATCH_SIZE = 5; 
+  const BATCH_SIZE = 5;
+  const fetchBatch = (batch: string[]) => Promise.all(batch.map(async (url, idx) => {
+    await wait(idx * 50);
+    try {
+      return await fetchWithRetry(url, { headers });
+    } catch (err) {
+      console.warn(`[Partial Failure] Failed to fetch ${url}. Ignoring.`, err);
+      return new Response(JSON.stringify({}), { status: 404, statusText: "Partial Failure" });
+    }
+  }));
 
-  for (let i = 0; i < urls.length; i += BATCH_SIZE) {
-    const batch = urls.slice(i, i + BATCH_SIZE);
-    const batchRes = await Promise.all(batch.map(async (url, idx) => {
-        await wait(idx * 50); 
-        try {
-          return await fetchWithRetry(url, { headers });
-        } catch (err) {
-          console.warn(`[Partial Failure] Failed to fetch ${url}. Ignoring.`, err);
-          return new Response(JSON.stringify({}), { status: 404, statusText: "Partial Failure" });
-        }
-    }));
-    responses.push(...batchRes);
-    if (i + BATCH_SIZE < urls.length) await wait(500); 
-  }
-
-  const [
-    basicRes, statRes, equipRes, abilityRes, hyperRes, artifactRes, petRes, symbolRes, hexaRes, cashItemRes,
-    linkRes, unionRes, unionRaiderRes, unionChampionRes, familiarRes, setRes, vmatrixRes, dojoRes,
-    skill5Res, skill6Res, skill0Res, skill1Res, skill2Res, skill3Res, skill4Res,
-    popularityRes, hexaStatRes, beautyRes, androidRes
-  ] = responses;
-
+  // Reuse the first batch's profile to schedule only relevant skills for this date.
+  const [basicRes, ...responses] = await fetchBatch(urls.slice(0, BATCH_SIZE));
   const profile = await readNexonJson<CharacterBasic>(basicRes);
   if (!profile) throw new Error('Failed to fetch basic character details. API might be unstable or maintenance.');
   const basic = normalizeCharacterBasic(profile);
+  const grades = mode === 'full' ? skillGradesFor(basic) : [];
+  for (const { grade } of grades) {
+    urls.push(`${buildUrl('/character/skill', ocid, dateParam)}&character_skill_grade=${grade}`);
+  }
+  for (let i = BATCH_SIZE; i < urls.length; i += BATCH_SIZE) {
+    await wait(500);
+    responses.push(...await fetchBatch(urls.slice(i, i + BATCH_SIZE)));
+  }
+
+  const [
+    statRes, equipRes, abilityRes, hyperRes, artifactRes, petRes, symbolRes, hexaRes, cashItemRes,
+    linkRes, unionRes, unionRaiderRes, unionChampionRes, familiarRes, setRes, vmatrixRes, dojoRes,
+    popularityRes, hexaStatRes, beautyRes, androidRes, ...skillResponses
+  ] = responses;
+  const skills: SkillGroups = {};
+  for (const [index, { key }] of grades.entries()) {
+    skills[key] = await readNexonJson<CharacterSkill>(skillResponses[index]);
+  }
+
   if (!dateParam) basicCharacterCache[characterName] = basic;
   const date = basic.date ?? null;
   const stat: CharacterStat = await readNexonJson<CharacterStat>(statRes) ?? {
@@ -459,13 +489,7 @@ export const fetchCharacterData = async (characterName: string, apiKey: string, 
     hexaMatrix: await readNexonJson<DashboardData['hexaMatrix']>(hexaRes),
     hexaMatrixStat: await readNexonJson<DashboardData['hexaMatrixStat']>(hexaStatRes),
     dojo: await readNexonJson<DashboardData['dojo']>(dojoRes),
-    skill0: await readNexonJson<DashboardData['skill0']>(skill0Res),
-    skill1: await readNexonJson<DashboardData['skill1']>(skill1Res),
-    skill2: await readNexonJson<DashboardData['skill2']>(skill2Res),
-    skill3: await readNexonJson<DashboardData['skill3']>(skill3Res),
-    skill4: await readNexonJson<DashboardData['skill4']>(skill4Res),
-    skill5: await readNexonJson<DashboardData['skill5']>(skill5Res),
-    skill6: await readNexonJson<DashboardData['skill6']>(skill6Res),
+    ...skills,
     cashItemEquipment: await readNexonJson<DashboardData['cashItemEquipment']>(cashItemRes),
     beautyEquipment: await readNexonJson<DashboardData['beautyEquipment']>(beautyRes),
     androidEquipment: await readNexonJson<DashboardData['androidEquipment']>(androidRes),

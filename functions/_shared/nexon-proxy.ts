@@ -3,6 +3,9 @@ import { acquireNexonRateSlot } from './nexon-rate-limit';
 
 const NEXON_BASE_URL = 'https://open.api.nexon.com/maplestorytw/v1';
 
+const SKILL_GRADES = new Set([
+  '0', '1', '1.5', '2', '2.5', '3', '4', '5', '6', 'hyperpassive', 'hyperactive',
+]);
 const COMMON_OCID_PARAMS = new Set(['ocid', 'date']);
 const PATH_PARAMS: Record<string, ReadonlySet<string>> = {
   id: new Set(['character_name']),
@@ -40,7 +43,7 @@ const validateSingleValue = (key: string, value: string) => {
     return value;
   }
   if (key === 'character_skill_grade') {
-    if (!/^\d{1,2}$/.test(value)) {
+    if (!SKILL_GRADES.has(value)) {
       throw new HttpError(400, 'invalid_skill_grade', '技能等級格式不正確');
     }
     return value;

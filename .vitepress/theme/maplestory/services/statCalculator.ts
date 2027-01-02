@@ -1,6 +1,6 @@
 import { DashboardData, EquipmentItem, ItemOption, CharacterHexaMatrixStat } from '../types';
 import { getUnionMemberEffectOverride } from '../constants';
-import type { CharacterUnionRaider } from '../types';
+import type { CharacterHyperStat, CharacterLinkSkill, CharacterUnionRaider, LinkSkill } from '../types';
 import { getActiveUnionStats, getLegacyUnionPreset, isLegacyUnionSnapshot } from './unionRaider';
 
 interface BreakdownItem {
@@ -180,28 +180,28 @@ const sumPotentialCustom = (
   return { flat, percent };
 };
 
-const sumHyperStat = (hyperStat: any, statKey: string): number => {
-    if (!hyperStat?.hyper_stat_preset_1) return 0;
+export const PRESET_NOS = [1, 2, 3] as const;
+export type PresetNo = typeof PRESET_NOS[number];
+
+export const getHyperStatPreset = (hyperStat?: CharacterHyperStat & { preset_no?: number | string | null }, selected?: PresetNo) => {
+    const active = Number(hyperStat?.use_preset_no ?? hyperStat?.preset_no);
+    const activePresetNo: PresetNo = active === 2 || active === 3 ? active : 1;
+    const presetNo = selected ?? activePresetNo;
+    return {
+        activePresetNo,
+        presetNo,
+        stats: hyperStat?.[`hyper_stat_preset_${presetNo}`] ?? [],
+        remainPoints: hyperStat?.[`hyper_stat_preset_${presetNo}_remain_point`],
+    };
+};
+
+const sumHyperStat = (hyperStat: CharacterHyperStat, statKey: string): number => {
     const keywords = getKeywords(statKey);
     let sum = 0;
-    
-    // 使用當前 preset
-    const currentPresetNo = hyperStat.use_preset_no || '1';
-    const currentPreset = hyperStat[`hyper_stat_preset_${currentPresetNo}`] || hyperStat.hyper_stat_preset_1;
-    
-    if (Array.isArray(currentPreset)) {
-        currentPreset.forEach((stat: any) => {
-            if (stat.stat_increase) {
-                // stat_increase 範例: "力量 +30" 或 "STR +30"
-                for (const k of keywords) {
-                    if (stat.stat_increase.includes(k)) {
-                         const match = stat.stat_increase.match(/(\d+(\.\d+)?)/); 
-                         if (match) sum += parseFloat(match[1]);
-                         break;
-                    }
-                }
-            }
-        });
+    for (const stat of getHyperStatPreset(hyperStat).stats) {
+        if (stat.stat_increase && keywords.some(key => stat.stat_increase.includes(key))) {
+            sum += parseValue(stat.stat_increase);
+        }
     }
     return sum;
 };
@@ -288,24 +288,41 @@ const getUnionStatValue = (unionRaider: CharacterUnionRaider | undefined, statKe
     return sum;
 };
 
-const sumLinkSkills = (linkSkill: any, statKey: string): number => {
-    if (!linkSkill) return 0;
-    
-    // 取得正確的 Preset 技能列表
-    const activePresetNo = linkSkill.preset_no ? parseInt(linkSkill.preset_no) : 1;
-    const skills = linkSkill[`character_link_skill_preset_${activePresetNo}`] || linkSkill.character_link_skill || [];
-    
-    // 合併: 連結技能預設 + 擁有技能 (自帶傳授)
-    const skillsToCalculate = [...skills];
-    if (linkSkill.character_owned_link_skill) {
-        skillsToCalculate.push(linkSkill.character_owned_link_skill);
-    }
+export const getLinkSkillPreset = (link?: CharacterLinkSkill, preset: 'active' | PresetNo = 'active') => {
+    const currentOwned = link?.character_owned_link_skill ?? null;
+    if (preset === 'active') return { skills: link?.character_link_skill ?? [], owned: currentOwned };
+    const owned = link?.[`character_owned_link_skill_preset_${preset}`];
+    return {
+        skills: link?.[`character_link_skill_preset_${preset}`] ?? [],
+        owned: owned === undefined ? currentOwned : owned,
+    };
+};
+
+// TMS 不回傳傳授預設號。空清單或有多組相同的預設時，無法認定使用中的編號。
+export const matchLinkSkillPreset = (link?: CharacterLinkSkill) => {
+    if (!link?.character_link_skill?.length) return undefined;
+    const signature = (skills: LinkSkill[]) => JSON.stringify(
+        skills.map(skill => [skill.skill_name, skill.skill_level]).sort()
+    );
+    const current = signature(link.character_link_skill);
+    const owned = link.character_owned_link_skill;
+    const matches = PRESET_NOS.filter(preset => {
+        const saved = getLinkSkillPreset(link, preset);
+        return saved.owned?.skill_name === owned?.skill_name && saved.owned?.skill_level === owned?.skill_level
+            && signature(saved.skills) === current;
+    });
+    return matches.length === 1 ? matches[0] : undefined;
+};
+
+const sumLinkSkills = (linkSkill: CharacterLinkSkill, statKey: string): number => {
+    const { skills, owned } = getLinkSkillPreset(linkSkill);
+    const skillsToCalculate = owned ? [...skills, owned] : skills;
     
     let sum = 0;
     const mainStats = ['STR', 'DEX', 'INT', 'LUK'];
     const isMainStat = mainStats.includes(statKey);
 
-    skillsToCalculate.forEach((skill: any) => {
+    skillsToCalculate.forEach(skill => {
         // 排除條件技能與連殺優勢
         if (CONDITIONAL_SKILLS.includes(skill.skill_name)) return;
         if (skill.skill_name === '連續擊殺優勢' || skill.skill_name === '連續擊殺優勢（狂狼勇士）') return;
@@ -413,7 +430,7 @@ const sumUnionArtifact = (artifact: any, statKey: string): number => {
     if (!artifact?.union_artifact_effect) return 0;
     let sum = 0;
     
-    // Formula from CharacterDetails.tsx
+    // 用於屬性來源拆解的等級估算，角色詳情另顯示官方效果原文。
     const getStatValue = (name: string, lv: number) => {
        if (name.match(/(?:Boss|BOSS).*傷害/i) || name === '傷害' || name === 'Damage') return lv <= 5 ? lv : 5 + (lv - 5) * 2;
        if (name.includes('無視') || name.includes('Ignore') || name.includes('加持') || name.includes('Buff') || name.includes('爆擊率') || name.includes('Crit Rate')) return lv * 2;
@@ -510,7 +527,7 @@ const sumUnionChampion = (champion: any, statKey: string): number => {
 };
 
 // 嘗試計算自身技能 (被動/Buff) - 僅作估算
-const sumSelfSkills = (data: DashboardData, statKey: string): number => {
+const sumSelfSkills = (data: DashboardData & { skillHyper?: DashboardData['skill4'] }, statKey: string): number => {
     const keywords = getKeywords(statKey);
     let sum = 0;
     

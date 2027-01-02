@@ -175,7 +175,7 @@ describe('角色工具共用樣式', () => {
       <CashSkillsPanel data={data} />
     </>));
     expect(getComputedStyle(host.querySelector('.maple-equipment-tooltip h3')!).display).toBe('block');
-    for (const label of ['目前穿戴', '使用中預設 1', '自身']) {
+    for (const label of ['目前穿戴', '目前生效', '自身']) {
       const badge = Array.from(host.querySelectorAll('span')).find(el => el.textContent === label)!;
       expect(badge.closest('button, [role="button"]')).toBeNull();
       expect(getComputedStyle(badge).boxShadow).toMatch(/\bnone$/);

@@ -2,13 +2,13 @@ import MapleTabs from './MapleTabs';
 import React, { useEffect, useMemo, useState } from 'react';
 import SkillPager, { SKILLS_PER_PAGE } from './SkillPager';
 import { Search } from 'lucide-react';
-import type { DashboardData, Skill } from '../types';
+import { SKILL_GRADES, type SkillDashboardData } from '../services/nexonService';
+import type { Skill } from '../types';
 
-const JOB_GRADES = [0, 1, 2, 3, 4, 5, 6] as const;
-type JobGrade = (typeof JOB_GRADES)[number];
+type JobGrade = (typeof SKILL_GRADES)[number]['grade'];
 type GradeFilter = 'all' | JobGrade;
 
-const LIGHTWEIGHT_MESSAGE = '目前僅載入工具輕量資料，請切回「完整分析」後即可搜尋 0～6 轉技能';
+const LIGHTWEIGHT_MESSAGE = '目前僅載入工具輕量資料，請切回「完整分析」後即可搜尋 0～6 轉與超技能';
 
 interface IndexedSkill {
   key: string;
@@ -16,14 +16,18 @@ interface IndexedSkill {
   skill: Skill;
 }
 
-const skillGroupOf = (data: DashboardData, grade: JobGrade) => data[`skill${grade}`];
+const gradeLabel = (grade: JobGrade) => {
+  if (grade === 'hyperpassive') return '超技能被動';
+  if (grade === 'hyperactive') return '超技能主動';
+  return `${grade} 轉`;
+};
 
-const formatSkillText = (value?: string) => (value || '').replace(/\\n/g, '\n').trim();
+const formatSkillText = (value?: string | null) => (value || '').replace(/\\n|\r\n?/g, '\n').trim();
 
-const collectSkills = (data: DashboardData): IndexedSkill[] => {
+const collectSkills = (data: SkillDashboardData): IndexedSkill[] => {
   const result: IndexedSkill[] = [];
-  for (const grade of JOB_GRADES) {
-    const list = skillGroupOf(data, grade)?.character_skill;
+  for (const { grade, key } of SKILL_GRADES) {
+    const list = data[key]?.character_skill;
     if (!Array.isArray(list)) continue;
     list.forEach((skill, index) => {
       if (!skill) return;
@@ -37,17 +41,9 @@ const collectSkills = (data: DashboardData): IndexedSkill[] => {
   return result;
 };
 
-const loadedGradesOf = (data: DashboardData): JobGrade[] =>
-  JOB_GRADES.filter(grade => Boolean(skillGroupOf(data, grade)));
-
-const gradesWithSkillsOf = (skills: IndexedSkill[]): JobGrade[] => {
-  const present = new Set(skills.map(item => item.grade));
-  return JOB_GRADES.filter(grade => present.has(grade));
-};
-
 const matchesKeyword = (skill: Skill, keyword: string) => {
   if (!keyword) return true;
-  const haystack = [skill.skill_name, skill.skill_description, skill.skill_effect]
+  const haystack = [skill.skill_name, skill.skill_description, skill.skill_effect, skill.skill_effect_next]
     .filter(Boolean)
     .join('\n')
     .toLowerCase();
@@ -63,14 +59,13 @@ function SkillIcon({ src }: { src?: string }) {
   return <img src={src} alt="" width={32} height={32} className="h-8 w-8 flex-none rounded-md object-contain" onError={() => setFailed(true)} />;
 }
 
-export default function SkillSearchPanel({ data }: { data: DashboardData }) {
+export default function SkillSearchPanel({ data }: { data: SkillDashboardData }) {
   const [keyword, setKeyword] = useState('');
   const [gradeFilter, setGradeFilter] = useState<GradeFilter>('all');
   const [page, setPage] = useState(1);
 
   const skills = useMemo(() => collectSkills(data), [data]);
-  const loadedGrades = useMemo(() => loadedGradesOf(data), [data]);
-  const availableGrades = useMemo(() => gradesWithSkillsOf(skills), [skills]);
+  const availableGrades = useMemo(() => [...new Set(skills.map(item => item.grade))], [skills]);
 
   useEffect(() => {
     setKeyword('');
@@ -87,7 +82,7 @@ export default function SkillSearchPanel({ data }: { data: DashboardData }) {
   const filtered = gradeFilter === 'all' ? matches : matches.filter(item => item.grade === gradeFilter);
   const start = (page - 1) * SKILLS_PER_PAGE;
   const visible = filtered.slice(start, start + SKILLS_PER_PAGE);
-  const loadedLabel = loadedGrades.map(grade => `${grade} 轉`).join('、');
+  const loadedLabel = availableGrades.map(gradeLabel).join('、');
 
   if (skills.length === 0) {
     return (
@@ -117,9 +112,9 @@ export default function SkillSearchPanel({ data }: { data: DashboardData }) {
         />
       </label>
 
-      <MapleTabs label="轉職篩選" minSlot={70} value={gradeFilter}
+      <MapleTabs label="轉職篩選" minSlot={availableGrades.some(grade => grade.startsWith('hyper')) ? 86 : 70} value={gradeFilter}
         tabs={(['all', ...availableGrades] as GradeFilter[]).map(key => ({
-          key, label: <span>{key === 'all' ? '全部' : key + ' 轉'}
+          key, label: <span>{key === 'all' ? '全部' : gradeLabel(key)}
             <small>{key === 'all' ? matches.length : matches.filter(item => item.grade === key).length}</small>
           </span>,
         }))}
@@ -137,6 +132,7 @@ export default function SkillSearchPanel({ data }: { data: DashboardData }) {
         <ul className="m-0 grid list-none gap-2 p-0 lg:grid-cols-2">
           {visible.map(({ key, grade, skill }) => {
             const effect = formatSkillText(skill.skill_effect);
+            const nextEffect = formatSkillText(skill.skill_effect_next);
             const description = formatSkillText(skill.skill_description);
             const name = skill.skill_name || '未命名技能';
             return (
@@ -145,11 +141,17 @@ export default function SkillSearchPanel({ data }: { data: DashboardData }) {
                 <div className="min-w-0 flex-1">
                   <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
                     <strong className="min-w-0 break-words text-[var(--dash-ink)]">{name}</strong>
-                    <span className="flex-none text-xs font-semibold text-[var(--dash-cyan)]">{grade} 轉</span>
+                    <span className="flex-none text-xs font-semibold text-[var(--dash-cyan)]">{gradeLabel(grade)}</span>
                     <span className="flex-none text-xs text-[var(--dash-muted)]">Lv.{skill.skill_level ?? '—'}</span>
                   </div>
                   {effect && <p className="mt-1 mb-0 whitespace-pre-wrap break-words text-xs text-[var(--dash-ink)]">{effect}</p>}
                   {description && description !== effect && <p className="mt-1 mb-0 whitespace-pre-wrap break-words text-xs text-[var(--dash-muted)]">{description}</p>}
+                  {nextEffect && nextEffect !== effect && (
+                    <div className="mt-2 border-l-2 border-[var(--dash-cyan)] pl-2 text-xs text-[var(--dash-ink)]">
+                      <span className="font-semibold">下一等級效果</span>
+                      <p className="mt-0.5 mb-0 whitespace-pre-wrap break-words">{nextEffect}</p>
+                    </div>
+                  )}
                 </div>
               </li>
             );

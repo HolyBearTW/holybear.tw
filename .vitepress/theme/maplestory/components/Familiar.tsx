@@ -1,492 +1,360 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CheckSquare, Link2, PawPrint, Sparkles, Square } from 'lucide-react';
-import { CharacterFamiliar, DashboardData, FamiliarInfo, FamiliarLinkSlot, FamiliarOption } from '../types';
+import { resolveFamiliarMedia } from '../data/familiarAssets';
+import { getTaiwanDate } from '../services/nexonService';
+import { formatCrystalExpiry } from '../services/mapleExpiry';
+import type { DashboardData, FamiliarInfo, FamiliarOption } from '../types';
 import './modals.css';
 
-interface FamiliarProps {
-  data: DashboardData;
+const slotIds = ['1', '2', '3', 'vip'];
+const grades = ['傳說', '罕見', '稀有', '普通'] as const;
+
+// https://beanfun-event.beanfun.com/EventAD_Mobile/EventAD?eventAdId=15968（羈絆）
+// https://beanfun-event.beanfun.com/EventAD_Mobile/EventAD?eventAdId=8420（召喚，含普通與稀有）
+// 每列依序為一般、傲天、一般羈絆、傲天羈絆。各欄由傳說往下排，省略不適用的低階。
+// 官方另有「特殊」潛能階級，與特殊萌獸不同，不將它併入普通或稀有。
+const gradeTable = [
+  [/^(STR|DEX|INT|LUK|全屬性|所有屬性|爆擊機?率%)$/i, [20, 10, 8, 2], [25, 12, 10], [4, 2], [5, 3]],
+  [/^(物理攻擊力|魔法攻擊力|攻擊力|魔力)$/, [20, 10, 8, 3], [25, 12, 8], [4, 2], [5, 3]],
+  [/^Max[HM]P$/i, [300, 150, 100, 25], [500, 200, 150], [40, 20], [50, 30]],
+  [/^防禦力$/, [300, 140, 100, 25], [300, 140, 100], [40, 20], [40, 20]],
+  [/^最終傷害%$/, [20, 10, 8, 2], [25, 12, 10], [2, 1], [2.5, 1.5]],
+  [/^(STR|DEX|INT|LUK|Max[HM]P|物理攻擊力|魔法攻擊力|攻擊力|魔力)%$/i, [14, 5, 4], [20, 8, 5], [4, 2], [5, 3]],
+  [/^(全屬性|所有屬性)%$/, [10, 5, 4], [12, 6, 5], [4, 2], [5, 3]],
+  [/^防禦力%$/, [14, 5, 4], [14, 5, 4], [3, 1], [3, 1]],
+  [/^無視(?:怪物)?防禦率?%$/, [45, 10, 7], [50, 20, 10], [5, 1], [6, 2]],
+  [/^加持(?:技能)?持續時間%$/, [50, 30], [55, 40], [5, 3], [6, 4]],
+  [/^(增加被動技能等級|被動技能增加)$/, [2, 1], [2, 1], [2, 1], [2, 1]],
+  [/^一定秒數內恢復[HM]P$/, [20, 18, 16, 10], [20, 18, 16], [10, 5], [10, 5]],
+  [/^依照角色一定的(?:攻擊力|屬性)來追加萌獸攻擊力%$/, [90, 60, 40], [90, 60, 40], [10, 5], [10, 5]],
+  [/^攻擊時有一定的?機率恢復[HM]P$/, ['3/50', '3/26', '3/22'], ['3/50', '3/26', '3/22'], ['3/20', '3/10'], ['3/20', '3/10']],
+  [/^(中毒|暈眩|緩慢|闇黑|冰結|封印)效果$/, ['12/3', '9/3', '5/3'], ['12/3', '9/3', '5/3'], ['14/3', '10/3'], ['14/3', '10/3']],
+] as const;
+
+export function formatFamiliarOption(option: FamiliarOption) {
+  const name = option.option_name?.trim() || `選項 ${option.option_no ?? ''}`;
+  const label = name.replace(/\s*(?:[（(]\s*[%％]\s*[）)]|[%％]+)$/, '').trim()
+    .replace(/^攻擊時有一定的?機率發動一定等級的/, '');
+  const raw = option.option_value?.trim().replace(/％/g, '%') || '';
+  const pair = raw.match(/^(\d+)%?\s*[/／]\s*(\d+)$/);
+  if (pair) {
+    const value = label.endsWith('效果') ? `${pair[1]}% 機率 · Lv.${pair[2]}` : `${pair[1]}% 機率 · ${pair[2]}`;
+    return { label, value, stat: label, amount: `${pair[1]}/${pair[2]}` };
+  }
+  const numeric = raw.match(/^([+-]?\d+(?:\.\d+)?)\s*%*$/);
+  if (!numeric) return { label, value: raw, stat: label, amount: null };
+
+  const percent = /[%％]/.test(name + raw)
+    || /^(最終傷害|爆擊機?率|無視(?:怪物)?防禦率?|加持(?:技能)?持續時間|依照角色一定的(?:攻擊力|屬性)來追加萌獸攻擊力)$/.test(label);
+  const unit = percent ? '%' : '';
+  const sign = /^[+-]/.test(numeric[1]) || label.endsWith('效果') ? '' : '+';
+  return { label, value: sign + numeric[1] + unit, stat: label + unit, amount: Number(numeric[1]) };
 }
 
-interface FamiliarNameTooltipProps {
-  displayName: string;
-  originalName: string;
+export function inferFamiliarGrade(card: FamiliarInfo) {
+  const bonded = card.summoned_flag !== 'true' && slotIds.includes(card.slot_id?.toLowerCase() ?? '');
+  const special = card.familiar_special_flag === 'true';
+  const column = bonded ? (special ? 4 : 3) : (special ? 2 : 1);
+  let grade: typeof grades[number] | undefined;
+  for (const option of card.option ?? []) {
+    const { stat, amount } = formatFamiliarOption(option);
+    if (amount === null) continue;
+    const row = gradeTable.find(([pattern]) => pattern.test(stat.replace(/\s+/g, '')));
+    if (!row) continue;
+    const match = row[column].findIndex(value => value === amount);
+    if (match < 0 || (grade && grade !== grades[match])) return '階級未知';
+    grade = grades[match];
+  }
+  return grade ?? '階級未知';
 }
 
-const FamiliarNameTooltip: React.FC<FamiliarNameTooltipProps> = ({ displayName, originalName }) => {
-  const [isOpen, setIsOpen] = useState(false);
-  const [isHovered, setIsHovered] = useState(false);
-  const tooltipRef = useRef<HTMLDivElement>(null);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const [tooltipStyle, setTooltipStyle] = useState<React.CSSProperties>({ visibility: 'hidden' });
+function FamiliarArt({ src, large = false }: { src: string | null; large?: boolean }) {
+  const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
+  return (
+    <span className={`maple-familiar-art ${large ? 'is-large' : ''}`} aria-hidden="true">
+      {status !== 'ready' && <PawPrint size={large ? 44 : 20} />}
+      {src && status !== 'failed' && (
+        <img src={src} alt="" loading="lazy" decoding="async" className={status === 'ready' ? 'is-ready' : ''}
+          onLoad={() => setStatus('ready')} onError={() => setStatus('failed')} />
+      )}
+    </span>
+  );
+}
 
-  const showTooltip = isOpen || isHovered;
+function FamiliarOptions({ card }: { card: FamiliarInfo }) {
+  if (!card.option?.length) return <span className="maple-familiar-empty block px-2 py-3 text-center text-xs">無萌獸潛能資料</span>;
+  return (
+    <span className="maple-familiar-options">
+      {card.option.slice(0, 3).map((option, index) => {
+        const { label, value } = formatFamiliarOption(option);
+        return (
+          <span key={index} className="maple-familiar-option">
+            <span className="maple-familiar-option-label">{label}</span>
+            {value && <span className="maple-familiar-option-value">{value}</span>}
+          </span>
+        );
+      })}
+    </span>
+  );
+}
 
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (isOpen && containerRef.current && !containerRef.current.contains(event.target as Node)) {
-        setIsOpen(false);
-      }
-    };
+function SpecialSkill({ card }: { card: FamiliarInfo }) {
+  return (
+    <span className="maple-familiar-special-box">
+      <Sparkles size={14} aria-hidden="true" />
+      <span>傲天額外技能　{card.skill_name || '無技能資料'}</span>
+    </span>
+  );
+}
 
-    if (isOpen) {
-      document.addEventListener('mousedown', handleClickOutside);
-    }
+interface Preview {
+  anchor: HTMLButtonElement;
+  card: FamiliarInfo;
+  pinned: boolean;
+}
 
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [isOpen]);
+type SetPreview = React.Dispatch<React.SetStateAction<Preview | null>>;
+
+function FamiliarDetail({ preview, setPreview }: { preview: Preview; setPreview: SetPreview }) {
+  const { anchor, card, pinned } = preview;
+  const ref = useRef<HTMLDivElement>(null);
+  const media = resolveFamiliarMedia(card.familiar_name, card.look_name);
+  const original = card.familiar_name || '未知萌獸';
+  const nickname = card.familiar_nickname !== original && card.familiar_nickname;
+  const grade = inferFamiliarGrade(card);
 
   useLayoutEffect(() => {
-    if (!showTooltip) return;
-
-    const updatePosition = () => {
-      if (!tooltipRef.current || !containerRef.current) return;
-      const tooltipEl = tooltipRef.current;
-      const containerEl = containerRef.current;
-      const containerRect = containerEl.getBoundingClientRect();
-      const tooltipRect = tooltipEl.getBoundingClientRect();
+    const popup = ref.current!;
+    const position = () => {
+      const rect = anchor.getBoundingClientRect();
+      const { width, height } = popup.getBoundingClientRect();
       const vw = Math.min(window.innerWidth, document.documentElement.clientWidth || window.innerWidth);
-      const vh = Math.min(window.innerHeight, document.documentElement.clientHeight || window.innerHeight);
-      const padding = 10;
-      const width = Math.min(220, vw - padding * 2);
-      const height = tooltipRect.height || 64;
-      const left = Math.max(
-        padding,
-        Math.min(vw - width - padding, containerRect.left + containerRect.width / 2 - width / 2),
-      );
-      const hasRoomAbove = containerRect.top >= height + 12;
-      const top = hasRoomAbove
-        ? containerRect.top - height - 8
-        : Math.min(vh - height - padding, containerRect.bottom + 8);
-
-      setTooltipStyle({ top: Math.max(padding, top), left, width, visibility: 'visible' });
+      const vh = window.innerHeight;
+      const left = rect.left + (rect.width - width) / 2;
+      const top = rect.top >= height + 20 ? rect.top - height - 8 : rect.bottom + 8;
+      popup.style.left = `${Math.max(12, Math.min(left, vw - width - 12))}px`;
+      popup.style.top = `${Math.max(12, Math.min(top, vh - height - 12))}px`;
     };
-
-    updatePosition();
-    const frame = window.requestAnimationFrame(updatePosition);
-    window.addEventListener('resize', updatePosition);
-    window.addEventListener('scroll', updatePosition, true);
+    position();
+    window.addEventListener('resize', position);
+    window.addEventListener('scroll', position, true);
     return () => {
-      window.cancelAnimationFrame(frame);
-      window.removeEventListener('resize', updatePosition);
-      window.removeEventListener('scroll', updatePosition, true);
+      window.removeEventListener('resize', position);
+      window.removeEventListener('scroll', position, true);
     };
-  }, [showTooltip]);
+  }, [anchor]);
+
+  useEffect(() => {
+    const dismiss = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (!anchor.contains(target) && !ref.current?.contains(target)) setPreview(null);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setPreview(null);
+    };
+    document.addEventListener('click', dismiss, true);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('click', dismiss, true);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [anchor, setPreview]);
+
+  return createPortal(
+    <div ref={ref} id={`${anchor.id}-detail`} role="tooltip" data-no-glass=""
+      className={`maple-familiar-detail ${pinned ? 'is-pinned' : ''}`}>
+      <div className="maple-familiar-portrait">
+        <span className="maple-familiar-grade" data-grade={grade}>{grade === '階級未知' ? grade : `推算 · ${grade}`}</span>
+        <FamiliarArt key={media.spriteUrl} src={media.spriteUrl} large />
+      </div>
+      <div className="maple-familiar-identity">
+        <strong>{nickname || `「${original}」`}</strong>
+        {nickname && <span>「{original}」</span>}
+        {card.look_name && <span className="maple-familiar-look">外型：{card.look_name}</span>}
+        {card.look_name && media.matchedBy === 'name' && <small>此外型尚無圖資，顯示原始萌獸</small>}
+        {media.matchedBy === 'none' && <small>尚無圖資</small>}
+      </div>
+      {card.familiar_special_flag === 'true' && <SpecialSkill card={card} />}
+      <FamiliarOptions card={card} />
+    </div>,
+    document.body,
+  );
+}
+
+interface EntryProps {
+  id: string;
+  card: FamiliarInfo;
+  compact?: boolean;
+  expanded: boolean;
+  setPreview: SetPreview;
+}
+
+// 預覽只重繪開啟與關閉的卡片，即使在「顯示全部」時也不重算整份清單。
+const FamiliarEntry = memo(function FamiliarEntry({ id, card, compact, expanded, setPreview }: EntryProps) {
+  const original = card.familiar_name || '未知萌獸';
+  const name = card.familiar_nickname || original;
+  const media = resolveFamiliarMedia(card.familiar_name, card.look_name);
+  const linked = card.slot_id?.toLowerCase();
+  const special = card.familiar_special_flag === 'true';
+  const show = (event: React.SyntheticEvent<HTMLButtonElement>) => {
+    const anchor = event.currentTarget;
+    setPreview(prev => prev?.pinned ? prev : { anchor, card, pinned: false });
+  };
+  const hide = () => setPreview(prev => prev?.anchor.id === id && !prev.pinned ? null : prev);
 
   return (
-    <>
-      <div
-        ref={containerRef}
-        className={`relative min-w-0 max-w-full ${showTooltip ? 'z-[100]' : 'z-0'}`}
-      >
-        <button
-          type="button"
-          data-no-glass=""
-          onClick={(event) => {
-            event.stopPropagation();
-            setIsOpen(value => !value);
-          }}
-          onMouseEnter={() => setIsHovered(true)}
-          onMouseLeave={() => setIsHovered(false)}
-          onFocus={() => setIsHovered(true)}
-          onBlur={() => setIsHovered(false)}
-          className="maple-familiar-name-btn min-w-0 max-w-full cursor-help truncate border-b border-dashed text-left text-base font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
-          aria-expanded={showTooltip}
-        >
-          {displayName}
-        </button>
-
-      </div>
-      {showTooltip && typeof document !== 'undefined' && createPortal(
-        <div
-          ref={tooltipRef}
-          style={tooltipStyle}
-          className="maple-familiar-name-tooltip pointer-events-none fixed z-[20000] max-w-[calc(100vw-20px)] p-3 text-left animate-in fade-in zoom-in-95 duration-150"
-          role="tooltip"
-        >
-          <div className="maple-ui-accent text-[11px] font-bold tracking-wide">原始萌獸名稱</div>
-          <div className="maple-ui-title mt-1 break-words text-sm font-bold leading-tight">{originalName}</div>
-        </div>,
-        document.body,
-      )}
-    </>
-  );
-};
-
-const Familiar: React.FC<FamiliarProps> = ({ data }) => {
-  const fam = data.familiar as CharacterFamiliar | undefined;
-  const [showAllFamiliars, setShowAllFamiliars] = useState(false);
-  const characterClass = data.basic?.character_class || '';
-  const isDemonAvenger = characterClass.includes('惡魔復仇者');
-  const familiarList =
-    fam?.familiar_list ||
-    fam?.familiar_info ||
-    [];
-  const linkSlots = fam?.familiar_link_slot || [];
-  const finalStats = data.stat?.final_stat || [];
-
-  const formatSlot = (slotId?: string) => {
-    if (!slotId) return '未連結';
-    if (slotId === 'vip') return 'VIP';
-    if (slotId === 'not link') return '未連結';
-    return `羈絆 ${slotId}`;
-  };
-
-  const formatDate = (value?: string) => {
-    if (!value) return '-';
-    return value.split('T')[0];
-  };
-
-  const isActiveLinkedFamiliar = (familiar: FamiliarInfo) => {
-    if (!familiar.slot_id) return false;
-    return linkSlots.some(slot => slot.slot_id === familiar.slot_id && slot.active_flag === 'true');
-  };
-
-  const getFamiliarUsageMeta = (familiar: FamiliarInfo) => {
-    const isSummoned = familiar.summoned_flag === 'true';
-    const isLinked = familiar.slot_id !== undefined && familiar.slot_id !== null && familiar.slot_id !== '' && familiar.slot_id !== 'not link';
-    const isActiveLinked = isActiveLinkedFamiliar(familiar);
-
-    return {
-      isSummoned,
-      isLinked,
-      isActiveLinked,
-      isUsing: isSummoned,
-    };
-  };
-
-  const parseOptionValue = (value?: string | null) => {
-    if (!value) return Number.NEGATIVE_INFINITY;
-    const matched = String(value).match(/-?\d+(?:\.\d+)?/);
-    return matched ? Number(matched[0]) : Number.NEGATIVE_INFINITY;
-  };
-
-  const getFinalStatValue = (statName: string) => {
-    const stat = finalStats.find(item => item.stat_name === statName);
-    if (!stat) return Number.NEGATIVE_INFINITY;
-    return parseOptionValue(stat.stat_value);
-  };
-
-  const focusedMainStat = [
-    { label: 'STR', value: getFinalStatValue('STR') },
-    { label: 'DEX', value: getFinalStatValue('DEX') },
-    { label: 'INT', value: getFinalStatValue('INT') },
-    { label: 'LUK', value: getFinalStatValue('LUK') },
-  ].sort((left, right) => right.value - left.value)[0]?.label;
-
-  const isExcludedThresholdOption = (option: FamiliarOption) => {
-    const optionName = option.option_name || '';
-    const optionValue = option.option_value || '';
-    const normalizedText = `${optionName} ${optionValue}`.replace(/\s+/g, '');
-    const isRecoveryOption =
-      (
-        normalizedText.includes('秒內') ||
-        normalizedText.includes('攻擊時')
-      ) && (
-        normalizedText.includes('恢復HP') ||
-        normalizedText.includes('恢復MP') ||
-        normalizedText.includes('恢復HP/MP')
-      );
-    const isLowValueStatOption =
-      optionName.includes('MaxHP') ||
-      optionName.includes('MaxMP') ||
-      optionName.includes('防禦力');
-
-    return (
-      optionName.includes('效果') ||
-      isRecoveryOption ||
-      isLowValueStatOption
-    );
-  };
-
-  const getWhitelistedPotentialWeight = (option: FamiliarOption) => {
-    const optionName = option.option_name || '';
-    const optionValue = option.option_value || '';
-    const normalizedText = `${optionName} ${optionValue}`.replace(/\s+/g, '').toUpperCase();
-
-    if (
-      normalizedText.includes('最終傷害') ||
-      normalizedText.includes('BOSS傷害') ||
-      normalizedText.includes('攻擊BOSS怪物時傷害') ||
-      normalizedText.includes('無視防禦') ||
-      normalizedText.includes('無視怪物防禦率')
-    ) {
-      return 6;
-    }
-
-    if (
-      normalizedText.includes('爆擊傷害') ||
-      normalizedText.includes('爆傷')
-    ) {
-      return 5;
-    }
-
-    if (
-      normalizedText.includes('爆擊率') ||
-      normalizedText.includes('物理攻擊力%') ||
-      normalizedText.includes('魔法攻擊力%') ||
-      normalizedText.includes('攻擊力%') ||
-      normalizedText.includes('魔力%') ||
-      normalizedText.includes('加持持續時間') ||
-      normalizedText.includes('被動技能增加')
-    ) {
-      return 4;
-    }
-
-    if (
-      normalizedText.includes('全屬性%') ||
-      normalizedText.includes('所有屬性%')
-    ) {
-      return focusedMainStat ? 4 : 3;
-    }
-
-    if (
-      normalizedText.includes('STR%') ||
-      normalizedText.includes('DEX%') ||
-      normalizedText.includes('INT%') ||
-      normalizedText.includes('LUK%') ||
-      (isDemonAvenger && normalizedText.includes('HP%'))
-    ) {
-      if (focusedMainStat && normalizedText.includes(`${focusedMainStat}%`)) {
-        return 5;
-      }
-
-      return 3;
-    }
-
-    return 0;
-  };
-
-  const getFamiliarPotentialScore = (familiar: FamiliarInfo) => {
-    const options = Array.isArray(familiar.option) ? familiar.option : [];
-
-    return options.reduce((total, option) => {
-      if (isExcludedThresholdOption(option)) {
-        return total;
-      }
-
-      const weight = getWhitelistedPotentialWeight(option);
-      if (weight <= 0) {
-        return total;
-      }
-
-      const value = parseOptionValue(option.option_value);
-      if (!Number.isFinite(value)) {
-        return total;
-      }
-
-      return total + Math.max(value, 0) * weight;
-    }, 0);
-  };
-
-  const sortedFamiliarList = [...familiarList].sort((left, right) => {
-    const leftMeta = getFamiliarUsageMeta(left);
-    const rightMeta = getFamiliarUsageMeta(right);
-
-    const leftUsageScore = (leftMeta.isUsing ? 100 : 0) + (leftMeta.isSummoned ? 10 : 0) + (leftMeta.isActiveLinked ? 5 : 0) + (leftMeta.isLinked ? 1 : 0);
-    const rightUsageScore = (rightMeta.isUsing ? 100 : 0) + (rightMeta.isSummoned ? 10 : 0) + (rightMeta.isActiveLinked ? 5 : 0) + (rightMeta.isLinked ? 1 : 0);
-
-    if (leftUsageScore !== rightUsageScore) {
-      return rightUsageScore - leftUsageScore;
-    }
-
-    const leftPotentialScore = getFamiliarPotentialScore(left);
-    const rightPotentialScore = getFamiliarPotentialScore(right);
-
-    if (leftPotentialScore !== rightPotentialScore) {
-      return rightPotentialScore - leftPotentialScore;
-    }
-
-    return (left.familiar_name || left.familiar_nickname || '').localeCompare(right.familiar_name || right.familiar_nickname || '', 'zh-Hant');
-  });
-
-  const shouldShowPotential = (familiar: FamiliarInfo, options: FamiliarOption[]) => {
-    const { isSummoned, isLinked } = getFamiliarUsageMeta(familiar);
-
-    if (isSummoned || isLinked) {
-      return true;
-    }
-
-    // 兩條以上相同的重要戰鬥類型，即使單條數值較低也直接列入顯示。
-    const optionTexts = options
-      .filter(option => !isExcludedThresholdOption(option))
-      .map(option => `${option.option_name || ''}${option.option_value || ''}`.replace(/\s+/g, ''));
-    const categoryCounts = {
-      finalDamage: optionTexts.filter(text => text.includes('最終傷害') || text.includes('終傷')).length,
-      physicalAttack: optionTexts.filter(text => text.includes('物理攻擊力') || (text.includes('攻擊力') && !text.includes('魔法攻擊力'))).length,
-      magicAttack: optionTexts.filter(text => text.includes('魔法攻擊力') || text.includes('魔力')).length,
-      ignoreDefense: optionTexts.filter(text => text.includes('無視怪物防禦率') || text.includes('無視防禦率') || text.includes('無視防禦')).length,
-      buffDuration: optionTexts.filter(text => text.includes('加持技能持續時間') || text.includes('加持持續時間')).length,
-    };
-
-    if (Object.values(categoryCounts).some(count => count >= 2)) {
-      return true;
-    }
-
-    return options.some(option => !isExcludedThresholdOption(option) && parseOptionValue(option.option_value) >= 10);
-  };
-
-  const visibleFamiliarList = sortedFamiliarList.filter(familiar => {
-    const options = Array.isArray(familiar.option) ? familiar.option : [];
-    return shouldShowPotential(familiar, options);
-  });
-  const displayedFamiliarList = showAllFamiliars ? sortedFamiliarList : visibleFamiliarList;
-
-  const renderOption = (option: FamiliarOption, idx: number) => {
-    const label = option.option_name || `選項 ${option.option_no ?? idx + 1}`;
-    const value = option.option_value || '-';
-
-    return (
-      <div key={`${label}-${idx}`} className="maple-familiar-option flex items-center justify-between gap-3 px-3 py-2 text-xs">
-        <span className="maple-familiar-option-label">{label}</span>
-        <span className="maple-familiar-option-value font-mono font-bold">{value}</span>
-      </div>
-    );
-  };
-
-  const renderLinkSlot = (slot: FamiliarLinkSlot, idx: number) => {
-    const active = slot.active_flag === 'true';
-    const isVip = slot.slot_id === 'vip';
-
-    return (
-      <div key={`${slot.slot_id || 'slot'}-${idx}`} className={`maple-familiar-slot ${active ? 'is-active' : ''} ${isVip ? 'is-vip' : ''} p-3`}>
-        <div className="mb-2 flex items-center justify-between gap-3">
-          <div className="maple-familiar-slot-title flex items-center gap-2 text-sm font-bold">
-            <Link2 className="h-4 w-4 shrink-0" />
-            <span>{formatSlot(slot.slot_id)}</span>
-          </div>
-          <span className={`maple-familiar-slot-status ${active ? 'is-active' : ''} rounded-full px-2 py-0.5 text-[11px] font-bold`}>
-            {active ? '啟用中' : '未啟用'}
+    <button id={id} type="button" data-no-glass="" className="maple-familiar-name-btn"
+      aria-expanded={expanded} aria-describedby={expanded ? `${id}-detail` : undefined}
+      onMouseEnter={show} onMouseLeave={hide} onFocus={show}
+      onBlur={event => {
+        if (event.relatedTarget) setPreview(prev => prev?.anchor.id === id ? null : prev);
+        else hide();
+      }}
+      onClick={event => {
+        const anchor = event.currentTarget;
+        setPreview(prev => prev?.anchor === anchor && prev.pinned ? null : { anchor, card, pinned: true });
+      }}>
+      <span className="maple-familiar-heading">
+        <FamiliarArt key={media.iconUrl} src={media.iconUrl} />
+        <span className="min-w-0">
+          <strong className="block">{name}</strong>
+          {name !== original && <span className="maple-familiar-original">「{original}」</span>}
+          {card.look_name && <span className="maple-familiar-look">外型：{card.look_name}</span>}
+        </span>
+      </span>
+      {!compact && (
+        <>
+          <span className="maple-familiar-badges">
+            {special && <span className="maple-ui-badge-warn maple-familiar-special-badge">傲天</span>}
+            {card.summoned_flag === 'true' && <span className="maple-ui-badge-ok maple-familiar-summoned-badge">召喚中</span>}
+            {linked && slotIds.includes(linked) && (
+              <span className="maple-ui-badge-pink maple-familiar-linked-badge">
+                已放入{linked === 'vip' ? 'VIP' : `羈絆 ${linked}`}
+              </span>
+            )}
           </span>
-        </div>
-        <div className="maple-ui-muted space-y-1 text-xs">
-          <div>連結萌獸: <span className="maple-ui-title font-semibold">{slot.familiar_name || '未配置'}</span></div>
-          <div>截止日期: <span className="maple-ui-title">{formatDate(slot.expire_date)}</span></div>
-        </div>
-      </div>
-    );
-  };
+          {special && <SpecialSkill card={card} />}
+        </>
+      )}
+      <FamiliarOptions card={card} />
+    </button>
+  );
+});
 
-  const renderFamiliarCard = (familiar: FamiliarInfo, idx: number) => {
-    const originalName = familiar.familiar_name || '未知萌獸';
-    const nickname = familiar.familiar_nickname;
-    const displayName = nickname || originalName;
-    const hasCustomName = Boolean(nickname && nickname !== originalName);
-    const options = Array.isArray(familiar.option) ? familiar.option : [];
-    const { isLinked, isUsing } = getFamiliarUsageMeta(familiar);
-    const isSpecial = familiar.familiar_special_flag === 'true';
+const Familiar: React.FC<{ data: DashboardData }> = ({ data }) => {
+  const [showAll, setShowAll] = useState(false);
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const prefix = useId();
+  const fam = data.familiar;
+  const { sorted, important, slots } = useMemo(() => {
+    const cards = fam?.familiar_info?.length ? fam.familiar_info : fam?.familiar_list ?? [];
+    const slots = slotIds.map(id => {
+      const slot = fam?.familiar_link_slot?.find(item => item.slot_id?.toLowerCase() === id);
+      const match = cards.find(card => card.slot_id?.toLowerCase() === id);
+      const card = match ?? (slot?.familiar_name ? { familiar_name: slot.familiar_name } : undefined);
+      return { id, slot, card };
+    });
 
-    return (
-      <div
-        key={`${displayName}-${idx}`}
-        className={`maple-familiar-card ${isSpecial ? 'is-special' : ''} relative overflow-visible p-4 transition-colors`}
-      >
-        <div className="mb-4 flex items-start justify-between gap-3">
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2 min-w-0 overflow-visible">
-              {hasCustomName ? (
-                <FamiliarNameTooltip displayName={displayName} originalName={originalName} />
-              ) : (
-                <div className="maple-ui-title min-w-0 max-w-full truncate text-base font-bold">
-                  {displayName}
-                </div>
-              )}
-              {isSpecial && (
-                <span className="maple-ui-badge-warn maple-familiar-special-badge shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold">
-                  傲天
-                </span>
-              )}
-              {isUsing && (
-                <span className="maple-ui-badge-ok maple-familiar-summoned-badge shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold">
-                  召喚中
-                </span>
-              )}
-              {isLinked && (
-                <span className="maple-ui-badge-pink maple-familiar-linked-badge shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold">
-                  已放入{formatSlot(familiar.slot_id)}
-                </span>
-              )}
-            </div>
-          </div>
-        </div>
+    const isDemonAvenger = data.basic?.character_class?.includes('惡魔復仇者');
+    const stats = data.stat?.final_stat ?? [];
+    const statValue = (name: string) => Number(stats.find(item => item.stat_name === name)?.stat_value ?? 0);
+    const mainStat = ['STR', 'DEX', 'INT', 'LUK'].sort((a, b) => statValue(b) - statValue(a))[0];
+    const sorted = cards.map((card, index) => {
+      const slotId = card.slot_id?.toLowerCase() ?? '';
+      const linked = slotIds.includes(slotId);
+      const active = slots.some(({ id, slot }) => id === slotId && slot?.active_flag === 'true');
+      const usage = card.summoned_flag === 'true' ? 2 : active ? 1 : 0;
+      let score = 0;
+      let important = usage > 0 || linked;
+      const categories = new Set<string>();
+      for (const option of card.option ?? []) {
+        const { stat, amount } = formatFamiliarOption(option);
+        const text = stat.replace(/\s+/g, '').toUpperCase();
+        if (/效果|MAX[HM]P|防禦力|(?:秒內|攻擊時).*恢復[HM]P/.test(text)) continue;
 
-        {isSpecial && (
-          <div className="mb-4 grid grid-cols-1 gap-3">
-            <div className="maple-familiar-special-box p-3">
-              <div className="maple-ui-warn mb-1.5 flex items-center gap-2 text-xs font-bold">
-                <Sparkles className="h-4 w-4" />
-                額外技能
-              </div>
-              <div className="maple-ui-title text-xs">
-                {familiar.skill_name || '無技能資料'}
-              </div>
-            </div>
-          </div>
-        )}
+        // 同類戰鬥潛能出現兩條時，即使都低於門檻也保留。
+        const category = text.match(/終傷|魔法攻擊力|魔力|攻擊力|無視(?:怪物)?防禦|加持(?:技能)?持續時間/)?.[0]
+          .replace('魔法攻擊力', '魔力').replace('怪物', '').replace('技能', '');
+        if (category) {
+          if (categories.has(category)) important = true;
+          categories.add(category);
+        }
+        if (typeof amount !== 'number' || amount <= 0) continue;
+        if (amount >= 10) important = true;
+        if (/最終傷害|終傷|BOSS.*傷害|無視(?:怪物)?防禦/.test(text)) score += 6 * amount;
+        else if (/爆擊傷害|爆傷/.test(text) || text === `${mainStat}%`) score += 5 * amount;
+        else if (/爆擊機?率|攻擊力%|魔力%|加持(?:技能)?持續時間|被動技能|全屬性%|所有屬性%/.test(text)) score += 4 * amount;
+        else if (/^(STR|DEX|INT|LUK)%$/.test(text) || (isDemonAvenger && text.includes('HP%'))) score += 3 * amount;
+      }
+      return { id: `${prefix}-card-${index}`, card, usage, score, important };
+    }).sort((a, b) => b.usage - a.usage || b.score - a.score
+      || (a.card.familiar_name || a.card.familiar_nickname || '').localeCompare(b.card.familiar_name || b.card.familiar_nickname || '', 'zh-Hant'));
+    return { sorted, important: sorted.filter(item => item.important), slots };
+  }, [fam, data.basic?.character_class, data.stat?.final_stat, prefix]);
 
-        <div className="space-y-2">
-          <div className="maple-ui-muted text-xs font-bold">萌獸潛能</div>
-          {options.length > 0 ? options.map(renderOption) : (
-            <div className="maple-familiar-empty px-3 py-4 text-center text-xs">
-              無萌獸潛能資料
-            </div>
-          )}
-        </div>
-      </div>
-    );
-  };
-
-  if (!fam || !Array.isArray(familiarList) || familiarList.length === 0) {
-    return (
-      <div className="maple-result-surface maple-ui-panel maple-familiar-section p-6 w-full min-w-0">
-        <div className="flex items-center justify-between mb-3">
-          <div className="flex items-center gap-2">
-            <span className="maple-familiar-title-icon flex-shrink-0"><PawPrint className="w-5 h-5" /></span>
-            <h3 className="maple-familiar-title text-lg font-bold">萌獸資訊</h3>
-          </div>
-          <span className="maple-ui-muted text-xs">Familiar</span>
-        </div>
-        <div className="maple-familiar-empty text-sm text-center py-6">
-          無萌獸資料
-        </div>
-      </div>
-    );
-  }
-
+  const displayed = showAll ? sorted : important;
+  const day = data.lastUpdated?.slice(0, 10);
+  // Nexon 的歷史資料是台灣時間當日 00:00 的快照。
+  const reference = day && day !== getTaiwanDate() ? Date.parse(`${day}T00:00:00+08:00`) : Date.now();
+  const hasData = sorted.length > 0 || Boolean(fam?.familiar_link_slot?.length);
   return (
     <div className="maple-result-surface maple-ui-panel maple-familiar-section p-6 w-full min-w-0">
-      <div className="mb-4 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <span className="maple-familiar-title-icon flex-shrink-0"><PawPrint className="w-5 h-5" /></span>
+          <PawPrint className="maple-familiar-title-icon" size={20} aria-hidden="true" />
           <h3 className="maple-familiar-title text-lg font-bold">萌獸資訊</h3>
         </div>
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <button
-            type="button"
-            onClick={() => setShowAllFamiliars(value => !value)}
-            className={`maple-familiar-toggle-btn ${showAllFamiliars ? 'is-active' : ''} text-xs font-semibold px-2.5 py-1 flex items-center gap-1.5 transition-colors`}
-          >
-            {showAllFamiliars ? <CheckSquare className="h-3.5 w-3.5" /> : <Square className="h-3.5 w-3.5" />}
-            {showAllFamiliars ? `顯示全部 ${familiarList.length} 隻` : `顯示 ${visibleFamiliarList.length} / ${familiarList.length} 隻`}
+        {sorted.length > 0 && (
+          <button type="button" data-no-glass="" aria-pressed={showAll} onClick={() => setShowAll(value => !value)}
+            className={`maple-familiar-toggle-btn ${showAll ? 'is-active' : ''} text-xs font-semibold px-2.5 py-1.5 flex items-center gap-1.5`}>
+            {showAll ? <CheckSquare size={15} /> : <Square size={15} />}
+            {showAll ? '篩選重要萌獸' : '顯示全部'}（{displayed.length} / {sorted.length}）
           </button>
+        )}
+      </div>
+      {!hasData ? <div className="maple-familiar-empty text-sm text-center py-6">無萌獸資料</div> : (
+        <div className="maple-familiar-slots">
+          {slots.map(({ id, card, slot }) => {
+            const active = slot?.active_flag === 'true';
+            const expiry = slot?.expire_date;
+            const iso = expiry?.length === 10 ? `${expiry}T00:00:00` : expiry;
+            const expires = iso ? Date.parse(/(?:Z|[+-]\d\d:?\d\d)$/.test(iso) ? iso : `${iso}+08:00`) : NaN;
+            const expired = !active && expires < reference;
+            const state = expired ? '已過期' : !card ? '未配置' : active ? '啟用中' : '未啟用';
+            const buttonId = `${prefix}-slot-${id}`;
+            return (
+              <div key={id} data-slot-id={id}
+                className={`maple-familiar-slot ${active && card ? 'is-active' : ''} ${id === 'vip' ? 'is-vip' : ''}`}>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="maple-familiar-slot-title flex items-center gap-2 text-sm font-bold">
+                    <Link2 size={16} aria-hidden="true" />{id === 'vip' ? 'VIP' : `羈絆 ${id}`}
+                  </span>
+                  <span className={`maple-familiar-slot-status ${expired ? 'is-expired' : active && card ? 'is-active' : ''}`}>{state}</span>
+                </div>
+                {card ? (
+                  <FamiliarEntry id={buttonId} card={card} compact expanded={preview?.anchor.id === buttonId} setPreview={setPreview} />
+                ) : (
+                  <span className="maple-familiar-heading"><FamiliarArt src={null} />尚未放入萌獸</span>
+                )}
+                {Number.isFinite(expires) && <time className="maple-familiar-expiry" dateTime={expiry!}>截止 {formatCrystalExpiry(new Date(expires).toISOString())}</time>}
+              </div>
+            );
+          })}
         </div>
-      </div>
-
-      <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {linkSlots.length > 0 ? linkSlots.map(renderLinkSlot) : (
-          <div className="maple-familiar-empty px-4 py-5 text-center text-sm sm:col-span-2 xl:col-span-4">
-            無萌獸羈絆資料
-          </div>
-        )}
-      </div>
-
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-        {displayedFamiliarList.length > 0 ? displayedFamiliarList.map(renderFamiliarCard) : (
-          <div className="maple-familiar-empty px-4 py-8 text-center text-sm sm:col-span-2 lg:col-span-3 xl:col-span-5">
-            沒有符合顯示條件的萌獸
-          </div>
-        )}
-      </div>
+      )}
+      {sorted.length > 0 && (
+        <div className="maple-familiar-cards">
+          {displayed.length ? displayed.map(({ card, id }) => (
+            <div key={id} className={`maple-familiar-card ${card.familiar_special_flag === 'true' ? 'is-special' : ''}`}>
+              <FamiliarEntry id={id} card={card} expanded={preview?.anchor.id === id} setPreview={setPreview} />
+            </div>
+          )) : (
+            <div className="maple-familiar-empty col-span-full px-4 py-8 text-center text-sm">沒有符合顯示條件的萌獸</div>
+          )}
+        </div>
+      )}
+      {preview && <FamiliarDetail preview={preview} setPreview={setPreview} />}
     </div>
   );
 };

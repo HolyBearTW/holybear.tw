@@ -142,7 +142,7 @@ const familiarProfile = calculator.createCalculatorProfile({
   equipment: { preset_no: 0, item_equipment: [] },
   familiar: {
     familiar_list: [
-      { slot_id: '1', summoned_flag: 'false', familiar_grade: '傳說', familiar_special_flag: 'false', option: [{ option_name: '最終傷害', option_value: '+20%' }, { option_name: '物理攻擊力', option_value: '+14%' }] },
+      { slot_id: '1', summoned_flag: 'false', option: [{ option_name: '最終傷害', option_value: '+2%' }, { option_name: '物理攻擊力%', option_value: '4' }] },
       { slot_id: '2', summoned_flag: 'true', familiar_grade: '傳說', familiar_special_flag: 'false', option: [{ option_name: '最終傷害', option_value: '+20%' }, { option_name: '攻擊力', option_value: '+14%' }] },
       { slot_id: '3', summoned_flag: 'false', option: [{ option_name: '最終傷害', option_value: '+25%' }, { option_name: '魔法攻擊力', option_value: '+25%' }] },
     ],

@@ -3,10 +3,10 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertCircle, Link2, LoaderCircle, RefreshCw, Search } from 'lucide-react';
 import { maintenanceFetch } from '../services/maintenanceAccess';
 import { getTaiwanDate } from '../services/nexonService';
+import { getLinkSkillPreset, matchLinkSkillPreset, PRESET_NOS, type PresetNo } from '../services/statCalculator';
 import type { CharacterLinkSkill, DashboardData, LinkSkill } from '../types';
 import SkillPager, { SKILLS_PER_PAGE } from './SkillPager';
 
-type PresetNo = 1 | 2 | 3;
 type TabId = 'active' | PresetNo;
 type DiffKind = 'added' | 'removed' | 'level';
 
@@ -17,7 +17,6 @@ interface SkillDiff {
   toLevel?: number;
 }
 
-const PRESET_NOS: readonly PresetNo[] = [1, 2, 3];
 const ERROR_MESSAGE = '傳授技能資料暫時無法取得，請稍後再試';
 const PROXY_NOT_READY_MESSAGE = '傳授技能代理路徑尚未部署或暫時無法取得';
 
@@ -25,11 +24,6 @@ const PROXY_NOT_READY_MESSAGE = '傳授技能代理路徑尚未部署或暫時�
 const linkSkillCache = new Map<string, CharacterLinkSkill>();
 
 const getCacheKey = (ocid: string, date: string) => `${ocid}|${date}`;
-
-const parsePresetNo = (value: unknown): PresetNo => {
-  const parsed = typeof value === 'number' ? value : parseInt(String(value ?? ''), 10);
-  return parsed === 2 || parsed === 3 ? parsed : 1;
-};
 
 const isLinkSkill = (value: unknown): value is LinkSkill => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
@@ -40,30 +34,26 @@ const isLinkSkill = (value: unknown): value is LinkSkill => {
 const asSkillList = (value: unknown): LinkSkill[] =>
   Array.isArray(value) ? value.filter(isLinkSkill) : [];
 
-const readPresetSkills = (linkSkill: CharacterLinkSkill, presetNo: PresetNo): LinkSkill[] =>
-  asSkillList(linkSkill[`character_link_skill_preset_${presetNo}`]);
-
 const hasUsableLinkSkill = (linkSkill: CharacterLinkSkill | null | undefined): boolean => {
-  if (!linkSkill || typeof linkSkill !== 'object') return false;
-  if (isLinkSkill(linkSkill.character_owned_link_skill)) return true;
-  if (asSkillList(linkSkill.character_link_skill).length > 0) return true;
-  if (PRESET_NOS.some((presetNo) => readPresetSkills(linkSkill, presetNo).length > 0)) return true;
-  return linkSkill.preset_no != null || linkSkill.use_preset_no != null;
+  if (!linkSkill) return false;
+  return Boolean(linkSkill.character_owned_link_skill || linkSkill.character_link_skill?.length ||
+    PRESET_NOS.some(n => linkSkill[`character_link_skill_preset_${n}`]?.length || linkSkill[`character_owned_link_skill_preset_${n}`]));
 };
 
 const normalizeLinkSkill = (raw: unknown): CharacterLinkSkill | null => {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const payload = raw as Record<string, unknown>;
   const owned = payload.character_owned_link_skill;
-  return {
-    preset_no: payload.preset_no as CharacterLinkSkill['preset_no'],
-    use_preset_no: payload.use_preset_no as CharacterLinkSkill['use_preset_no'],
+  const result: CharacterLinkSkill = {
     character_link_skill: asSkillList(payload.character_link_skill),
     character_owned_link_skill: isLinkSkill(owned) ? owned : null,
-    character_link_skill_preset_1: asSkillList(payload.character_link_skill_preset_1),
-    character_link_skill_preset_2: asSkillList(payload.character_link_skill_preset_2),
-    character_link_skill_preset_3: asSkillList(payload.character_link_skill_preset_3),
   };
+  for (const n of PRESET_NOS) {
+    result[`character_link_skill_preset_${n}`] = asSkillList(payload[`character_link_skill_preset_${n}`]);
+    const presetOwned = payload[`character_owned_link_skill_preset_${n}`];
+    if (presetOwned === null || isLinkSkill(presetOwned)) result[`character_owned_link_skill_preset_${n}`] = presetOwned;
+  }
+  return result;
 };
 
 const formatSkillText = (value: string | undefined) =>
@@ -325,32 +315,20 @@ export default function LinkSkillPanel({ data }: { data: DashboardData }) {
     };
   }, [cacheKey, loadLinkSkill, provided]);
 
-  const linkSkill = provided ?? fetched;
-  const activePresetNo = parsePresetNo(linkSkill?.preset_no ?? linkSkill?.use_preset_no);
-  const ownedSkill = isLinkSkill(linkSkill?.character_owned_link_skill)
-    ? linkSkill.character_owned_link_skill
-    : null;
-
-  const activeSkills = useMemo(() => {
-    if (!linkSkill) return [];
-    const current = asSkillList(linkSkill.character_link_skill);
-    return current.length > 0 ? current : readPresetSkills(linkSkill, activePresetNo);
-  }, [activePresetNo, linkSkill]);
-
-  const presetSkills = useMemo(() => {
-    const lists: Record<PresetNo, LinkSkill[]> = { 1: [], 2: [], 3: [] };
-    if (!linkSkill) return lists;
-    for (const presetNo of PRESET_NOS) lists[presetNo] = readPresetSkills(linkSkill, presetNo);
-    return lists;
-  }, [linkSkill]);
-
-  const selectedSkills = tab === 'active' ? activeSkills : presetSkills[tab];
+  const linkSkill = provided ?? fetched ?? undefined;
+  const activePresetNo = useMemo(() => matchLinkSkillPreset(linkSkill), [linkSkill]);
+  const activeLabel = activePresetNo ? `使用中預設 ${activePresetNo}` : '目前生效';
+  const { skills: activeSkills, owned: activeOwned } = getLinkSkillPreset(linkSkill);
+  const { skills: selectedSkills, owned: ownedSkill } = getLinkSkillPreset(linkSkill, tab);
   const selectedPresetEmpty = tab !== 'active' && selectedSkills.length === 0;
   const shouldCompare =
     tab !== 'active' && selectedSkills.length > 0 && tab !== activePresetNo;
   const diffs = useMemo(
-    () => (shouldCompare ? comparePresets(activeSkills, selectedSkills) : []),
-    [activeSkills, selectedSkills, shouldCompare],
+    () => shouldCompare ? comparePresets(
+      activeOwned ? [activeOwned, ...activeSkills] : activeSkills,
+      ownedSkill ? [ownedSkill, ...selectedSkills] : selectedSkills,
+    ) : [],
+    [activeOwned, activeSkills, ownedSkill, selectedSkills, shouldCompare],
   );
 
   const normalizedQuery = query.trim().toLowerCase();
@@ -371,7 +349,7 @@ export default function LinkSkillPanel({ data }: { data: DashboardData }) {
         </h3>
         {linkSkill && (
           <span className="rounded-md bg-current/10 px-2 py-0.5 text-xs font-semibold text-[var(--dash-cyan)]">
-            使用中預設 {activePresetNo}
+            {activeLabel}
           </span>
         )}
       </div>
@@ -393,6 +371,7 @@ export default function LinkSkillPanel({ data }: { data: DashboardData }) {
             {error}
           </span>
           <button
+            data-no-glass=""
             type="button"
             className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[var(--dash-line)] bg-[var(--vp-c-bg)] px-3 py-1.5 text-xs font-bold text-[var(--dash-cyan)]"
             onClick={() => void loadLinkSkill(true)}
@@ -420,6 +399,7 @@ export default function LinkSkillPanel({ data }: { data: DashboardData }) {
                 {error}
               </span>
               <button
+                data-no-glass=""
                 type="button"
                 className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[var(--dash-line)] bg-[var(--vp-c-bg)] px-3 py-1.5 text-xs font-bold text-[var(--dash-cyan)]"
                 onClick={() => void loadLinkSkill(true)}
@@ -462,14 +442,15 @@ export default function LinkSkillPanel({ data }: { data: DashboardData }) {
             )}
           </section>
 
-          <section className="min-w-0" aria-label="傳授技能預設">
+          <section className="min-w-0" aria-label="傳授技能預設" data-no-glass="">
             <MapleTabs<TabId> label="傳授技能預設切換" minSlot={104} value={tab} onChange={setTab}
-              tabs={[{key: 'active', label: '使用中預設'}, ...PRESET_NOS.map(key => ({
-                key, label: <span>預設 {key}<small>{key === activePresetNo ? '使用中' : ''}{presetSkills[key].length === 0 ? ' 空' : ''}</small></span>,
-              }))]} />
+              tabs={[{key: 'active', label: '目前生效'}, ...PRESET_NOS.map(key => {
+                const empty = !linkSkill[`character_link_skill_preset_${key}`]?.length && !linkSkill[`character_owned_link_skill_preset_${key}`];
+                return { key, label: <span>預設 {key}<small>{key === activePresetNo ? '使用中' : empty ? ' 空' : ''}</small></span> };
+              })]} />
 
             {selectedPresetEmpty ? (
-              <p className="m-0 text-xs text-[var(--dash-muted)]">此預設沒有傳授技能。</p>
+              <p className="m-0 text-xs text-[var(--dash-muted)]">此預設沒有其他角色的傳授技能。</p>
             ) : visibleSkills.length === 0 ? (
               <p className="m-0 text-xs text-[var(--dash-muted)]">
                 {selectedSkills.length === 0
@@ -488,12 +469,12 @@ export default function LinkSkillPanel({ data }: { data: DashboardData }) {
           {shouldCompare && (
             <section className="min-w-0" aria-label="預設差異比對">
               <h4 className="mb-2 text-sm font-bold text-[var(--dash-ink)]">
-                預設差異比對（使用中預設 {activePresetNo} → 預設 {tab}）
+                預設差異比對（{activeLabel} → 預設 {tab}）
               </h4>
               {visibleDiffs.length === 0 ? (
                 <p className="m-0 text-xs text-[var(--dash-muted)]">
                   {diffs.length === 0
-                    ? '此預設與使用中預設沒有傳授技能差異。'
+                    ? '此預設與目前生效的傳授技能相同。'
                     : '差異項目不符合目前搜尋條件。'}
                 </p>
               ) : (

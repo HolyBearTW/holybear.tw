@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useLayoutEffect } from 'react';
 
 import { CharacterCashItemEquipment, CashItemEquipmentPreset, CharacterBeautyEquipment } from '../types';
 import PresetSwitcher from './PresetSwitcher';
+import MapleTabs from './MapleTabs';
 import DyePreview from './DyePreview';
 import ReliableEquipmentIcon from './ReliableEquipmentIcon';
 import { mapleAsset } from '../assets';
@@ -452,44 +453,37 @@ const CashSlot: React.FC<{ label: string; item?: CashItemEquipmentPreset; toolti
 const CashEquipmentGrid: React.FC<CashEquipmentGridProps> = ({ cashEquipment, beautyEquipment, characterImage }) => {
   const { cardRef, layoutScale } = useEquipmentLayoutScale();
   const fullCharacterImage = useFullCharacterImage(characterImage && `${characterImage}${characterImage.includes('?') ? '&' : '?'}action=A06`);
-  const activePresetNo = cashEquipment.preset_no ? parseInt(cashEquipment.preset_no) : 0;
-  // 初始預設：如果有指定預設，直接選定該預設，否則顯示現
-  const [selectedPreset, setSelectedPreset] = useState<number>(activePresetNo);
+  const main = [
+    cashEquipment.cash_item_equipment_base, cashEquipment.cash_item_equipment_preset_1,
+    cashEquipment.cash_item_equipment_preset_2, cashEquipment.cash_item_equipment_preset_3,
+  ];
+  const additional = [
+    cashEquipment.additional_cash_item_equipment_base, cashEquipment.additional_cash_item_equipment_preset_1,
+    cashEquipment.additional_cash_item_equipment_preset_2, cashEquipment.additional_cash_item_equipment_preset_3,
+  ];
+  const hasAdditional = additional.some(items => items?.length);
+  const job = cashEquipment.character_class || beautyEquipment?.character_class || '';
+  const lookLabels = job.includes('神之子') ? ['Alpha', 'Beta']
+    : job.includes('天使破壞者') ? ['一般', '變裝'] : ['主外觀', '副外觀'];
+  const activeLook = hasAdditional && Number(cashEquipment.character_look_mode) === 1 ? 1 : 0;
+  const activePresetNo = Number(cashEquipment.preset_no) || 0;
+  const [selectedLook, setSelectedLook] = useState<number>(activeLook);
+  const [selectedPreset, setSelectedPreset] = useState(activePresetNo);
   useEffect(() => {
+    setSelectedLook(activeLook);
     setSelectedPreset(activePresetNo);
-  }, [cashEquipment]);
+  }, [cashEquipment, activeLook, activePresetNo]);
 
-
-  // 合併邏輯：以現有裝備為主，預設有資料才覆蓋
-  function mergePreset(base: CashItemEquipmentPreset[], preset?: CashItemEquipmentPreset[]) {
-    if (!preset || preset.length === 0) return base || [];
-    const slotMap = new Map((base || []).map(item => [item.cash_item_equipment_slot, item]));
-    for (const item of preset) {
-      if (item && item.cash_item_equipment_slot) {
-        slotMap.set(item.cash_item_equipment_slot, item);
-      }
-    }
-    return Array.from(slotMap.values());
+  // 預設只覆蓋同一套外觀的基礎裝備。
+  const outfits = selectedLook === 1 ? additional : main;
+  const base = outfits[0] ?? [];
+  const preset = selectedPreset ? outfits[selectedPreset] : undefined;
+  let activeItems = base;
+  if (preset?.length) {
+    const slots = new Map(base.map(item => [item.cash_item_equipment_slot, item]));
+    for (const item of preset) slots.set(item.cash_item_equipment_slot, item);
+    activeItems = Array.from(slots.values());
   }
-
-  let mainItems: CashItemEquipmentPreset[] = [];
-  let additionalItems: CashItemEquipmentPreset[] = [];
-  if (selectedPreset === 0) {
-    mainItems = cashEquipment.cash_item_equipment_base || [];
-    additionalItems = cashEquipment.additional_cash_item_equipment_base || [];
-  } else {
-    const preset =
-      selectedPreset === 1 ? cashEquipment.cash_item_equipment_preset_1 :
-      selectedPreset === 2 ? cashEquipment.cash_item_equipment_preset_2 :
-      selectedPreset === 3 ? cashEquipment.cash_item_equipment_preset_3 : [];
-    const addPreset =
-      selectedPreset === 1 ? cashEquipment.additional_cash_item_equipment_preset_1 :
-      selectedPreset === 2 ? cashEquipment.additional_cash_item_equipment_preset_2 :
-      selectedPreset === 3 ? cashEquipment.additional_cash_item_equipment_preset_3 : [];
-    mainItems = mergePreset(cashEquipment.cash_item_equipment_base || [], preset || []);
-    additionalItems = mergePreset(cashEquipment.additional_cash_item_equipment_base || [], addPreset || []);
-  }
-  let activeItems = [...mainItems, ...additionalItems];
   
   const normalizeText = (value?: string) => (value || '').trim().toLowerCase();
 
@@ -520,15 +514,18 @@ const CashEquipmentGrid: React.FC<CashEquipmentGridProps> = ({ cashEquipment, be
   const bottomItem = findByKeywords(['褲子', 'Bottom']);
   const hasOverall = Boolean(overallItem);
 
-  const showAdditionalBeauty = 
-    beautyEquipment?.additional_character_hair?.hair_name && 
-    (
-      beautyEquipment?.character_class?.includes('神之子') || 
-      beautyEquipment?.character_class?.includes('天使破壞者') || 
-      beautyEquipment?.additional_character_hair?.hair_name !== beautyEquipment?.character_hair?.hair_name ||
-      beautyEquipment?.additional_character_face?.face_name !== beautyEquipment?.character_face?.face_name ||
-      beautyEquipment?.additional_character_skin?.skin_name !== beautyEquipment?.character_skin?.skin_name
-    );
+  const beauty = [
+    { hair: beautyEquipment?.character_hair, face: beautyEquipment?.character_face, skin: beautyEquipment?.character_skin },
+    { hair: beautyEquipment?.additional_character_hair, face: beautyEquipment?.additional_character_face, skin: beautyEquipment?.additional_character_skin },
+  ];
+  const hasSecondBeauty = beauty[1].hair?.hair_name || beauty[1].face?.face_name || beauty[1].skin?.skin_name;
+  const distinctBeauty = hasSecondBeauty && (
+    hasAdditional || job.includes('神之子') || job.includes('天使破壞者') ||
+    beauty[1].hair?.hair_name !== beauty[0].hair?.hair_name ||
+    beauty[1].face?.face_name !== beauty[0].face?.face_name ||
+    beauty[1].skin?.skin_name !== beauty[0].skin?.skin_name
+  );
+  const beautyLooks = !distinctBeauty ? [0] : hasAdditional ? [selectedLook] : [0, 1];
 
   return (
     <div ref={cardRef} className="maple-result-surface maple-equip-panel bg-[#161b22]">
@@ -537,15 +534,18 @@ const CashEquipmentGrid: React.FC<CashEquipmentGridProps> = ({ cashEquipment, be
           <span className="maple-equip-dot" aria-hidden="true" /> 時裝 <span className="maple-equip-subtitle">Cash Items</span>
       </h3>
       
-      {/* 這裡加入了 showBase={true} 以顯示 '0' 按鈕 */}
       <PresetSwitcher 
         currentPreset={selectedPreset}
         onPresetChange={setSelectedPreset}
         activePresetNo={activePresetNo || undefined}
         label="時裝預設"
         showBase={true}
-        baseLabel={"0"}
         className="maple-preset-inline"
+        extraControls={hasAdditional && (
+          <MapleTabs label="時裝外觀" className="maple-compact-tabs mx-auto" minSlot={72}
+            value={selectedLook} onChange={setSelectedLook}
+            tabs={lookLabels.map((label, key) => ({ key, label }))} />
+        )}
       />
       
       </div>
@@ -585,57 +585,20 @@ const CashEquipmentGrid: React.FC<CashEquipmentGridProps> = ({ cashEquipment, be
            </div>
 
             <div className="relative flex flex-col gap-2 items-center">
-                <div className="flex gap-2">
-                   <BeautySlot 
-                      label={showAdditionalBeauty ? (beautyEquipment?.character_class?.includes('神之子') ? "髮型 (Alpha)" : "髮型 (一般)") : "髮型"} 
-                      name={beautyEquipment?.character_hair?.hair_name} 
-                      baseColor={beautyEquipment?.character_hair?.base_color}
-                      mixColor={beautyEquipment?.character_hair?.mix_color}
-                      mixRate={beautyEquipment?.character_hair?.mix_rate}
-                   />
-                   <BeautySlot 
-                      label={showAdditionalBeauty ? (beautyEquipment?.character_class?.includes('神之子') ? "臉型 (Alpha)" : "臉型 (一般)") : "臉型"} 
-                      name={beautyEquipment?.character_face?.face_name} 
-                      baseColor={beautyEquipment?.character_face?.base_color}
-                      mixColor={beautyEquipment?.character_face?.mix_color}
-                      mixRate={beautyEquipment?.character_face?.mix_rate}
-                   />
-                   <BeautySlot 
-                      label={showAdditionalBeauty ? (beautyEquipment?.character_class?.includes('神之子') ? "皮膚 (Alpha)" : "皮膚 (一般)") : "皮膚"} 
-                      name={beautyEquipment?.character_skin?.skin_name} 
-                      baseColor={beautyEquipment?.character_skin?.color_style} 
-                      hue={beautyEquipment?.character_skin?.hue}
-                      saturation={beautyEquipment?.character_skin?.saturation}
-                      brightness={beautyEquipment?.character_skin?.brightness}
-                   />
-                </div>
-
-                {showAdditionalBeauty && (
-                    <div className="flex gap-2 opacity-90">
-                       <BeautySlot 
-                          label={beautyEquipment?.character_class?.includes('神之子') ? "髮型 (Beta)" : "髮型 (變裝)"} 
-                          name={beautyEquipment?.additional_character_hair?.hair_name} 
-                          baseColor={beautyEquipment?.additional_character_hair?.base_color}
-                          mixColor={beautyEquipment?.additional_character_hair?.mix_color}
-                          mixRate={beautyEquipment?.additional_character_hair?.mix_rate}
-                        />
-                       <BeautySlot 
-                          label={beautyEquipment?.character_class?.includes('神之子') ? "臉型 (Beta)" : "臉型 (變裝)"} 
-                          name={beautyEquipment?.additional_character_face?.face_name} 
-                          baseColor={beautyEquipment?.additional_character_face?.base_color}
-                          mixColor={beautyEquipment?.additional_character_face?.mix_color}
-                          mixRate={beautyEquipment?.additional_character_face?.mix_rate}
-                        />
-                       <BeautySlot 
-                          label={beautyEquipment?.character_class?.includes('神之子') ? "皮膚 (Beta)" : "皮膚 (變裝)"} 
-                          name={beautyEquipment?.additional_character_skin?.skin_name} 
-                          baseColor={beautyEquipment?.additional_character_skin?.color_style} 
-                          hue={beautyEquipment?.additional_character_skin?.hue}
-                          saturation={beautyEquipment?.additional_character_skin?.saturation}
-                          brightness={beautyEquipment?.additional_character_skin?.brightness}
-                        />
+                {beautyLooks.map(look => {
+                  const { hair, face, skin } = beauty[look];
+                  const suffix = distinctBeauty ? ` (${lookLabels[look]})` : '';
+                  return (
+                    <div key={look} className="flex gap-2">
+                      <BeautySlot label={`髮型${suffix}`} name={hair?.hair_name} baseColor={hair?.base_color}
+                        mixColor={hair?.mix_color} mixRate={hair?.mix_rate} />
+                      <BeautySlot label={`臉型${suffix}`} name={face?.face_name} baseColor={face?.base_color}
+                        mixColor={face?.mix_color} mixRate={face?.mix_rate} />
+                      <BeautySlot label={`皮膚${suffix}`} name={skin?.skin_name} baseColor={skin?.color_style}
+                        hue={skin?.hue} saturation={skin?.saturation} brightness={skin?.brightness} />
                     </div>
-                )}
+                  );
+                })}
             </div>
          </div>
 

@@ -77,6 +77,7 @@ export interface ItemExceptionalOption {
 export interface EquipmentItem {
   item_equipment_part: string;
   item_equipment_slot: string;
+  equipment_slot?: string; // 龍魔導士與機甲戰神的專屬裝備
   item_name: string;
   item_icon: string;
   item_description: string;
@@ -126,10 +127,23 @@ export interface CharacterEquipment {
   character_class: string;
   preset_no: number | null;
   item_equipment: EquipmentItem[];
-  title: {
+  title?: {
     title_name: string;
     title_icon: string;
     title_description: string;
+    title_shape_name?: string | null;
+    title_shape_icon?: string | null;
+    title_shape_description?: string | null;
+    date_expire?: string | null;
+    date_option_expire?: string | null;
+  } | null;
+  medal_shape?: {
+    medal_shape_name?: string | null;
+    medal_shape_icon?: string | null;
+    medal_shape_description?: string | null;
+    medal_shape_changed_name?: string | null;
+    medal_shape_changed_icon?: string | null;
+    medal_shape_changed_description?: string | null;
   } | null;
   // Presets
   item_equipment_preset_1?: EquipmentItem[];
@@ -161,8 +175,14 @@ export interface HyperStat {
 
 export interface CharacterHyperStat {
   character_class: string;
+  use_preset_no?: string | number | null;
+  use_available_hyper_stat?: number | null;
   hyper_stat_preset_1: HyperStat[];
-  hyper_stat_preset_1_remain_point: number | null;
+  hyper_stat_preset_2?: HyperStat[];
+  hyper_stat_preset_3?: HyperStat[];
+  hyper_stat_preset_1_remain_point?: number | null;
+  hyper_stat_preset_2_remain_point?: number | null;
+  hyper_stat_preset_3_remain_point?: number | null;
 }
 
 export interface LinkSkill {
@@ -170,6 +190,7 @@ export interface LinkSkill {
   skill_description: string;
   skill_level: number;
   skill_effect: string;
+  skill_effect_next?: string | null;
   skill_icon: string;
 }
 
@@ -181,6 +202,9 @@ export interface CharacterLinkSkill {
   character_link_skill_preset_1?: LinkSkill[];
   character_link_skill_preset_2?: LinkSkill[];
   character_link_skill_preset_3?: LinkSkill[];
+  character_owned_link_skill_preset_1?: LinkSkill | null;
+  character_owned_link_skill_preset_2?: LinkSkill | null;
+  character_owned_link_skill_preset_3?: LinkSkill | null;
 }
 
 export interface DashboardData {
@@ -223,6 +247,7 @@ export interface CharacterUnion {
   union_grade: string | null;
   union_artifact_level?: number | null;
   union_artifact_exp?: number | null;
+  union_artifact_point?: number | null;
 }
 
 type LegacyUnionPresetKey = `union_raider_preset_${1 | 2 | 3 | 4 | 5}`;
@@ -272,6 +297,7 @@ export interface CharacterUnionArtifact {
   }[];
   union_artifact_crystal: {
       name: string;
+      validity_flag?: string | null;
       date_expire: string | null;
       level: number;
       crystal_option_name_1: string;
@@ -290,7 +316,7 @@ export interface UnionChampionBadge {
 
 export interface UnionChampionInfo {
   champion_name: string;
-  champion_slot: number;
+  champion_slot?: number;
   champion_grade: string;
   champion_class: string;
   champion_badge_info: UnionChampionBadge[];
@@ -302,6 +328,29 @@ export interface CharacterUnionChampion {
   champion_badge_total_info: UnionChampionBadge[];
 }
 
+export interface PetPotential {
+  potential_step?: string;
+  potential_type?: string;
+  potential_increase_1?: string;
+  potential_increase_2?: string;
+  potential_increase1?: string | null;
+  potential_increase2?: string | null;
+}
+
+export interface PetEquipment {
+  item_name: string;
+  item_icon: string;
+  item_description: string;
+  item_option?: {
+    option_type?: string;
+    option_value?: string;
+  }[];
+  scroll_upgrade?: number;
+  scroll_upgradable?: number;
+  item_shape?: string | null;
+  item_shape_icon?: string | null;
+}
+
 export interface CharacterPetEquipment {
   date: string;
   pet_1_pet_type?: string;
@@ -309,29 +358,12 @@ export interface CharacterPetEquipment {
   pet_1_date_expire?: string;
   pet_1_appearance?: string;
   pet_1_appearance_icon?: string;
-  pet_1_potential?: {
-    potential_step?: string;
-    potential_type?: string;
-    potential_increase_1?: string;
-    potential_increase_2?: string;
-  }[];
+  pet_1_potential?: PetPotential[];
   pet_1_name?: string;
   pet_1_nickname?: string;
   pet_1_icon?: string;
   pet_1_description?: string;
-  pet_1_equipment?: {
-      item_name: string;
-      item_icon: string;
-      item_description: string;
-    item_option?: {
-      option_type?: string;
-      option_value?: string;
-    }[];
-    scroll_upgrade?: number;
-    scroll_upgradable?: number;
-    item_shape?: string;
-    item_shape_icon?: string;
-  };
+  pet_1_equipment?: PetEquipment;
   pet_1_auto_skill?: {
       skill_1: string;
       skill_1_icon: string;
@@ -343,29 +375,12 @@ export interface CharacterPetEquipment {
   pet_2_date_expire?: string;
   pet_2_appearance?: string;
   pet_2_appearance_icon?: string;
-  pet_2_potential?: {
-    potential_step?: string;
-    potential_type?: string;
-    potential_increase_1?: string;
-    potential_increase_2?: string;
-  }[];
+  pet_2_potential?: PetPotential[];
   pet_2_name?: string;
   pet_2_nickname?: string;
   pet_2_icon?: string;
   pet_2_description?: string;
-  pet_2_equipment?: {
-      item_name: string;
-      item_icon: string;
-      item_description: string;
-    item_option?: {
-      option_type?: string;
-      option_value?: string;
-    }[];
-    scroll_upgrade?: number;
-    scroll_upgradable?: number;
-    item_shape?: string;
-    item_shape_icon?: string;
-  };
+  pet_2_equipment?: PetEquipment;
   pet_2_auto_skill?: {
       skill_1: string;
       skill_1_icon: string;
@@ -377,29 +392,12 @@ export interface CharacterPetEquipment {
   pet_3_date_expire?: string;
   pet_3_appearance?: string;
   pet_3_appearance_icon?: string;
-  pet_3_potential?: {
-    potential_step?: string;
-    potential_type?: string;
-    potential_increase_1?: string;
-    potential_increase_2?: string;
-  }[];
+  pet_3_potential?: PetPotential[];
   pet_3_name?: string;
   pet_3_nickname?: string;
   pet_3_icon?: string;
   pet_3_description?: string;
-  pet_3_equipment?: {
-      item_name: string;
-      item_icon: string;
-      item_description: string;
-    item_option?: {
-      option_type?: string;
-      option_value?: string;
-    }[];
-    scroll_upgrade?: number;
-    scroll_upgradable?: number;
-    item_shape?: string;
-    item_shape_icon?: string;
-  };
+  pet_3_equipment?: PetEquipment;
   pet_3_auto_skill?: {
       skill_1: string;
       skill_1_icon: string;
@@ -431,6 +429,7 @@ export interface CharacterSetEffect {
   set_effect: {
       set_name: string;
       total_set_count: number;
+      set_option_full?: Array<{ set_count: number; set_option: string }>;
       set_effect_info: {
           set_count: number;
           set_option: string;
@@ -481,9 +480,9 @@ export interface CharacterHexaMatrixStat {
   character_hexa_stat_core: HexaStatCore[];
   character_hexa_stat_core_2: HexaStatCore[];
   character_hexa_stat_core_3: HexaStatCore[];
-  preset_hexa_stat_core: HexaStatCore[];
-  preset_hexa_stat_core_2: HexaStatCore[];
-  preset_hexa_stat_core_3: HexaStatCore[];
+  preset_hexa_stat_core?: HexaStatCore[];
+  preset_hexa_stat_core_2?: HexaStatCore[];
+  preset_hexa_stat_core_3?: HexaStatCore[];
 }
 
 export interface CharacterDojo {
@@ -500,6 +499,7 @@ export interface Skill {
   skill_description: string;
   skill_level: number;
   skill_effect: string;
+  skill_effect_next?: string | null;
   skill_icon: string;
 }
 
@@ -540,6 +540,7 @@ export interface CharacterCashItemEquipment {
   date: string;
   character_gender: string;
   character_class: string;
+  character_look_mode?: string | null;
   preset_no: number;
   cash_item_equipment_base: CashItemEquipmentPreset[];
   cash_item_equipment_preset_1: CashItemEquipmentPreset[];
@@ -597,17 +598,29 @@ export interface CharacterBeautyEquipment {
 
 export interface AndroidEquipmentPreset {
   android_name: string | null;
-  android_nickname: string | null;
+  android_nickname?: string | null;
   android_icon: string | null;
   android_description: string | null;
+  android_grade?: string | null;
+  android_gender?: string | null;
+  android_hair?: (CharacterBeautyEquipment['character_hair'] & { freestyle_flag?: string | null }) | null;
+  android_face?: (CharacterBeautyEquipment['character_face'] & { freestyle_flag?: string | null }) | null;
+  android_skin?: CharacterBeautyEquipment['character_skin'] | null;
+  android_ear_sensor_clip_flag?: string | null;
+  android_non_humanoid_flag?: string | null;
+  android_shop_usable_flag?: string | null;
 }
 
 export interface CharacterAndroidEquipment extends AndroidEquipmentPreset {
   date: string | null;
-  preset_no: number | null;
-  android_preset_1: AndroidEquipmentPreset | null;
-  android_preset_2: AndroidEquipmentPreset | null;
-  android_preset_3: AndroidEquipmentPreset | null;
+  android_cash_item_equipment?: Array<Omit<CashItemEquipmentPreset, 'item_gender'> & {
+    android_item_gender?: string | null;
+    freestyle_flag?: string | null;
+  }> | null;
+  preset_no?: number | null;
+  android_preset_1?: AndroidEquipmentPreset | null;
+  android_preset_2?: AndroidEquipmentPreset | null;
+  android_preset_3?: AndroidEquipmentPreset | null;
 }
 
 export interface FamiliarInfo {
@@ -615,16 +628,16 @@ export interface FamiliarInfo {
   familiar_name?: string;
   familiar_nickname?: string;
   familiar_special_flag?: string;
-  familiar_state?: string;
-  familiar_level?: number;
-  familiar_exp?: number;
-  skill_name?: string;
-  option_level?: number;
+  familiar_state?: string | null;
+  familiar_level?: number | null;
+  familiar_exp?: number | null;
+  skill_name?: string | null;
+  option_level?: number | null;
   option?: FamiliarOption[];
-  familiar_grade?: string;
-  look_name?: string;
+  familiar_grade?: string | null;
+  look_name?: string | null;
   summoned_flag?: string;
-  slot_id?: string;
+  slot_id?: string | null;
   familiar_icon?: string;
   familiar_image?: string;
   familiar_description?: string;
@@ -641,11 +654,11 @@ export interface FamiliarLinkSlot {
   slot_id?: string;
   familiar_name?: string | null;
   active_flag?: string;
-  expire_date?: string;
+  expire_date?: string | null;
 }
 
 export interface CharacterFamiliar {
-  date?: string;
+  date?: string | null;
   familiar_list?: FamiliarInfo[];
   familiar_info?: FamiliarInfo[];
   familiar_link_slot?: FamiliarLinkSlot[];

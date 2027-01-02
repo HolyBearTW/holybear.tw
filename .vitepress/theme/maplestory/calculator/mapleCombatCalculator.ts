@@ -171,51 +171,26 @@ const getActiveFamiliarOptions = (data: DashboardData) => {
   );
   return familiarList.flatMap((card) => {
     const summoned = String(card.summoned_flag).toLowerCase() === 'true';
-    const bonded = !summoned && activeSlotIds.has(String(card.slot_id || ''));
-    if (!summoned && !bonded) return [];
-    return (card.option || []).map((option) => ({ card, option, bonded }));
+    // TMS 已將羈絆潛能折算為實際生效值，與召喚中的萌獸一樣直接讀取。
+    return summoned || activeSlotIds.has(String(card.slot_id || '')) ? card.option || [] : [];
   });
-};
-
-const familiarBondValue = (
-  rawValue: number,
-  grade: unknown,
-  specialFlag: unknown,
-  kind: 'attackPercent' | 'finalDamage',
-): number => {
-  const isSpecial = String(specialFlag).toLowerCase() === 'true';
-  const gradeText = String(grade || '');
-  const isLegendary = /傳說|legend/i.test(gradeText)
-    || (kind === 'attackPercent' ? rawValue > 8 : rawValue > 12);
-  if (kind === 'attackPercent') return isLegendary ? (isSpecial ? 5 : 4) : (isSpecial ? 3 : 2);
-  return isLegendary ? (isSpecial ? 2.5 : 2) : (isSpecial ? 1.5 : 1);
 };
 
 const getActiveFamiliarFinalDamageSources = (data: DashboardData): number[] =>
   getActiveFamiliarOptions(data)
-    .filter(({ option }) => /最終傷害|終傷|Final Damage/i.test(`${option.option_name || ''} ${option.option_value || ''}`))
-    .map(({ card, option, bonded }) => {
-      const match = `${option.option_value || ''} ${option.option_name || ''}`.match(/-?\d+(?:\.\d+)?/);
-      const rawValue = match ? numberValue(match[0]) : 0;
-      return bonded
-        ? familiarBondValue(rawValue, card.familiar_grade, card.familiar_special_flag, 'finalDamage')
-        : rawValue;
-    })
+    .filter(option => /最終傷害|終傷|Final Damage/i.test(`${option.option_name || ''} ${option.option_value || ''}`))
+    .map(option => numberValue(`${option.option_value ?? ''} ${option.option_name || ''}`.match(/-?\d+(?:\.\d+)?/)?.[0]))
     .filter((value) => value !== 0);
 
 const getActiveFamiliarAttackPercent = (data: DashboardData, usesMagic: boolean): number =>
-  getActiveFamiliarOptions(data).reduce((total, { card, option, bonded }) => {
-    const text = `${option.option_name || ''} ${option.option_value || ''}`;
-    if (!/%/.test(text)) return total;
+  getActiveFamiliarOptions(data).reduce((total, option) => {
+    const text = `${option.option_value ?? ''} ${option.option_name || ''}`;
+    if (!/[%％]/.test(text) || text.includes('萌獸攻擊力')) return total;
     const bothTypes = /攻擊力\s*(?:[／/]|及|和|與)\s*(?:魔法攻擊力|魔力)|物理.*魔法.*攻擊力|ATT.*Magic/i.test(text);
     const magicOnly = /魔法攻擊力|魔力|Magic\s*(?:ATT|Attack)/i.test(text) && !bothTypes;
     const physicalOnly = /物理攻擊力|攻擊力|Attack Power|\bATT\b/i.test(text) && !magicOnly && !bothTypes;
     if (!(bothTypes || (usesMagic ? magicOnly : physicalOnly))) return total;
-    const match = text.match(/-?\d+(?:\.\d+)?/);
-    const rawValue = match ? numberValue(match[0]) : 0;
-    return total + (bonded
-      ? familiarBondValue(rawValue, card.familiar_grade, card.familiar_special_flag, 'attackPercent')
-      : rawValue);
+    return total + numberValue(text.match(/-?\d+(?:\.\d+)?/)?.[0]);
   }, 0);
 
 const activeEquipment = (data: DashboardData): EquipmentItem[] => {
@@ -391,7 +366,7 @@ export function calculateRadarEquivalentProfile(profile: CalculatorProfile): Rad
     referenceSampleSize: reference?.sampleSize || 0,
     referenceTotalSize: tmsRadarReference.sourceCount,
     referenceGeneratedAt: tmsRadarReference.generatedAt,
-    axes: [
+    axes: ([
       {
         key: 'main', label: '主屬', rawValue: profile.main, rawUnit: '', equivalentMain: referenceEquivalent('effectiveMain', overallEquivalentMain, mainEquivalent),
         detail: profile.category === 'da' ? '依惡魔復仇者 HP 係數換算' : `${profile.mainStat} 公式貢獻`,
@@ -421,7 +396,7 @@ export function calculateRadarEquivalentProfile(profile: CalculatorProfile): Rad
         equivalentMain: referenceEquivalent('ignoreDefense', profile.ignoreDefense, overallEquivalentMain * defenseMultiplier),
         detail: `台版同職業分位；380% 防禦有效輸出 ${(defenseMultiplier * 100).toFixed(1)}%`,
       },
-    ].map((axis) => ({ ...axis, equivalentMain: Math.max(0, axis.equivalentMain) })),
+    ] satisfies RadarEquivalentAxis[]).map((axis) => ({ ...axis, equivalentMain: Math.max(0, axis.equivalentMain) })),
   };
 }
 

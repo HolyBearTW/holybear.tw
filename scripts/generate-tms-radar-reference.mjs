@@ -26,7 +26,9 @@ const boundedInteger = (value, fallback, minimum, maximum) => {
 
 const outputPath = path.join(root, '.vitepress/theme/maplestory/data/tmsRadarReference.json');
 const cacheDir = path.join(root, '.cache/tms-radar');
-const cachePath = path.join(cacheDir, 'records-v2.json');
+// v2 的 attackPercent 已二次折算羈絆萌獸，無法從彙總值還原。
+const cacheVersion = 3;
+const cachePath = path.join(cacheDir, `records-v${cacheVersion}.json`);
 const apiBase = 'https://open.api.nexon.com/maplestorytw/v1';
 const holyBearApiBase = String(process.env.HOLYBEAR_API_BASE_URL || 'https://holybear.tw').replace(/\/+$/, '');
 const nexonHeaders = { 'x-nxopen-api-key': apiKey };
@@ -104,22 +106,18 @@ function equipmentAttackPercent(equipment, magic) {
 function familiarAttackPercent(familiar, magic) {
   const activeSlots = new Set((familiar.familiar_link_slot || [])
     .filter((slot) => String(slot.active_flag).toLowerCase() === 'true')
-    .map((slot) => String(slot.slot_id)));
-  return (familiar.familiar_info || []).reduce((total, card) => {
+    .map((slot) => String(slot.slot_id || '')).filter(Boolean));
+  return (familiar.familiar_list || familiar.familiar_info || []).reduce((total, card) => {
     const summoned = String(card.summoned_flag).toLowerCase() === 'true';
-    const bonded = !summoned && activeSlots.has(String(card.slot_id));
-    if (!summoned && !bonded) return total;
+    if (!summoned && !activeSlots.has(String(card.slot_id || ''))) return total;
     return total + (card.option || []).reduce((sum, option) => {
-      const text = `${option.option_name || ''} ${option.option_value || ''}%`;
-      const bothTypes = /攻擊力\s*(?:[／/]|及|和|與)\s*(?:魔法攻擊力|魔力)|物理.*魔法.*攻擊力/i.test(text);
-      const magicOnly = /魔法攻擊力|魔力/i.test(text) && !bothTypes;
-      const physicalOnly = /物理攻擊力|攻擊力/i.test(text) && !magicOnly && !bothTypes;
+      const text = `${option.option_value ?? ''} ${option.option_name || ''}`;
+      if (!/[%％]/.test(text) || text.includes('萌獸攻擊力')) return sum;
+      const bothTypes = /攻擊力\s*(?:[／/]|及|和|與)\s*(?:魔法攻擊力|魔力)|物理.*魔法.*攻擊力|ATT.*Magic/i.test(text);
+      const magicOnly = /魔法攻擊力|魔力|Magic\s*(?:ATT|Attack)/i.test(text) && !bothTypes;
+      const physicalOnly = /物理攻擊力|攻擊力|Attack Power|\bATT\b/i.test(text) && !magicOnly && !bothTypes;
       if (!(bothTypes || (magic ? magicOnly : physicalOnly))) return sum;
-      const rawValue = Number(option.option_value || 0);
-      if (!bonded) return sum + rawValue;
-      const legendary = /傳說|legend/i.test(String(card.familiar_grade || '')) || rawValue > 8;
-      const special = String(card.familiar_special_flag).toLowerCase() === 'true';
-      return sum + (legendary ? (special ? 5 : 4) : (special ? 3 : 2));
+      return sum + Number(text.match(/-?\d+(?:\.\d+)?/)?.[0] ?? 0);
     }, 0);
   }, 0);
 }
@@ -166,11 +164,11 @@ async function readRadarRecord(entry) {
 const loadCache = () => {
   try {
     const parsed = JSON.parse(fs.readFileSync(cachePath, 'utf8'));
-    if (parsed?.version === 2 && parsed.records && typeof parsed.records === 'object') return parsed;
+    if (parsed?.version === cacheVersion && parsed.records && typeof parsed.records === 'object') return parsed;
   } catch (error) {
     if (error?.code !== 'ENOENT') console.warn(`Ignoring unreadable radar cache: ${error.message}`);
   }
-  return { version: 2, records: {} };
+  return { version: cacheVersion, records: {} };
 };
 
 const saveCache = (cache) => {

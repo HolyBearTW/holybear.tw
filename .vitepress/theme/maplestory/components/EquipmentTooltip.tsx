@@ -1,8 +1,9 @@
 import React from 'react';
 import { Flame } from 'lucide-react';
-import { EquipmentItem, ItemOption, CharacterSetEffect } from '../types';
+import type { AndroidEquipmentPreset, CharacterAndroidEquipment, CharacterEquipment, EquipmentItem, CharacterSetEffect } from '../types';
 import { inferPotentialLineGrade } from '../potentialInference';
 import { detectWeaponItemLiberationStage, formatWeaponLiberationStage } from '../services/growthEventFormat';
+import { formatCrystalExpiry, isPermanentExpiry } from '../services/mapleExpiry';
 import { TooltipWindowFrame, windowAsset, windowBg } from './TooltipWindowFrame';
 
 interface EquipmentTooltipProps {
@@ -11,6 +12,7 @@ interface EquipmentTooltipProps {
   characterJob?: string;
   slotType?: string;
   showSetEffect?: boolean;
+  medalShape?: CharacterEquipment['medal_shape'];
 }
 
 const DotDivider: React.FC<{ className?: string }> = ({ className = '' }) => (
@@ -327,7 +329,137 @@ const formatDescription = (desc: string, itemName = '') => {
   return res;
 };
 
-const EquipmentTooltip: React.FC<EquipmentTooltipProps> = ({ item, setEffect, characterJob, slotType, showSetEffect }) => {
+const EquipmentWindow = ({ children, puzzle = false, scrollable = false }: {
+  children: React.ReactNode; puzzle?: boolean; scrollable?: boolean;
+}) => (
+  <div className={`maple-equipment-tooltip relative grid grid-cols-[14px_minmax(0,1fr)_15px] grid-rows-[14px_auto_15px] w-full text-white text-[12px] leading-[1.2] overflow-hidden z-50 text-left ${scrollable ? 'pointer-events-auto' : 'pointer-events-none'} ${puzzle ? 'maple-equipment-tooltip-puzzle-piece' : ''}`}>
+    <TooltipWindowFrame />
+    <div tabIndex={scrollable ? 0 : undefined} className={`relative z-[1] col-start-2 row-start-2 [&>*:last-child]:pb-0 ${scrollable ? 'max-h-[70vh] overflow-y-auto' : ''}`}>
+      {children}
+    </div>
+  </div>
+);
+
+const AppearanceDetail = ({ label, name, icon, description }: {
+  label: string; name?: string | null; icon?: string | null; description?: string | null;
+}) => (
+  <div className="space-y-1 px-2 py-1.5 leading-snug">
+    <div className="flex items-center gap-2">
+      {icon && <img src={icon} alt="" className="max-h-9 max-w-16 object-contain" />}
+      <div>
+        <div className="text-[11px] text-orange-300">{label}</div>
+        <div className="font-bold text-white">{name}</div>
+      </div>
+    </div>
+    {description && <div className="whitespace-pre-wrap break-words text-slate-300">{formatDescription(description, name || '')}</div>}
+  </div>
+);
+
+export const TitleTooltip = ({ title }: { title: NonNullable<CharacterEquipment['title']> }) => (
+  <EquipmentWindow>
+    <AppearanceDetail label="稱號本體" name={title.title_name} icon={title.title_icon} description={title.title_description} />
+    {title.title_shape_name && (
+      <>
+        <DotDivider />
+        <AppearanceDetail label="套用外型" name={title.title_shape_name} icon={title.title_shape_icon} description={title.title_shape_description} />
+      </>
+    )}
+    {([['稱號', title.date_expire], ['屬性', title.date_option_expire]] as const).map(([label, raw]) => {
+      if (!raw) return null;
+      const time = Date.parse(raw);
+      const expired = raw === 'expired' || time <= Date.now();
+      const date = isPermanentExpiry(raw) ? '永久' : Number.isFinite(time) ? formatCrystalExpiry(raw) : '';
+      if (!expired && !date) return null;
+      return (
+        <div key={label} className={`px-2 py-1 font-semibold ${expired ? 'text-red-400' : 'text-yellow-400'}`}>
+          {label}{expired ? '已過期' : '有效期限'} {date}
+        </div>
+      );
+    })}
+  </EquipmentWindow>
+);
+
+export const AndroidTooltip = ({ android, active, selected, available, onSelect }: {
+  android: AndroidEquipmentPreset & Pick<CharacterAndroidEquipment, 'android_cash_item_equipment'>;
+  active: number; selected: number; available: number[]; onSelect: (no: number) => void;
+}) => {
+  const { android_hair: hair, android_face: face, android_skin: skin, android_cash_item_equipment: cash } = android;
+  return (
+    <EquipmentWindow scrollable>
+      {available.length > 1 && (
+        <div role="group" aria-label="機器人預設" className="flex items-center justify-between gap-2 px-2 py-1">
+          <span className="text-slate-300">機器人預設</span>
+          {available.map(no => (
+            <button key={no} type="button" data-no-glass="" aria-pressed={selected === no}
+              aria-label={`機器人預設 ${no}`} onClick={() => onSelect(no)}
+              className={`flex h-7 flex-1 items-center justify-center gap-1 rounded-full border font-semibold text-white ${selected === no ? 'border-cyan-300 bg-cyan-800' : 'border-slate-500 hover:bg-slate-700'}`}>
+              {no}
+              {active === no && <span className="maple-tab-live" aria-label="生效中" />}
+            </button>
+          ))}
+        </div>
+      )}
+      <AppearanceDetail label={selected === active ? '機器人 · 生效中' : '機器人 · 預覽'} name={android.android_name}
+        icon={android.android_icon} description={android.android_description} />
+      <DotDivider />
+      <div className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 px-2 py-2 leading-snug">
+        {android.android_nickname && <><span className="text-slate-300">暱稱</span><span>{android.android_nickname}</span></>}
+        {android.android_grade && <><span className="text-slate-300">等級</span><span>{android.android_grade}</span></>}
+        {android.android_gender && <><span className="text-slate-300">性別</span><span>{android.android_gender}</span></>}
+        {([['髮型', hair?.hair_name, hair], ['臉型', face?.face_name, face]] as const).map(([label, name, part]) => part && name && (
+          <React.Fragment key={label}>
+            <span className="text-slate-300">{label}</span>
+            <span>{name} {part.base_color}
+              {part.mix_color && Number(part.mix_rate) > 0 && <span className="text-indigo-300"> 混染 {part.mix_color} {part.mix_rate}%</span>}
+            </span>
+          </React.Fragment>
+        ))}
+        {skin?.skin_name && (
+          <>
+            <span className="text-slate-300">膚色</span>
+            <span>{skin.skin_name} {skin.color_style}
+              {(skin.hue || skin.saturation || skin.brightness) ? (
+                <span className="block text-indigo-300">色相 {skin.hue} · 飽和 {skin.saturation} · 亮度 {skin.brightness}</span>
+              ) : null}
+            </span>
+          </>
+        )}
+        {([
+          ['耳朵感應器夾', android.android_ear_sensor_clip_flag, '已套用', '未套用'],
+          ['商店功能', android.android_shop_usable_flag, '可使用', '不可使用'],
+          ['非人形', android.android_non_humanoid_flag, '是', '否'],
+        ] as const).map(([label, flag, yes, no]) => flag != null && (
+          <React.Fragment key={label}>
+            <span className="text-slate-300">{label}</span>
+            <span>{flag === '1' || flag === 'true' ? yes : no}</span>
+          </React.Fragment>
+        ))}
+      </div>
+      {cash && (
+        <>
+          <DotDivider />
+          <div className="space-y-2 px-2 py-2">
+            <div className="font-bold text-orange-300">機器人點裝 · {cash.length} 件</div>
+            {cash.map(item => (
+              <div key={item.cash_item_equipment_slot} className="flex items-center gap-2 leading-snug">
+                {item.cash_item_icon && <img src={item.cash_item_icon} alt="" className="h-8 w-8 object-contain" />}
+                <div>
+                  <div className="text-[11px] text-slate-300">{item.cash_item_equipment_slot || item.cash_item_equipment_part}</div>
+                  <div className="font-bold">{item.cash_item_name}</div>
+                  {item.cash_item_option?.map((option, index) => (
+                    <div className="text-green-400" key={index}>{option.option_type} {option.option_value}</div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+    </EquipmentWindow>
+  );
+};
+
+const EquipmentTooltip: React.FC<EquipmentTooltipProps> = ({ item, setEffect, characterJob, slotType, showSetEffect, medalShape }) => {
   const isPuzzlePiece = slotType === 'PuzzlePiece';
   const isGem = item.item_name.includes('寶玉') || item.item_equipment_part === '寶石' || item.item_equipment_slot === '寶石';
   const getPotGradeInfo = (grade: string) => {
@@ -446,6 +578,8 @@ const EquipmentTooltip: React.FC<EquipmentTooltipProps> = ({ item, setEffect, ch
 
   // Improved Job Detection Logic
   const getJobDisplay = () => {
+    if (slotType === '龍裝備') return '龍魔導士';
+    if (slotType === '機甲裝備') return '機甲戰神';
     const name = String(item.item_name || '');
 
     // 1. Explicit Job Keywords (Specific Mappings + General Keywords)
@@ -589,6 +723,17 @@ const EquipmentTooltip: React.FC<EquipmentTooltipProps> = ({ item, setEffect, ch
       return false;
   });
   const scissorUsageLabel = getScissorUsageLabel(item, matchedSet?.set_name);
+  const tiers = new Map<number, string[]>();
+  if (showSetEffect && matchedSet) {
+    const options = matchedSet.set_option_full?.length ? matchedSet.set_option_full : matchedSet.set_effect_info;
+    for (const { set_count, set_option } of options ?? []) {
+      const lines = tiers.get(set_count);
+      if (lines) lines.push(set_option);
+      else tiers.set(set_count, [set_option]);
+    }
+  }
+  const counts = [...tiers.keys()].sort((a, b) => a - b);
+  const nextCount = matchedSet && counts.find(count => count > matchedSet.total_set_count);
 
   const renderStars = () => {
       if (sfCount === 0) return null;
@@ -652,9 +797,7 @@ const EquipmentTooltip: React.FC<EquipmentTooltipProps> = ({ item, setEffect, ch
   
   const renderedStars = renderStars();
   return (
-    <div className={`maple-equipment-tooltip relative grid grid-cols-[14px_minmax(0,1fr)_15px] grid-rows-[14px_auto_15px] w-full text-white text-[12px] leading-[1.2] overflow-hidden z-50 text-left pointer-events-none ${isPuzzlePiece ? 'maple-equipment-tooltip-puzzle-piece' : ''}`}>
-      <TooltipWindowFrame />
-      <div className="relative z-[1] col-start-2 row-start-2 [&>*:last-child]:pb-0">
+    <EquipmentWindow puzzle={isPuzzlePiece} scrollable={tiers.size > 0}>
         <div className={`px-3 pt-[0px] text-center relative ${isPuzzlePiece ? 'pb-2 leading-snug' : 'pb-[3px] leading-none'}`}>
           {renderedStars}
           <h3 className={`font-bold text-white relative z-10 block m-0 p-0 ${isPuzzlePiece ? 'text-[15px] leading-snug' : 'text-sm leading-none'}`}>
@@ -708,7 +851,7 @@ const EquipmentTooltip: React.FC<EquipmentTooltipProps> = ({ item, setEffect, ch
         <DotDivider />
 
         <div className={`px-3 ${isPuzzlePiece ? 'py-2 space-y-2' : 'py-[3px] space-y-1'} relative z-10`}>
-          {hasAlternateShape && (
+          {hasAlternateShape && !medalShape?.medal_shape_changed_name && (
             <div className="flex items-center text-[11px] leading-tight">
               <span className="text-slate-400 w-24 shrink-0 font-medium text-left">目前外型</span>
               <span className="text-white">{itemShapeName}</span>
@@ -734,6 +877,21 @@ const EquipmentTooltip: React.FC<EquipmentTooltipProps> = ({ item, setEffect, ch
               </div>
            )}
           </div>
+
+          {medalShape?.medal_shape_name && (
+            <>
+              <DotDivider />
+              <AppearanceDetail label="勳章外型" name={medalShape.medal_shape_name} icon={medalShape.medal_shape_icon}
+                description={medalShape.medal_shape_description !== item.item_description ? medalShape.medal_shape_description : null} />
+            </>
+          )}
+          {medalShape?.medal_shape_changed_name && (
+            <>
+              <DotDivider />
+              <AppearanceDetail label="套用勳章外型" name={medalShape.medal_shape_changed_name} icon={medalShape.medal_shape_changed_icon}
+                description={medalShape.medal_shape_changed_description} />
+            </>
+          )}
 
           {slotType !== 'Puzzle' && <DotDivider />}
 
@@ -871,39 +1029,31 @@ const EquipmentTooltip: React.FC<EquipmentTooltipProps> = ({ item, setEffect, ch
         </div>
           )}
       
-          {showSetEffect && matchedSet && matchedSet.set_effect_info && <DotDivider />}
-
-          {showSetEffect && matchedSet && matchedSet.set_effect_info && (
-          <div className="px-3 py-[2px] relative z-10 transition-all duration-300">
-            <div className="flex flex-wrap justify-between items-center gap-1 mb-1">
+        {matchedSet && tiers.size > 0 && (
+          <>
+            <DotDivider />
+            <div className="relative z-10 space-y-1.5 px-3 py-1">
+              <div className="flex flex-wrap items-center justify-between gap-1">
                 <h4 className="text-sm font-bold text-green-400">{matchedSet.set_name}</h4>
-                <span className="maple-set-count ml-auto whitespace-nowrap px-1.5 py-0.5 rounded text-xs font-semibold">
-                   {matchedSet.total_set_count} 件效果生效中
+                <span className="maple-set-count ml-auto whitespace-nowrap rounded px-1.5 py-0.5 text-xs font-semibold">
+                  已裝備 {matchedSet.total_set_count} 件
                 </span>
+              </div>
+              {counts.map(count => {
+                const missing = count - matchedSet.total_set_count;
+                const active = missing <= 0;
+                return (
+                  <div key={count} className={active ? 'text-white' : 'text-slate-400'}>
+                    <div className={`flex justify-between font-bold ${active ? 'text-green-400' : 'text-slate-300'}`}>
+                      <span>{count} 件套裝效果</span>
+                      <span>{active ? '已生效' : count === nextCount ? `下一階 · 還差 ${missing} 件` : '未達成'}</span>
+                    </div>
+                    <div className="whitespace-pre-wrap pl-1 text-[11px] leading-relaxed">{tiers.get(count)?.join('\n')}</div>
+                  </div>
+                );
+              })}
             </div>
-            <div className="space-y-1">
-                {matchedSet.set_effect_info.map((opt, idx) => {
-                    // Check if this tier is active
-                    // API returns active effects in set_effect_info. 
-                    // Usually we display all potential effects here for a "Tooltip", but the API only gives what is ACTIVE.
-                    // If we only have active ones, we just display them.
-                    // Ideally a tooltip shows ALL tiers (grayed out if inactive), but we lack data for inactive tiers from this specific API response if it only returns active ones.
-                    // However, `set_effect` typically returns the set info struct which MIGHT contain all info if parsed from a static DB, but here it seems to come from API.
-                    // Assuming set_effect_info contains what the user has.
-                    
-                    // Wait, if set_effect_info ONLY contains active effects (e.g. 2, 3, 4 sets), we can just list them.
-                    const isActive = true; 
-                    return (
-                        <div key={idx} className={`${isActive ? 'text-white' : 'text-slate-500'} text-xs`}>
-                            <p className="font-bold mb-0 text-orange-300">{opt.set_count}套裝效果</p>
-                            <div className="pl-1 leading-relaxed whitespace-pre-wrap text-[11px] text-slate-300">
-                                {opt.set_option}
-                            </div>
-                        </div>
-                    );
-                })}
-            </div>
-        </div>
+          </>
         )}
 
         {(formattedDescription || descriptionSupplements.length > 0) && <DotDivider />}
@@ -916,8 +1066,7 @@ const EquipmentTooltip: React.FC<EquipmentTooltipProps> = ({ item, setEffect, ch
           ))}
         </div>
         )}
-      </div>
-    </div>
+    </EquipmentWindow>
   );
 };
 

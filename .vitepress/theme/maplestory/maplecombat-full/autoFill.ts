@@ -1,4 +1,4 @@
-import type { DashboardData, EquipmentItem, LinkSkill } from '../types'
+import type { DashboardData, EquipmentItem } from '../types'
 import { createCalculatorProfile } from '../calculator/mapleCombatCalculator'
 import { detectWeaponItemLiberationStage } from '../services/growthEventFormat'
 import { fieldDefs } from '@maplecombat/constants/fields'
@@ -119,20 +119,6 @@ const xenonStarConversionStat = (items: EquipmentItem[]): number => {
   return Math.floor(Math.min(100, equipmentStars) / 10) * 7
 }
 
-const currentLinkSkills = (data: DashboardData): LinkSkill[] => {
-  const linkData = data.linkSkill as (DashboardData['linkSkill'] & Record<string, unknown>) | undefined
-  const presetNo = Math.max(
-    1,
-    Math.min(3, numberValue(linkData?.preset_no ?? linkData?.use_preset_no) || 1),
-  )
-  const preset = linkData?.[`character_link_skill_preset_${presetNo}`]
-  const links = [
-    ...(Array.isArray(preset) ? (preset as LinkSkill[]) : data.linkSkill?.character_link_skill || []),
-  ]
-  if (data.linkSkill?.character_owned_link_skill) links.push(data.linkSkill.character_owned_link_skill)
-  return links
-}
-
 const normalizedSkillName = (value: unknown): string =>
   normalizeJobText(String(value ?? ''))
     .replace(/[\s·・:：()（）\[\]【】]/g, '')
@@ -176,7 +162,9 @@ const createBuffState = (data: DashboardData, items: EquipmentItem[]) => {
   // API 只證明技能已裝備／已學會，不代表主動或條件效果正在發動。
   // 因此所有 Buff 維持 0；等級只作為使用者點擊後的精確試算偏好。
   const levels = emptyBuffState(table)
-  const equippedLinks = currentLinkSkills(data)
+  const links = data.linkSkill?.character_link_skill ?? []
+  const owned = data.linkSkill?.character_owned_link_skill
+  const equippedLinks = owned ? [...links, owned] : links
   const characterSkills = [...currentCharacterSkills(data), ...currentVCoreSkills(data)]
   const apiBuffIds = new Set<string>()
   const preferredLevels: Record<string, number> = {}

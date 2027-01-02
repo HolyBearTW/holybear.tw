@@ -1,12 +1,11 @@
 import React, { useState, useEffect, useRef, useLayoutEffect } from 'react';
-import { EquipmentItem, CharacterEquipment, CharacterSetEffect } from '../types';
-import EquipmentTooltip from './EquipmentTooltip';
+import type { EquipmentItem, CharacterEquipment, CharacterSetEffect, CharacterAndroidEquipment } from '../types';
+import EquipmentTooltip, { AndroidTooltip, TitleTooltip } from './EquipmentTooltip';
 import PresetSwitcher from './PresetSwitcher';
 import CharacterAppearancePreviewModal from './CharacterAppearancePreviewModal';
 import ReliableEquipmentIcon from './ReliableEquipmentIcon';
 import { Eye, Pin, RotateCcw, Square, CheckSquare, X } from 'lucide-react';
 
-import type { AndroidEquipmentPreset } from '../types';
 import { mapleAsset, mapleAssetOrNull } from '../assets';
 import { CharacterAppearanceSettings } from '../characterAppearance';
 import { MAP_SCENE_ANCHORS, MAP_SCENE_OPTIONS, getMaplestoryIoMapVersion } from '../constants';
@@ -22,7 +21,7 @@ interface EquipmentGridProps {
   equipment: CharacterEquipment;
   setEffect?: CharacterSetEffect;
   characterImage?: string;
-  androidEquipment?: AndroidEquipmentPreset;
+  androidEquipment?: CharacterAndroidEquipment;
   appearanceSettings: CharacterAppearanceSettings;
   onAppearanceSettingsChange: (settings: CharacterAppearanceSettings) => void;
   selectedMapId: string;
@@ -254,6 +253,8 @@ interface ZeroWeaponToggle {
 interface SlotProps {
   slotKey: string;
   item?: EquipmentItem;
+  preview?: { name: string; icon?: string | null; content: React.ReactNode };
+  medalShape?: CharacterEquipment['medal_shape'];
   tooltipSide?: 'left' | 'right';
   mobileDir?: 'up' | 'down';
   setEffect?: CharacterSetEffect;
@@ -267,7 +268,7 @@ interface SlotProps {
 
 const Slot = React.memo(function Slot({
   slotKey, item, tooltipSide = 'left', mobileDir = 'down', setEffect, characterJob,
-  showSetEffect, disabled = false, skillRingToggle, zeroWeaponToggle, puzzleItems,
+  showSetEffect, disabled = false, skillRingToggle, zeroWeaponToggle, puzzleItems, preview, medalShape,
 }: SlotProps) {
   const def = SLOT_DEFINITIONS[slotKey];
   const [isOpen, setIsOpen] = useState(false);
@@ -276,10 +277,9 @@ const Slot = React.memo(function Slot({
   const containerRef = useRef<HTMLDivElement>(null);
   const [adjustStyle, setAdjustStyle] = useState<React.CSSProperties>();
 
-  // Resolve Icon logic moved here to be shared with Tooltip
-  const displayIcon = resolveItemIcon(item, slotKey);
-  // Create a display item with the resolved icon to pass to Tooltip
-  const displayItem = item ? { ...item, item_icon: displayIcon } : undefined;
+  const isTitle = slotKey === 'Title';
+  const displayIcon = preview?.icon || medalShape?.medal_shape_changed_icon || medalShape?.medal_shape_icon || resolveItemIcon(item, slotKey);
+  const displayName = preview?.name || item?.item_name;
   const hasSoulWeapon = slotKey === 'Weapon' && Boolean(item && [
     item.soul_weapon_grade,
     item.soul_weapon_level,
@@ -299,9 +299,9 @@ const Slot = React.memo(function Slot({
   }, [isOpen]);
 
   const isPuzzleBoard = slotKey === 'Puzzle' && Boolean(puzzleItems?.length);
-  const canPin = Boolean(displayItem || isPuzzleBoard) && !disabled;
+  const canPin = Boolean(preview || item || isPuzzleBoard) && !disabled;
   const isPinned = isOpen && canPin;
-  const showTooltip = isOpen || (!isPuzzleBoard && isHovered);
+  const showTooltip = canPin && (isOpen || (!isPuzzleBoard && isHovered));
 
   // Smart Tooltip Positioning
   useLayoutEffect(() => {
@@ -336,8 +336,6 @@ const Slot = React.memo(function Slot({
     }
   }, [showTooltip]);
   
-  if (!def) return <div className="invisible h-12 w-12 flex-shrink-0" />;
-
   // Restore style variables logic
   let borderColor = '';
   let gradeClass = '';
@@ -362,44 +360,52 @@ const Slot = React.memo(function Slot({
     }
   }
 
-  const desktopPositionClass = tooltipSide === 'left' ? 'md:right-full md:mr-1 md:left-auto' : 'md:left-full md:ml-1 md:right-auto';
+  const desktopPositionClass = tooltipSide === 'left' ? 'md:right-full md:left-auto' : 'md:left-full md:right-auto';
   // Use centered vertical alignment for desktop to handle long tooltips nicely as requested
   const desktopVerticalClass = 'md:top-1/2 md:-translate-y-1/2 md:bottom-auto md:mt-0 md:mb-0';
-  const mobilePositionClass = mobileDir === 'up' ? 'bottom-full mb-2' : 'top-full mt-2';
+  const mobilePositionClass = mobileDir === 'up' ? 'bottom-full' : 'top-full';
 
   return (
     <div 
       ref={containerRef}
       data-maple-tooltip-open={showTooltip || undefined}
       data-maple-tooltip-pinned={isPinned || undefined}
-      className={`relative group ${showTooltip ? 'z-[100]' : 'z-0'} !transform-none !transition-none !translate-y-0 !m-0`}
+      className={`relative group ${isTitle ? 'max-w-full' : ''} ${showTooltip ? 'z-[100]' : 'z-0'} !transform-none !transition-none !translate-y-0 !m-0`}
+      onMouseLeave={() => setIsHovered(false)}
+      onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setIsOpen(false); }}
+      onKeyDown={event => {
+        if (event.key === 'Escape') {
+          setIsOpen(false);
+          setIsHovered(false);
+        }
+      }}
     >
       <div 
-        className={`maple-equip-slot maple-equip-gear-slot h-12 w-12 flex-shrink-0 border-2 ${borderColor} ${gradeClass} ${!disabled && item ? 'is-equipped' : ''} ${isPinned ? 'is-pinned' : ''} flex items-center justify-center relative overflow-hidden ${item ? 'cursor-pointer' : 'cursor-default'} ${disabled ? 'opacity-45 saturate-0' : ''}`}
+        className={isTitle ? 'maple-equip-action-btn max-w-full' : `maple-equip-slot maple-equip-gear-slot h-12 w-12 flex-shrink-0 border-2 ${borderColor} ${gradeClass} ${canPin ? 'is-equipped' : ''} ${isPinned ? 'is-pinned' : ''} flex items-center justify-center relative overflow-hidden ${canPin ? 'cursor-pointer' : 'cursor-default'} ${disabled ? 'opacity-45 saturate-0' : ''}`}
         role={canPin ? 'button' : undefined}
+        data-no-glass=""
         tabIndex={canPin ? 0 : undefined}
         aria-pressed={canPin ? isPinned : undefined}
         aria-label={isPuzzleBoard ? '查看目前裝備的拼圖' : undefined}
         onClick={(e) => { e.stopPropagation(); if (canPin) setIsOpen(!isOpen); }}
-        onBlur={e => { if (!containerRef.current?.contains(e.relatedTarget)) setIsOpen(false); }}
         onKeyDown={(event) => {
-          if (event.key === 'Escape') setIsOpen(false);
           if (canPin && (event.key === 'Enter' || event.key === ' ')) {
             event.preventDefault();
             setIsOpen((current) => !current);
           }
         }}
         onMouseEnter={() => setIsHovered(true)}
-        onMouseLeave={() => setIsHovered(false)}
       >
-        {item ? (
+        {displayName ? (
           <>
+            {isTitle && <span>稱號</span>}
             <ReliableEquipmentIcon
-              src={displayIcon} 
-              alt={item.item_name} 
-              className={`max-w-full max-h-full object-contain z-10 ${skillRingToggle || zeroWeaponToggle ? '-translate-x-[2px] -translate-y-[2px]' : ['Gem', 'Pocket', 'Badge', 'Ring1', 'Ring2', 'Ring3', 'Ring4'].includes(slotKey) ? 'translate-x-[1px] translate-y-[1px]' : ''}`}
+              src={displayIcon}
+              alt={isTitle ? '' : displayName}
+              className={isTitle ? 'h-5 max-w-16 object-contain' : `max-w-full max-h-full object-contain z-10 ${skillRingToggle || zeroWeaponToggle ? '-translate-x-[2px] -translate-y-[2px]' : ['Gem', 'Pocket', 'Badge', 'Ring1', 'Ring2', 'Ring3', 'Ring4'].includes(slotKey) ? 'translate-x-[1px] translate-y-[1px]' : ''}`}
             />
-            {parseInt(item.starforce || '0') > 0 && (
+            {isTitle && <span className="truncate">{displayName}</span>}
+            {item && parseInt(item.starforce || '0') > 0 && (
                 <div className="absolute top-0 right-0 bg-yellow-500 text-black text-[9px] font-bold px-1 rounded-bl leading-none z-20 border-l border-b border-yellow-600">
                     {item.starforce}
                 </div>
@@ -464,15 +470,14 @@ const Slot = React.memo(function Slot({
           />
         </button>
       )}
-      {displayItem && (
+      {showTooltip && (
         <div 
             ref={tooltipRef}
             style={adjustStyle}
-            // Use showTooltip state instead of group-hover:block to ensure JS positioning logic runs consistently
-            className={`absolute left-1/2 -translate-x-1/2 z-[200] ${isPuzzleBoard ? 'w-[176px]' : 'w-[300px]'} max-w-[90vw]
-                        ${showTooltip ? 'block' : 'hidden'} animate-in fade-in duration-200 shadow-2xl rounded-xl
+            className={`absolute left-1/2 -translate-x-1/2 z-[200] ${isPuzzleBoard ? 'w-[176px]' : 'pointer-events-none w-[300px]'} max-w-[90vw]
+                        animate-in fade-in duration-200 shadow-2xl rounded-xl
                         ${mobilePositionClass}
-                        md:absolute ${desktopVerticalClass} ${desktopPositionClass} md:translate-x-0 ${isPuzzleBoard ? 'md:w-[176px]' : 'md:w-[300px]'} md:max-h-none md:overflow-visible`}
+                        ${isTitle ? '' : `${desktopVerticalClass} ${desktopPositionClass} md:translate-x-0`}`}
         >
            {isPuzzleBoard && puzzleItems ? (
              <PuzzleBoard
@@ -483,7 +488,9 @@ const Slot = React.memo(function Slot({
                onClose={() => setIsOpen(false)}
              />
            ) : (
-             <EquipmentTooltip item={displayItem} setEffect={setEffect} characterJob={characterJob} slotType={slotKey} showSetEffect={slotKey === 'Puzzle' ? true : showSetEffect} />
+             preview?.content ?? (item && <EquipmentTooltip item={{ ...item, item_icon: displayIcon || item.item_icon }}
+               medalShape={medalShape} setEffect={setEffect} characterJob={characterJob} slotType={slotKey}
+               showSetEffect={slotKey === 'Puzzle' || showSetEffect} />)
            )}
         </div>
       )}
@@ -503,7 +510,7 @@ for (const [key, definition] of Object.entries(SLOT_DEFINITIONS)) {
 
 function buildEquipmentIndex(
   activeItems: EquipmentItem[], displayItems: EquipmentItem[], characterJob: string,
-  setEffect?: CharacterSetEffect, android?: AndroidEquipmentPreset,
+  setEffect?: CharacterSetEffect,
 ) {
   const slots = new Map<string, EquipmentItem>();
   const fallbacks = new Map<string, EquipmentItem>();
@@ -579,9 +586,6 @@ function buildEquipmentIndex(
     const puzzleSet = setEffect?.set_effect?.find(effect => effect.set_name.includes('拼圖'));
     if (puzzleSet) slots.set('Puzzle', placeholderItem('puzzle', 'Puzzle', puzzleSet.set_name, characterAsset('puzzle.png'), '由套組效果判定的拼圖道具'));
   }
-  if (android?.android_name) {
-    slots.set('Android', placeholderItem('android', 'android', android.android_name, android.android_icon ?? '', android.android_description ?? ''));
-  }
   return { slots, puzzleItems, hasOverall, auxiliarySkillRing, equippedSkillRingSlotKey, zeroPrimaryWeapon, zeroAlternateWeapon };
 }
 
@@ -604,6 +608,7 @@ const EquipmentGrid: React.FC<EquipmentGridProps> = ({ equipment, setEffect, cha
   // 使用 preset_no 或預設為 1
   const activePresetNo = Number(equipment.preset_no) || 1;
   const [selectedPreset, setSelectedPreset] = useState<number>(activePresetNo);
+  const [androidPreview, setAndroidPreview] = useState<number>();
   const [showSetEffect, setShowSetEffect] = useState(false);
   const [showAuxiliarySkillRing, setShowAuxiliarySkillRing] = useState(false);
   const [showZeroAlternateWeapon, setShowZeroAlternateWeapon] = useState(false);
@@ -659,13 +664,27 @@ const EquipmentGrid: React.FC<EquipmentGridProps> = ({ equipment, setEffect, cha
     }
   }, [equipment]);
 
+  useEffect(() => setAndroidPreview(undefined), [androidEquipment]);
+
+  const { title, medal_shape: medalShape } = equipment;
+  const activeAndroidNo = Number(androidEquipment?.preset_no) || 1;
+  const androidPresets = [androidEquipment?.android_preset_1, androidEquipment?.android_preset_2, androidEquipment?.android_preset_3];
+  // 生效中的點裝可能只在 API 最外層提供，不能帶到其他機器人。
+  if (androidEquipment) {
+    const active = androidPresets[activeAndroidNo - 1];
+    androidPresets[activeAndroidNo - 1] = active?.android_name ? { ...androidEquipment, ...active } : androidEquipment;
+  }
+  const availableAndroidNos = [1, 2, 3].filter(no => androidPresets[no - 1]?.android_name);
+  const androidNo = androidPreview ?? (availableAndroidNos.includes(activeAndroidNo) ? activeAndroidNo : availableAndroidNos[0]);
+  const android = androidPresets[androidNo - 1];
+
   const activeItems = equipment.item_equipment;
   const presetItems = equipment[`item_equipment_preset_${selectedPreset}` as `item_equipment_preset_${1 | 2 | 3}`];
   const displayItems = selectedPreset === activePresetNo && activeItems?.length
     ? activeItems : presetItems?.length ? presetItems : activeItems;
   const { slots, puzzleItems, hasOverall, auxiliarySkillRing, equippedSkillRingSlotKey, zeroPrimaryWeapon, zeroAlternateWeapon } =
-    React.useMemo(() => buildEquipmentIndex(activeItems ?? [], displayItems ?? [], characterJob, setEffect, androidEquipment),
-      [activeItems, displayItems, characterJob, setEffect, androidEquipment]);
+    React.useMemo(() => buildEquipmentIndex(activeItems ?? [], displayItems ?? [], characterJob, setEffect),
+      [activeItems, displayItems, characterJob, setEffect]);
 
   useEffect(() => {
     if (!auxiliarySkillRing || !equippedSkillRingSlotKey) {
@@ -685,6 +704,10 @@ const EquipmentGrid: React.FC<EquipmentGridProps> = ({ equipment, setEffect, cha
     }
     if (slotKey === 'Weapon' && zeroPrimaryWeapon && zeroAlternateWeapon) {
       return showZeroAlternateWeapon ? zeroAlternateWeapon : zeroPrimaryWeapon;
+    }
+    if (slotKey === 'Medal' && !slots.has(slotKey) && medalShape) {
+      const name = medalShape.medal_shape_name || medalShape.medal_shape_changed_name;
+      if (name) return placeholderItem('勳章', '勳章', name, medalShape.medal_shape_icon || '', '');
     }
     return slots.get(slotKey);
   };
@@ -709,6 +732,7 @@ const EquipmentGrid: React.FC<EquipmentGridProps> = ({ equipment, setEffect, cha
             <div className="maple-equip-subbar">
               <button 
                 type="button"
+                data-no-glass=""
                 aria-pressed={showSetEffect}
                 onClick={() => setShowSetEffect(!showSetEffect)} 
                 className={`maple-set-effect-toggle ${showSetEffect ? 'is-active' : ''}`}
@@ -719,6 +743,7 @@ const EquipmentGrid: React.FC<EquipmentGridProps> = ({ equipment, setEffect, cha
               {characterImage && (
                 <button
                   type="button"
+                  data-no-glass=""
                   onClick={() => setShowAppearancePreview(true)}
                   className="maple-equip-action-btn"
                 >
@@ -910,15 +935,52 @@ const EquipmentGrid: React.FC<EquipmentGridProps> = ({ equipment, setEffect, cha
       {/* Right Columns (Armor) */}
       <div className="flex gap-2">
           <div className="flex flex-col gap-2">
-            {['Hat', 'Top', 'Bottom', 'Shoulder', 'Android', 'Gem'].map((key, idx) => <Slot key={key} slotKey={key} item={key === 'Bottom' && hasOverall ? undefined : findItem(key)} tooltipSide="left" mobileDir={idx < 3 ? 'down' : 'up'} setEffect={setEffect} characterJob={characterJob} showSetEffect={showSetEffect} disabled={key === 'Bottom' && hasOverall} />)}
+            {['Hat', 'Top', 'Bottom', 'Shoulder', 'Android', 'Gem'].map((key, idx) => (
+              <Slot key={key} slotKey={key} item={key === 'Bottom' && hasOverall ? undefined : findItem(key)}
+                mobileDir={idx < 3 ? 'down' : 'up'} setEffect={setEffect} characterJob={characterJob}
+                showSetEffect={showSetEffect} disabled={key === 'Bottom' && hasOverall}
+                preview={key === 'Android' && android?.android_name ? {
+                  name: android.android_name, icon: android.android_icon,
+                  content: <AndroidTooltip android={android} active={activeAndroidNo} selected={androidNo}
+                    available={availableAndroidNos} onSelect={setAndroidPreview} />,
+                } : undefined}
+              />
+            ))}
           </div>
           <div className="flex flex-col gap-2">
-            {['Cape', 'Gloves', 'Shoes', 'Medal', 'Heart', 'Badge'].map((key, idx) => <Slot key={key} slotKey={key} item={findItem(key)} tooltipSide="left" mobileDir={idx < 3 ? 'down' : 'up'} setEffect={setEffect} characterJob={characterJob} showSetEffect={showSetEffect} />)}
+            {['Cape', 'Gloves', 'Shoes', 'Medal', 'Heart', 'Badge'].map((key, idx) => (
+              <Slot key={key} slotKey={key} item={findItem(key)} medalShape={key === 'Medal' ? medalShape : undefined}
+                mobileDir={idx < 3 ? 'down' : 'up'} setEffect={setEffect} characterJob={characterJob} showSetEffect={showSetEffect} />
+            ))}
           </div>
       </div>
       </div>
       </div>
 
+      {title?.title_name && (
+        <div className="mt-3 flex justify-center">
+          <Slot slotKey="Title" mobileDir="up" preview={{
+            name: title.title_shape_name || title.title_name,
+            icon: title.title_shape_icon || title.title_icon,
+            content: <TitleTooltip title={title} />,
+          }} />
+        </div>
+      )}
+      {([
+        ['龍裝備', equipment.dragon_equipment],
+        ['機甲裝備', equipment.mechanic_equipment],
+      ] as const).map(([label, items]) => items?.length ? (
+        <section key={label} aria-label={label} className="mt-3 flex items-center justify-center gap-3" style={{ zoom: layoutScale }}>
+          <span className="text-xs font-bold text-[var(--equip-muted)]">{label}</span>
+          <div className="flex gap-2">
+            {items.map((item, index) => (
+              <Slot key={item.item_equipment_slot} slotKey={label} item={item} mobileDir="up"
+                tooltipSide={index < items.length / 2 ? 'right' : 'left'} setEffect={setEffect}
+                characterJob={characterJob} showSetEffect={showSetEffect} />
+            ))}
+          </div>
+        </section>
+      ) : null)}
     </div>
   );
 };
